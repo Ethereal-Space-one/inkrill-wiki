@@ -41,8 +41,8 @@ func TestTOTPService_GenerateSecret_ReturnsOTPAuthURLAndEncryptedSecret(t *testi
 	if !strings.HasPrefix(generated.OTPAuthURL, "otpauth://totp/") {
 		t.Fatalf("expected otpauth:// URL, got %q", generated.OTPAuthURL)
 	}
-	if !strings.Contains(generated.OTPAuthURL, "LeafWiki") {
-		t.Fatalf("expected issuer LeafWiki in otpauth URL, got %q", generated.OTPAuthURL)
+	if !strings.Contains(generated.OTPAuthURL, "issuer=InkRill") {
+		t.Fatal("expected InkRill as the otpauth issuer")
 	}
 	if !strings.Contains(generated.OTPAuthURL, "alice@example.com") {
 		t.Fatalf("expected account name in otpauth URL, got %q", generated.OTPAuthURL)
