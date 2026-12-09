@@ -2,7 +2,6 @@ BINARY_NAME=inkrill
 CMD_DIR=./cmd/leafwiki
 VERSION ?= $(shell ./scripts/resolve-version.sh)
 RELEASE_DIR := releases
-DOCKER_BUILDER := Dockerfile.builder
 UI_DIR := ui/leafwiki-ui
 HTTP_DIST := internal/http/dist
 # Single source for the golangci-lint version; the lint-go job in
@@ -143,32 +142,9 @@ BASE ?= origin/main
 verify-commits:
 	./scripts/check-commit-messages.sh "$(BASE)..HEAD"
 
-# Build all platform targets
-release: $(PLATFORMS)
-	@echo "✅ All builds complete."
-
-# Build for each platform using Docker
-$(PLATFORMS):
-	@mkdir -p $(RELEASE_DIR)
-	@GOOS=$(word 1,$(subst /, ,$@)) ; \
-	 GOARCH=$(word 2,$(subst /, ,$@)) ; \
-	 EXT=$$( [ "$$GOOS" = "windows" ] && echo ".exe" || echo "" ) ; \
-	 OUTPUT=$(BINARY_NAME)-$(VERSION)-$$GOOS-$$GOARCH$$EXT ; \
-	 echo "📦 Building $$OUTPUT..." ; \
-	 docker build -f $(DOCKER_BUILDER) \
-		--build-arg GOOS=$$GOOS \
-		--build-arg GOARCH=$$GOARCH \
-		--build-arg APP_VERSION=$(VERSION) \
-		--build-arg OUTPUT=$(BINARY_NAME) \
-		-t inkrill-builder-$$GOOS-$$GOARCH . ; \
-	 ID=$$(docker create inkrill-builder-$$GOOS-$$GOARCH) ; \
-	 docker cp $$ID:/out/$(BINARY_NAME) $(RELEASE_DIR)/$$OUTPUT ; \
-	 docker rm $$ID ; \
-	 echo "✅ Binary done: $(RELEASE_DIR)/$$OUTPUT" ; \
-	 (cd $(RELEASE_DIR) && sha256sum $$OUTPUT > $$OUTPUT.sha256) ; \
-	 zip -j $(RELEASE_DIR)/$$OUTPUT.zip $(RELEASE_DIR)/$$OUTPUT LICENSE NOTICE ; \
-	 tar -czf $(RELEASE_DIR)/$$OUTPUT.tar.gz -C $(RELEASE_DIR) $$OUTPUT -C .. LICENSE NOTICE ; \
-	 echo "📦 Compressed: zip and tar.gz"
+# Build the standalone archives and Linux installer assets without uploading them.
+release: ui
+	python3 scripts/package-release.py --version "$(VERSION)" --release-dir "$(RELEASE_DIR)" --ldflags="-s -w $(LDFLAGS)" $(PLATFORMS)
 
 # Build inputs of the production image that don't depend on the platform.
 # docker-build-publish and scan-image share them, so the release scan checks
@@ -259,7 +235,7 @@ help:
 	@echo "  make build                – Build self-contained binary with embedded UI (needs Node.js)"
 	@echo "  make build-api            – Build API-only binary (use with Vite in Dev Setup)"
 	@echo "  make ui                   – Build frontend into internal/http/dist for embedding"
-	@echo "  make release              – Cross-compile binaries for all platforms (via Docker)"
+	@echo "  make release              – Stage cross-platform release archives and SHA-256 sums locally"
 	@echo "  make clean                – Clean all generated files"
 	@echo "  make api-docs             – Regenerate the experimental Swagger spec in docs/api"
 	@echo "  make test                 – Run all Go tests"

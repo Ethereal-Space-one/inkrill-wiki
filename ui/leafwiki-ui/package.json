@@ -1,5 +1,5 @@
 {
-  "name": "leafwiki-ui",
+  "name": "inkrill-wiki-ui",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -124,9 +124,9 @@
     "brace-expansion": "^5.0.12",
     "minimatch": "^11.0.1"
   },
-  "description": "leafwiki",
+  "description": "InkRill frontend",
   "main": "eslint.config.js",
   "keywords": [],
   "author": "",
-  "license": "ISC"
+  "license": "MIT"
 }

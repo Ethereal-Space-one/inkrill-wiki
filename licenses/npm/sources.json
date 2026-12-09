@@ -1,0 +1,20 @@
+{
+  "elkjs@0.9.3": {
+    "source": "https://github.com/kieler/elkjs/tree/a8304cf79fde75bc2ab1a89d28320f53f8637436"
+  },
+  "react-remove-scroll-bar@2.3.8": {
+    "source": "https://github.com/theKashey/react-remove-scroll-bar/tree/b3b1287aad81def2e2ae707274b74531b61ddbaf",
+    "license": "react-remove-scroll-bar-2.3.8.txt",
+    "licenseSource": "https://github.com/theKashey/react-remove-scroll-bar/blob/master/LICENSE"
+  },
+  "rehype-katex@7.0.1": {
+    "source": "https://github.com/remarkjs/remark-math/tree/88a9497e1ede93b958237c85edbf5651faeca7af",
+    "license": "rehype-katex-7.0.1.txt",
+    "licenseSource": "https://github.com/remarkjs/remark-math/blob/88a9497e1ede93b958237c85edbf5651faeca7af/license"
+  },
+  "remark-math@6.0.0": {
+    "source": "https://github.com/remarkjs/remark-math/tree/d5d0660b150810a535bbb07eac6cc96a4510aa24",
+    "license": "remark-math-6.0.0.txt",
+    "licenseSource": "https://github.com/remarkjs/remark-math/blob/d5d0660b150810a535bbb07eac6cc96a4510aa24/license"
+  }
+}
