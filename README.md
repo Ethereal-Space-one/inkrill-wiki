@@ -1,51 +1,55 @@
 # 墨溪 · InkRill
 
-墨溪是一款自托管 Wiki。文档以 Markdown 存在磁盘上，部署只需要一个 Go 二进制文件。
+**简体中文** · [English](README.en.md)
 
-- 目录树、全文搜索，以及管理员、编辑者和查看者三种站点角色
-- Markdown 和可视化双模式、行级格式、撤销与重做、表格和自定义文字颜色
-- 图片和视频预览、Office 附件下载
-- 在文档右侧查看版本差异、恢复指定版本
-- 由管理员审阅并导入 Markdown ZIP，创建和恢复整站备份
+**把团队文档留在自己的服务器上，像写文档一样维护 Wiki。**
 
-## 安装
+墨溪是一款自托管 Wiki。团队可以在网页里写作、搜索和回看变更，正文以 Markdown 保存在磁盘上。服务端和网页界面随同一个可执行文件分发。
 
-请选择匹配系统和 CPU 的安装包。v0.1.0 的文件名为 `inkrill-v0.1.0-<系统>-<架构>.tar.gz`，Windows 使用 `.zip`。
+**[下载 v0.1.0](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0)** · [快速开始](#快速开始) · [服务器部署](#服务器部署) · [备份与恢复](#备份与恢复)
 
-| 系统 | 文件名中的系统标识 | 架构 |
-| --- | --- | --- |
-| macOS | `darwin` | Apple 芯片 `arm64`、Intel `amd64` |
-| Linux | `linux` | `amd64`、`arm64`、32 位 x86 `386` |
-| Windows | `windows` | `amd64` |
+![墨溪中的野径地图示例，左侧为文档树，中央显示路线表格，右侧可打开版本历史](assets/readme/inkrill-preview.png)
 
-解压前，计算安装包的 SHA-256 并与 `SHA256SUMS` 中同名文件的值核对。macOS 用 `shasum -a 256 <文件名>`，Linux 用 `sha256sum <文件名>`，Windows PowerShell 用 `Get-FileHash <文件名> -Algorithm SHA256`。macOS 和 Linux 解压后运行 `inkrill`，Windows 运行 `inkrill.exe`。
+## 适合怎样的团队
 
-也可用 Go 和 Node.js 从源码构建，工具链版本见源码目录中的 `go.mod` 和 `.nvmrc`。在源码目录运行 `make build`。
+| 场景 | 可以怎么用 |
+| --- | --- |
+| 写项目文档 | 用目录树组织内容，按标题或正文搜索；账号可分为管理员、编辑者和查看者。 |
+| 编辑格式与附件 | 在 Markdown 和可视化之间切换，用 `/` 或行首菜单应用格式。支持表格行列和列宽调整、自定义文字颜色、撤销与重做。支持图片和视频预览，Word、Excel、PPT 等附件可下载。 |
+| 回看一次变更 | 展开文档右侧的版本历史，比较差异并恢复指定版本。 |
+| 搬入已有资料 | 管理员可以预览 Markdown ZIP 的导入结果，再确认导入文档和附件。 |
 
-### Linux systemd 安装
+## 快速开始
 
-发行包附带 `install.sh` 和 `.env.example`。用普通账号登录 Linux，将 `.env.example` 复制为私有的 `.env` 并设置 `LEAFWIKI_JWT_SECRET`、`LEAFWIKI_ADMIN_PASSWORD` 和数据目录。通过 `sudo` 安装，服务会使用调用 `sudo` 的普通账号运行。直接使用 root 时，通过 `--user` 指定现有的非 root 服务账号。
+### 1. 下载并核对安装包
 
-```sh
-sudo bash install.sh --non-interactive --env-file .env --version v0.1.0
-```
+在 [v0.1.0 Release](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0) 下载与你的系统和处理器匹配的文件。
 
-安装器会从墨溪的 GitHub Release 下载匹配架构的二进制，并校验同版本的 `.sha256`。本地或离线安装时，把 Linux 裸二进制及其 `.sha256` 放在同一目录，再追加 `--release-dir /path/to/release`。
+| 系统 | 安装包 |
+| --- | --- |
+| macOS Apple 芯片 | `inkrill-v0.1.0-darwin-arm64.tar.gz` |
+| macOS Intel | `inkrill-v0.1.0-darwin-amd64.tar.gz` |
+| Linux x86-64 | `inkrill-v0.1.0-linux-amd64.tar.gz` |
+| Linux ARM64 | `inkrill-v0.1.0-linux-arm64.tar.gz` |
+| Linux 32 位 x86 | `inkrill-v0.1.0-linux-386.tar.gz` |
+| Windows x86-64 | `inkrill-v0.1.0-windows-amd64.zip` |
 
-## 本机试用
+解压前，用 macOS 的 `shasum -a 256 <文件名>`、Linux 的 `sha256sum <文件名>` 或 PowerShell 的 `Get-FileHash <文件名> -Algorithm SHA256` 计算校验值，再与 [SHA256SUMS](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/download/v0.1.0/SHA256SUMS) 中同名文件的值比对。
 
-在解压或构建后的目录执行以下命令。首次启动时使用空数据目录，终端会显示随机生成的测试密码。
+### 2. 用空数据目录启动
 
-### macOS 和 Linux
+进入解压目录，下列命令会生成本次试用的密钥和初始管理员密码。
+
+**macOS / Linux**
 
 ```sh
 export LEAFWIKI_JWT_SECRET="$(openssl rand -hex 32)"
 export LEAFWIKI_ADMIN_PASSWORD="$(openssl rand -hex 12)"
 printf '本机测试密码 %s\n' "$LEAFWIKI_ADMIN_PASSWORD"
-./inkrill --host 127.0.0.1 --port 8080 --allow-insecure --data-dir ./data
+./inkrill --host 127.0.0.1 --port 8080 --allow-insecure --data-dir ./data --default-language zh
 ```
 
-### Windows PowerShell
+**Windows PowerShell**
 
 ```powershell
 function New-InkRillSecret {
@@ -58,30 +62,46 @@ function New-InkRillSecret {
 $env:LEAFWIKI_JWT_SECRET = New-InkRillSecret
 $env:LEAFWIKI_ADMIN_PASSWORD = New-InkRillSecret
 Write-Host "本机测试密码 $env:LEAFWIKI_ADMIN_PASSWORD"
-.\inkrill.exe --host 127.0.0.1 --port 8080 --allow-insecure --data-dir ./data
+.\inkrill.exe --host 127.0.0.1 --port 8080 --allow-insecure --data-dir ./data --default-language zh
 ```
 
-新建实例默认要求登录。首次用 `admin` 和终端显示的密码登录。继续使用同一实例时保留数据目录和 `LEAFWIKI_JWT_SECRET`。[打开本机 Wiki](http://127.0.0.1:8080)
+### 3. 写一页，再回看一次修改
 
-## 局域网部署
+打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，用 `admin` 和终端显示的密码登录。在侧栏新建页面，进入可视化编辑，输入 `/` 插入标题或表格。保存后再改一处文字并保存，展开页面右侧的「版本历史」查看这次修改。继续使用此实例时，保留数据目录和 `LEAFWIKI_JWT_SECRET`。
 
-`--allow-insecure` 仅用于本机回环 HTTP 试用。在服务器上保留 `127.0.0.1` 监听，通过同机反向代理提供局域网域名和 HTTPS，由代理设置 `X-Forwarded-Proto: https`。服务启动时去掉 `--allow-insecure`，并继续使用账号登录。已有的 `LEAFWIKI_` 环境变量可继续使用，完整参数见 `inkrill --help`，配置示例见安装包中的 `.env.example`。
+## 服务器部署
 
-## 升级
+用于局域网时，将墨溪监听在 `127.0.0.1`，通过同一台服务器上的反向代理提供局域网域名和 HTTPS。让代理转发 `X-Forwarded-Proto: https`，保留账号登录。`--allow-insecure` 只用于本机回环 HTTP 试用，服务器启动命令请省略该参数。配置示例见 [`.env.example`](.env.example)，全部启动参数可运行 `inkrill --help` 查看。
 
-升级前在管理页创建并下载整站备份。保留原来的数据目录、环境配置和 JWT 密钥。
+### Linux systemd
 
-- Linux systemd 安装可用 **目标版本**随附的脚本执行 `sudo bash update.sh --version v0.1.0`。替换为实际要安装的版本。离线模式同样支持 `--release-dir`。脚本会校验新文件，并在新服务启动失败时尝试恢复原二进制。
-- 手动部署时，校验并解压新版本，停止旧进程，替换二进制后用原配置和数据目录启动。用 `inkrill --version` 或 `inkrill.exe --version` 核对版本。
+Linux 压缩包包含 `install.sh`。复制 `.env.example` 为仅服务用户可读的 `.env`，设置独立的 `LEAFWIKI_JWT_SECRET`、`LEAFWIKI_ADMIN_PASSWORD` 和数据目录。用普通账号执行以下命令，systemd 服务以该账号运行。直接使用 root 安装时，追加 `--user` 指定现有的非 root 服务账号。
 
-## 整站备份和恢复
+```sh
+sudo bash install.sh --non-interactive --env-file .env --version v0.1.0
+```
 
-管理员在「设置 → 完整备份」创建、下载或恢复快照，也可以上传备份 ZIP 进行恢复。恢复会用备份中的内容、用户和设置替换当前数据。恢复完成后，原有浏览器会话全部失效，用户须用备份中的账号重新登录。
+安装器下载匹配架构的二进制并校验 SHA-256。离线安装时，把 Release 中同版本的 Linux 裸二进制和对应 `.sha256` 放在同一目录，追加 `--release-dir /path/to/release`。
 
-无法使用管理界面时，停止服务并保留当前数据目录的副本。执行 `./inkrill --data-dir ./data restore-snapshot backup.zip` 后重新启动服务。Windows 使用 `.\inkrill.exe`，路径按部署配置替换。
+### 升级
 
-## 源码出处
+先在管理页创建并下载整站备份，保留现有数据目录、环境配置和 JWT 密钥。
 
-墨溪基于 perber 与贡献者的 [LeafWiki](https://github.com/perber/leafwiki) 开发。上游基线与版权信息见 [NOTICE](NOTICE)，原始 MIT 许可见 [LICENSE](LICENSE)。
+- **Linux systemd** 使用目标版本附带的 `update.sh`，执行 `sudo bash update.sh --version v0.1.0`，版本号按需替换。离线升级同样支持 `--release-dir`。新服务启动失败时，脚本会尝试恢复旧二进制。
+- **手动部署** 校验并解压新版本，停止旧进程，替换二进制后用原配置和数据目录启动。用 `inkrill --version` 或 `inkrill.exe --version` 确认版本。
 
-安装包中的 `THIRD_PARTY_NOTICES.txt` 记录随程序分发的依赖、许可声明和源码出处，`BUILD.txt` 记录构建版本及源码提交。
+## 备份与恢复
+
+管理员可在「设置 → 完整备份」创建、下载或恢复快照，也可上传备份 ZIP。恢复会用备份中的内容、账号和站点设置替换当前数据，并让原有浏览器会话失效。用户须用备份中的账号重新登录。
+
+无法访问管理页时，先停止服务并保留当前数据目录的副本。运行 `./inkrill --data-dir ./data restore-snapshot backup.zip` 后重启服务。Windows 使用 `.\inkrill.exe`，路径按实际部署替换。
+
+## 从源码构建
+
+按 `go.mod` 和 `.nvmrc` 准备 Go、Node.js 和 npm。在仓库根目录运行 `make build`，生成带内嵌前端的本机可执行文件。
+
+[版本发布说明](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0) · [反馈问题和建议](https://github.com/Ethereal-Space-one/inkrill-wiki/issues)
+
+## 源码出处与许可
+
+墨溪基于 perber 与贡献者的 [LeafWiki](https://github.com/perber/leafwiki) 开发。上游基线和版权信息见 [NOTICE](NOTICE)，项目保留 LeafWiki 的原始 [MIT 许可证](LICENSE)。各安装包还包含第三方依赖声明 `THIRD_PARTY_NOTICES.txt` 和构建记录 `BUILD.txt`。

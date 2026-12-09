@@ -1,0 +1,107 @@
+# InkRill · 墨溪
+
+[简体中文](README.md) · **English**
+
+**Keep your team's knowledge on your own server and edit it in the browser.**
+
+InkRill is a self-hosted wiki for writing, searching, and revisiting team documents. Pages are stored on disk as Markdown. A single executable ships with the server and web interface.
+
+**[Download v0.1.0](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0)** · [Quick start](#quick-start) · [Server deployment](#server-deployment) · [Backup and restore](#backup-and-restore)
+
+![InkRill showing a fictional trail handbook with a document tree, a route table, and access to version history](assets/readme/inkrill-preview.png)
+
+## What you can do
+
+| Workflow | InkRill |
+| --- | --- |
+| Organize project documentation | Use the page tree and full-text search. Assign site-wide administrator, editor, and viewer roles. |
+| Edit and attach files | Switch between Markdown and visual editing. Use the `/` menu or the control at the start of a block to apply formatting. Resize table columns, set text colors, and undo or redo edits. Preview images and videos and download Word, Excel, and PowerPoint attachments. |
+| Review a change | Open revision history alongside a page to compare changes or restore a version. |
+| Bring over existing documentation | Administrators can preview a Markdown ZIP import before importing pages and attachments. |
+
+## Quick start
+
+### 1. Download and verify a package
+
+Choose the package for your operating system and processor on the [v0.1.0 release page](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0).
+
+| Platform | Package |
+| --- | --- |
+| macOS Apple silicon | `inkrill-v0.1.0-darwin-arm64.tar.gz` |
+| macOS Intel | `inkrill-v0.1.0-darwin-amd64.tar.gz` |
+| Linux x86-64 | `inkrill-v0.1.0-linux-amd64.tar.gz` |
+| Linux ARM64 | `inkrill-v0.1.0-linux-arm64.tar.gz` |
+| Linux 32-bit x86 | `inkrill-v0.1.0-linux-386.tar.gz` |
+| Windows x86-64 | `inkrill-v0.1.0-windows-amd64.zip` |
+
+Before extracting, run `shasum -a 256 <filename>` on macOS, `sha256sum <filename>` on Linux, or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell. Compare the result with the entry in [SHA256SUMS](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/download/v0.1.0/SHA256SUMS).
+
+### 2. Start with an empty data directory
+
+Open the extracted directory in a terminal. These commands generate a signing secret and an initial admin password for the trial.
+
+**macOS / Linux**
+
+```sh
+export LEAFWIKI_JWT_SECRET="$(openssl rand -hex 32)"
+export LEAFWIKI_ADMIN_PASSWORD="$(openssl rand -hex 12)"
+printf 'Local test password %s\n' "$LEAFWIKI_ADMIN_PASSWORD"
+./inkrill --host 127.0.0.1 --port 8080 --allow-insecure --data-dir ./data
+```
+
+**Windows PowerShell**
+
+```powershell
+function New-InkRillSecret {
+    $bytes = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
+}
+
+$env:LEAFWIKI_JWT_SECRET = New-InkRillSecret
+$env:LEAFWIKI_ADMIN_PASSWORD = New-InkRillSecret
+Write-Host "Local test password $env:LEAFWIKI_ADMIN_PASSWORD"
+.\inkrill.exe --host 127.0.0.1 --port 8080 --allow-insecure --data-dir ./data
+```
+
+### 3. Write a page and review a change
+
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Sign in as `admin` with the displayed password. Create a page from the sidebar and type `/` in the visual editor to insert a heading or a table. Save, edit a sentence, and save again. Expand **Version history** alongside the page to see what changed. Keep the data directory and `LEAFWIKI_JWT_SECRET` when you restart the same instance.
+
+## Server deployment
+
+For LAN access, bind InkRill to `127.0.0.1` and use an HTTPS reverse proxy on the same host to provide the LAN hostname. Have the proxy pass `X-Forwarded-Proto: https` and keep account sign-in enabled. Use `--allow-insecure` only for a loopback HTTP trial and omit it on the server. See [`.env.example`](.env.example) and `inkrill --help` for available settings.
+
+### Linux systemd
+
+The Linux archives include `install.sh`. Copy `.env.example` to a private `.env` and set a unique `LEAFWIKI_JWT_SECRET`, `LEAFWIKI_ADMIN_PASSWORD`, and a data directory. Run the command below from a regular Linux account so that the service runs under that account. When installing directly as root, add `--user` with an existing non-root account.
+
+```sh
+sudo bash install.sh --non-interactive --env-file .env --version v0.1.0
+```
+
+The installer downloads and verifies the binary for your architecture. For offline installation, put the matching raw Linux binary and its `.sha256` file in one directory and add `--release-dir /path/to/release`.
+
+### Upgrade
+
+Download a full-site backup from Settings first. Keep the existing data directory, environment configuration, and signing secret.
+
+- **Linux systemd** uses the target release's `update.sh`. Run `sudo bash update.sh --version v0.1.0` with the desired version. For offline updates, add `--release-dir`. If the updated service fails to start, the script attempts to restore the previous binary.
+- **Manual deployment** users can verify and extract the new package, stop the old process, replace the executable, and start it with the existing configuration and data. Confirm the version with `inkrill --version` or `inkrill.exe --version`.
+
+## Backup and restore
+
+Administrators can create, download, or restore a snapshot in **Settings → Full backup**, or upload a backup ZIP. A restore replaces current content, accounts, and site settings with the snapshot and revokes existing browser sessions. Users sign in again with their restored accounts.
+
+If Settings is unavailable, stop the service and keep a copy of the current data directory. Run `./inkrill --data-dir ./data restore-snapshot backup.zip`, adjusting paths as needed, and restart the service. On Windows use `.\inkrill.exe`.
+
+## Build from source
+
+Install the Go and Node.js versions specified in `go.mod` and `.nvmrc`, with npm. Run `make build` from the repository root to produce a native executable with the web interface embedded.
+
+[Release notes](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0) · [Report a problem or share feedback](https://github.com/Ethereal-Space-one/inkrill-wiki/issues)
+
+## Attribution and license
+
+InkRill is based on [LeafWiki](https://github.com/perber/leafwiki) by perber and contributors. [NOTICE](NOTICE) records the upstream revision and copyright, and [LICENSE](LICENSE) preserves the original MIT license. Every platform archive also contains `THIRD_PARTY_NOTICES.txt` and the build record in `BUILD.txt`.

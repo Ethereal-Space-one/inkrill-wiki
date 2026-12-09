@@ -103,8 +103,8 @@ def write_archive(target, entries, timestamp):
     if target.suffix == ".zip":
         date = datetime.datetime.utcfromtimestamp(max(timestamp, 315532800))
         with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for path, mode in entries:
-                entry = zipfile.ZipInfo(path.name, date.timetuple()[:6])
+            for name, path, mode in entries:
+                entry = zipfile.ZipInfo(name, date.timetuple()[:6])
                 entry.create_system = 3
                 entry.external_attr = (0o100000 | mode) << 16
                 entry.compress_type = zipfile.ZIP_DEFLATED
@@ -113,8 +113,8 @@ def write_archive(target, entries, timestamp):
         return
     with target.open("wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", filename="", mtime=timestamp) as zipped:
         with tarfile.open(fileobj=zipped, mode="w", format=tarfile.USTAR_FORMAT) as archive:
-            for path, mode in entries:
-                entry = tarfile.TarInfo(path.name)
+            for name, path, mode in entries:
+                entry = tarfile.TarInfo(name)
                 entry.size = path.stat().st_size
                 entry.mode = mode
                 entry.mtime = timestamp
@@ -162,18 +162,15 @@ def package(output, version, platforms, ldflags):
             f"node={command('node', '--version')}\n",
             encoding="utf-8",
         )
-        common = [
-            (path, 0o644) for path in (
-                ROOT / "README.md", assets / "LICENSE", assets / "NOTICE",
-                ROOT / ".env.example", notes, provenance,
-            )
-        ]
+        documentation = ("README.md", "README.en.md", "assets/readme/inkrill-preview.png", ".env.example")
+        common = [(name, ROOT / name, 0o644) for name in documentation]
+        common += [(path.name, path, 0o644) for path in (assets / "LICENSE", assets / "NOTICE", notes, provenance)]
         for platform, binary in binaries.items():
             stem = f"inkrill-{version}-{platform.replace('/', '-')}"
             extension = ".zip" if platform.startswith("windows/") else ".tar.gz"
-            entries = [(binary, 0o755)] + common
+            entries = [(binary.name, binary, 0o755)] + common
             if platform.startswith("linux/"):
-                entries += [(assets / name, 0o755) for name in ("install.sh", "update.sh")]
+                entries += [(name, assets / name, 0o755) for name in ("install.sh", "update.sh")]
                 raw = assets / stem
                 shutil.copyfile(binary, raw)
                 raw.chmod(0o755)
