@@ -580,10 +580,10 @@ func TestWiki_PageMeta_Noindex_PercentEncodedPaths(t *testing.T) {
 		path        string
 		wantNoindex bool
 	}{
-		{name: "encoded letters of a page", path: "/wiki/%77elcome-to-leafwiki"},
+		{name: "encoded letters of a page", path: "/wiki/%77elcome-to-inkrill"},
 		{name: "encoded unicode unknown", path: "/wiki/gr%C3%B6%C3%9Fe", wantNoindex: true},
-		{name: "encoded case variant", path: "/wiki/%57elcome-to-leafwiki", wantNoindex: true},
-		{name: "encoded space", path: "/wiki/welcome%20to%20leafwiki", wantNoindex: true},
+		{name: "encoded case variant", path: "/wiki/%57elcome-to-inkrill", wantNoindex: true},
+		{name: "encoded space", path: "/wiki/welcome%20to%20inkrill", wantNoindex: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
