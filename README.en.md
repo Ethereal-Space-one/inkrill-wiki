@@ -75,6 +75,8 @@ To restart the same wiki, keep the data directory and signing secret; do not rer
 | Recover a paragraph | Compare changes in page history and restore the version you want. No site-wide rollback is needed. |
 | Import existing Markdown | An administrator can preview the pages and attachments in a Markdown ZIP before importing. To move accounts and settings to another server, use a [full backup](#backup-and-restore) instead. |
 
+**Migration note (v0.1.0):** If your Markdown contains custom nested YAML front matter, keep the originals. Edit a page property on a copy, save it, and check the Markdown on disk. Browser property edits do not guarantee that the nested structure and values are preserved.
+
 ## Server deployment
 
 For LAN access, bind InkRill to `127.0.0.1` and use an HTTPS reverse proxy on the same host to provide the LAN hostname. Have the proxy pass `X-Forwarded-Proto: https` and keep account sign-in enabled. Use `--allow-insecure` only for a loopback HTTP trial and omit it on the server. See [`.env.example`](.env.example) and `inkrill --help` for available settings.
