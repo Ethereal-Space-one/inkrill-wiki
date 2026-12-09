@@ -31,11 +31,11 @@ const (
 	catEmail     = "Email (SMTP)"
 )
 
-const rootUsageText = `leafwiki --jwt-secret <SECRET> --admin-password <PASSWORD> [--host <HOST>] [--port <PORT>] [--unix-socket <PATH>] [--data-dir <DIR>]
-leafwiki --disable-auth [--host <HOST>] [--port <PORT>] [--unix-socket <PATH>] [--data-dir <DIR>]
-leafwiki reset-admin-password
-leafwiki [--data-dir <DIR>] restore-snapshot <path-to-zip>
-leafwiki --help`
+const rootUsageText = `inkrill --jwt-secret <SECRET> --admin-password <PASSWORD> [--host <HOST>] [--port <PORT>] [--unix-socket <PATH>] [--data-dir <DIR>]
+inkrill --disable-auth [--host <HOST>] [--port <PORT>] [--unix-socket <PATH>] [--data-dir <DIR>]
+inkrill reset-admin-password
+inkrill [--data-dir <DIR>] restore-snapshot <path-to-zip>
+inkrill --help`
 
 const rootDescription = `Every option can also be set through the environment variable shown next to it.
 Command line flags win over environment variables, which win over the defaults.
@@ -85,8 +85,8 @@ func newRootCommand() *cli.Command {
 
 func newRootCommandWithConfig(cfg *serverConfig) *cli.Command {
 	return &cli.Command{
-		Name:        "LeafWiki",
-		Usage:       "lightweight selfhosted wiki 🌿",
+		Name:        "inkrill",
+		Usage:       "墨溪 (InkRill), a self-hosted Markdown wiki",
 		UsageText:   rootUsageText,
 		Description: rootDescription,
 		Version:     Version,

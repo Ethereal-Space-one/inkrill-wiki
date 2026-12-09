@@ -205,6 +205,22 @@ describe('settingsSections gating (regression for the pre-registry backup/snapsh
       ).toBe(false)
     }
   })
+
+  it('offers ZIP import only to administrators with authentication enabled', () => {
+    const importer = settingsSections.find(
+      (section) => section.id === 'importer',
+    )!
+    expect(isSectionVisible(importer, baseCtx)).toBe(true)
+    expect(isSectionVisible(importer, { ...baseCtx, role: 'editor' })).toBe(
+      false,
+    )
+    expect(isSectionVisible(importer, { ...baseCtx, role: 'viewer' })).toBe(
+      false,
+    )
+    expect(isSectionVisible(importer, { ...baseCtx, authDisabled: true })).toBe(
+      false,
+    )
+  })
 })
 
 describe('settingsSections paths', () => {

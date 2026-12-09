@@ -38,13 +38,13 @@ func TestRenderShell_ExistingConfig_MatchesPreviousOutput(t *testing.T) {
 		{
 			name:     "defaults without config",
 			template: shellTestTemplate,
-			want:     `<head><link rel="icon" href="/favicon.svg"><meta name="base-path" content=""><title>LeafWiki</title><script src="/static/a.js"></script></head><body><div id="root"></div></body>`,
+			want:     `<head><link rel="icon" href="/favicon.svg"><meta name="base-path" content=""><title>墨溪</title><script src="/static/a.js"></script></head><body><div id="root"></div></body>`,
 		},
 		{
-			name:     "empty site name falls back to LeafWiki",
+			name:     "empty site name falls back to 墨溪",
 			template: shellTestTemplate,
 			cfg:      wikihttp.FrontendConfig{GetSiteName: siteName("")},
-			want:     `<head><link rel="icon" href="/favicon.svg"><meta name="base-path" content=""><title>LeafWiki</title><script src="/static/a.js"></script></head><body><div id="root"></div></body>`,
+			want:     `<head><link rel="icon" href="/favicon.svg"><meta name="base-path" content=""><title>墨溪</title><script src="/static/a.js"></script></head><body><div id="root"></div></body>`,
 		},
 		{
 			name:     "site name is HTML-escaped",
@@ -57,40 +57,40 @@ func TestRenderShell_ExistingConfig_MatchesPreviousOutput(t *testing.T) {
 			template: shellTestTemplate,
 			cfg:      wikihttp.FrontendConfig{GetFaviconFile: func() string { return "f.png" }},
 			opts:     wikihttp.RouterOptions{BasePath: "/wiki"},
-			want:     `<head><link rel="icon" href="/wiki/branding/f.png"><meta name="base-path" content="/wiki"><title>LeafWiki</title><script src="/wiki/static/a.js"></script></head><body><div id="root"></div></body>`,
+			want:     `<head><link rel="icon" href="/wiki/branding/f.png"><meta name="base-path" content="/wiki"><title>墨溪</title><script src="/wiki/static/a.js"></script></head><body><div id="root"></div></body>`,
 		},
 		{
 			name:     "base path is escaped everywhere, the custom stylesheet tag included",
 			template: shellTestTemplate,
 			opts:     wikihttp.RouterOptions{BasePath: `/w"x`},
 			css:      "/data/custom.css",
-			want:     `<head><link rel="icon" href="/w&#34;x/favicon.svg"><meta name="base-path" content="/w&#34;x"><title>LeafWiki</title><script src="/w&#34;x/static/a.js"></script>  <link rel="stylesheet" href="/w&#34;x/custom.css">` + "\n" + `  </head><body><div id="root"></div></body>`,
+			want:     `<head><link rel="icon" href="/w&#34;x/favicon.svg"><meta name="base-path" content="/w&#34;x"><title>墨溪</title><script src="/w&#34;x/static/a.js"></script>  <link rel="stylesheet" href="/w&#34;x/custom.css">` + "\n" + `  </head><body><div id="root"></div></body>`,
 		},
 		{
 			name:     "custom stylesheet before injected header code",
 			template: shellTestTemplate,
 			opts:     wikihttp.RouterOptions{BasePath: "/wiki", InjectCodeInHeader: `<script>x()</script>`},
 			css:      "/data/custom.css",
-			want:     `<head><link rel="icon" href="/wiki/favicon.svg"><meta name="base-path" content="/wiki"><title>LeafWiki</title><script src="/wiki/static/a.js"></script>  <link rel="stylesheet" href="/wiki/custom.css">` + "\n" + `    <script>x()</script>` + "\n" + `  </head><body><div id="root"></div></body>`,
+			want:     `<head><link rel="icon" href="/wiki/favicon.svg"><meta name="base-path" content="/wiki"><title>墨溪</title><script src="/wiki/static/a.js"></script>  <link rel="stylesheet" href="/wiki/custom.css">` + "\n" + `    <script>x()</script>` + "\n" + `  </head><body><div id="root"></div></body>`,
 		},
 		{
 			name:     "injected header code without stylesheet",
 			template: shellTestTemplate,
 			opts:     wikihttp.RouterOptions{InjectCodeInHeader: `<meta name="x">`},
-			want:     `<head><link rel="icon" href="/favicon.svg"><meta name="base-path" content=""><title>LeafWiki</title><script src="/static/a.js"></script>  <meta name="x">` + "\n" + `  </head><body><div id="root"></div></body>`,
+			want:     `<head><link rel="icon" href="/favicon.svg"><meta name="base-path" content=""><title>墨溪</title><script src="/static/a.js"></script>  <meta name="x">` + "\n" + `  </head><body><div id="root"></div></body>`,
 		},
 		{
 			name:     "whitespace-only header code is ignored",
 			template: shellTestTemplate,
 			opts:     wikihttp.RouterOptions{InjectCodeInHeader: " \n "},
-			want:     `<head><link rel="icon" href="/favicon.svg"><meta name="base-path" content=""><title>LeafWiki</title><script src="/static/a.js"></script></head><body><div id="root"></div></body>`,
+			want:     `<head><link rel="icon" href="/favicon.svg"><meta name="base-path" content=""><title>墨溪</title><script src="/static/a.js"></script></head><body><div id="root"></div></body>`,
 		},
 		{
 			name:     "template without head end tag gets no injection",
 			template: `<title>{{__SITE_NAME__}}</title>`,
 			opts:     wikihttp.RouterOptions{InjectCodeInHeader: `<meta name="x">`},
 			css:      "/data/custom.css",
-			want:     `<title>LeafWiki</title>`,
+			want:     `<title>墨溪</title>`,
 		},
 	}
 	for _, tt := range tests {
@@ -201,7 +201,7 @@ func TestRenderShell_WithContributors_ComposesParts(t *testing.T) {
 				parts(wikihttp.ShellParts{Body: `<p>{{__PAGE_TITLE__}}</p>`}),
 				parts(wikihttp.ShellParts{Body: `<a href="./static/x">x</a>`}),
 			},
-			want: `<head><title>LeafWiki</title></head><body><div id="root"><p>{{__PAGE_TITLE__}}</p><a href="./static/x">x</a></div></body>`,
+			want: `<head><title>墨溪</title></head><body><div id="root"><p>{{__PAGE_TITLE__}}</p><a href="./static/x">x</a></div></body>`,
 		},
 		{
 			name:     "head end tag in body does not attract head injection",
@@ -210,7 +210,7 @@ func TestRenderShell_WithContributors_ComposesParts(t *testing.T) {
 			contributors: []wikihttp.ShellContributor{
 				parts(wikihttp.ShellParts{Body: `<pre>&lt;/head&gt;</head>{{__BASE_PATH__}}</pre>`}),
 			},
-			want: `<head><title>LeafWiki</title>  <meta name="admin">` + "\n" +
+			want: `<head><title>墨溪</title>  <meta name="admin">` + "\n" +
 				`  </head><body><div id="root"><pre>&lt;/head&gt;</head>{{__BASE_PATH__}}</pre></div></body>`,
 		},
 		{
@@ -220,7 +220,7 @@ func TestRenderShell_WithContributors_ComposesParts(t *testing.T) {
 			contributors: []wikihttp.ShellContributor{
 				parts(wikihttp.ShellParts{Head: `<meta content="{{__BASE_PATH__}}{{__PAGE_TITLE__}}"><script src="./static/x.js"></script>`}),
 			},
-			want: `<head><title>LeafWiki</title>  <meta content="{{__BASE_PATH__}}{{__PAGE_TITLE__}}"><script src="./static/x.js"></script>` + "\n" +
+			want: `<head><title>墨溪</title>  <meta content="{{__BASE_PATH__}}{{__PAGE_TITLE__}}"><script src="./static/x.js"></script>` + "\n" +
 				`  </head><body><div id="root"></div></body>`,
 		},
 		{
@@ -232,7 +232,7 @@ func TestRenderShell_WithContributors_ComposesParts(t *testing.T) {
 				parts(wikihttp.ShellParts{Head: `<meta name="a">`}),
 				parts(wikihttp.ShellParts{Head: `<meta name="b">`}),
 			},
-			want: `<head><title>LeafWiki</title>  <meta name="a">` + "\n" +
+			want: `<head><title>墨溪</title>  <meta name="a">` + "\n" +
 				`    <meta name="b">` + "\n" +
 				`    <link rel="stylesheet" href="/custom.css">` + "\n" +
 				`    <script>x()</script>` + "\n" +
@@ -257,7 +257,7 @@ func TestRenderShell_WithContributors_ComposesParts(t *testing.T) {
 				parts(wikihttp.ShellParts{Head: `<script type="application/ld+json">{"d":"</head>"}</script>`}),
 				parts(wikihttp.ShellParts{Head: `<meta name="b">`}),
 			},
-			want: `<head><title>LeafWiki</title>  <script type="application/ld+json">{"d":"</head>"}</script>` + "\n" +
+			want: `<head><title>墨溪</title>  <script type="application/ld+json">{"d":"</head>"}</script>` + "\n" +
 				`    <meta name="b">` + "\n" +
 				`    <!--admin-->` + "\n" +
 				`  </head><body><div id="root"></div></body>`,

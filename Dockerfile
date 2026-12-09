@@ -19,12 +19,12 @@ COPY --from=frontend-build /app/dist ./internal/http/dist
 # -tags nomsgpack drops gin's unused MessagePack codec (~5MB with -trimpath).
 RUN CGO_ENABLED=0 go build -trimpath -tags nomsgpack \
 	-ldflags="-s -w -X github.com/perber/wiki/internal/http.EmbedFrontend=true -X github.com/perber/wiki/internal/http.Environment=production -X main.Version=${APP_VERSION} -X github.com/perber/wiki/internal/wiki/auth.DisableRefreshTokenRateLimit=${DISABLE_REFRESH_TOKEN_RATE_LIMIT}" \
-	-o /out/leafwiki ./cmd/leafwiki
+	-o /out/inkrill ./cmd/leafwiki
 
 # Step 3: Final image (small)
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS final
 WORKDIR /app
-COPY --from=backend-build /out/leafwiki /app/leafwiki
+COPY --from=backend-build /out/inkrill /app/inkrill
 
 COPY ./docker-entrypoint.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
@@ -33,10 +33,11 @@ EXPOSE 8080
 
 RUN mkdir -p /app/data && chmod 777 /app/data
 
-LABEL org.opencontainers.image.title="LeafWiki" \
-      org.opencontainers.image.description="LeafWiki – A fast wiki for people who think in folders, not feeds" \
-      org.opencontainers.image.url="https://demo.leafwiki.com" \
-      org.opencontainers.image.source="https://github.com/perber/leafwiki" \
+COPY LICENSE NOTICE /app/
+
+LABEL org.opencontainers.image.title="InkRill" \
+      org.opencontainers.image.description="InkRill – A self-hosted Markdown wiki" \
+      org.opencontainers.image.source="https://github.com/Ethereal-Space-one/inkrill-wiki" \
       org.opencontainers.image.licenses="MIT"
 
 ENTRYPOINT ["/docker-entrypoint.sh"]

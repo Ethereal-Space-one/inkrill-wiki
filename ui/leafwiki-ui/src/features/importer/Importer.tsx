@@ -290,7 +290,7 @@ export default function Importer() {
                 components={{
                   link: (
                     <a
-                      href="https://github.com/perber/leafwiki/issues"
+                      href="https://github.com/Ethereal-Space-one/inkrill-wiki/issues"
                       target="_blank"
                       rel="noopener noreferrer"
                     />

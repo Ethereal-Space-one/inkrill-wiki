@@ -1,8 +1,8 @@
 #!/bin/bash 
 
 VERSION=""
-PATH_TO_BINARY="/usr/local/bin/leafwiki"
-RELEASE_LINK="https://github.com/perber/leafwiki/"
+PATH_TO_BINARY="/usr/local/bin/inkrill"
+RELEASE_LINK="https://github.com/Ethereal-Space-one/inkrill-wiki/"
 
 ARCH=$(uname -m)
  case "$ARCH" in
@@ -20,13 +20,13 @@ ARCH=$(uname -m)
 
 get_version(){
     if [[ -z "$VERSION" ]]; then
-        LATEST_VERSION=$(curl -s https://api.github.com/repos/perber/leafwiki/releases/latest \
+        LATEST_VERSION=$(curl -s https://api.github.com/repos/Ethereal-Space-one/inkrill-wiki/releases/latest \
         | grep '"tag_name":' \
         | sed -E 's/.*"v([^"]+)".*/\1/')
         VERSION=$LATEST_VERSION
         	
         if [[ -z "$LATEST_VERSION" || "$LATEST_VERSION" == "null" ]]; then
-            echo "Failed to determine the latest LeafWiki version from GitHub." >&2
+            echo "Failed to determine the latest InkRill version from GitHub." >&2
             exit 1
         fi
     fi
@@ -50,8 +50,8 @@ verify_checksum(){
 }
 
 download_binary(){
-    TMP_FILE="/tmp/leafwiki-v${VERSION}-linux-${ARCH}"
-    URL="${RELEASE_LINK}releases/download/v${VERSION}/leafwiki-v${VERSION}-linux-${ARCH}"
+    TMP_FILE="/tmp/inkrill-v${VERSION}-linux-${ARCH}"
+    URL="${RELEASE_LINK}releases/download/v${VERSION}/inkrill-v${VERSION}-linux-${ARCH}"
     wget -O "$TMP_FILE" "$URL" || {
         echo "Download failed. Aborting update." >&2
         exit 1
@@ -85,7 +85,7 @@ fi
 EXIST=$(test -x $PATH_TO_BINARY && echo "true" || echo "false")
 
 if [[ $EXIST == "false" ]]; then
-    echo "leafwiki is not present in /usr/local/bin/"
+    echo "inkrill is not present in /usr/local/bin/"
     exit 1
 fi
 
@@ -94,10 +94,10 @@ get_version
 download_binary
 
 systemctl daemon-reload
-systemctl restart leafwiki
+systemctl restart inkrill
 
 echo "======================================="
-echo "== LeafWiki update completed!        =="
+echo "== InkRill update completed!        =="
 echo "==                                   =="
 printf "== %-33s ==\n" "New Version: $VERSION"
 echo "==                                   =="

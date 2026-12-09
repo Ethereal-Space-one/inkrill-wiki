@@ -58,7 +58,7 @@
     "pathPlaceholder": "docs/wiki",
     "pathHint": "Confirma el contenido de la wiki en este directorio en lugar de en el nivel superior del repositorio — útil cuando el remoto es un monorepo. Déjalo vacío para el nivel superior.",
     "authorName": "Nombre del autor del commit",
-    "authorNamePlaceholder": "Copia de Seguridad de LeafWiki",
+    "authorNamePlaceholder": "Copia de Seguridad de InkRill",
     "authorEmail": "Correo electrónico del autor del commit",
     "authorEmailPlaceholder": "backup@leafwiki.local",
     "intervalMinutes": "Intervalo de sincronización (minutos)",

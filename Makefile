@@ -1,4 +1,4 @@
-BINARY_NAME=leafwiki
+BINARY_NAME=inkrill
 CMD_DIR=./cmd/leafwiki
 VERSION ?= $(shell ./scripts/resolve-version.sh)
 RELEASE_DIR := releases
@@ -160,14 +160,14 @@ $(PLATFORMS):
 		--build-arg GOARCH=$$GOARCH \
 		--build-arg APP_VERSION=$(VERSION) \
 		--build-arg OUTPUT=$(BINARY_NAME) \
-		-t leafwiki-builder-$$GOOS-$$GOARCH . ; \
-	 ID=$$(docker create leafwiki-builder-$$GOOS-$$GOARCH) ; \
+		-t inkrill-builder-$$GOOS-$$GOARCH . ; \
+	 ID=$$(docker create inkrill-builder-$$GOOS-$$GOARCH) ; \
 	 docker cp $$ID:/out/$(BINARY_NAME) $(RELEASE_DIR)/$$OUTPUT ; \
 	 docker rm $$ID ; \
 	 echo "✅ Binary done: $(RELEASE_DIR)/$$OUTPUT" ; \
 	 (cd $(RELEASE_DIR) && sha256sum $$OUTPUT > $$OUTPUT.sha256) ; \
-	 zip -j $(RELEASE_DIR)/$$OUTPUT.zip $(RELEASE_DIR)/$$OUTPUT ; \
-	 tar -czf $(RELEASE_DIR)/$$OUTPUT.tar.gz -C $(RELEASE_DIR) $$OUTPUT ; \
+	 zip -j $(RELEASE_DIR)/$$OUTPUT.zip $(RELEASE_DIR)/$$OUTPUT LICENSE NOTICE ; \
+	 tar -czf $(RELEASE_DIR)/$$OUTPUT.tar.gz -C $(RELEASE_DIR) $$OUTPUT -C .. LICENSE NOTICE ; \
 	 echo "📦 Compressed: zip and tar.gz"
 
 # Build inputs of the production image that don't depend on the platform.
@@ -187,7 +187,7 @@ require-trivy:
 # (.github/workflows/image-scan.yml) and in the release workflow before the
 # push, once per platform.
 SCAN_PLATFORM ?= linux/amd64
-SCAN_TAG ?= leafwiki:scan
+SCAN_TAG ?= inkrill:scan
 scan-image: require-trivy
 	docker buildx build $(IMAGE_BUILD_FLAGS) --platform $(SCAN_PLATFORM) --load --tag $(SCAN_TAG) .
 	trivy image --image-src docker --platform $(SCAN_PLATFORM) $(TRIVY_IMAGE_FLAGS) \
@@ -197,7 +197,7 @@ scan-image: require-trivy
 # a stale local copy with another platform isn't scanned instead). The weekly
 # CI run (.github/workflows/image-scan.yml) calls it twice: once with
 # TRIVY_EXIT_CODE=0 and SARIF output for code scanning, once as the gate.
-SCAN_IMAGE ?= ghcr.io/perber/leafwiki:latest
+SCAN_IMAGE ?= ghcr.io/ethereal-space-one/inkrill-wiki:latest
 TRIVY_EXIT_CODE ?= 1
 TRIVY_EXTRA_FLAGS ?=
 scan-published-image: require-trivy
@@ -211,10 +211,10 @@ ifndef REPO_OWNER
 endif
 	docker buildx build $(IMAGE_BUILD_FLAGS) \
 		--platform linux/amd64,linux/arm64 \
-		--tag ghcr.io/$(REPO_OWNER)/leafwiki:$(VERSION) \
-		--tag ghcr.io/$(REPO_OWNER)/leafwiki:latest \
-		--annotation "index:org.opencontainers.image.title=LeafWiki" \
-		--annotation "index:org.opencontainers.image.description=LeafWiki – A fast wiki for people who think in folders, not feeds" \
+		--tag ghcr.io/$(REPO_OWNER)/inkrill-wiki:$(VERSION) \
+		--tag ghcr.io/$(REPO_OWNER)/inkrill-wiki:latest \
+		--annotation "index:org.opencontainers.image.title=InkRill" \
+		--annotation "index:org.opencontainers.image.description=InkRill – A self-hosted Markdown wiki" \
 		--sbom=true \
 		--provenance=mode=max \
 		--push .
@@ -283,7 +283,7 @@ help:
 	@echo "  make docker-build-publish – Build and push multi-arch Docker image"
 	@echo "  make scan-image           – Build the Docker image for one platform and scan it with Trivy"
 	@echo "                              Optional: SCAN_PLATFORM=linux/arm64 SCAN_TAG=<tag>"
-	@echo "  make scan-published-image – Scan the published image (SCAN_IMAGE, default ghcr.io/perber/leafwiki:latest) with Trivy"
+	@echo "  make scan-published-image – Scan the published image (SCAN_IMAGE, default ghcr.io/ethereal-space-one/inkrill-wiki:latest) with Trivy"
 	@echo "                              Optional: SCAN_PLATFORM, TRIVY_EXIT_CODE, TRIVY_EXTRA_FLAGS"
 	@echo "  make changelog            – Generate changelog"
 

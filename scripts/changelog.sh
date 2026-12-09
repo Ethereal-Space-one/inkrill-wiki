@@ -21,7 +21,7 @@
 #
 # Usage:
 #   ./changelog.sh <previous_tag> <current_tag>
-#   GITHUB_REPOSITORY (owner/repo) sets the compare link; default perber/leafwiki.
+#   GITHUB_REPOSITORY (owner/repo) sets the compare link; default Ethereal-Space-one/inkrill-wiki.
 #
 # Output:
 #   Writes a markdown changelog to 'current_release_changelog.md' in the
@@ -141,7 +141,7 @@ while IFS= read -r commit; do
   esac
 done <<< "$COMMITS"
 
-REPOSITORY="${GITHUB_REPOSITORY:-perber/leafwiki}"
+REPOSITORY="${GITHUB_REPOSITORY:-Ethereal-Space-one/inkrill-wiki}"
 
 # print_section <heading> <entries>
 print_section() {
@@ -169,7 +169,7 @@ OUTFILE="current_release_changelog.md"
   print_section "🔹 Other Changes" "$OTHERS"
   if [[ "$INTERNAL" -gt 0 ]]; then
     if [[ "$INTERNAL" -eq 1 ]]; then noun="change"; else noun="changes"; fi
-    echo "Plus $INTERNAL internal $noun (refactoring, tests, CI, build and developer docs) that don't change how LeafWiki behaves. Full list: [$PREVIOUS_TAG...$CURRENT_TAG](https://github.com/$REPOSITORY/compare/$PREVIOUS_TAG...$CURRENT_TAG)"
+    echo "Plus $INTERNAL internal $noun (refactoring, tests, CI, build and developer docs) that don't change how InkRill behaves. Full list: [$PREVIOUS_TAG...$CURRENT_TAG](https://github.com/$REPOSITORY/compare/$PREVIOUS_TAG...$CURRENT_TAG)"
   fi
 } > "$OUTFILE"
 

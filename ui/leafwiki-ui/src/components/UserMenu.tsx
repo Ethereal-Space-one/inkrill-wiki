@@ -40,7 +40,7 @@ const shortcutsDialogHotkeyLabel = getShortcutDisplayLabel(
 
 export default function UserMenu() {
   const { t } = useTranslation('auth')
-  const supportPageUrl = 'https://leafwiki.com/support/'
+  const upstreamProjectUrl = 'https://github.com/perber/leafwiki'
   const user = useSessionStore((s) => s.user)
   const logout = useSessionStore((s) => s.logout)
   const avatarVersion = useAvatarStore((s) => s.avatarVersion)
@@ -165,12 +165,12 @@ export default function UserMenu() {
               className="text-muted-foreground hover:text-foreground cursor-pointer gap-2"
             >
               <a
-                href={supportPageUrl}
+                href={upstreamProjectUrl}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 <Heart className="size-3.5 shrink-0" />
-                <span>{t('userMenu.supportLeafWiki')}</span>
+                <span>{t('userMenu.upstreamProject')}</span>
               </a>
             </DropdownMenuItem>
           </RoleGuard>

@@ -58,7 +58,7 @@
     "pathPlaceholder": "docs/wiki",
     "pathHint": "Wiki-Inhalte in diesem Verzeichnis statt auf oberster Ebene des Repositorys committen — nützlich, wenn das Remote ein Monorepo ist. Leer lassen für die oberste Ebene.",
     "authorName": "Commit-Autorname",
-    "authorNamePlaceholder": "LeafWiki Backup",
+    "authorNamePlaceholder": "InkRill Backup",
     "authorEmail": "Commit-Autor-E-Mail",
     "authorEmailPlaceholder": "backup@leafwiki.local",
     "intervalMinutes": "Synchronisierungsintervall (Minuten)",

@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	totpIssuer = "LeafWiki"
+	totpIssuer = "InkRill"
 
 	// MinTOTPEncryptionKeyLen is the minimum accepted length, in bytes, for the
 	// operator-supplied key used to encrypt TOTP secrets at rest.

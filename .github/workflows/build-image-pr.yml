@@ -118,7 +118,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           GHCR_TOKEN: ${{ secrets.GHCR_GITHUB_TOKEN }}
         run: |
-          IMAGE="ghcr.io/$OWNER/leafwiki:$VERSION"
+          IMAGE="ghcr.io/$OWNER/inkrill-wiki:$VERSION"
           skopeo copy \
             --dest-creds "$GITHUB_ACTOR:$GHCR_TOKEN" \
             oci-archive:image.tar \

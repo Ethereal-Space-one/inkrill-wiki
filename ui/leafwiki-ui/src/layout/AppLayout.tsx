@@ -247,7 +247,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
           <div className="app-layout__logo-n-title">
             <h2>
-              <Link to="/">
+              <Link to="/" aria-label={siteName}>
                 {logoFile ? (
                   <img
                     src={`${withBasePath(`/branding/${logoFile}`)}?v=${logoVersion}`}
@@ -255,7 +255,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     className="app-layout__logo-image"
                   />
                 ) : (
-                  <span className="app-layout__logo-emoji">🌿</span>
+                  <img
+                    src={withBasePath('/favicon.svg')}
+                    alt=""
+                    className="app-layout__logo-image"
+                  />
                 )}{' '}
                 <span className="app-layout__site-name max-md:hidden">
                   {siteName}

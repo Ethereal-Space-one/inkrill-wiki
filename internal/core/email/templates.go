@@ -23,13 +23,13 @@ var (
 )
 
 const passwordResetHTMLSource = `<p>Hello,</p>
-<p>We received a request to reset your LeafWiki password. Click the link below to choose a new one:</p>
+<p>We received a request to reset your InkRill password. Click the link below to choose a new one:</p>
 <p><a href="{{.Link}}">{{.Link}}</a></p>
 <p>This link expires in 1 hour. If you didn't request this, you can safely ignore this email.</p>`
 
 const passwordResetTextSource = `Hello,
 
-We received a request to reset your LeafWiki password. Open the link below to choose a new one:
+We received a request to reset your InkRill password. Open the link below to choose a new one:
 
 {{.Link}}
 
@@ -37,13 +37,13 @@ This link expires in 1 hour. If you didn't request this, you can safely ignore t
 `
 
 const inviteHTMLSource = `<p>Hello,</p>
-<p>You've been invited to a LeafWiki instance. Click the link below to set your password and get started:</p>
+<p>You've been invited to a InkRill instance. Click the link below to set your password and get started:</p>
 <p><a href="{{.Link}}">{{.Link}}</a></p>
 <p>This link expires in 7 days.</p>`
 
 const inviteTextSource = `Hello,
 
-You've been invited to a LeafWiki instance. Open the link below to set your password and get started:
+You've been invited to a InkRill instance. Open the link below to set your password and get started:
 
 {{.Link}}
 

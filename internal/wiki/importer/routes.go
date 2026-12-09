@@ -62,11 +62,12 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 	}
 
 	authGroup := ctx.APIAuthGroup(r.authService)
+	authGroup.Use(authmw.RequireAdmin(opts.AuthDisabled))
 
-	authGroup.POST(importPlanRoutePath, authmw.RequireEditorOrAdmin(), r.handleCreatePlan)
-	authGroup.GET(importPlanRoutePath, authmw.RequireEditorOrAdmin(), r.handleGetPlan)
-	authGroup.POST("/import/execute", authmw.RequireEditorOrAdmin(), r.handleExecute)
-	authGroup.DELETE(importPlanRoutePath, authmw.RequireEditorOrAdmin(), r.handleClearPlan)
+	authGroup.POST(importPlanRoutePath, r.handleCreatePlan)
+	authGroup.GET(importPlanRoutePath, r.handleGetPlan)
+	authGroup.POST("/import/execute", r.handleExecute)
+	authGroup.DELETE(importPlanRoutePath, r.handleClearPlan)
 }
 
 // ─── Handlers ───────────────────────────────────────────────────────────────

@@ -173,6 +173,7 @@ export const settingsSections: SettingsSection[] = [
     ns: 'auth',
     icon: Upload,
     roles: ['admin'],
+    isEnabled: (ctx) => !ctx.authDisabled,
     Component: Importer,
   },
   {

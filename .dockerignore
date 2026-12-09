@@ -11,7 +11,7 @@ test-results/
 # Pre-built artefacts that the Dockerfile rebuilds from scratch
 dist/
 releases/
-leafwiki
+inkrill
 internal/http/dist/*
 !internal/http/dist/.gitkeep
 

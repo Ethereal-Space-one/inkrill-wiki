@@ -1,9 +1,6 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - 'v*.*.*'
   workflow_dispatch:
 
 permissions:
@@ -13,6 +10,7 @@ permissions:
 
 jobs:
   release-binaries:
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -60,7 +58,7 @@ jobs:
       - name: Attest release binaries
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: 'releases/leafwiki-${{ github.ref_name }}-*'
+          subject-path: 'releases/inkrill-${{ github.ref_name }}-*'
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -95,7 +93,11 @@ jobs:
         env:
           PREVIOUS: ${{ steps.latest.outputs.tag }}
         run: |
-          make changelog PREVIOUS="$PREVIOUS" CURRENT="$GITHUB_REF_NAME"
+          if [ -n "$PREVIOUS" ]; then
+            make changelog PREVIOUS="$PREVIOUS" CURRENT="$GITHUB_REF_NAME"
+          else
+            git log -1 --format='%B' "$GITHUB_REF_NAME" > current_release_changelog.md
+          fi
           echo "changelog<<EOF" >> $GITHUB_OUTPUT
           cat current_release_changelog.md >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
@@ -107,20 +109,24 @@ jobs:
         if: github.ref_type == 'tag'
         with:
           tag_name: ${{ github.ref_name }}
-          name: LeafWiki ${{ github.ref_name }}
+          name: InkRill ${{ github.ref_name }}
           body: ${{ steps.changelog.outputs.changelog }}
           files: |
-            releases/leafwiki-${{ github.ref_name }}-linux-amd64
-            releases/leafwiki-${{ github.ref_name }}-linux-amd64.sha256
-            releases/leafwiki-${{ github.ref_name }}-linux-386
-            releases/leafwiki-${{ github.ref_name }}-linux-386.sha256
-            releases/leafwiki-${{ github.ref_name }}-linux-arm64
-            releases/leafwiki-${{ github.ref_name }}-linux-arm64.sha256
-            releases/leafwiki-${{ github.ref_name }}-darwin-amd64
-            releases/leafwiki-${{ github.ref_name }}-darwin-amd64.sha256
-            releases/leafwiki-${{ github.ref_name }}-darwin-arm64
-            releases/leafwiki-${{ github.ref_name }}-darwin-arm64.sha256
-            releases/leafwiki-${{ github.ref_name }}-windows-amd64.exe
-            releases/leafwiki-${{ github.ref_name }}-windows-amd64.exe.sha256
+            releases/inkrill-${{ github.ref_name }}-linux-amd64
+            releases/inkrill-${{ github.ref_name }}-linux-amd64.sha256
+            releases/inkrill-${{ github.ref_name }}-linux-386
+            releases/inkrill-${{ github.ref_name }}-linux-386.sha256
+            releases/inkrill-${{ github.ref_name }}-linux-arm64
+            releases/inkrill-${{ github.ref_name }}-linux-arm64.sha256
+            releases/inkrill-${{ github.ref_name }}-darwin-amd64
+            releases/inkrill-${{ github.ref_name }}-darwin-amd64.sha256
+            releases/inkrill-${{ github.ref_name }}-darwin-arm64
+            releases/inkrill-${{ github.ref_name }}-darwin-arm64.sha256
+            releases/inkrill-${{ github.ref_name }}-windows-amd64.exe
+            releases/inkrill-${{ github.ref_name }}-windows-amd64.exe.sha256
+            releases/inkrill-${{ github.ref_name }}-*.tar.gz
+            releases/inkrill-${{ github.ref_name }}-*.zip
+            LICENSE
+            NOTICE
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASES_GITHUB_TOKEN }}

@@ -120,8 +120,8 @@ func TestWiki_RootRedirect_PublicWiki_RedirectsToFirstPage(t *testing.T) {
 		prepare  func(t *testing.T, w *Wiki)
 		want     string
 	}{
-		{name: "root without base path", path: "/", want: "/welcome-to-leafwiki"},
-		{name: "query string on root is dropped like the SPA does", basePath: "/wiki", path: "/wiki/?utm_source=x", want: "/wiki/welcome-to-leafwiki"},
+		{name: "root without base path", path: "/", want: "/welcome-to-inkrill"},
+		{name: "query string on root is dropped like the SPA does", basePath: "/wiki", path: "/wiki/?utm_source=x", want: "/wiki/welcome-to-inkrill"},
 		{
 			name: "first page renamed after boot",
 			path: "/",
@@ -145,14 +145,14 @@ func TestWiki_RootRedirect_PublicWiki_RedirectsToFirstPage(t *testing.T) {
 			},
 			want: "/docs",
 		},
-		{name: "base path with trailing slash", basePath: "/wiki", path: "/wiki/", want: "/wiki/welcome-to-leafwiki"},
-		{name: "base path without trailing slash", basePath: "/wiki", path: "/wiki", want: "/wiki/welcome-to-leafwiki"},
+		{name: "base path with trailing slash", basePath: "/wiki", path: "/wiki/", want: "/wiki/welcome-to-inkrill"},
+		{name: "base path without trailing slash", basePath: "/wiki", path: "/wiki", want: "/wiki/welcome-to-inkrill"},
 		{
 			name:     "forwarded headers have no effect",
 			basePath: "/wiki",
 			path:     "/wiki/",
 			headers:  map[string]string{"X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "http"},
-			want:     "/wiki/welcome-to-leafwiki",
+			want:     "/wiki/welcome-to-inkrill",
 		},
 	}
 	for _, tc := range tests {
@@ -216,7 +216,7 @@ func TestWiki_RootRedirect_NoRedirect(t *testing.T) {
 		path    string
 		prepare func(t *testing.T, w *Wiki)
 	}{
-		{name: "page route", path: "/wiki/welcome-to-leafwiki"},
+		{name: "page route", path: "/wiki/welcome-to-inkrill"},
 		{name: "index.html is not the root", path: "/wiki/index.html"},
 		{
 			name: "empty tree",
@@ -288,12 +288,12 @@ func TestWiki_PageMeta_PublicWiki_AddsMetaTags(t *testing.T) {
 	}{
 		{
 			name:      "without public url: no canonical link",
-			wantTitle: "Setup - LeafWiki",
+			wantTitle: "Setup - 墨溪",
 			wantHead: `<meta name="description" content="How to set it up.">` +
 				`<meta property="og:type" content="website">` +
 				`<meta property="og:title" content="Setup">` +
 				`<meta property="og:description" content="How to set it up.">` +
-				`<meta property="og:site_name" content="LeafWiki">`,
+				`<meta property="og:site_name" content="墨溪">`,
 		},
 		{
 			name:      "with public url, base path and branding site name",
@@ -354,17 +354,17 @@ func TestWiki_PageMeta_ExcerptFallback_UsesPageBody(t *testing.T) {
 func TestWiki_PageMeta_FollowsPublicAccessAtRuntime(t *testing.T) {
 	w, public := newSEOTestWiki(t, "https://wiki.example.com")
 
-	if got := contributeShell(t, w, "", "/welcome-to-leafwiki", nil); !reflect.DeepEqual(got, httpinternal.ShellParts{}) {
+	if got := contributeShell(t, w, "", "/welcome-to-inkrill", nil); !reflect.DeepEqual(got, httpinternal.ShellParts{}) {
 		t.Fatalf("public access off: parts = %+v, want none", got)
 	}
 
 	setPublicAccess(t, public, true)
-	if got := contributeShell(t, w, "", "/welcome-to-leafwiki", nil); got.Title != "Welcome to LeafWiki - LeafWiki" {
+	if got := contributeShell(t, w, "", "/welcome-to-inkrill", nil); got.Title != "欢迎使用墨溪 - 墨溪" {
 		t.Fatalf("after enabling public access: Title = %q", got.Title)
 	}
 
 	setPublicAccess(t, public, false)
-	if got := contributeShell(t, w, "", "/welcome-to-leafwiki", nil); !reflect.DeepEqual(got, httpinternal.ShellParts{}) {
+	if got := contributeShell(t, w, "", "/welcome-to-inkrill", nil); !reflect.DeepEqual(got, httpinternal.ShellParts{}) {
 		t.Fatalf("after disabling public access: parts = %+v, want none", got)
 	}
 }
@@ -405,11 +405,11 @@ func TestWiki_PageMeta_NoPage_AddsOnlyNoindex(t *testing.T) {
 		routePath string
 	}{
 		{name: "unknown page", routePath: "/missing"},
-		{name: "unknown child of a page", routePath: "/welcome-to-leafwiki/missing"},
+		{name: "unknown child of a page", routePath: "/welcome-to-inkrill/missing"},
 		{name: "login", routePath: "/login"},
 		{name: "settings", routePath: "/settings/branding"},
-		{name: "editor", routePath: "/e/welcome-to-leafwiki"},
-		{name: "history", routePath: "/history/welcome-to-leafwiki"},
+		{name: "editor", routePath: "/e/welcome-to-inkrill"},
+		{name: "history", routePath: "/history/welcome-to-inkrill"},
 		{name: "users", routePath: "/users"},
 		{name: "permalink with unknown id", routePath: "/p/unknownid"},
 		{name: "permalink route without id", routePath: "/p/"},
@@ -417,10 +417,10 @@ func TestWiki_PageMeta_NoPage_AddsOnlyNoindex(t *testing.T) {
 		{name: "case variant of a page", routePath: "/Welcome-To-Leafwiki"},
 		{name: "upper case page", routePath: "/WELCOME-TO-LEAFWIKI"},
 		{name: "unicode route", routePath: "/größe/übersicht"},
-		{name: "dot-dot segment", routePath: "/welcome-to-leafwiki/.."},
-		{name: "dot-dot escaping the root", routePath: "/../welcome-to-leafwiki"},
-		{name: "backslash", routePath: `/welcome-to-leafwiki\missing`},
-		{name: "empty segment inside the path", routePath: "/welcome-to-leafwiki//missing"},
+		{name: "dot-dot segment", routePath: "/welcome-to-inkrill/.."},
+		{name: "dot-dot escaping the root", routePath: "/../welcome-to-inkrill"},
+		{name: "backslash", routePath: `/welcome-to-inkrill\missing`},
+		{name: "empty segment inside the path", routePath: "/welcome-to-inkrill//missing"},
 		{name: "markup characters", routePath: `/a"<x>&`},
 		{name: "very long route", routePath: "/" + strings.Repeat("a", 10000)},
 		{name: "very deep route", routePath: strings.Repeat("/a", 500)},
@@ -451,10 +451,10 @@ func TestWiki_PageMeta_TrailingSlash_UsesThePage(t *testing.T) {
 		wantTitle     string
 		wantCanonical string
 	}{
-		{name: "trailing slash", routePath: "/welcome-to-leafwiki/", wantTitle: "Welcome to LeafWiki - LeafWiki", wantCanonical: "https://wiki.example.com/welcome-to-leafwiki"},
-		{name: "several trailing slashes", routePath: "/welcome-to-leafwiki//", wantTitle: "Welcome to LeafWiki - LeafWiki", wantCanonical: "https://wiki.example.com/welcome-to-leafwiki"},
-		{name: "nested page", routePath: "/docs/setup/", wantTitle: "Setup - LeafWiki", wantCanonical: "https://wiki.example.com/docs/setup"},
-		{name: "section", routePath: "/docs/", wantTitle: "Docs - LeafWiki", wantCanonical: "https://wiki.example.com/docs"},
+		{name: "trailing slash", routePath: "/welcome-to-inkrill/", wantTitle: "欢迎使用墨溪 - 墨溪", wantCanonical: "https://wiki.example.com/welcome-to-inkrill"},
+		{name: "several trailing slashes", routePath: "/welcome-to-inkrill//", wantTitle: "欢迎使用墨溪 - 墨溪", wantCanonical: "https://wiki.example.com/welcome-to-inkrill"},
+		{name: "nested page", routePath: "/docs/setup/", wantTitle: "Setup - 墨溪", wantCanonical: "https://wiki.example.com/docs/setup"},
+		{name: "section", routePath: "/docs/", wantTitle: "Docs - 墨溪", wantCanonical: "https://wiki.example.com/docs"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -496,7 +496,7 @@ func TestWiki_PageMeta_ExistingPage_NeverNoindex(t *testing.T) {
 		basePath  string
 		routePath string
 	}{
-		{name: "welcome page", routePath: "/welcome-to-leafwiki"},
+		{name: "welcome page", routePath: "/welcome-to-inkrill"},
 		{name: "section", routePath: "/docs"},
 		{name: "page in a section, unicode title", routePath: "/docs/groesse"},
 		{name: "deep section", routePath: deep},
@@ -679,8 +679,8 @@ func TestWiki_PageMeta_Permalink_CanonicalFollowsThePage(t *testing.T) {
 	if got := canonical("/p/" + page.ID + "/setup"); got != "https://wiki.example.com/guide/setup" {
 		t.Errorf("after the move: canonical = %q, want https://wiki.example.com/guide/setup", got)
 	}
-	if got := contributeShell(t, w, "", "/p/"+page.ID, nil).Title; got != "Setup - LeafWiki" {
-		t.Errorf("after the move: Title = %q, want Setup - LeafWiki", got)
+	if got := contributeShell(t, w, "", "/p/"+page.ID, nil).Title; got != "Setup - 墨溪" {
+		t.Errorf("after the move: Title = %q, want Setup - 墨溪", got)
 	}
 }
 
@@ -692,7 +692,7 @@ func TestWiki_PageMeta_Permalink_ServedInTheShell(t *testing.T) {
 	setPublicAccess(t, public, true)
 	id := w.tree.GetTree().Children[0].ID
 	path := "/wiki/p/" + id + "/old-slug"
-	wantLink := `<link rel="canonical" href="https://wiki.example.com/wiki/welcome-to-leafwiki">`
+	wantLink := `<link rel="canonical" href="https://wiki.example.com/wiki/welcome-to-inkrill">`
 
 	for _, accept := range []string{"", "text/markdown"} {
 		rec := serveAccept(router, http.MethodGet, path, accept, nil)
@@ -723,7 +723,7 @@ func TestWiki_PageMeta_Permalink_TargetNode(t *testing.T) {
 				section := createPageForTest(t, w, SYSTEM_USER_ID, nil, "Docs", "docs", &sectionKind)
 				return "/p/" + section.ID
 			},
-			wantTitle: "Docs - LeafWiki", wantCanonical: "https://wiki.example.com/docs",
+			wantTitle: "Docs - 墨溪", wantCanonical: "https://wiki.example.com/docs",
 		},
 		{
 			name: "nested page with a unicode title",
@@ -732,7 +732,7 @@ func TestWiki_PageMeta_Permalink_TargetNode(t *testing.T) {
 				page := createPageForTest(t, w, SYSTEM_USER_ID, &section.ID, "Größe", "groesse", pageNodeKind())
 				return "/p/" + page.ID + "/stale"
 			},
-			wantTitle: "Größe - LeafWiki", wantCanonical: "https://wiki.example.com/docs/groesse",
+			wantTitle: "Größe - 墨溪", wantCanonical: "https://wiki.example.com/docs/groesse",
 		},
 		{
 			name: "renamed slug",
@@ -741,7 +741,7 @@ func TestWiki_PageMeta_Permalink_TargetNode(t *testing.T) {
 				updatePageForTest(t, w, SYSTEM_USER_ID, page.ID, "Install", "install", nil, nil)
 				return "/p/" + page.ID + "/setup"
 			},
-			wantTitle: "Install - LeafWiki", wantCanonical: "https://wiki.example.com/install",
+			wantTitle: "Install - 墨溪", wantCanonical: "https://wiki.example.com/install",
 		},
 		{
 			name: "deleted page",
@@ -765,7 +765,7 @@ func TestWiki_PageMeta_Permalink_TargetNode(t *testing.T) {
 				writeLegacyPagesForTest(t, w, map[string]string{"p.md": "# P"})
 				return "/p"
 			},
-			wantTitle: "P - LeafWiki", wantCanonical: "https://wiki.example.com/p",
+			wantTitle: "P - 墨溪", wantCanonical: "https://wiki.example.com/p",
 		},
 		{
 			// /p/a/b is the permalink "a" with slug "b" in the SPA too.
@@ -783,11 +783,11 @@ func TestWiki_PageMeta_Permalink_TargetNode(t *testing.T) {
 				})
 				return "/p/a/b/c"
 			},
-			wantTitle: "C - LeafWiki", wantCanonical: "https://wiki.example.com/p/a/b/c",
+			wantTitle: "C - 墨溪", wantCanonical: "https://wiki.example.com/p/a/b/c",
 		},
 		{
 			name:    "id with path characters",
-			prepare: func(t *testing.T, w *Wiki) string { return "/p/../welcome-to-leafwiki" },
+			prepare: func(t *testing.T, w *Wiki) string { return "/p/../welcome-to-inkrill" },
 		},
 	}
 	for _, tc := range tests {
@@ -848,7 +848,7 @@ func TestWiki_PageMeta_Permalink_IgnoresRequestHostHeaders(t *testing.T) {
 		router.ServeHTTP(rec, req)
 
 		body := rec.Body.String()
-		if rec.Code != http.StatusOK || !strings.Contains(body, `<meta property="og:title" content="Welcome to LeafWiki">`) {
+		if rec.Code != http.StatusOK || !strings.Contains(body, `<meta property="og:title" content="欢迎使用墨溪">`) {
 			t.Fatalf("public url %q: got %d without the page meta", publicURL, rec.Code)
 		}
 		if strings.Contains(body, "evil") {
@@ -872,7 +872,7 @@ func TestWiki_PageMeta_Permalink_EncodedSlash(t *testing.T) {
 
 	rec := serveGET(router, "/p/"+id+"%2Fx", nil)
 
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<link rel="canonical" href="https://wiki.example.com/welcome-to-leafwiki">`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<link rel="canonical" href="https://wiki.example.com/welcome-to-inkrill">`) {
 		t.Fatalf("got %d, want the shell with the target page canonical", rec.Code)
 	}
 }
@@ -930,7 +930,7 @@ func TestWiki_PageMeta_Noindex_OnRealRouter(t *testing.T) {
 		{name: "unknown page", public: true, path: "/wiki/missing", wantNoindex: true},
 		{name: "unknown page, Markdown requested", public: true, path: "/wiki/missing", accept: "text/markdown", wantNoindex: true},
 		{name: "unknown permalink", public: true, path: "/wiki/p/unknownid", wantNoindex: true},
-		{name: "page", public: true, path: "/wiki/welcome-to-leafwiki"},
+		{name: "page", public: true, path: "/wiki/welcome-to-inkrill"},
 		{name: "valid permalink", public: true, path: "/wiki/p/<id>/stale"},
 		{name: "empty wiki root", public: true, emptyWiki: true, path: "/wiki/"},
 		{name: "private wiki, login", path: "/wiki/login"},
@@ -979,7 +979,7 @@ func TestWiki_Head_MatchesGetOnRealRouter(t *testing.T) {
 	t.Cleanup(func() { httpinternal.EmbedFrontend = old })
 	w, public, router := newSEOTestRouter(t, "/wiki")
 	setPublicAccess(t, public, true)
-	if rec := serveGET(router, "/wiki/welcome-to-leafwiki", nil); !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
+	if rec := serveGET(router, "/wiki/welcome-to-inkrill", nil); !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
 		t.Skip("requires built frontend (make ui)")
 	}
 
@@ -993,8 +993,8 @@ func TestWiki_Head_MatchesGetOnRealRouter(t *testing.T) {
 	}{
 		{name: "root, public", public: true, path: "/wiki/", sameAsGet: true},
 		{name: "root, private", public: false, path: "/wiki/", sameAsGet: true},
-		{name: "page, public", public: true, path: "/wiki/welcome-to-leafwiki", sameAsGet: true},
-		{name: "page, private", public: false, path: "/wiki/welcome-to-leafwiki", sameAsGet: true},
+		{name: "page, public", public: true, path: "/wiki/welcome-to-inkrill", sameAsGet: true},
+		{name: "page, private", public: false, path: "/wiki/welcome-to-inkrill", sameAsGet: true},
 		{name: "SPA route", public: true, path: "/wiki/settings/branding", sameAsGet: true},
 		{name: "unknown page, public", public: true, path: "/wiki/missing", sameAsGet: true},
 		{name: "permalink, public", public: true, path: "/wiki/p/" + w.tree.GetTree().Children[0].ID + "/stale", sameAsGet: true},
@@ -1069,7 +1069,7 @@ func TestWiki_RobotsAndSitemap_FollowPublicAccessAtRuntime(t *testing.T) {
 		{
 			name: "sitemap.xml, public", public: true, path: "/wiki/sitemap.xml", wantStatus: http.StatusOK, wantType: "application/xml; charset=utf-8",
 			wantContain: []string{
-				"<loc>https://wiki.example.com/wiki/welcome-to-leafwiki</loc>",
+				"<loc>https://wiki.example.com/wiki/welcome-to-inkrill</loc>",
 				"<loc>https://wiki.example.com/wiki/docs</loc>",
 				"<loc>https://wiki.example.com/wiki/docs/setup</loc>",
 				"<lastmod>",
@@ -1373,7 +1373,7 @@ func TestWiki_PageMarkdown_NotAPageOrPrivate_ServesNoMarkdown(t *testing.T) {
 		{name: "unknown page declines with Vary", public: true, path: "/wiki/missing", wantVary: true},
 		{name: "SPA route declines with Vary", public: true, path: "/wiki/settings/branding", wantVary: true},
 		{name: "permalink route is not resolved", public: true, path: "/wiki/p/someid", wantVary: true},
-		{name: "private wiki: no Vary", public: false, path: "/wiki/welcome-to-leafwiki", wantVary: false},
+		{name: "private wiki: no Vary", public: false, path: "/wiki/welcome-to-inkrill", wantVary: false},
 	}
 	_, public, router := newSEOTestRouter(t, "/wiki")
 	for _, tc := range tests {
@@ -1398,7 +1398,7 @@ func TestWiki_PageMarkdown_Root_StillRedirects(t *testing.T) {
 
 	rec := serveMarkdown(router, http.MethodGet, "/wiki/")
 
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/wiki/welcome-to-leafwiki" {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/wiki/welcome-to-inkrill" {
 		t.Fatalf("status = %d, Location = %q; want 302 to the first page", rec.Code, rec.Header().Get("Location"))
 	}
 }
@@ -1406,7 +1406,7 @@ func TestWiki_PageMarkdown_Root_StillRedirects(t *testing.T) {
 func TestWiki_PageMarkdown_FollowsPublicAccessAtRuntime(t *testing.T) {
 	_, public, router := newSEOTestRouter(t, "")
 	isMarkdown := func() bool {
-		return serveMarkdown(router, http.MethodGet, "/welcome-to-leafwiki").Header().Get("Content-Type") == "text/markdown; charset=utf-8"
+		return serveMarkdown(router, http.MethodGet, "/welcome-to-inkrill").Header().Get("Content-Type") == "text/markdown; charset=utf-8"
 	}
 
 	if isMarkdown() {
@@ -1430,7 +1430,7 @@ func useEmbeddedFrontend(t *testing.T) {
 	httpinternal.EmbedFrontend = "true"
 	t.Cleanup(func() { httpinternal.EmbedFrontend = old })
 	_, _, router := newSEOTestRouter(t, "")
-	if rec := serveGET(router, "/welcome-to-leafwiki", nil); !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
+	if rec := serveGET(router, "/welcome-to-inkrill", nil); !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") {
 		t.Skip("requires built frontend (make ui)")
 	}
 }
@@ -1541,18 +1541,18 @@ func TestWiki_PageMarkdown_NotAPageOrNotPreferred_ServesTheShell(t *testing.T) {
 		wantShell bool // 200 text/html; otherwise only "not markdown"
 		wantVary  bool
 	}{
-		{name: "browser Accept on a page", public: true, path: "/wiki/welcome-to-leafwiki", accept: "text/html,application/xhtml+xml,*/*;q=0.8", wantShell: true, wantVary: true},
-		{name: "html weighted higher", public: true, path: "/wiki/welcome-to-leafwiki", accept: "text/html,text/markdown;q=0.9", wantShell: true, wantVary: true},
-		{name: "no Accept header", public: true, path: "/wiki/welcome-to-leafwiki", wantShell: true, wantVary: true},
-		{name: "double slash", public: true, path: "/wiki//welcome-to-leafwiki", accept: "text/markdown"},
-		{name: "dot-dot segment", public: true, path: "/wiki/x/../welcome-to-leafwiki", accept: "text/markdown"},
-		{name: "percent-encoded dot-dot", public: true, path: "/wiki/%2e%2e/welcome-to-leafwiki", accept: "text/markdown"},
-		{name: "backslash", public: true, path: `/wiki/x\welcome-to-leafwiki`, accept: "text/markdown"},
+		{name: "browser Accept on a page", public: true, path: "/wiki/welcome-to-inkrill", accept: "text/html,application/xhtml+xml,*/*;q=0.8", wantShell: true, wantVary: true},
+		{name: "html weighted higher", public: true, path: "/wiki/welcome-to-inkrill", accept: "text/html,text/markdown;q=0.9", wantShell: true, wantVary: true},
+		{name: "no Accept header", public: true, path: "/wiki/welcome-to-inkrill", wantShell: true, wantVary: true},
+		{name: "double slash", public: true, path: "/wiki//welcome-to-inkrill", accept: "text/markdown"},
+		{name: "dot-dot segment", public: true, path: "/wiki/x/../welcome-to-inkrill", accept: "text/markdown"},
+		{name: "percent-encoded dot-dot", public: true, path: "/wiki/%2e%2e/welcome-to-inkrill", accept: "text/markdown"},
+		{name: "backslash", public: true, path: `/wiki/x\welcome-to-inkrill`, accept: "text/markdown"},
 		{name: "upper-case slug is a different route", public: true, path: "/wiki/Welcome-To-Leafwiki", accept: "text/markdown", wantShell: true, wantVary: true},
-		{name: "outside the base path", public: true, path: "/welcome-to-leafwiki", accept: "text/markdown"},
-		{name: "base path prefix without separator", public: true, path: "/wikiwelcome-to-leafwiki", accept: "text/markdown"},
+		{name: "outside the base path", public: true, path: "/welcome-to-inkrill", accept: "text/markdown"},
+		{name: "base path prefix without separator", public: true, path: "/wikiwelcome-to-inkrill", accept: "text/markdown"},
 		{name: "login route", public: true, path: "/wiki/login", accept: "text/markdown", wantShell: true, wantVary: true},
-		{name: "private wiki", public: false, path: "/wiki/welcome-to-leafwiki", accept: "text/markdown", wantShell: true},
+		{name: "private wiki", public: false, path: "/wiki/welcome-to-inkrill", accept: "text/markdown", wantShell: true},
 		{name: "private wiki, unknown route", public: false, path: "/wiki/missing", accept: "text/markdown", wantShell: true},
 	}
 	_, public, router := newSEOTestRouter(t, "/wiki")

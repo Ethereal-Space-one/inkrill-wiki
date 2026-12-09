@@ -488,7 +488,7 @@ func runServer(
 
 	if unixSocket == "" {
 		listenAddr := host + ":" + port
-		slog.Default().Info("Starting LeafWiki", "address", listenAddr, "data_dir", dataDir)
+		slog.Default().Info("Starting InkRill", "address", listenAddr, "data_dir", dataDir)
 		listener, err := net.Listen("tcp", listenAddr)
 		if err != nil {
 			return err
@@ -508,7 +508,7 @@ func runServer(
 	defer cleanup()
 
 	slog.Default().Info(
-		"Starting LeafWiki",
+		"Starting InkRill",
 		"unix_socket", unixSocket,
 		"data_dir", dataDir,
 		"host_port_overridden", true,

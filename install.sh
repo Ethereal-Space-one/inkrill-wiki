@@ -10,12 +10,12 @@ VERSION=""
 JWT_SECRET=""
 ADMIN_PASSWORD=""
 ENV_FILE=".env"
-ENV_FILE_PATH="/etc/leafwiki/.env"
+ENV_FILE_PATH="/etc/inkrill/.env"
 ENABLE_LINK_REFACTORING="false"
-ENABLE_REVISION="false"
+ENABLE_REVISION="true"
 MAX_REVISION_HISTORY="100"
-RELEASE_LINK="https://github.com/perber/leafwiki/"
-PATH_TO_BINARY="/usr/local/bin/leafwiki"
+RELEASE_LINK="https://github.com/Ethereal-Space-one/inkrill-wiki/"
+PATH_TO_BINARY="/usr/local/bin/inkrill"
 
 
 # Usage function
@@ -78,7 +78,7 @@ validate_version(){
 
 get_version(){
     if [[ -z "$VERSION" ]]; then
-        LATEST_VERSION=$(curl -s https://api.github.com/repos/perber/leafwiki/releases/latest \
+        LATEST_VERSION=$(curl -s https://api.github.com/repos/Ethereal-Space-one/inkrill-wiki/releases/latest \
         | grep '"tag_name":' \
         | sed -E 's/.*"v([^"]+)".*/\1/')
         VERSION=$LATEST_VERSION
@@ -104,7 +104,7 @@ verify_checksum(){
 }
 
 download_binary(){
-    local name="leafwiki-v${VERSION}-linux-${ARCH}"
+    local name="inkrill-v${VERSION}-linux-${ARCH}"
     local url="${RELEASE_LINK}releases/download/v${VERSION}/${name}"
     wget -O "$name" "$url" || exit 1
     if ! verify_checksum "$name" "$url"; then
@@ -192,7 +192,7 @@ if [[ "$INTERACTIVE" == 0 ]]; then
     ADMIN_PASSWORD="${LEAFWIKI_ADMIN_PASSWORD:-$ADMIN_PASSWORD}"
     ALLOW_INSECURE=${LEAFWIKI_ALLOW_INSECURE:-false}
     DISABLE_AUTH=${LEAFWIKI_DISABLE_AUTH:-false}
-    ENABLE_REVISION=${LEAFWIKI_ENABLE_REVISION:-false}
+    ENABLE_REVISION=${LEAFWIKI_ENABLE_REVISION:-true}
     MAX_REVISION_HISTORY=${LEAFWIKI_MAX_REVISION_HISTORY:-"100"}
     ENABLE_LINK_REFACTORING=${LEAFWIKI_ENABLE_LINK_REFACTOR:-false}
 
@@ -213,7 +213,7 @@ else
     echo ""
                                     
     echo "========================================"
-    echo "   LeafWiki â€” Installer"
+    echo "   InkRill Installer"
     echo "========================================"
     echo ""
     echo ""
@@ -240,8 +240,8 @@ else
         DATA_DIR="$RESPONSE_DATA_DIR"
     fi
 
-    read -rp "Do you want to enable revision history? (default: n) y/N: " RESPONSE_REVISION
-    if [[ $RESPONSE_REVISION == "y" || $RESPONSE_REVISION == "Y" ]]; then
+    read -rp "Enable revision history? Y/n: " RESPONSE_REVISION
+    if [[ -z "$RESPONSE_REVISION" || $RESPONSE_REVISION == "y" || $RESPONSE_REVISION == "Y" ]]; then
 
         ENABLE_REVISION="true"
 
@@ -289,7 +289,7 @@ mkdir -p "$DATA_DIR"
 RUN_USER="${SUDO_USER:-$USER}"
 chown -R "$RUN_USER:$RUN_USER" "$DATA_DIR"
 echo "[Unit]
-Description=LeafWiki
+Description=InkRill
 After=network.target
 
 [Service]
@@ -300,17 +300,17 @@ Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target
-" > /etc/systemd/system/leafwiki.service
+" > /etc/systemd/system/inkrill.service
 
-systemctl enable leafwiki
-systemctl start leafwiki
-IS_ACTIVE=$(systemctl is-active leafwiki)
+systemctl enable inkrill
+systemctl start inkrill
+IS_ACTIVE=$(systemctl is-active inkrill)
 if [[ "$IS_ACTIVE" == "failed" ]]; then
     echo "Installation failed: "
-    systemctl status leafwiki
+    systemctl status inkrill
 else
     echo "======================================="
-    echo "== LeafWiki installation completed!  =="
+    echo "== InkRill installation completed!  =="
     echo "==                                   =="
     printf "== %-33s ==\n" "Host: $HOST"
     printf "== %-33s ==\n" "Port: $PORT"

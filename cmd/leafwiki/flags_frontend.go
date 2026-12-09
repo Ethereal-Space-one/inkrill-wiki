@@ -74,6 +74,7 @@ func (o *frontendOptions) Flags() []cli.Flag {
 			Destination: &o.enableRevision,
 			Category:    catFeatures,
 			Usage:       "enable the revision / page history feature",
+			Value:       true,
 			Sources:     envBoolVars("LEAFWIKI_ENABLE_REVISION"),
 		},
 		&cli.BoolFlag{
@@ -81,6 +82,7 @@ func (o *frontendOptions) Flags() []cli.Flag {
 			Destination: &o.enableVisualEditor,
 			Category:    catFeatures,
 			Usage:       "offer visual editing alongside the Markdown editor",
+			Value:       true,
 			Sources:     envBoolVars("LEAFWIKI_ENABLE_VISUAL_EDITOR"),
 		},
 		&cli.BoolFlag{
@@ -117,9 +119,8 @@ func (o *frontendOptions) Flags() []cli.Flag {
 			Destination: &o.revisionCoalesceWindow,
 			Category:    catRevisions,
 			Usage:       "coalesce rapid successive saves by the same author (e.g. 5m); 0 = disabled",
-			Value:       5 * time.Minute,
 			Sources:     envVars("LEAFWIKI_REVISION_COALESCE_WINDOW"),
-			DefaultText: "5m",
+			DefaultText: "0",
 		},
 	}
 }

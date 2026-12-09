@@ -58,7 +58,7 @@
     "pathPlaceholder": "docs/wiki",
     "pathHint": "将 Wiki 内容提交到此目录而非仓库根目录——远端是 monorepo 时很有用。留空则为根目录。",
     "authorName": "提交作者名",
-    "authorNamePlaceholder": "LeafWiki Backup",
+    "authorNamePlaceholder": "墨溪 Backup",
     "authorEmail": "提交作者邮箱",
     "authorEmailPlaceholder": "backup@leafwiki.local",
     "intervalMinutes": "同步间隔（分钟）",

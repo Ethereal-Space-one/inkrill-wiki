@@ -64,7 +64,7 @@ test('config error shows allow-insecure message instead of object text', async (
         error: {
           code: 'auth_cookie_failed',
           message:
-            'HTTPS is required for auth cookies. Use HTTPS or start LeafWiki with --allow-insecure for trusted plain HTTP setups.',
+            'HTTPS is required for auth cookies. Use HTTPS or start InkRill with --allow-insecure for trusted plain HTTP setups.',
           template: 'https required for auth cookies use allow insecure',
         },
       }),
@@ -77,7 +77,7 @@ test('config error shows allow-insecure message instead of object text', async (
   await expect(page.getByText(/--allow-insecure/, { exact: false })).toBeVisible();
   await expect(
     page.getByText(
-      'HTTPS is required for auth cookies. Use HTTPS or start LeafWiki with --allow-insecure for trusted plain HTTP setups.',
+      'HTTPS is required for auth cookies. Use HTTPS or start InkRill with --allow-insecure for trusted plain HTTP setups.',
     ),
   ).toBeVisible();
   await expect(page.getByText('[object Object]')).toHaveCount(0);

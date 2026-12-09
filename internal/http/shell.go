@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/perber/wiki/internal/branding"
 )
 
 // The SPA shell is the HTML document served for every GET or HEAD that no
@@ -45,7 +46,7 @@ import (
 //     once needed, not in a responder that re-renders the shell.
 
 // DefaultSiteName is the shell's site name when branding has none configured.
-const DefaultSiteName = "LeafWiki"
+const DefaultSiteName = branding.DefaultSiteName
 
 // ShellRequest describes the request the shell is rendered for.
 type ShellRequest struct {

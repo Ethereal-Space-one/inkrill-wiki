@@ -119,7 +119,7 @@ func TestAPIDocs_Metadata_DescribesExperimentalAPI(t *testing.T) {
 		t.Errorf("swagger = %q, want 2.0", got)
 	}
 	info := docObject(t, doc, "info")
-	if got := docString(info, "title"); got != "LeafWiki API" {
+	if got := docString(info, "title"); got != "InkRill API" {
 		t.Errorf("info.title = %q", got)
 	}
 	if got := docString(info, "version"); got != "0.x" {

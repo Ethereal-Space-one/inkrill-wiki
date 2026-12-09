@@ -509,10 +509,6 @@
     @apply inline-block h-auto max-h-9 w-auto max-w-32 object-contain align-middle max-sm:max-w-24;
   }
 
-  .app-layout__logo-emoji {
-    @apply text-xl;
-  }
-
   .app-layout__editor-title-bar-container {
     @apply flex min-h-full flex-1 items-center justify-center px-2;
   }
@@ -2586,7 +2582,11 @@
     }
   }
 
-  ol > li[data-ordered-number*='.']:not(.task-list-item, .visual-editor__task)::marker {
+  ol
+    > li[data-ordered-number*='.']:not(
+      .task-list-item,
+      .visual-editor__task
+    )::marker {
     content: attr(data-ordered-number) '.\00a0';
     font-variant-numeric: tabular-nums;
   }

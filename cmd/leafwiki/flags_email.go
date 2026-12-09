@@ -71,7 +71,7 @@ func (o *emailOptions) Flags() []cli.Flag {
 			Destination: &o.smtpFromName,
 			Category:    catEmail,
 			Usage:       "From display name for outgoing email",
-			Value:       "LeafWiki",
+			Value:       "墨溪",
 			Sources:     envVars("LEAFWIKI_SMTP_FROM_NAME"),
 			Config:      trimmed,
 		},

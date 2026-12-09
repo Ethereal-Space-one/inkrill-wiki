@@ -92,19 +92,19 @@ func TestGetPageMetaUseCase_Page_BuildsMeta(t *testing.T) {
 			name:      "empty site name falls back to the default",
 			page:      seo.Page{Title: "Setup", Body: "Install it."},
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", Description: "Install it."},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", Description: "Install it."},
 		},
 		{
 			name:      "description property wins over the body",
 			page:      seo.Page{Title: "Setup", Body: "Install it.", Properties: map[string]string{"description": "How to set it up."}},
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", Description: "How to set it up."},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", Description: "How to set it up."},
 		},
 		{
 			name:      "description property under the cap is used in full, whitespace collapsed",
 			page:      seo.Page{Title: "Setup", Properties: map[string]string{"description": "  " + strings.Repeat("word ", 60) + "\n\t end  "}},
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", Description: strings.Repeat("word ", 60) + "end"},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", Description: strings.Repeat("word ", 60) + "end"},
 		},
 		{
 			// Capped at 2 x excerpt.MaxRunes, cut like an excerpt: at a word
@@ -112,31 +112,31 @@ func TestGetPageMetaUseCase_Page_BuildsMeta(t *testing.T) {
 			name:      "long description property is capped at a word boundary",
 			page:      seo.Page{Title: "Setup", Properties: map[string]string{"description": longBody}},
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", Description: strings.TrimSpace(strings.Repeat("word ", 71)) + "..."},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", Description: strings.TrimSpace(strings.Repeat("word ", 71)) + "..."},
 		},
 		{
 			name:      "description property cap counts runes, not bytes",
 			page:      seo.Page{Title: "Setup", Properties: map[string]string{"description": strings.Repeat("ö", 400)}},
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", Description: strings.Repeat("ö", 360) + "..."},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", Description: strings.Repeat("ö", 360) + "..."},
 		},
 		{
 			name:      "blank description property falls back to the excerpt",
 			page:      seo.Page{Title: "Setup", Body: "# Setup\n\nInstall **it**.", Properties: map[string]string{"description": " \n "}},
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", Description: "Setup Install it."},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", Description: "Setup Install it."},
 		},
 		{
 			name:      "only the exact key description counts",
 			page:      seo.Page{Title: "Setup", Body: "Install it.", Properties: map[string]string{"Description": "x", "summary": "y"}},
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", Description: "Install it."},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", Description: "Install it."},
 		},
 		{
 			name:      "excerpt is truncated like list excerpts",
 			page:      seo.Page{Title: "Setup", Body: longBody},
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", Description: strings.TrimSpace(strings.Repeat("word ", 35)) + "..."},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", Description: strings.TrimSpace(strings.Repeat("word ", 35)) + "..."},
 		},
 		{
 			// The excerpt helper returns HTML-escaped text; the description is
@@ -144,20 +144,20 @@ func TestGetPageMetaUseCase_Page_BuildsMeta(t *testing.T) {
 			name:      "excerpt is plain text, not HTML-escaped",
 			page:      seo.Page{Title: "Setup", Body: "Fish & chips <3 \"quoted\" it's"},
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", Description: `Fish & chips <3 "quoted" it's`},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", Description: `Fish & chips <3 "quoted" it's`},
 		},
 		{
 			name:      "empty body gives no description",
 			page:      seo.Page{Title: "Setup"},
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki"},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪"},
 		},
 		{
 			name:      "canonical url from public url and route path",
 			page:      seo.Page{Title: "Setup"},
 			publicURL: "https://wiki.example.com",
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", CanonicalURL: "https://wiki.example.com/docs/setup"},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", CanonicalURL: "https://wiki.example.com/docs/setup"},
 		},
 		{
 			name:      "canonical url includes the base path once",
@@ -165,7 +165,7 @@ func TestGetPageMetaUseCase_Page_BuildsMeta(t *testing.T) {
 			publicURL: "https://wiki.example.com/wiki/",
 			basePath:  "/wiki",
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", CanonicalURL: "https://wiki.example.com/wiki/docs/setup"},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", CanonicalURL: "https://wiki.example.com/wiki/docs/setup"},
 		},
 		{
 			name:      "canonical url takes only the origin of the public url",
@@ -173,21 +173,21 @@ func TestGetPageMetaUseCase_Page_BuildsMeta(t *testing.T) {
 			publicURL: "http://wiki.example.com:8080/other?x=1#f",
 			basePath:  "/wiki",
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", CanonicalURL: "http://wiki.example.com:8080/wiki/docs/setup"},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", CanonicalURL: "http://wiki.example.com:8080/wiki/docs/setup"},
 		},
 		{
 			name:      "canonical url escapes the route path",
 			page:      seo.Page{Title: "Größe"},
 			publicURL: "https://wiki.example.com",
 			routePath: `/a b/größe?"<x>`,
-			want:      seo.GetPageMetaOutput{Title: "Größe - LeafWiki", PageTitle: "Größe", SiteName: "LeafWiki", CanonicalURL: "https://wiki.example.com/a%20b/gr%C3%B6%C3%9Fe%3F%22%3Cx%3E"},
+			want:      seo.GetPageMetaOutput{Title: "Größe - 墨溪", PageTitle: "Größe", SiteName: "墨溪", CanonicalURL: "https://wiki.example.com/a%20b/gr%C3%B6%C3%9Fe%3F%22%3Cx%3E"},
 		},
 		{
 			name:      "unusable public url gives no canonical url",
 			page:      seo.Page{Title: "Setup"},
 			publicURL: "/relative",
 			routePath: "/docs/setup",
-			want:      seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki"},
+			want:      seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪"},
 		},
 	}
 	for _, tc := range tests {
@@ -308,7 +308,7 @@ func TestGetPageMetaUseCase_Permalink_UsesTargetPage(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Execute failed: %v", err)
 			}
-			want := seo.GetPageMetaOutput{Title: "Setup - LeafWiki", PageTitle: "Setup", SiteName: "LeafWiki", Description: "Install it.", CanonicalURL: tc.wantURL}
+			want := seo.GetPageMetaOutput{Title: "Setup - 墨溪", PageTitle: "Setup", SiteName: "墨溪", Description: "Install it.", CanonicalURL: tc.wantURL}
 			if out == nil || *out != want {
 				t.Fatalf("meta = %+v\nwant   %+v", out, want)
 			}

@@ -30,7 +30,7 @@ type Config struct {
 // behave identically.
 const (
 	DefaultBranch      = "main"
-	DefaultAuthorName  = "LeafWiki Backup"
+	DefaultAuthorName  = "InkRill Backup"
 	DefaultAuthorEmail = "backup@leafwiki.local"
 
 	// MinSettingsInterval / MaxSettingsInterval bound the sync interval an

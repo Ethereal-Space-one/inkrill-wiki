@@ -307,44 +307,24 @@ func (w *Wiki) EnsureWelcomePage() error {
 	k := tree.NodeKindPage
 	createOut, err := wikipages.NewCreatePageUseCase(w.tree, w.slug, o, w.log, w.metrics).Execute(
 		context.Background(),
-		wikipages.CreatePageInput{UserID: SYSTEM_USER_ID, Title: "Welcome to LeafWiki", Slug: "welcome-to-leafwiki", Kind: &k},
+		wikipages.CreatePageInput{UserID: SYSTEM_USER_ID, Title: "欢迎使用墨溪", Slug: "welcome-to-inkrill", Kind: &k},
 	)
 	if err != nil {
 		return err
 	}
 	p := createOut.Page
 
-	// Set the content of the welcome page
-	content := `# Welcome to LeafWiki!
+	content := `墨溪是自托管的团队 Wiki。文档以 Markdown 文件保存在本机。
 
-LeafWiki – A fast wiki for people who think in folders, not feeds.
-Single Go binary. Markdown on disk. No external database service.
+## 开始使用
 
-LeafWiki is a lightweight, self-hosted wiki for runbooks, internal docs, and technical notes — built for fast writing and explicit structure. It keeps your content as plain Markdown on disk and gives you fast navigation, search, and editing — without running additional services.
+1. 在侧栏创建页面或目录。
+2. 打开编辑页，在可视化和 Markdown 模式间切换。可视化模式下输入 **/** 打开格式菜单。
+3. 保存后，在右侧历史面板查看差异或恢复版本。
 
+管理员可在设置中导入包含 Markdown 和附件的 ZIP。开启快照后还可在设置中备份整站。
 
----
-
-## Features
-
-- **Markdown-based** pages stored on disk (no database required)
-- **Hierarchical navigation** with sections and pages
-- **Full-text search** powered by SQLite FTS5
-- **Asset management** (upload, rename, delete attachments)
-- **Revision history** with snapshots and restore
-- **Import** from Markdown zip archives
-- **Branding** customization (site name, logo, favicon)
-- **Multi-user** with role-based access control (admin / editor / viewer)
-- **Public access mode** for read-only anonymous browsing
-
-## Getting Started
-
-1. Create your first page using the **+** button in the sidebar
-2. Write in **Markdown** — headings, lists, code blocks, and links are all supported
-3. Use **sections** to group related pages into a folder-like hierarchy
-4. Upload files by dragging them into the editor
-
-For more information, visit the [LeafWiki GitHub repository](https://github.com/perber/leafwiki).
+墨溪基于 [LeafWiki](https://github.com/perber/leafwiki) 开发，保留原项目的 MIT 许可。
 `
 	current, err := w.tree.GetPage(p.ID)
 	if err != nil {

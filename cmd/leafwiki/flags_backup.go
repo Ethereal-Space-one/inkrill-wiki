@@ -44,7 +44,7 @@ func (o *backupOptions) Flags() []cli.Flag {
 			Destination: &o.gitBackupAuthorName,
 			Category:    catGitBackup,
 			Usage:       "git commit author name for backups",
-			Value:       "LeafWiki Backup",
+			Value:       "InkRill Backup",
 			Sources:     envVars("LEAFWIKI_GIT_BACKUP_AUTHOR_NAME"),
 			Config:      trimmed,
 		},

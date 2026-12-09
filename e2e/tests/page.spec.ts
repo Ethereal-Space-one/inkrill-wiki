@@ -17,6 +17,12 @@ import { e2eBasePath, toAppPath } from '../pages/appPath';
 
 const user = process.env.E2E_ADMIN_USER || 'admin';
 const password = process.env.E2E_ADMIN_PASSWORD || 'admin';
+const welcomePage = {
+  path: '/welcome-to-inkrill',
+  title: '欢迎使用墨溪',
+  heading: '开始使用',
+  upstreamUrl: 'https://github.com/perber/leafwiki',
+};
 
 const currentDir = __dirname;
 const markdownItSamplePath = join(currentDir, '..', 'assets', 'markdown-it-sample.md');
@@ -974,7 +980,7 @@ async function expectMarkdownLinkAutocompleteWorks(page: import('@playwright/tes
   await completionList.waitFor({ state: 'visible' });
   const completionOption = completionList
     .locator('li')
-    .filter({ hasText: 'Welcome to LeafWiki' })
+    .filter({ hasText: welcomePage.title })
     .first();
   await completionOption.waitFor({ state: 'visible' });
   await completionOption.click();
@@ -983,7 +989,7 @@ async function expectMarkdownLinkAutocompleteWorks(page: import('@playwright/tes
   await editPage.savePage();
   await editPage.closeEditor();
 
-  const welcomeLink = page.locator(`article a[href="${toAppPath('/welcome-to-leafwiki')}"]`);
+  const welcomeLink = page.locator(`article a[href="${toAppPath(welcomePage.path)}"]`);
   await welcomeLink.getByText('Welcome').waitFor({ state: 'visible' });
 }
 
@@ -1041,16 +1047,19 @@ async function expectEscapeClosesSearchPanelButNotEditor(page: import('@playwrig
 async function expectOpenedPageMarkedInNavigationDuringEditMode(
   page: import('@playwright/test').Page,
 ) {
-  const title = 'Welcome to LeafWiki';
   const viewPage = new ViewPage(page);
-  await viewPage.goto('/welcome-to-leafwiki');
+  await viewPage.goto(welcomePage.path);
 
   const treeView = new TreeView(page);
-  await treeView.expectPageHighlighted(title);
+  await treeView.expectPageHighlighted(welcomePage.title);
+  await expect(page.getByRole('article').getByRole('link', { name: 'LeafWiki' })).toHaveAttribute(
+    'href',
+    welcomePage.upstreamUrl,
+  );
 
   await viewPage.clickEditPageButton();
 
-  await treeView.expectPageHighlighted(title);
+  await treeView.expectPageHighlighted(welcomePage.title);
 
   const editPage = new EditPage(page);
   await editPage.closeEditor();
@@ -2140,12 +2149,15 @@ This paragraph creates a footnote reference.[^leafwiki]
     });
 
     const treeView = new TreeView(page);
-    await treeView.clickPageByTitle('Welcome to LeafWiki');
+    await treeView.clickPageByTitle(welcomePage.title);
 
-    await page.locator('article > h1').getByText('Welcome to LeafWiki').waitFor({
-      state: 'visible',
-      timeout: 10000,
-    });
+    await page
+      .getByRole('article')
+      .getByRole('heading', { name: welcomePage.heading, level: 2 })
+      .waitFor({
+        state: 'visible',
+        timeout: 10000,
+      });
 
     test.expect(reactErrors).toEqual([]);
     test.expect(pageErrors).toEqual([]);
@@ -2602,12 +2614,15 @@ First reference[^leafwiki] and second reference[^leafwiki]
     });
 
     const treeView = new TreeView(page);
-    await treeView.clickPageByTitle('Welcome to LeafWiki');
+    await treeView.clickPageByTitle(welcomePage.title);
 
-    await page.locator('article > h1').getByText('Welcome to LeafWiki').waitFor({
-      state: 'visible',
-      timeout: 10000,
-    });
+    await page
+      .getByRole('article')
+      .getByRole('heading', { name: welcomePage.heading, level: 2 })
+      .waitFor({
+        state: 'visible',
+        timeout: 10000,
+      });
 
     test.expect(reactErrors).toEqual([]);
     test.expect(pageErrors).toEqual([]);
@@ -2861,11 +2876,14 @@ A -->
     });
 
     const treeView = new TreeView(page);
-    await treeView.clickPageByTitle('Welcome to LeafWiki');
-    await page.locator('article > h1').getByText('Welcome to LeafWiki').waitFor({
-      state: 'visible',
-      timeout: 10000,
-    });
+    await treeView.clickPageByTitle(welcomePage.title);
+    await page
+      .getByRole('article')
+      .getByRole('heading', { name: welcomePage.heading, level: 2 })
+      .waitFor({
+        state: 'visible',
+        timeout: 10000,
+      });
 
     test.expect(pageErrors).toEqual([]);
   });
@@ -3146,7 +3164,7 @@ Paragraph outside the list.
     const notfoundPage = new NotFoundPage(page);
     const viewPage = new ViewPage(page);
 
-    await viewPage.goto('/welcome-to-leafwiki');
+    await viewPage.goto(welcomePage.path);
     await navigateWithinApp(page, `/e/${slug}`);
 
     await notfoundPage.expectVisible();
@@ -3158,7 +3176,7 @@ Paragraph outside the list.
     const notfoundPage = new NotFoundPage(page);
     const viewPage = new ViewPage(page);
 
-    await viewPage.goto('/welcome-to-leafwiki');
+    await viewPage.goto(welcomePage.path);
     await navigateWithinApp(page, `/history/${slug}`);
 
     await notfoundPage.expectVisible();
@@ -3179,7 +3197,7 @@ Paragraph outside the list.
   test('not-found-for-reserved-slug-hides-create-page-cta', async ({ page }) => {
     const notfoundPage = new NotFoundPage(page);
     // index is reserved at every level (a section's content is <dir>/index.md).
-    const reservedChildPath = '/welcome-to-leafwiki/index';
+    const reservedChildPath = `${welcomePage.path}/index`;
 
     await notfoundPage.goto(reservedChildPath);
 
@@ -3190,7 +3208,7 @@ Paragraph outside the list.
   test('not-found-for-route-name-below-the-root-shows-create-page-cta', async ({ page }) => {
     const notfoundPage = new NotFoundPage(page);
     // Route names such as settings are reserved only at the top level.
-    const routeNameChildPath = '/welcome-to-leafwiki/settings';
+    const routeNameChildPath = `${welcomePage.path}/settings`;
 
     await notfoundPage.goto(routeNameChildPath);
 
@@ -3929,7 +3947,7 @@ Paragraph outside the list.
     const initialQuery = 'alpha-query';
     const updatedQuery = 'beta-query';
 
-    await page.goto(toAppPath(`/welcome-to-leafwiki?q=${initialQuery}`));
+    await page.goto(toAppPath(`${welcomePage.path}?q=${initialQuery}`));
 
     const viewPage = new ViewPage(page);
     await viewPage.switchToSearchTab();

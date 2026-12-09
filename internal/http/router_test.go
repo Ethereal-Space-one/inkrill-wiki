@@ -4106,7 +4106,7 @@ func TestSortPagesEndpoint(t *testing.T) {
 	page1 := createPageViaAPI(t, router, "Page 1", "page-1", nil, pageNodeKind())
 	page2 := createPageViaAPI(t, router, "Page 2", "page-2", nil, pageNodeKind())
 	page3 := createPageViaAPI(t, router, "Page 3", "page-3", nil, pageNodeKind())
-	welcomePage := getPageByPathViaAPI(t, router, "welcome-to-leafwiki")
+	welcomePage := getPageByPathViaAPI(t, router, "welcome-to-inkrill")
 	deletePageViaAPI(t, router, welcomePage.ID, welcomePage.Version, false)
 
 	// Sort pages

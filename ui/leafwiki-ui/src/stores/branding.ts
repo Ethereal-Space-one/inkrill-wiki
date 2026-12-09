@@ -28,7 +28,7 @@ type BrandingStore = {
 }
 
 export const useBrandingStore = create<BrandingStore>((set) => ({
-  siteName: 'LeafWiki',
+  siteName: '墨溪',
   logoFile: '',
   faviconFile: '',
   logoVersion: 0,

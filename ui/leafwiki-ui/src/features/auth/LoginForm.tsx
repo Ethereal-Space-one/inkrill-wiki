@@ -102,7 +102,11 @@ export default function LoginForm() {
           className="login__logo-image"
         />
       ) : (
-        <span>🌿</span>
+        <img
+          src={withBasePath('/favicon.svg')}
+          alt=""
+          className="login__logo-image"
+        />
       )}{' '}
       {siteName}
     </h1>

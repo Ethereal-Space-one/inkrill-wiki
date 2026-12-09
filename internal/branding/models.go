@@ -6,6 +6,8 @@ import (
 	"strings"
 )
 
+const DefaultSiteName = "墨溪"
+
 // BrandingConfig holds the branding configuration for the wiki
 type BrandingConfig struct {
 	SiteName            string              `json:"siteName"`
@@ -108,7 +110,7 @@ type BrandingConstraintsResponse struct {
 // DefaultBrandingConfig returns the default branding configuration
 func DefaultBrandingConfig() *BrandingConfig {
 	return &BrandingConfig{
-		SiteName:    "LeafWiki",
+		SiteName:    DefaultSiteName,
 		LogoFile:    "",
 		FaviconFile: "",
 		BrandingConstraints: BrandingConstraints{
