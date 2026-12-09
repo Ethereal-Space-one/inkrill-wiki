@@ -1,0 +1,66 @@
+{
+  "input": {
+    "placeholder": "Rechercher…",
+    "clearButton": "Effacer",
+    "minLengthHint_one": "Saisissez au moins {{count}} caractère pour rechercher.",
+    "minLengthHint_other": "Saisissez au moins {{count}} caractères pour rechercher."
+  },
+  "tags": {
+    "accordionTitle": "Tous les tags",
+    "available_one": "{{count}} tag disponible",
+    "available_other": "{{count}} tags disponibles",
+    "selected_one": "{{count}} tag sélectionné",
+    "selected_other": "{{count}} tags sélectionnés",
+    "loading": "Chargement des tags…",
+    "error": "Impossible de charger les tags.",
+    "clearFilter": "Effacer le filtre de tags"
+  },
+  "results": {
+    "loading": "Chargement des résultats…",
+    "noResults": "Aucun résultat.",
+    "resultSummary_one": "<bold>{{count}}</bold> résultat trouvé pour",
+    "resultSummary_other": "<bold>{{count}}</bold> résultats trouvés pour",
+    "filterQuery": "\"{{query}}\"",
+    "filterQueryWithTags_one": "\"{{query}}\" avec {{count}} tag",
+    "filterQueryWithTags_other": "\"{{query}}\" avec {{count}} tags",
+    "filterTagged": "tagué \"{{tag}}\"",
+    "filterTaggedWith_one": "tagué avec {{count}} tag",
+    "filterTaggedWith_other": "tagué avec {{count}} tags"
+  },
+  "resultCard": {
+    "kindPage": "Page",
+    "kindSection": "Section"
+  },
+  "help": {
+    "buttonLabel": "Aide sur la syntaxe de recherche",
+    "title": "Astuces de recherche",
+    "prefix": {
+      "example": "install",
+      "description": "Correspond au début d’un mot, p. ex. trouve Installation"
+    },
+    "allWords": {
+      "example": "wiki sauvegarde",
+      "description": "Tous les mots doivent apparaître"
+    },
+    "phrase": {
+      "example": "\"phrase exacte\"",
+      "description": "Mots exactement dans cet ordre"
+    },
+    "column": {
+      "example": "title:mot",
+      "description": "Uniquement dans les titres ; aussi headings: et content:"
+    },
+    "or": {
+      "example": "docker OR podman",
+      "description": "L’un ou l’autre mot ; OR en majuscules, or en minuscules est un mot ordinaire"
+    },
+    "not": {
+      "example": "wiki NOT brouillon",
+      "description": "Exclut les pages contenant le second mot ; NOT en majuscules"
+    },
+    "wildcard": {
+      "example": "instal*",
+      "description": "Recherche explicite par préfixe"
+    }
+  }
+}

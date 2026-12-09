@@ -1,0 +1,97 @@
+version: 2
+updates:
+  # GitHub Actions — supply chain: track action versions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      github-actions:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "actions/checkout"
+        update-types:
+          - "version-update:semver-major"
+    labels:
+      - "dependencies"
+      - "github-actions"
+    commit-message:
+      prefix: "chore"
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+
+  # Backend (Go)
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      go-dependencies:
+        patterns: ["*"]
+    labels:
+      - "dependencies"
+      - "go"
+    commit-message:
+      prefix: "chore"
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+
+  # Docker base images
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore"
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+
+  # Frontend (npm)
+  - package-ecosystem: "npm"
+    directory: "/ui/leafwiki-ui"
+    schedule:
+      interval: "monthly"
+    groups:
+      npm-dependencies:
+        patterns: ["*"]
+    ignore:
+      # typescript-eslint hard-fails on TS 7 ("does not support TS 7.0");
+      # drop this once it supports it.
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
+    labels:
+      - "dependencies"
+      - "frontend"
+    commit-message:
+      prefix: "chore"
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+
+  # End-to-end tests (npm)
+  - package-ecosystem: "npm"
+    directory: "/e2e"
+    schedule:
+      interval: "monthly"
+    groups:
+      e2e-dependencies:
+        patterns: ["*"]
+    ignore:
+      # Same as the frontend: typescript-eslint doesn't support TS 7 yet.
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
+    labels:
+      - "dependencies"
+      - "e2e"
+    commit-message:
+      prefix: "chore"
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7

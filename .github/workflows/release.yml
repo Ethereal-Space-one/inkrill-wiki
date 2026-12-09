@@ -1,0 +1,126 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: write      # required to create releases and upload assets
+  id-token: write     # required for OIDC token (provenance attestation)
+  attestations: write # required to write attestation to GitHub
+
+jobs:
+  release-binaries:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # Fetch all history for accurate changelog generation
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.76.0
+
+      # Before anything is attested or pushed: a fixable HIGH/CRITICAL
+      # finding stops the release. The arm64 build runs emulated like the
+      # multi-arch push below (no QEMU setup step there either), and both
+      # scans share the BuildKit cache with that push.
+      - name: Scan Docker image
+        run: |
+          VERSION=${GITHUB_REF##*/}  # extract tag like v0.1.0 or branch name
+          make scan-image VERSION=$VERSION SCAN_PLATFORM=linux/amd64
+          make scan-image VERSION=$VERSION SCAN_PLATFORM=linux/arm64
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # release artifacts must not be built from a restorable (poisonable) cache
+
+      - name: Make release binaries
+        run: |
+          VERSION=${GITHUB_REF##*/}  # extract tag like v0.1.0 or branch name
+          echo "Using version: $VERSION"
+          make release VERSION=$VERSION
+
+      - name: Verify release checksums
+        # Users download binary + .sha256 into one directory and run
+        # `sha256sum -c`; the files must name the bare binary, no dir prefix.
+        working-directory: releases
+        run: sha256sum -c *.sha256
+
+      - name: Attest release binaries
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: 'releases/leafwiki-${{ github.ref_name }}-*'
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GHCR_GITHUB_TOKEN }}
+
+      - name: Build & Push Docker image
+        run: |
+          VERSION=${GITHUB_REF##*/}  # extract v0.1.0
+          echo "Building Multi-Arch Docker image with version $VERSION"
+          make docker-build-publish VERSION=$VERSION REPO_OWNER=${{ github.repository_owner }}
+
+      - name: Get latest tag before current one
+        id: latest
+        run: |
+          TAGS=$(git tag --sort=-v:refname)
+          echo "Available tags: $TAGS"
+          CURRENT="$GITHUB_REF_NAME"
+          PREVIOUS=""
+          for tag in $TAGS; do
+            if [ "$tag" = "$CURRENT" ]; then continue; fi
+            PREVIOUS=$tag
+            break
+          done
+          echo "Found previous tag: $PREVIOUS"
+          echo "tag=$PREVIOUS" >> $GITHUB_OUTPUT
+
+      - name: Generate categorized changelog
+        id: changelog
+        env:
+          PREVIOUS: ${{ steps.latest.outputs.tag }}
+        run: |
+          make changelog PREVIOUS="$PREVIOUS" CURRENT="$GITHUB_REF_NAME"
+          echo "changelog<<EOF" >> $GITHUB_OUTPUT
+          cat current_release_changelog.md >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Publish GitHub Release
+        # use pinned version because of issue described here:
+        # https://github.com/softprops/action-gh-release/issues/628
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        if: github.ref_type == 'tag'
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: LeafWiki ${{ github.ref_name }}
+          body: ${{ steps.changelog.outputs.changelog }}
+          files: |
+            releases/leafwiki-${{ github.ref_name }}-linux-amd64
+            releases/leafwiki-${{ github.ref_name }}-linux-amd64.sha256
+            releases/leafwiki-${{ github.ref_name }}-linux-386
+            releases/leafwiki-${{ github.ref_name }}-linux-386.sha256
+            releases/leafwiki-${{ github.ref_name }}-linux-arm64
+            releases/leafwiki-${{ github.ref_name }}-linux-arm64.sha256
+            releases/leafwiki-${{ github.ref_name }}-darwin-amd64
+            releases/leafwiki-${{ github.ref_name }}-darwin-amd64.sha256
+            releases/leafwiki-${{ github.ref_name }}-darwin-arm64
+            releases/leafwiki-${{ github.ref_name }}-darwin-arm64.sha256
+            releases/leafwiki-${{ github.ref_name }}-windows-amd64.exe
+            releases/leafwiki-${{ github.ref_name }}-windows-amd64.exe.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASES_GITHUB_TOKEN }}

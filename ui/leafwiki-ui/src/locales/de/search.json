@@ -1,0 +1,66 @@
+{
+  "input": {
+    "placeholder": "Suchen...",
+    "clearButton": "Löschen",
+    "minLengthHint_one": "Mindestens {{count}} Zeichen eingeben, um zu suchen.",
+    "minLengthHint_other": "Mindestens {{count}} Zeichen eingeben, um zu suchen."
+  },
+  "tags": {
+    "accordionTitle": "Alle Schlagwörter",
+    "available_one": "{{count}} Schlagwort verfügbar",
+    "available_other": "{{count}} Schlagwörter verfügbar",
+    "selected_one": "{{count}} Schlagwort ausgewählt",
+    "selected_other": "{{count}} Schlagwörter ausgewählt",
+    "loading": "Schlagwörter werden geladen…",
+    "error": "Schlagwörter konnten nicht geladen werden.",
+    "clearFilter": "Schlagwortfilter löschen"
+  },
+  "results": {
+    "loading": "Ergebnisse werden geladen...",
+    "noResults": "Keine Ergebnisse gefunden.",
+    "resultSummary_one": "<bold>{{count}}</bold> Ergebnis gefunden für",
+    "resultSummary_other": "<bold>{{count}}</bold> Ergebnisse gefunden für",
+    "filterQuery": "„{{query}}“",
+    "filterQueryWithTags_one": "„{{query}}“ mit {{count}} Schlagwort",
+    "filterQueryWithTags_other": "„{{query}}“ mit {{count}} Schlagwörtern",
+    "filterTagged": "markiert mit „{{tag}}“",
+    "filterTaggedWith_one": "markiert mit {{count}} Schlagwort",
+    "filterTaggedWith_other": "markiert mit {{count}} Schlagwörtern"
+  },
+  "resultCard": {
+    "kindPage": "Seite",
+    "kindSection": "Bereich"
+  },
+  "help": {
+    "buttonLabel": "Hilfe zur Suchsyntax",
+    "title": "Suchtipps",
+    "prefix": {
+      "example": "install",
+      "description": "Findet Wortanfänge, z. B. Installation"
+    },
+    "allWords": {
+      "example": "wiki backup",
+      "description": "Alle Wörter müssen vorkommen"
+    },
+    "phrase": {
+      "example": "\"genaue Phrase\"",
+      "description": "Wörter genau in dieser Reihenfolge"
+    },
+    "column": {
+      "example": "title:wort",
+      "description": "Nur im Titel; auch headings: und content:"
+    },
+    "or": {
+      "example": "docker OR podman",
+      "description": "Eines der Wörter; OR großschreiben, kleines or ist ein normales Wort"
+    },
+    "not": {
+      "example": "wiki NOT entwurf",
+      "description": "Schließt Seiten mit dem zweiten Wort aus; NOT großschreiben"
+    },
+    "wildcard": {
+      "example": "instal*",
+      "description": "Ausdrückliche Präfixsuche"
+    }
+  }
+}

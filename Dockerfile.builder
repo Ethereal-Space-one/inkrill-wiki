@@ -1,0 +1,40 @@
+# Stage 1: Frontend build
+FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS frontend
+
+WORKDIR /ui
+ARG APP_VERSION
+
+COPY ./ui/leafwiki-ui/package.json ./package.json
+COPY ./ui/leafwiki-ui/package-lock.json ./package-lock.json
+RUN npm ci --ignore-scripts
+
+COPY ./ui/leafwiki-ui/ ./
+RUN VITE_API_URL=/ APP_VERSION=${APP_VERSION} npm run build
+
+# Stage 2: Go backend build
+FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
+
+ARG APP_VERSION
+ARG GOOS
+ARG GOARCH
+ARG CGO_ENABLED=0
+ARG OUTPUT=leafwiki
+
+ENV GOOS=${GOOS}
+ENV GOARCH=${GOARCH}
+ENV CGO_ENABLED=${CGO_ENABLED}
+
+WORKDIR /build
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+# Copy built frontend
+COPY --from=frontend /ui/dist ./internal/http/dist
+
+# -tags nomsgpack drops gin's unused MessagePack codec (~5MB with -trimpath).
+RUN go build -trimpath -tags nomsgpack \
+  -ldflags="-s -w -X github.com/perber/wiki/internal/http.EmbedFrontend=true -X github.com/perber/wiki/internal/http.Environment=production -X main.Version=${APP_VERSION}" \
+  -o /out/${OUTPUT} ./cmd/leafwiki
