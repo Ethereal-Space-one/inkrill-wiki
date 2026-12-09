@@ -2,43 +2,32 @@
 
 **简体中文** · [English](README.en.md)
 
-**把团队文档留在自己的服务器上，像写文档一样维护 Wiki。**
+团队在浏览器里写文档、搜索和比较修改；页面正文以 Markdown 留在自己的服务器上。一个可执行文件同时提供服务端和网页界面。
 
-墨溪是一款自托管 Wiki。团队可以在网页里写作、搜索和回看变更，正文以 Markdown 保存在磁盘上。服务端和网页界面随同一个可执行文件分发。
-
-**[下载 v0.1.0](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0)** · [快速开始](#快速开始) · [服务器部署](#服务器部署) · [备份与恢复](#备份与恢复)
+**[下载墨溪 v0.1.0](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0)**。第一次试用，选下方对应系统的压缩包，不需要下载源码或安装 Go、Node.js。
 
 ![墨溪中的野径地图示例，左侧为文档树，中央显示路线表格，右侧可打开版本历史](assets/readme/inkrill-preview.png)
-
-## 适合怎样的团队
-
-| 场景 | 可以怎么用 |
-| --- | --- |
-| 写项目文档 | 用目录树组织内容，按标题或正文搜索；账号可分为管理员、编辑者和查看者。 |
-| 编辑格式与附件 | 在 Markdown 和可视化之间切换，用 `/` 或行首菜单应用格式。支持表格行列和列宽调整、自定义文字颜色、撤销与重做。支持图片和视频预览，Word、Excel、PPT 等附件可下载。 |
-| 回看一次变更 | 展开文档右侧的版本历史，比较差异并恢复指定版本。 |
-| 搬入已有资料 | 管理员可以预览 Markdown ZIP 的导入结果，再确认导入文档和附件。 |
 
 ## 快速开始
 
 ### 1. 下载并核对安装包
 
-在 [v0.1.0 Release](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0) 下载与你的系统和处理器匹配的文件。
+先选系统和处理器。普通试用只需一个压缩包；下面的校验文件用于核对下载是否完整。
 
 | 系统 | 安装包 |
 | --- | --- |
-| macOS Apple 芯片 | `inkrill-v0.1.0-darwin-arm64.tar.gz` |
-| macOS Intel | `inkrill-v0.1.0-darwin-amd64.tar.gz` |
-| Linux x86-64 | `inkrill-v0.1.0-linux-amd64.tar.gz` |
-| Linux ARM64 | `inkrill-v0.1.0-linux-arm64.tar.gz` |
-| Linux 32 位 x86 | `inkrill-v0.1.0-linux-386.tar.gz` |
-| Windows x86-64 | `inkrill-v0.1.0-windows-amd64.zip` |
+| macOS Apple 芯片 | [`inkrill-v0.1.0-darwin-arm64.tar.gz`](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/download/v0.1.0/inkrill-v0.1.0-darwin-arm64.tar.gz) |
+| macOS Intel | [`inkrill-v0.1.0-darwin-amd64.tar.gz`](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/download/v0.1.0/inkrill-v0.1.0-darwin-amd64.tar.gz) |
+| Linux x86-64 | [`inkrill-v0.1.0-linux-amd64.tar.gz`](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/download/v0.1.0/inkrill-v0.1.0-linux-amd64.tar.gz) |
+| Linux ARM64 | [`inkrill-v0.1.0-linux-arm64.tar.gz`](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/download/v0.1.0/inkrill-v0.1.0-linux-arm64.tar.gz) |
+| Linux 32 位 x86 | [`inkrill-v0.1.0-linux-386.tar.gz`](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/download/v0.1.0/inkrill-v0.1.0-linux-386.tar.gz) |
+| Windows x86-64 | [`inkrill-v0.1.0-windows-amd64.zip`](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/download/v0.1.0/inkrill-v0.1.0-windows-amd64.zip) |
 
 解压前，用 macOS 的 `shasum -a 256 <文件名>`、Linux 的 `sha256sum <文件名>` 或 PowerShell 的 `Get-FileHash <文件名> -Algorithm SHA256` 计算校验值，再与 [SHA256SUMS](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/download/v0.1.0/SHA256SUMS) 中同名文件的值比对。
 
 ### 2. 用空数据目录启动
 
-进入解压目录，下列命令会生成本次试用的密钥和初始管理员密码。
+进入解压目录，按终端类型选一组命令。以下命令只用于首次本机试用：它们生成独立的管理员密码和签名密钥，服务仅监听本机。
 
 **macOS / Linux**
 
@@ -49,7 +38,9 @@ printf '本机测试密码 %s\n' "$LEAFWIKI_ADMIN_PASSWORD"
 ./inkrill --host 127.0.0.1 --port 8080 --allow-insecure --data-dir ./data --default-language zh
 ```
 
-**Windows PowerShell**
+<details>
+<summary>Windows PowerShell 命令</summary>
+
 
 ```powershell
 function New-InkRillSecret {
@@ -65,9 +56,24 @@ Write-Host "本机测试密码 $env:LEAFWIKI_ADMIN_PASSWORD"
 .\inkrill.exe --host 127.0.0.1 --port 8080 --allow-insecure --data-dir ./data --default-language zh
 ```
 
+</details>
+
 ### 3. 写一页，再回看一次修改
 
-打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，用 `admin` 和终端显示的密码登录。在侧栏新建页面，进入可视化编辑，输入 `/` 插入标题或表格。保存后再改一处文字并保存，展开页面右侧的「版本历史」查看这次修改。继续使用此实例时，保留数据目录和 `LEAFWIKI_JWT_SECRET`。
+1. 打开 [本机 Wiki](http://127.0.0.1:8080)，用 `admin` 和刚才显示的初始密码登录。
+2. 在侧栏新建《值班交接》，正文写「周五发布」并保存。把「周五」改成「周四」，再保存一次。
+3. 展开文档右侧的**版本历史**，比较两次保存，确认日期从「周五」变成「周四」。这就是一次完整的写作与复查，不必真的回滚页面。
+
+下次启动同一个 Wiki 时，沿用原数据目录和签名密钥，不要重新执行随机生成密钥的步骤。初始管理员密码仅在首次创建管理员时使用。
+
+## 团队用它做什么
+
+| 想做的事 | 从哪里开始 |
+| --- | --- |
+| 找到一份文档 | 从目录树进入，或按标题、正文搜索。管理员、编辑者和查看者的角色作用于整个站点。 |
+| 编辑图文和表格 | 用 Markdown 或可视化编辑器；输入 `/` 插入内容，调整表格列宽，预览图片和视频。Office 附件可下载。 |
+| 恢复被改掉的一段话 | 在单页的版本历史里比较修改，确认后恢复指定版本，不必还原整个站点。 |
+| 搬入已有 Markdown | 管理员先预览 Markdown ZIP 将导入的页面和附件，再确认导入。换服务器要保留账号和设置时，用[整站备份](#备份与恢复)，不是文档导入。 |
 
 ## 服务器部署
 
@@ -92,13 +98,15 @@ sudo bash install.sh --non-interactive --env-file .env --version v0.1.0
 
 ## 备份与恢复
 
+只复制 Markdown 正文无法恢复账号和站点配置。完整备份含账号数据，下载后应私密保管，并在服务器之外留一份。
+
 管理员可在「设置 → 完整备份」创建、下载或恢复快照，也可上传备份 ZIP。恢复会用备份中的内容、账号和站点设置替换当前数据，并让原有浏览器会话失效。用户须用备份中的账号重新登录。
 
 无法访问管理页时，先停止服务并保留当前数据目录的副本。运行 `./inkrill --data-dir ./data restore-snapshot backup.zip` 后重启服务。Windows 使用 `.\inkrill.exe`，路径按实际部署替换。
 
 ## 从源码构建
 
-按 `go.mod` 和 `.nvmrc` 准备 Go、Node.js 和 npm。在仓库根目录运行 `make build`，生成带内嵌前端的本机可执行文件。
+按 [`go.mod`](https://github.com/Ethereal-Space-one/inkrill-wiki/blob/v0.1.0/go.mod) 和 [`.nvmrc`](https://github.com/Ethereal-Space-one/inkrill-wiki/blob/v0.1.0/.nvmrc) 准备 Go、Node.js 和 npm。在仓库根目录运行 `make build`，生成带内嵌前端的本机可执行文件。
 
 [版本发布说明](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0) · [反馈问题和建议](https://github.com/Ethereal-Space-one/inkrill-wiki/issues)
 
