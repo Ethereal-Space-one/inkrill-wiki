@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	coreauth "github.com/perber/wiki/internal/core/auth"
+	httpinternal "github.com/perber/wiki/internal/http"
 	"github.com/perber/wiki/internal/test_utils"
 )
 
@@ -63,6 +64,38 @@ func TestUserSettings_Get_Authenticated_NoPriorSettings_ReturnsDefaults(t *testi
 	}
 	if got.Language != "en" || !got.AutoSave {
 		t.Fatalf("expected default settings, got %+v", got)
+	}
+}
+
+func TestUserSettings_InheritsSiteLanguageUntilExplicitlySet(t *testing.T) {
+	w := createWikiTestInstance(t)
+	defer test_utils.WrapCloseWithErrorCheck(w.Close, t)
+	router := newTestRouter(w, func(options *httpinternal.RouterOptions) {
+		options.DefaultLanguage = "zh"
+	})
+
+	for _, step := range []struct {
+		method   string
+		patch    string
+		language string
+	}{
+		{method: http.MethodGet, language: "zh"},
+		{method: http.MethodPut, patch: `{"autoSave":false}`, language: "zh"},
+		{method: http.MethodGet, language: "zh"},
+		{method: http.MethodPut, patch: `{"language":"en"}`, language: "en"},
+		{method: http.MethodGet, language: "en"},
+	} {
+		rec := authenticatedRequest(t, router, step.method, "/api/user-settings", strings.NewReader(step.patch))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s: expected 200, got %d: %s", step.method, step.patch, rec.Code, rec.Body.String())
+		}
+		var got apiUserSettings
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if got.Language != step.language {
+			t.Fatalf("%s %s: expected language %q, got %q", step.method, step.patch, step.language, got.Language)
+		}
 	}
 }
 

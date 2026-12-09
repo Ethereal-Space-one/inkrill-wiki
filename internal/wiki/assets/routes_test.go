@@ -431,7 +431,9 @@ func TestAssetRoutes_Upload_SpilledPartRemovedByTheServer(t *testing.T) {
 	tempDir := test_utils.UseTempDir(t)
 	srv := httptest.NewServer(f.router)
 	defer srv.Close()
-	content := strings.Repeat("a", httpinternal.MultipartMaxMemory+1<<20)
+	// This also exercises the default upload mode above the former 50 MiB cap.
+	const uploadSize = 51 << 20
+	content := strings.Repeat("a", uploadSize)
 	body, contentType := multipartFile("file", "served.txt", content)
 
 	req, err := http.NewRequest(http.MethodPost, srv.URL+f.assetsURL(f.pageID), body)
@@ -453,6 +455,13 @@ func TestAssetRoutes_Upload_SpilledPartRemovedByTheServer(t *testing.T) {
 	}
 	if want := `{"file":"` + f.assetURL("served.txt") + `"}`; resp.StatusCode != http.StatusCreated || string(got) != want {
 		t.Fatalf("response = %d %s, want 201 %s", resp.StatusCode, got, want)
+	}
+	info, err := os.Stat(filepath.Join(f.dir, "assets", f.pageID, "served.txt"))
+	if err != nil {
+		t.Fatalf("stat uploaded file: %v", err)
+	}
+	if info.Size() != uploadSize {
+		t.Fatalf("stored size = %d, want %d", info.Size(), uploadSize)
 	}
 
 	// net/http removes the form after it has sent the response, so wait for it.

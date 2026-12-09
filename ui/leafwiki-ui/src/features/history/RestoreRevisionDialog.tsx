@@ -16,13 +16,13 @@ export function RestoreRevisionDialog({
   onResolve,
 }: RestoreRevisionDialogProps) {
   const { t } = useTranslation('history')
-  const resolvedRef = useRef(false)
+  // The dialog remains mounted briefly for its exit animation. A new
+  // confirmation in that interval has its own resolver.
+  const resolved = useRef<RestoreRevisionDialogProps['onResolve'] | null>(null)
 
   const resolveOnce = (value: boolean | null) => {
-    if (resolvedRef.current) {
-      return
-    }
-    resolvedRef.current = true
+    if (resolved.current === onResolve) return
+    resolved.current = onResolve
     onResolve(value)
   }
 

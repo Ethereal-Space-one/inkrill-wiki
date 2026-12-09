@@ -17,26 +17,20 @@ import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
 import { useTreeStore } from '@/stores/tree'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { MarkdownEditorRef } from './MarkdownEditor'
 
-const EXTERNAL_PREFIXES = ['http', 'https', 'mailto']
+export type LinkInsertDialogProps = {
+  selectedText: string
+  onInsertLink: (text: string, href: string) => void
+  onCloseFocus?: () => void
+}
+
+const EXTERNAL_URL_PREFIX = /^(?:https?|mailto)(?::|$)/i
 const MAX_SUGGESTIONS = 8
 
-function isExternalUrl(value: string) {
-  const normalized = value.trimStart().toLowerCase()
-  return EXTERNAL_PREFIXES.some(
-    (p) => normalized === p || normalized.startsWith(`${p}:`),
-  )
-}
-
-type LinkInsertDialogProps = {
-  editorRef: React.RefObject<MarkdownEditorRef>
-  selectedText: string
-}
-
 export function LinkInsertDialog({
-  editorRef,
   selectedText,
+  onInsertLink,
+  onCloseFocus,
 }: LinkInsertDialogProps) {
   const { t } = useTranslation('editor')
   const closeDialog = useDialogsStore((s) => s.closeDialog)
@@ -49,47 +43,44 @@ export function LinkInsertDialog({
   const [url, setUrl] = useState('')
   const [urlFocused, setUrlFocused] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(0)
+  const [urlError, setUrlError] = useState(false)
 
   const urlInputRef = useRef<HTMLInputElement>(null)
   const textInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (open) {
-      deferStateUpdate(() => {
-        setText(selectedText)
-        setUrl('')
-        setHighlightedIndex(0)
-      })
-      requestAnimationFrame(() => {
-        if (selectedText) {
-          urlInputRef.current?.focus()
-        } else {
-          textInputRef.current?.focus()
-        }
-      })
-    }
+    if (!open) return
+    deferStateUpdate(() => {
+      setText(selectedText)
+      setUrl('')
+      setHighlightedIndex(0)
+      setUrlError(false)
+    })
   }, [open, selectedText])
 
   const query = url.startsWith('/') ? url.slice(1) : url
-  const showSuggestions = urlFocused && !isExternalUrl(url)
+  // flatPages is built from the signed-in user's server-scoped tree.
+  const showSuggestions =
+    urlFocused && !EXTERNAL_URL_PREFIX.test(url.trimStart())
   const suggestions = showSuggestions
     ? searchFlatPageSearchItems(flatPages, query, MAX_SUGGESTIONS)
     : []
 
-  useEffect(() => {
-    deferStateUpdate(() => {
-      setHighlightedIndex(0)
-    })
-  }, [url])
-
   const selectSuggestion = (path: string, title: string) => {
     setUrl(`/${path}`)
-    if (!text) setText(title)
+    if (!text.trim()) setText(title)
     setUrlFocused(false)
+    setUrlError(false)
   }
 
   const handleConfirm = () => {
-    editorRef.current?.replaceSelection(`[${text}](${url})`)
+    const href = url.trim()
+    if (!isInsertableUrl(href)) {
+      setUrlError(true)
+      urlInputRef.current?.focus()
+      return
+    }
+    onInsertLink(text.trim() ? text : href, href)
     closeDialog()
   }
 
@@ -111,7 +102,21 @@ export function LinkInsertDialog({
         if (!o) closeDialog()
       }}
     >
-      <DialogContent className="max-w-sm">
+      <DialogContent
+        className="max-w-sm"
+        aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          const initialInput = selectedText ? urlInputRef : textInputRef
+          initialInput.current?.focus()
+        }}
+        onCloseAutoFocus={(event) => {
+          if (onCloseFocus && !useDialogsStore.getState().isAnyDialogOpen()) {
+            event.preventDefault()
+            onCloseFocus()
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('linkInsertDialog.dialogTitle')}</DialogTitle>
         </DialogHeader>
@@ -127,7 +132,8 @@ export function LinkInsertDialog({
               onChange={(e) => setText(e.target.value)}
               placeholder={t('linkInsertDialog.textPlaceholder')}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handleConfirm()
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing)
+                  handleConfirm()
               }}
             />
           </div>
@@ -138,11 +144,17 @@ export function LinkInsertDialog({
                 id="link-url"
                 ref={urlInputRef}
                 value={url}
-                onChange={(e) => setUrl(e.target.value)}
+                onChange={(e) => {
+                  setUrl(e.target.value)
+                  setHighlightedIndex(0)
+                  setUrlFocused(true)
+                  setUrlError(false)
+                }}
                 placeholder={t('linkInsertDialog.urlPlaceholder')}
                 onFocus={() => setUrlFocused(true)}
-                onBlur={() => setTimeout(() => setUrlFocused(false), 150)}
+                onBlur={() => setUrlFocused(false)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return
                   if (suggestions.length > 0) {
                     if (e.key === 'ArrowDown') {
                       e.preventDefault()
@@ -166,18 +178,37 @@ export function LinkInsertDialog({
                   if (e.key === 'Enter') handleConfirm()
                 }}
                 autoComplete="off"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={suggestions.length > 0}
+                aria-controls={
+                  suggestions.length > 0 ? 'link-page-options' : undefined
+                }
+                aria-activedescendant={
+                  suggestions[highlightedIndex]
+                    ? `link-page-option-${suggestions[highlightedIndex].id}`
+                    : undefined
+                }
+                aria-invalid={urlError || undefined}
+                aria-describedby={urlError ? 'link-url-error' : undefined}
               />
               {suggestions.length > 0 && (
-                <ul className="border-border bg-surface absolute top-full right-0 left-0 z-50 mt-1 max-h-48 overflow-y-auto rounded-md border shadow-md">
+                <ul
+                  id="link-page-options"
+                  role="listbox"
+                  className="border-border bg-surface absolute top-full right-0 left-0 z-50 mt-1 max-h-48 overflow-y-auto rounded-md border shadow-md"
+                >
                   {suggestions.map((s, i) => (
-                    <li key={s.id}>
+                    <li key={s.id} role="presentation">
                       <button
                         type="button"
+                        id={`link-page-option-${s.id}`}
+                        role="option"
+                        aria-selected={i === highlightedIndex}
+                        tabIndex={-1}
                         className={`w-full px-3 py-2 text-left text-sm ${i === highlightedIndex ? 'bg-accent' : 'hover:bg-accent'}`}
-                        onMouseDown={(e) => {
-                          e.preventDefault()
-                          selectSuggestion(s.path, s.title)
-                        }}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => selectSuggestion(s.path, s.title)}
                         onMouseEnter={() => setHighlightedIndex(i)}
                       >
                         <div className="font-medium">{s.title}</div>
@@ -190,6 +221,15 @@ export function LinkInsertDialog({
                 </ul>
               )}
             </div>
+            {urlError && (
+              <p
+                id="link-url-error"
+                role="alert"
+                className="text-destructive text-sm"
+              >
+                {t('linkInsertDialog.invalidUrl')}
+              </p>
+            )}
           </div>
         </div>
         <DialogFooter>
@@ -203,4 +243,19 @@ export function LinkInsertDialog({
       </DialogContent>
     </Dialog>
   )
+}
+
+function isInsertableUrl(href: string) {
+  if (!href || /[\p{Cc}\s<>\\]/u.test(href) || href.startsWith('//'))
+    return false
+  const firstSegment = href.split(/[/?#]/, 1)[0]
+  if (!firstSegment.includes(':')) return !firstSegment.includes('&')
+  if (!/^(?:https?:\/\/[^/]|mailto:)/i.test(href)) return false
+
+  try {
+    const parsed = new URL(href)
+    return parsed.protocol === 'mailto:' ? !!parsed.pathname : !!parsed.hostname
+  } catch {
+    return false
+  }
 }

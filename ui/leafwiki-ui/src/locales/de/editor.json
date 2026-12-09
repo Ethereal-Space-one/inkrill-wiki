@@ -22,6 +22,28 @@
     "saveButton": "Ändern",
     "dateTitleTooltip": "Titel auf das heutige Datum setzen"
   },
+  "codeMirror": {
+    "Find": "Suchen",
+    "Replace": "Ersetzen",
+    "next": "weiter",
+    "previous": "zurück",
+    "all": "alle auswählen",
+    "match case": "Groß-/Kleinschreibung",
+    "regexp": "regulärer Ausdruck",
+    "by word": "ganzes Wort",
+    "replace": "ersetzen",
+    "replace all": "alle ersetzen",
+    "close": "schließen",
+    "Go to line": "Gehe zu Zeile",
+    "go": "los",
+    "replaced match on line $": "Treffer in Zeile $ ersetzt",
+    "replaced $ matches": "$ Treffer ersetzt",
+    "current match": "aktueller Treffer",
+    "on line": "in Zeile",
+    "Completions": "Vorschläge",
+    "Control character": "Steuerzeichen",
+    "Selection deleted": "Auswahl gelöscht"
+  },
   "toolbar": {
     "closeEditorButton": "Editor schließen",
     "savePageButton": "Seite speichern",
@@ -34,6 +56,8 @@
     "heading2Tooltip": "Überschrift 2 (Strg+Alt+2)",
     "heading3Tooltip": "Überschrift 3 (Strg+Alt+3)",
     "tableTooltip": "Tabelle",
+    "tableHeaderPlaceholder": "Spalte {{index}}",
+    "tableCellPlaceholder": "Zelle",
     "tableSizeSelect": "Größe auswählen",
     "tableSizeLabel": "{{col}} × {{row}}",
     "tableInsertAriaLabel": "Tabelle {{col}} x {{row}} einfügen",
@@ -85,7 +109,8 @@
     "textPlaceholder": "Linktext",
     "urlPlaceholder": "https:// oder Seiten durchsuchen…",
     "cancelButton": "Abbrechen",
-    "insertButton": "Einfügen"
+    "insertButton": "Einfügen",
+    "invalidUrl": "Gib einen Wiki-Pfad oder einen HTTP-, HTTPS- oder E-Mail-Link ein."
   },
   "frontmatterPanel": {
     "metadataTitle": "Metadaten",
@@ -131,5 +156,107 @@
   },
   "titleBar": {
     "dirtyIndicator": "(Änderungen)"
+  },
+  "mode": {
+    "label": "Bearbeitungsmodus",
+    "markdown": "Markdown",
+    "visual": "Visuell",
+    "loading": "Editor wird geöffnet…",
+    "finishInput": "Schließe die aktuelle Eingabe ab, bevor du den Modus wechselst.",
+    "unavailable": "Dieser Bearbeitungsmodus ist momentan nicht verfügbar. Du kannst in Markdown weiterarbeiten."
+  },
+  "visual": {
+    "contentLabel": "Dokumentinhalt",
+    "contentHint": "/ eingeben, um Formate anzuzeigen",
+    "toolbarLabel": "Dokumentformatierung",
+    "blockFormats": "Absatzformate",
+    "textColor": {
+      "label": "Schriftfarbe",
+      "hint": "Legen Sie die Farbe für den ausgewählten oder als Nächstes eingegebenen Text fest.",
+      "hex": "Hex-Farbwert",
+      "pick": "Farbe wählen",
+      "invalid": "Geben Sie einen drei- oder sechsstelligen Hex-Farbwert ein.",
+      "default": "Standardfarbe",
+      "apply": "Anwenden"
+    },
+    "lineMenu": {
+      "label": "Zeilenformat",
+      "insertBelow": "Zeile darunter einfügen"
+    },
+    "formatMenu": "Formatmenü",
+    "noFormats": "Keine passenden Formate",
+    "uploading": "Wird hochgeladen…",
+    "changeRejected": "Diese Änderung lässt sich nicht in Markdown speichern. Dein vorheriger Entwurf bleibt erhalten.",
+    "editSource": "In Markdown bearbeiten",
+    "mediaUnavailable": "Medium nicht verfügbar",
+    "protected": {
+      "mermaid": "Mermaid-Diagramm",
+      "math": "Formel",
+      "html": "HTML-Block",
+      "reference": "Referenzen",
+      "special": "Besonderer Markdown-Block"
+    },
+    "command": {
+      "paragraph": "Absatz",
+      "heading1": "Überschrift 1",
+      "heading2": "Überschrift 2",
+      "heading3": "Überschrift 3",
+      "heading4": "Überschrift 4",
+      "heading5": "Überschrift 5",
+      "heading6": "Überschrift 6",
+      "bulletList": "Aufzählung",
+      "orderedList": "Nummerierte Liste",
+      "taskList": "Aufgabenliste",
+      "table": "Tabelle",
+      "quote": "Zitat",
+      "codeBlock": "Codeblock",
+      "image": "Bild",
+      "attachment": "Anhang",
+      "link": "Link",
+      "bold": "Fett",
+      "italic": "Kursiv",
+      "strikethrough": "Durchgestrichen",
+      "inlineCode": "Inline-Code",
+      "undo": "Rückgängig",
+      "redo": "Wiederholen",
+      "addRow": "Zeile hinzufügen",
+      "addColumn": "Spalte hinzufügen",
+      "deleteRow": "Zeile löschen",
+      "deleteColumn": "Spalte löschen",
+      "addRowBefore": "Zeile darüber einfügen",
+      "addColumnBefore": "Spalte links einfügen",
+      "moveRowUp": "Zeile nach oben verschieben",
+      "moveRowDown": "Zeile nach unten verschieben",
+      "moveColumnLeft": "Spalte nach links verschieben",
+      "moveColumnRight": "Spalte nach rechts verschieben",
+      "alignColumnLeft": "Spalte linksbündig",
+      "alignColumnCenter": "Spalte zentrieren",
+      "alignColumnRight": "Spalte rechtsbündig",
+      "selectTableRow": "Zeile auswählen",
+      "selectTableColumn": "Spalte auswählen",
+      "resetTableWidths": "Automatische Spaltenbreiten wiederherstellen",
+      "deleteTable": "Tabelle löschen"
+    },
+    "table": {
+      "size": "Tabellengröße",
+      "headerHint": "Die erste Zeile ist die Kopfzeile.",
+      "dimensions": "{{rows}} Zeilen × {{columns}} Spalten",
+      "rowActions": "Zeilenaktionen",
+      "columnActions": "Spaltenaktionen",
+      "deleteHint": "Tabelle mit Inhalten löschen? Diese Änderung kann rückgängig gemacht werden.",
+      "pasteTitle": "Tabellenzellen konvertieren?",
+      "pasteValues": "Als Werte einfügen",
+      "pasteError": {
+        "mergedCells": "Die Tabelle enthält verbundene Zellen. Heben Sie die Verbindungen in der Tabellenkalkulation auf und kopieren Sie den Bereich erneut.",
+        "multilineCell": "Die Tabelle enthält Zeilenumbrüche innerhalb von Zellen. Verwenden Sie eine Zeile pro Zelle oder hängen Sie die Originaldatei an.",
+        "unsupportedContent": "Ein Teil des Inhalts lässt sich nicht in einer Markdown-Tabelle speichern. Kopieren Sie reine Werte oder hängen Sie die Originaldatei an.",
+        "unsupportedSize": "Die kopierte Tabelle ist zu groß. Kopieren Sie einen kleineren Bereich.",
+        "outOfBounds": "Der kopierte Bereich passt hier nicht. Wählen Sie eine Startzelle oder einen gleich großen Bereich und fügen Sie bei Bedarf Zeilen oder Spalten hinzu."
+      },
+      "pasteConvert": {
+        "mergedCells": "Der kopierte Bereich enthält verbundene Zellen. Beim Einfügen als Werte bleibt Text in der linken oberen Zelle. Die anderen Zellen bleiben leer. Zeilenumbrüche werden zu Leerzeichen. Formatierungen und Linkziele entfallen.",
+        "multilineCell": "Der kopierte Bereich enthält Zeilenumbrüche innerhalb von Zellen. Beim Einfügen als Werte werden die Umbrüche zu Leerzeichen. Formatierungen und Linkziele entfallen."
+      }
+    }
   }
 }

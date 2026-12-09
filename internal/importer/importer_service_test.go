@@ -67,6 +67,16 @@ func waitForExecutionStatus(t *testing.T, is *ImporterService, want ExecutionSta
 // staying pinned to the original 50 MiB default and rejecting an import
 // containing one of those same, already-legitimate assets.
 
+func TestImporterService_UnlimitedAssetsStillUseArchiveBudget(t *testing.T) {
+	planner := NewPlanner(&fakeWiki{}, newTestSlugService(), "")
+	is := NewImporterService(planner, NewPlanStore(), t.TempDir(), 0)
+	want := shared.DefaultZipExtractionLimits
+	want.MaxEntryBytes = want.MaxTotalBytes
+	if is.zipExtractionLimits != want {
+		t.Fatalf("extraction limits = %+v, want %+v", is.zipExtractionLimits, want)
+	}
+}
+
 func TestImporterService_NewImporterService_RaisesZipEntryCapToMatchConfiguredAssetMax(t *testing.T) {
 	planner := NewPlanner(&fakeWiki{}, newTestSlugService(), "")
 	store := NewPlanStore()
@@ -82,7 +92,7 @@ func TestImporterService_NewImporterService_RaisesZipEntryCapToMatchConfiguredAs
 func TestImporterService_SetAssetMaxUploadSizeBytes_RaisesZipEntryCapWhenLarger(t *testing.T) {
 	planner := NewPlanner(&fakeWiki{}, newTestSlugService(), "")
 	store := NewPlanStore()
-	is := NewImporterService(planner, store, t.TempDir(), 0) // defaults: 50 MiB zip entry cap
+	is := NewImporterService(planner, store, t.TempDir(), 0)
 
 	is.SetAssetMaxUploadSizeBytes(200 * 1024 * 1024)
 
@@ -94,8 +104,8 @@ func TestImporterService_SetAssetMaxUploadSizeBytes_RaisesZipEntryCapWhenLarger(
 func TestImporterService_SetAssetMaxUploadSizeBytes_DoesNotLowerZipEntryCap(t *testing.T) {
 	planner := NewPlanner(&fakeWiki{}, newTestSlugService(), "")
 	store := NewPlanStore()
-	is := NewImporterService(planner, store, t.TempDir(), 0) // defaults: 50 MiB zip entry cap
-	defaultCap := is.zipExtractionLimits.MaxEntryBytes
+	is := NewImporterService(planner, store, t.TempDir(), 0)
+	defaultCap := shared.DefaultZipExtractionLimits.MaxEntryBytes
 
 	is.SetAssetMaxUploadSizeBytes(10 * 1024 * 1024) // smaller than the 50 MiB default
 

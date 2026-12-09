@@ -22,6 +22,28 @@
     "saveButton": "Cambiar",
     "dateTitleTooltip": "Establecer el título con la fecha de hoy"
   },
+  "codeMirror": {
+    "Find": "Buscar",
+    "Replace": "Reemplazar",
+    "next": "siguiente",
+    "previous": "anterior",
+    "all": "seleccionar todo",
+    "match case": "distinguir mayúsculas",
+    "regexp": "expresión regular",
+    "by word": "palabra completa",
+    "replace": "reemplazar",
+    "replace all": "reemplazar todo",
+    "close": "cerrar",
+    "Go to line": "Ir a la línea",
+    "go": "ir",
+    "replaced match on line $": "coincidencia reemplazada en la línea $",
+    "replaced $ matches": "$ coincidencias reemplazadas",
+    "current match": "coincidencia actual",
+    "on line": "en la línea",
+    "Completions": "Sugerencias",
+    "Control character": "Carácter de control",
+    "Selection deleted": "Selección eliminada"
+  },
   "toolbar": {
     "closeEditorButton": "Cerrar editor",
     "savePageButton": "Guardar página",
@@ -34,6 +56,8 @@
     "heading2Tooltip": "Encabezado 2 (Ctrl+Alt+2)",
     "heading3Tooltip": "Encabezado 3 (Ctrl+Alt+3)",
     "tableTooltip": "Tabla",
+    "tableHeaderPlaceholder": "Columna {{index}}",
+    "tableCellPlaceholder": "Celda",
     "tableSizeSelect": "Seleccionar tamaño",
     "tableSizeLabel": "{{col}} × {{row}}",
     "tableInsertAriaLabel": "Insertar tabla de {{col}} x {{row}}",
@@ -85,7 +109,8 @@
     "textPlaceholder": "Texto del enlace",
     "urlPlaceholder": "https:// o buscar páginas…",
     "cancelButton": "Cancelar",
-    "insertButton": "Insertar"
+    "insertButton": "Insertar",
+    "invalidUrl": "Introduce una ruta del wiki o un enlace HTTP, HTTPS o de correo."
   },
   "frontmatterPanel": {
     "metadataTitle": "Metadatos",
@@ -131,5 +156,107 @@
   },
   "titleBar": {
     "dirtyIndicator": "(Cambios)"
+  },
+  "mode": {
+    "label": "Modo de edición",
+    "markdown": "Markdown",
+    "visual": "Visual",
+    "loading": "Abriendo el editor…",
+    "finishInput": "Termina de escribir antes de cambiar de modo.",
+    "unavailable": "No se ha podido abrir este modo de edición. Puedes seguir editando en Markdown."
+  },
+  "visual": {
+    "contentLabel": "Contenido del documento",
+    "contentHint": "Escribe / para ver los formatos",
+    "toolbarLabel": "Formato del documento",
+    "blockFormats": "Formatos de bloque",
+    "textColor": {
+      "label": "Color de texto",
+      "hint": "Cambia el color del texto seleccionado o del que escribas a continuación.",
+      "hex": "Color hexadecimal",
+      "pick": "Elegir un color",
+      "invalid": "Introduce un color hexadecimal de tres o seis dígitos.",
+      "default": "Color predeterminado",
+      "apply": "Aplicar"
+    },
+    "lineMenu": {
+      "label": "Formato de línea",
+      "insertBelow": "Añadir una línea debajo"
+    },
+    "formatMenu": "Menú de formato",
+    "noFormats": "No hay formatos que coincidan",
+    "uploading": "Subiendo…",
+    "changeRejected": "Este cambio no se pudo guardar en Markdown. Se conserva tu borrador anterior.",
+    "editSource": "Editar en Markdown",
+    "mediaUnavailable": "Contenido multimedia no disponible",
+    "protected": {
+      "mermaid": "Diagrama de Mermaid",
+      "math": "Fórmula",
+      "html": "Bloque HTML",
+      "reference": "Referencias",
+      "special": "Bloque especial de Markdown"
+    },
+    "command": {
+      "paragraph": "Párrafo",
+      "heading1": "Encabezado 1",
+      "heading2": "Encabezado 2",
+      "heading3": "Encabezado 3",
+      "heading4": "Encabezado 4",
+      "heading5": "Encabezado 5",
+      "heading6": "Encabezado 6",
+      "bulletList": "Lista con viñetas",
+      "orderedList": "Lista numerada",
+      "taskList": "Lista de tareas",
+      "table": "Tabla",
+      "quote": "Cita",
+      "codeBlock": "Bloque de código",
+      "image": "Imagen",
+      "attachment": "Archivo adjunto",
+      "link": "Enlace",
+      "bold": "Negrita",
+      "italic": "Cursiva",
+      "strikethrough": "Tachado",
+      "inlineCode": "Código en línea",
+      "undo": "Deshacer",
+      "redo": "Rehacer",
+      "addRow": "Añadir fila",
+      "addColumn": "Añadir columna",
+      "deleteRow": "Eliminar fila",
+      "deleteColumn": "Eliminar columna",
+      "addRowBefore": "Insertar fila arriba",
+      "addColumnBefore": "Insertar columna a la izquierda",
+      "moveRowUp": "Mover fila hacia arriba",
+      "moveRowDown": "Mover fila hacia abajo",
+      "moveColumnLeft": "Mover columna a la izquierda",
+      "moveColumnRight": "Mover columna a la derecha",
+      "alignColumnLeft": "Alinear columna a la izquierda",
+      "alignColumnCenter": "Centrar columna",
+      "alignColumnRight": "Alinear columna a la derecha",
+      "selectTableRow": "Seleccionar fila",
+      "selectTableColumn": "Seleccionar columna",
+      "resetTableWidths": "Restablecer el ancho de las columnas",
+      "deleteTable": "Eliminar tabla"
+    },
+    "table": {
+      "size": "Tamaño de la tabla",
+      "headerHint": "La primera fila es el encabezado.",
+      "dimensions": "{{rows}} filas × {{columns}} columnas",
+      "rowActions": "Acciones de fila",
+      "columnActions": "Acciones de columna",
+      "deleteHint": "¿Eliminar esta tabla y su contenido? Puedes deshacer el cambio.",
+      "pasteTitle": "¿Convertir las celdas de la hoja de cálculo?",
+      "pasteValues": "Pegar como valores",
+      "pasteError": {
+        "mergedCells": "La tabla contiene celdas combinadas. Sepáralas en la hoja de cálculo y vuelve a copiar el rango.",
+        "multilineCell": "La tabla contiene saltos de línea dentro de celdas. Usa una sola línea por celda o adjunta la hoja de cálculo.",
+        "unsupportedContent": "Parte del contenido no se puede guardar en una tabla Markdown. Copia solo los valores o adjunta la hoja de cálculo.",
+        "unsupportedSize": "La tabla copiada es demasiado grande. Copia un rango más pequeño.",
+        "outOfBounds": "El bloque copiado no cabe aquí. Selecciona la celda inicial o un rango del mismo tamaño y añade filas o columnas si hace falta."
+      },
+      "pasteConvert": {
+        "mergedCells": "El rango copiado contiene celdas combinadas. Al pegar como valores, el texto se queda en la celda superior izquierda y las demás quedan vacías. Los saltos de línea se sustituyen por espacios. Se pierden el formato y los destinos de los enlaces.",
+        "multilineCell": "El rango copiado contiene saltos de línea dentro de celdas. Al pegar como valores, se sustituyen por espacios y se pierden el formato y los destinos de los enlaces."
+      }
+    }
   }
 }

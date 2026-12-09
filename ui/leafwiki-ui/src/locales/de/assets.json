@@ -9,7 +9,12 @@
     "uploading_other": "{{count}} Dateien werden hochgeladen…",
     "loading": "Dateien werden geladen…",
     "empty": "Noch keine Dateien vorhanden",
-    "tip": "Tipp: Doppelklick fügt das Standard-Markup ein. Bilder und PDFs können auch als Links eingefügt werden, für Audio/Video gibt es einen Player-Einfüge-Button."
+    "tip": "Tipp: Doppelklick fügt das Standard-Markup ein. Bilder und PDFs können auch als Links eingefügt werden, für Audio/Video gibt es einen Player-Einfüge-Button.",
+    "fileUploadProgress": "{{filename}} wird hochgeladen ({{percent}} %)",
+    "fileUploaded": "{{filename}} hochgeladen",
+    "imageOnly": "Wähle eine Bilddatei aus.",
+    "noImages": "Diese Seite enthält noch keine Bilder.",
+    "uploadedWithoutInsert": "{{filename}} wurde zu den Anhängen der ursprünglichen Seite hinzugefügt."
   },
   "item": {
     "renameSuccess": "Datei umbenannt",
@@ -26,10 +31,15 @@
     "insertPdf": "PDF einfügen",
     "insertLink": "Link einfügen",
     "rename": "Umbenennen",
-    "delete": "Löschen"
+    "delete": "Löschen",
+    "insertAttachment": "Link zum Anhang einfügen"
   },
   "dialog": {
     "title": "Dateiverwaltung",
-    "description": "Laden Sie eine Datei hoch oder wählen Sie eine aus, um sie in die Seite einzufügen."
+    "description": "Laden Sie eine Datei hoch oder wählen Sie eine aus, um sie in die Seite einzufügen.",
+    "imageTitle": "Bild einfügen",
+    "imageDescription": "Wähle ein Bild dieser Seite aus oder lade ein neues hoch.",
+    "attachmentTitle": "Anhang einfügen",
+    "attachmentDescription": "Wähle eine Datei dieser Seite aus oder lade eine neue hoch, um einen Link einzufügen."
   }
 }

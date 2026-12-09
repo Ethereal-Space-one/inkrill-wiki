@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/perber/wiki/internal/core/assets"
 	"github.com/perber/wiki/internal/core/shared"
 )
 
@@ -37,20 +36,15 @@ type CurrentPlanState struct {
 	ExecutionProgress
 }
 
-// SetAssetMaxUploadSizeBytes overrides the asset upload size limit after
-// construction. Values <= 0 are ignored. The zip-extraction per-file cap is
-// raised to match whenever it's configured larger than
-// shared.DefaultZipExtractionLimits.MaxEntryBytes: an admin who's opted into
-// bigger single-asset uploads has already accepted files that size onto
-// disk one at a time, so an import zip containing one of those same
-// legitimately-sized assets shouldn't be rejected by a zip-specific cap that
-// assumed the old, smaller default.
+// SetAssetMaxUploadSizeBytes applies the upload setting to imported assets.
+// An unlimited asset can use the remaining archive budget. The ZIP still has
+// cumulative, expansion-ratio and entry-count limits.
 func (is *ImporterService) SetAssetMaxUploadSizeBytes(n int64) {
-	if n > 0 {
-		is.assetMaxUploadSizeBytes = n
-		if n > is.zipExtractionLimits.MaxEntryBytes {
-			is.zipExtractionLimits.MaxEntryBytes = n
-		}
+	is.assetMaxUploadSizeBytes = n
+	if n <= 0 {
+		is.zipExtractionLimits.MaxEntryBytes = is.zipExtractionLimits.MaxTotalBytes
+	} else {
+		is.zipExtractionLimits.MaxEntryBytes = max(shared.DefaultZipExtractionLimits.MaxEntryBytes, n)
 	}
 }
 
@@ -64,25 +58,18 @@ func (is *ImporterService) SetZipExtractionLimits(limits shared.ExtractionLimits
 }
 
 func NewImporterService(planner *Planner, planStore *PlanStore, workspaceBaseDir string, assetMaxUploadSizeBytes int64) *ImporterService {
-	if assetMaxUploadSizeBytes <= 0 {
-		assetMaxUploadSizeBytes = assets.DefaultMaxUploadSizeBytes
-	}
 	if workspaceBaseDir == "" {
 		workspaceBaseDir = filepath.Join(os.TempDir(), "wiki-imports")
 	}
-	zipExtractionLimits := shared.DefaultZipExtractionLimits
-	if assetMaxUploadSizeBytes > zipExtractionLimits.MaxEntryBytes {
-		zipExtractionLimits.MaxEntryBytes = assetMaxUploadSizeBytes
-	}
 	service := &ImporterService{
-		planner:                 planner,
-		planStore:               planStore,
-		extractor:               NewZipExtractor(),
-		logger:                  slog.Default().With("component", "ImporterService"),
-		assetMaxUploadSizeBytes: assetMaxUploadSizeBytes,
-		workspaceBaseDir:        workspaceBaseDir,
-		zipExtractionLimits:     zipExtractionLimits,
+		planner:             planner,
+		planStore:           planStore,
+		extractor:           NewZipExtractor(),
+		logger:              slog.Default().With("component", "ImporterService"),
+		workspaceBaseDir:    workspaceBaseDir,
+		zipExtractionLimits: shared.DefaultZipExtractionLimits,
 	}
+	service.SetAssetMaxUploadSizeBytes(assetMaxUploadSizeBytes)
 	service.resumeInterruptedExecution()
 	return service
 }
@@ -321,7 +308,13 @@ func (is *ImporterService) extractZipReaderToTemp(r io.Reader) (*ZipWorkspace, e
 		return nil, fmt.Errorf("close temp zip: %w", err)
 	}
 
-	ws, err := is.extractor.extractToDirWithLimits(tmpPath, is.workspaceBaseDir, is.zipExtractionLimits)
+	// With unlimited asset uploads, retain the previous bound for Markdown
+	// documents because the planner reads their contents into memory.
+	var maxMarkdownBytes int64
+	if is.assetMaxUploadSizeBytes <= 0 {
+		maxMarkdownBytes = shared.DefaultZipExtractionLimits.MaxEntryBytes
+	}
+	ws, err := is.extractor.extractToDirWithLimits(tmpPath, is.workspaceBaseDir, is.zipExtractionLimits, maxMarkdownBytes)
 	if err != nil {
 		return nil, fmt.Errorf("extract zip: %w", err)
 	}

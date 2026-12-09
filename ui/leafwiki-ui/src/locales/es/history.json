@@ -24,14 +24,16 @@
   },
   "restoreDialog": {
     "title": "¿Restaurar la revisión?",
-    "description": "Esto restaurará el contenido, el título y los recursos de la revisión. El slug y la ubicación actuales no cambiarán.",
+    "description": "Se restaurarán el contenido, el título, los archivos adjuntos y las etiquetas y propiedades registradas. La página conserva su ruta y ubicación actuales.",
     "cancel": "Cancelar",
     "confirm": "Restaurar revisión",
     "restoredTitleLabel": "Título restaurado:",
     "slugNote": "Esta revisión utilizaba el slug <mono>{{revisionSlug}}</mono>. El slug actual <mono>{{currentSlug}}</mono> no cambiará."
   },
   "diff": {
-    "noTextDifference": "No hay diferencias de texto entre esta revisión y la versión activa."
+    "noTextDifference": "No hay diferencias de texto entre esta revisión y la versión activa.",
+    "noPreviousTextDifference": "No hay diferencias de texto respecto a la versión anterior conservada.",
+    "tooLarge": "El cambio es demasiado grande para mostrar una comparación por líneas. Abre el texto sin formato para consultar las versiones."
   },
   "changes": {
     "summaryHeading": "Resumen de cambios",
@@ -43,7 +45,11 @@
     "assetsDetails": "Recursos ({{count}})",
     "assetAdded": "{{count}} añadidos",
     "assetReplaced": "{{count}} reemplazados",
-    "assetRemoved": "{{count}} eliminados"
+    "assetRemoved": "{{count}} eliminados",
+    "compareLabel": "Ámbito de comparación",
+    "comparePrevious": "Comparar con la versión anterior",
+    "compareCurrent": "Comparar con la versión actual",
+    "previousDiffNote": "en comparación con la versión guardada anterior"
   },
   "rawText": {
     "heading": "Texto sin formato",
@@ -74,7 +80,8 @@
     "noChangesFromCurrent": "No hay diferencias con la versión actual.",
     "noComparisonData": "No hay datos de comparación disponibles.",
     "noRawText": "No hay texto sin formato disponible.",
-    "noAssetData": "No hay datos de recursos disponibles."
+    "noAssetData": "No hay datos de recursos disponibles.",
+    "noPreviousRevision": "Esta es la versión más antigua que se conserva. No hay una versión anterior para comparar."
   },
   "list": {
     "loading": "Cargando historial...",
@@ -93,7 +100,12 @@
     "restore": "Restaurar",
     "titleLabel": "Título",
     "slugLabel": "Slug",
-    "emptyValue": "(vacío)"
+    "emptyValue": "(vacío)",
+    "kindLabel": "Tipo",
+    "kinds": {
+      "page": "Página",
+      "section": "Sección"
+    }
   },
   "chips": {
     "revisionSlug": "Slug de la revisión: {{slug}}",
@@ -106,5 +118,10 @@
   "toasts": {
     "restoreSuccess": "Revisión restaurada",
     "restoreErrorFallback": "No se pudo restaurar la revisión"
+  },
+  "metadata": {
+    "heading": "Etiquetas y propiedades",
+    "tags": "Etiquetas",
+    "unavailable": "Algunas versiones de esta comparación no guardaron las etiquetas ni las propiedades."
   }
 }

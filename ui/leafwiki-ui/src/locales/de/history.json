@@ -24,14 +24,16 @@
   },
   "restoreDialog": {
     "title": "Revision wiederherstellen?",
-    "description": "Dies stellt Inhalt, Titel und Dateien der Revision wieder her. Der aktuelle Slug und Speicherort bleiben unverändert.",
+    "description": "Inhalt, Titel, Anhänge sowie gespeicherte Schlagwörter und Eigenschaften werden wiederhergestellt. Pfad und Position der Seite bleiben erhalten.",
     "cancel": "Abbrechen",
     "confirm": "Revision wiederherstellen",
     "restoredTitleLabel": "Wiederhergestellter Titel:",
     "slugNote": "Diese Revision verwendete den Slug <mono>{{revisionSlug}}</mono>. Der aktuelle Slug <mono>{{currentSlug}}</mono> bleibt unverändert."
   },
   "diff": {
-    "noTextDifference": "Kein Textunterschied zwischen dieser Revision und der aktiven Version."
+    "noTextDifference": "Kein Textunterschied zwischen dieser Revision und der aktiven Version.",
+    "noPreviousTextDifference": "Keine Textunterschiede zur vorherigen aufbewahrten Version.",
+    "tooLarge": "Die Änderung ist zu groß für einen Zeilenvergleich. Öffne den Rohtext, um die Versionen zu prüfen."
   },
   "changes": {
     "summaryHeading": "Änderungsübersicht",
@@ -43,7 +45,11 @@
     "assetsDetails": "Dateien ({{count}})",
     "assetAdded": "{{count}} hinzugefügt",
     "assetReplaced": "{{count}} ersetzt",
-    "assetRemoved": "{{count}} entfernt"
+    "assetRemoved": "{{count}} entfernt",
+    "compareLabel": "Vergleichsbereich",
+    "comparePrevious": "Mit vorheriger Version vergleichen",
+    "compareCurrent": "Mit aktueller Version vergleichen",
+    "previousDiffNote": "im Vergleich zur zuvor gespeicherten Version"
   },
   "rawText": {
     "heading": "Rohtext",
@@ -74,7 +80,8 @@
     "noChangesFromCurrent": "Keine Unterschiede zur aktuellen Version.",
     "noComparisonData": "Keine Vergleichsdaten verfügbar.",
     "noRawText": "Kein Rohtext verfügbar.",
-    "noAssetData": "Keine Dateidaten verfügbar."
+    "noAssetData": "Keine Dateidaten verfügbar.",
+    "noPreviousRevision": "Dies ist die älteste aufbewahrte Version. Es gibt keine frühere Version zum Vergleich."
   },
   "list": {
     "loading": "Verlauf wird geladen...",
@@ -93,7 +100,12 @@
     "restore": "Wiederherstellen",
     "titleLabel": "Titel",
     "slugLabel": "Slug",
-    "emptyValue": "(leer)"
+    "emptyValue": "(leer)",
+    "kindLabel": "Typ",
+    "kinds": {
+      "page": "Seite",
+      "section": "Abschnitt"
+    }
   },
   "chips": {
     "revisionSlug": "Revisions-Slug: {{slug}}",
@@ -106,5 +118,10 @@
   "toasts": {
     "restoreSuccess": "Revision wiederhergestellt",
     "restoreErrorFallback": "Revision konnte nicht wiederhergestellt werden"
+  },
+  "metadata": {
+    "heading": "Schlagwörter und Eigenschaften",
+    "tags": "Schlagwörter",
+    "unavailable": "Einige verglichene Versionen haben keine Schlagwörter und Eigenschaften gespeichert."
   }
 }

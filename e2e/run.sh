@@ -7,6 +7,8 @@ repo_root="$(cd "$current_dir/.." && pwd)"
 app_port="${E2E_PORT:-8085}"
 app_url="${E2E_BASE_URL:-http://localhost:${app_port}}"
 run_mode="${E2E_RUN_MODE:-docker}"
+visual_editor=false
+if [ "${E2E_VISUAL_EDITOR:-0}" = "1" ]; then visual_editor=true; fi
 # Local mode starts one server per Playwright worker (own port and data dir),
 # so parallel workers never see each other's pages, users or settings.
 # Docker mode keeps one container and one worker.
@@ -86,6 +88,7 @@ start_docker() {
     -v "$docker_data_volume":/app/data \
     wiki-e2e-tests \
     --allow-insecure=true \
+    --enable-visual-editor="$visual_editor" \
     --enable-revision=true \
     --enable-link-refactor=true \
     --revision-coalesce-window=0 \
@@ -135,6 +138,7 @@ start_local() {
         --port "$port" \
         --data-dir "$local_run_dir/data-$i" \
         --allow-insecure=true \
+        --enable-visual-editor="$visual_editor" \
         --enable-revision=true \
         --enable-link-refactor=true \
         --revision-coalesce-window=0 \
@@ -206,10 +210,18 @@ run_playwright_tests() {
 
 wait_until_reachable() {
   local url="$1"
+  local pid="${2:-}"
   local max_attempts=60
   local attempt=0
 
-  until curl -s "$url" >/dev/null; do
+  while true; do
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+      echo "❌ The test server exited before becoming reachable at $url" >&2
+      return 1
+    fi
+    if curl --fail --silent --max-time 2 "$url/api/health" >/dev/null; then
+      break
+    fi
     printf '.'
     sleep 2
     attempt=$((attempt + 1))
@@ -224,9 +236,15 @@ wait_until_reachable() {
   echo "✅ LeafWiki is reachable at $url."
 }
 
+if ! command -v nc >/dev/null 2>&1; then
+  echo '❌ Install netcat (nc) to verify that each E2E port is available.' >&2
+  exit 1
+fi
+
 for port in ${ports//,/ }; do
   if nc -z localhost "$port" >/dev/null 2>&1; then
-    if docker ps -a --format '{{.Names}}' | grep -q '^wiki-e2e-tests$'; then
+    if [ "$run_mode" = "docker" ] &&
+       docker ps -a --format '{{.Names}}' | grep -q '^wiki-e2e-tests$'; then
       echo "⚠️ Port $port already in use by an existing E2E container – restarting it..."
       stop_docker
     else
@@ -238,14 +256,15 @@ done
 
 if [ "$run_mode" = "docker" ]; then
   start_docker
-else
-  start_local
-fi
-trap cleanup_runner EXIT
-
-if [ "$run_mode" = "docker" ]; then
+  trap cleanup_runner EXIT
   wait_until_reachable "$app_url"
 else
-  for port in ${ports//,/ }; do wait_until_reachable "http://localhost:$port"; done
+  trap cleanup_runner EXIT
+  start_local
+  port="$app_port"
+  while IFS= read -r pid; do
+    wait_until_reachable "http://localhost:$port" "$pid"
+    port=$((port + 1))
+  done <"$local_run_dir/pids"
 fi
 run_playwright_tests "$@"

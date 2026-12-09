@@ -55,15 +55,15 @@ function App() {
     }
   }, [userId, loadFavorites, clearFavorites])
 
-  // User settings (e.g. autoSave) are per-user server truth, just like
-  // favorites above — (re)load on login, reset on logout.
+  // Load or reset the account settings after applying the site's language.
   useEffect(() => {
+    if (!configHasLoaded) return
     if (userId) {
       loadUserSettings()
     } else {
       clearUserSettings()
     }
-  }, [userId, loadUserSettings, clearUserSettings])
+  }, [configHasLoaded, userId, loadUserSettings, clearUserSettings])
 
   useLayoutEffect(() => {
     // Load branding configuration

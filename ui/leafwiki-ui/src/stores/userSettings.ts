@@ -12,6 +12,7 @@
 import { mapApiError } from '@/lib/api/errors'
 import { getUserSettings, updateUserSettings } from '@/lib/api/userSettings'
 import i18next, { getAvailableLanguages } from '@/lib/i18n'
+import { useConfigStore } from '@/stores/config'
 import { create } from 'zustand'
 import { toast } from 'sonner'
 
@@ -21,8 +22,12 @@ const DEFAULT_LANGUAGE = 'en'
 const DEFAULT_DATE_FORMAT = 'locale'
 const DEFAULT_TIME_FORMAT = 'locale'
 
+function isLanguageShipped(lang: string): boolean {
+  return getAvailableLanguages().some((language) => language.code === lang)
+}
+
 function applyLanguageIfShipped(lang: string): void {
-  if (getAvailableLanguages().some((language) => language.code === lang)) {
+  if (isLanguageShipped(lang)) {
     void i18next.changeLanguage(lang)
   }
 }
@@ -94,6 +99,7 @@ const autoSaveWriter = makePrefWriter<boolean>(true)
 const languageWriter = makePrefWriter<string>(DEFAULT_LANGUAGE)
 const dateFormatWriter = makePrefWriter<string>(DEFAULT_DATE_FORMAT)
 const timeFormatWriter = makePrefWriter<string>(DEFAULT_TIME_FORMAT)
+let settingsRequestId = 0
 
 const savedToast = () => toast.success(t('account.preferences.savedToast'))
 
@@ -118,8 +124,10 @@ export const useUserSettingsStore = create<UserSettingsStore>()((set, get) => ({
   timeFormat: DEFAULT_TIME_FORMAT,
   loaded: false,
   loadUserSettings: async () => {
+    const requestId = ++settingsRequestId
     try {
       const settings = await getUserSettings()
+      if (requestId !== settingsRequestId) return
       const dateFormat = settings.dateFormat ?? DEFAULT_DATE_FORMAT
       const timeFormat = settings.timeFormat ?? DEFAULT_TIME_FORMAT
       set({
@@ -135,7 +143,9 @@ export const useUserSettingsStore = create<UserSettingsStore>()((set, get) => ({
       resetPrefWriter(timeFormatWriter, timeFormat)
       applyLanguageIfShipped(settings.language)
     } catch (err) {
-      console.warn('Failed to load user settings:', err)
+      if (requestId === settingsRequestId) {
+        console.warn('Failed to load user settings:', err)
+      }
     }
   },
   toggleAutoSave: async () => {
@@ -207,16 +217,22 @@ export const useUserSettingsStore = create<UserSettingsStore>()((set, get) => ({
     }
   },
   clearUserSettings: () => {
+    settingsRequestId += 1
+    const { defaultLanguage } = useConfigStore.getState()
+    const language = isLanguageShipped(defaultLanguage)
+      ? defaultLanguage
+      : DEFAULT_LANGUAGE
     resetPrefWriter(autoSaveWriter, true)
-    resetPrefWriter(languageWriter, DEFAULT_LANGUAGE)
+    resetPrefWriter(languageWriter, language)
     resetPrefWriter(dateFormatWriter, DEFAULT_DATE_FORMAT)
     resetPrefWriter(timeFormatWriter, DEFAULT_TIME_FORMAT)
     set({
       autoSave: true,
-      language: DEFAULT_LANGUAGE,
+      language,
       dateFormat: DEFAULT_DATE_FORMAT,
       timeFormat: DEFAULT_TIME_FORMAT,
       loaded: false,
     })
+    applyLanguageIfShipped(language)
   },
 }))

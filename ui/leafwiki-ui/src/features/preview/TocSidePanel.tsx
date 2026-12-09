@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils'
 import { useTocPanelStore } from '@/stores/tocPanel'
-import { PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { History, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -12,6 +12,8 @@ import {
 
 type Props = {
   sections: PagePanelSection[]
+  onOpenHistory?: () => void
+  historyOpen?: boolean
 }
 
 function getIndentClass(level: number): string {
@@ -20,8 +22,9 @@ function getIndentClass(level: number): string {
   return 'pl-6'
 }
 
-export function TocSidePanel({ sections }: Props) {
-  const { t } = useTranslation('viewer')
+export function TocSidePanel({ sections, onOpenHistory, historyOpen }: Props) {
+  const { t } = useTranslation(['viewer', 'history'])
+  const historyLabel = t('history:list.title')
   const collapsed = useTocPanelStore((state) => state.collapsed)
   const setCollapsed = useTocPanelStore((state) => state.setCollapsed)
   const tabIndex = collapsed ? -1 : 0
@@ -66,6 +69,24 @@ export function TocSidePanel({ sections }: Props) {
           )}
         </button>
       </div>
+      {onOpenHistory && (
+        <button
+          type="button"
+          className={cn(
+            'text-interface-text/80 hover:text-interface-text hover:bg-surface-alt mb-2 flex min-h-7 shrink-0 cursor-pointer items-center gap-2 rounded px-1 text-left text-sm transition-colors',
+            collapsed ? 'w-fit pr-1' : 'mr-2',
+          )}
+          title={historyLabel}
+          aria-label={historyLabel}
+          aria-haspopup="dialog"
+          aria-expanded={historyOpen}
+          data-testid="toc-version-history"
+          onClick={onOpenHistory}
+        >
+          <History size={14} aria-hidden="true" className="shrink-0" />
+          {!collapsed && <span className="truncate">{historyLabel}</span>}
+        </button>
+      )}
       <ul
         className={cn(
           'page-viewer__toc-panel-list',

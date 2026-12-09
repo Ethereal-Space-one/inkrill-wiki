@@ -73,6 +73,7 @@
     "title": "Table des matières",
     "onThisPage": "Sur cette page",
     "highlights": "Surlignages",
+    "downloadFile": "Télécharger",
     "downloads": "Médias joints",
     "collapse": "Réduire la table des matières",
     "expand": "Développer la table des matières"
@@ -140,6 +141,10 @@
   "designToggle": {
     "switchToLight": "Passer en mode clair",
     "switchToDark": "Passer en mode sombre"
+  },
+  "videoPreview": {
+    "title": "Aperçu de la vidéo",
+    "playbackFailed": "Le navigateur ne peut pas lire cette vidéo. Téléchargez-la pour l’ouvrir."
   },
   "imagePreview": {
     "openInNewTab": "Ouvrir dans un nouvel onglet"

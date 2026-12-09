@@ -1,0 +1,819 @@
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowLeftToLine,
+  ArrowRight,
+  ArrowRightToLine,
+  ArrowUp,
+  ArrowUpToLine,
+  Bold,
+  CheckSquare,
+  Code,
+  Columns3,
+  Heading1,
+  Heading2,
+  Heading3,
+  Heading4,
+  Heading5,
+  Heading6,
+  Image,
+  Italic,
+  Link,
+  List,
+  ListOrdered,
+  Paperclip,
+  Pilcrow,
+  Quote,
+  Redo2,
+  RotateCcw,
+  Rows3,
+  SquareCode,
+  Strikethrough,
+  Table,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react'
+import {
+  chainCommands,
+  joinTextblockBackward,
+  lift,
+  setBlockType,
+  toggleMark,
+  wrapIn,
+} from 'prosemirror-commands'
+import { redo, undo } from 'prosemirror-history'
+import type { Node, NodeType, ResolvedPos } from 'prosemirror-model'
+import {
+  sinkListItem,
+  splitListItemKeepMarks,
+  wrapInList,
+} from 'prosemirror-schema-list'
+import {
+  Selection,
+  TextSelection,
+  type Command,
+  type EditorState,
+  type Transaction,
+} from 'prosemirror-state'
+import { isInTable } from 'prosemirror-tables'
+import { ReplaceStep } from 'prosemirror-transform'
+import { visualSchema } from './model'
+import { insertVisualTable, visualTableActions } from './visualTableCommands'
+
+const { nodes, marks } = visualSchema
+const listTypes = [nodes.bullet_list, nodes.ordered_list]
+
+export const formatIcons = {
+  paragraph: Pilcrow,
+  heading1: Heading1,
+  heading2: Heading2,
+  heading3: Heading3,
+  heading4: Heading4,
+  heading5: Heading5,
+  heading6: Heading6,
+  bulletList: List,
+  orderedList: ListOrdered,
+  taskList: CheckSquare,
+  table: Table,
+  quote: Quote,
+  codeBlock: SquareCode,
+  image: Image,
+  attachment: Paperclip,
+  link: Link,
+  bold: Bold,
+  italic: Italic,
+  strikethrough: Strikethrough,
+  inlineCode: Code,
+  undo: Undo2,
+  redo: Redo2,
+  addRowBefore: ArrowUpToLine,
+  addRow: ArrowDownToLine,
+  addColumnBefore: ArrowLeftToLine,
+  addColumn: ArrowRightToLine,
+  deleteRow: X,
+  deleteColumn: X,
+  moveRowUp: ArrowUp,
+  moveRowDown: ArrowDown,
+  moveColumnLeft: ArrowLeft,
+  moveColumnRight: ArrowRight,
+  alignColumnLeft: AlignLeft,
+  alignColumnCenter: AlignCenter,
+  alignColumnRight: AlignRight,
+  selectTableRow: Rows3,
+  selectTableColumn: Columns3,
+  resetTableWidths: RotateCcw,
+  deleteTable: Trash2,
+}
+
+export type VisualAction = keyof typeof formatIcons
+
+export const slashFormats = [
+  'paragraph',
+  'heading1',
+  'heading2',
+  'heading3',
+  'bulletList',
+  'orderedList',
+  'taskList',
+  'table',
+  'quote',
+  'codeBlock',
+  'image',
+  'attachment',
+  'link',
+] as const satisfies VisualAction[]
+
+export const formatMarks = {
+  bold: marks.strong,
+  italic: marks.em,
+  strikethrough: marks.strike,
+  inlineCode: marks.code,
+}
+
+export const actions: Partial<Record<VisualAction, Command>> = {
+  paragraph: chainCommands(
+    setBlockType(nodes.paragraph),
+    removeListFormat,
+    (state, dispatch, view) =>
+      !touchesBlock(state, listTypes) && lift(state, dispatch, view),
+  ),
+  heading1: setBlockType(nodes.heading, { level: 1 }),
+  heading2: setBlockType(nodes.heading, { level: 2 }),
+  heading3: setBlockType(nodes.heading, { level: 3 }),
+  heading4: setBlockType(nodes.heading, { level: 4 }),
+  heading5: setBlockType(nodes.heading, { level: 5 }),
+  heading6: setBlockType(nodes.heading, { level: 6 }),
+  bulletList: listFormat(nodes.bullet_list, false),
+  orderedList: listFormat(nodes.ordered_list, false),
+  taskList: listFormat(nodes.bullet_list, true),
+  table: insertVisualTable(2, 3),
+  quote: quoteFormat,
+  codeBlock: codeBlockFormat,
+  bold: toggleMark(marks.strong),
+  italic: toggleMark(marks.em),
+  strikethrough: toggleMark(marks.strike),
+  inlineCode: toggleMark(marks.code),
+  undo,
+  redo,
+  ...visualTableActions,
+}
+
+function ancestor($pos: ResolvedPos, types: NodeType[]) {
+  for (let depth = $pos.depth; depth > 0; depth--) {
+    if (types.includes($pos.node(depth).type)) return depth
+  }
+  return 0
+}
+
+function touchesBlock(state: EditorState, types: NodeType[]) {
+  let found = false
+  state.doc.nodesBetween(state.selection.from, state.selection.to, (node) => {
+    if (types.includes(node.type)) found = true
+    return !found
+  })
+  return found
+}
+
+type ListRange = {
+  depth: number
+  list: Node
+  start: number
+  end: number
+}
+
+function listRange(state: EditorState): ListRange | null {
+  const { $from, $to, empty } = state.selection
+  const depth = ancestor($from, listTypes)
+  if (
+    !depth ||
+    depth !== ancestor($to, listTypes) ||
+    $from.before(depth) !== $to.before(depth)
+  )
+    return null
+
+  const list = $from.node(depth)
+  const start = $from.index(depth)
+  const last = $to.index(depth)
+  // A selection ending at the first character of the next item excludes it.
+  const endsBeforeNext =
+    !empty &&
+    last > start &&
+    $to.depth === depth + 2 &&
+    $to.index(depth + 1) === 0 &&
+    $to.parentOffset === 0
+  return { depth, list, start, end: last + Number(!endsBeforeNext) }
+}
+
+function listSlice(
+  list: Node,
+  start: number,
+  end: number,
+  orderOffset = start,
+) {
+  if (start >= end) return null
+  const attrs =
+    list.type === nodes.ordered_list
+      ? { ...list.attrs, order: list.attrs.order + orderOffset }
+      : list.attrs
+  return list.type.create(attrs, list.children.slice(start, end))
+}
+
+function restoreListSelection(
+  tr: Transaction,
+  selection: Selection,
+  position: ($pos: ResolvedPos) => number,
+) {
+  return tr
+    .setSelection(
+      TextSelection.between(
+        tr.doc.resolve(position(selection.$anchor)),
+        tr.doc.resolve(position(selection.$head)),
+      ),
+    )
+    .scrollIntoView()
+}
+
+type OrderedListOrigin = {
+  order: number
+  before: Node | null
+  after: Node | null
+  children: readonly Node[]
+}
+
+// A cleared row can be reattached to the same list during this editing session.
+// The original nodes distinguish a continuation from neighboring imported lists.
+const orderedListOrigins = new WeakMap<Node, OrderedListOrigin>()
+const outdentedOrderedItems = new WeakMap<
+  Node,
+  { originalOwner: Node; remainingOwner: Node; itemOffset: number }
+>()
+
+export function retainOrderedListOrigin(before: Node, after: Node) {
+  const origin = orderedListOrigins.get(before)
+  if (origin && before !== after) orderedListOrigins.set(after, origin)
+}
+
+export function retainEditedOrderedListOrigin(tr: Transaction) {
+  const step = tr.steps[0]
+  if (
+    tr.steps.length !== 1 ||
+    !(step instanceof ReplaceStep) ||
+    step.slice.openStart ||
+    step.slice.openEnd ||
+    step.slice.content.content.some((node) => !node.isInline)
+  )
+    return
+  const from = tr.before.resolve(step.from)
+  if (!from.parent.isTextblock || !from.sameParent(tr.before.resolve(step.to)))
+    return
+  if (orderedListOrigins.has(from.parent)) {
+    const edited = tr.doc.resolve(tr.mapping.map(from.start(), -1)).parent
+    retainOrderedListOrigin(from.parent, edited)
+  }
+}
+
+function continueOrderedList(
+  tr: Transaction,
+  position: number,
+  origin?: OrderedListOrigin,
+) {
+  let list = tr.doc.nodeAt(position)!
+  let end = position + list.nodeSize
+
+  if (origin?.children.length && list.childCount === 1) {
+    const $end = tr.doc.resolve(end)
+    const siblings = $end.parent.children.slice($end.index())
+    if (origin.children.every((child, index) => siblings[index] === child)) {
+      // Reclaim only the original item's still-adjacent continuation blocks.
+      const size = origin.children.reduce(
+        (total, child) => total + child.nodeSize,
+        0,
+      )
+      tr.delete(end, end + size).insert(end - 2, origin.children)
+      list = tr.doc.nodeAt(position)!
+      end = position + list.nodeSize
+    }
+  }
+
+  const previous = tr.doc.resolve(position).nodeBefore
+  const next = tr.doc.resolve(end).nodeAfter
+  const left = previous?.type === nodes.ordered_list ? previous : null
+  const right = next?.type === nodes.ordered_list ? next : null
+  const joinLeft = left && (!origin || origin.before === left)
+  const joinRight =
+    right &&
+    (origin
+      ? origin.after === right
+      : !joinLeft || right.attrs.order === left.attrs.order + left.childCount)
+
+  const order = joinLeft
+    ? left.attrs.order + left.childCount
+    : (origin?.order ?? (joinRight ? right.attrs.order : list.attrs.order))
+  const spread = list.attrs.spread || Boolean(joinRight && right.attrs.spread)
+  if (order !== list.attrs.order || spread !== list.attrs.spread) {
+    tr.setNodeMarkup(position, undefined, { ...list.attrs, order, spread })
+  }
+  if (joinRight) tr.join(end)
+  if (joinLeft) {
+    tr.join(position)
+    if (spread && !left.attrs.spread) {
+      tr.setNodeMarkup(position - left.nodeSize, undefined, {
+        ...left.attrs,
+        spread: true,
+      })
+    }
+  }
+}
+
+function listFormat(type: NodeType, task: boolean): Command {
+  return (state, dispatch) => {
+    const existing = listRange(state)
+    if (!existing && touchesBlock(state, listTypes)) return false
+    let tr = state.tr
+    if (
+      !existing &&
+      !wrapInList(type)(state, (wrapped) => {
+        tr = wrapped
+      })
+    )
+      return false
+
+    const { $from } = tr.selection
+    const depth = existing?.depth ?? ancestor($from, listTypes)
+    if (!depth) return false
+    const list = $from.node(depth)
+    const start = existing?.start ?? 0
+    const end = existing?.end ?? list.childCount
+    const position = $from.before(depth)
+    const selected = list.children.slice(start, end)
+    const checkedValue = (item: Node) =>
+      task ? (item.attrs.checked ?? false) : null
+
+    if (list.type === type) {
+      list.forEach((item, offset, index) => {
+        if (index < start || index >= end) return
+        const checked = checkedValue(item)
+        if (checked !== item.attrs.checked)
+          tr.setNodeMarkup(position + offset + 1, undefined, {
+            ...item.attrs,
+            checked,
+          })
+      })
+      if (!existing && type === nodes.ordered_list) {
+        continueOrderedList(
+          tr,
+          position,
+          orderedListOrigins.get(state.selection.$from.parent),
+        )
+      } else if (existing && tr.docChanged) {
+        retainOrderedListOrigin(list, tr.doc.nodeAt(position)!)
+      }
+    } else {
+      const before = listSlice(list, 0, start)
+      const after = listSlice(list, end, list.childCount, start)
+      const converted = selected.map((item) =>
+        item.type.create(
+          { ...item.attrs, checked: checkedValue(item) },
+          item.content,
+        ),
+      )
+      const changed = type.create({ spread: list.attrs.spread }, converted)
+      if (list.type === nodes.ordered_list) {
+        orderedListOrigins.set(changed, {
+          order: list.attrs.order + start,
+          before,
+          after,
+          children: [],
+        })
+      }
+      tr.replaceWith(position, position + list.nodeSize, [
+        ...(before ? [before] : []),
+        changed,
+        ...(after ? [after] : []),
+      ])
+      // The replacement inserts two list boundary positions at each split.
+      restoreListSelection(tr, state.selection, ($pos) => {
+        const item = $pos.index(depth)
+        const boundaries =
+          Number(start > 0 && item >= start) +
+          Number(end < list.childCount && item >= end)
+        return $pos.pos + 2 * boundaries
+      })
+      if (type === nodes.ordered_list) {
+        const origin =
+          start === 0 && end === list.childCount
+            ? orderedListOrigins.get(list)
+            : undefined
+        continueOrderedList(tr, position + (before?.nodeSize ?? 0), origin)
+      }
+    }
+    if (!tr.docChanged) return false
+    dispatch?.(tr.scrollIntoView())
+    return true
+  }
+}
+
+const wrapQuote = wrapIn(nodes.blockquote)
+
+function quoteFormat(state: EditorState, dispatch?: Parameters<Command>[1]) {
+  if (touchesBlock(state, [nodes.blockquote])) return false
+  return wrapQuote(state, dispatch)
+}
+
+function codeBlockFormat(
+  state: EditorState,
+  dispatch?: Parameters<Command>[1],
+) {
+  const { from, to } = state.selection
+  let safe = true
+  state.doc.nodesBetween(from, to, (node) => {
+    if (!node.isTextblock) return safe
+    if (
+      node.children.some(
+        (child) =>
+          (!child.isText && child.type !== nodes.hard_break) ||
+          child.marks.length > 0,
+      )
+    )
+      safe = false
+    return false
+  })
+  if (!safe) return false
+
+  const tr = state.tr.setBlockType(from, to, nodes.code_block, (node) =>
+    node.type === nodes.code_block ? node.attrs : null,
+  )
+  if (!tr.docChanged) return false
+  dispatch?.(tr.scrollIntoView())
+  return true
+}
+
+export const enterListItem: Command = (state, dispatch, view) => {
+  const { $from, empty } = state.selection
+  const item = ancestor($from, [nodes.list_item, nodes.blockquote])
+  if (!item || $from.node(item).type !== nodes.list_item) return false
+  if (
+    empty &&
+    $from.depth === item + 1 &&
+    $from.index(item) === 0 &&
+    isBlankParagraph($from.parent)
+  )
+    return removeListFormat(state, dispatch)
+
+  const checked = $from.node(item).attrs.checked
+  const split = splitListItemKeepMarks(nodes.list_item, {
+    checked: checked === null ? null : false,
+  })
+  return split(state, dispatch, view)
+}
+
+export const exitEmptyQuote: Command = (state, dispatch, view) => {
+  const { $from, empty } = state.selection
+  return (
+    !view?.composing &&
+    empty &&
+    $from.depth > 1 &&
+    $from.node(-1).type === nodes.blockquote &&
+    isBlankParagraph($from.parent) &&
+    lift(state, dispatch)
+  )
+}
+
+function removeListFormat(
+  state: EditorState,
+  dispatch?: Parameters<Command>[1],
+) {
+  const { selection } = state
+  if (!(selection instanceof TextSelection)) return false
+  const range = listRange(state)
+  if (!range) return false
+  const { depth, list, start, end } = range
+  const { $from, $to } = selection
+  const inItemLead = ($pos: ResolvedPos) =>
+    $pos.depth === depth + 2 && $pos.index(depth + 1) === 0
+  if (!inItemLead($from) || !inItemLead($to)) return false
+  if (!dispatch) return true
+
+  const from = $from.before(depth)
+  const ownerDepth = depth - 1
+  const owner = $from.node(ownerDepth)
+  const selected = list.children.slice(start, end)
+  const left = listSlice(list, 0, start)
+  const right = listSlice(list, end, list.childCount, start)
+  const tr = state.tr
+  const itemPositions: number[] = []
+  const placeItems = (
+    items: readonly Node[],
+    index: number,
+    position: number,
+    unwrap = false,
+  ) => {
+    for (const item of items) {
+      itemPositions[index++] = position - Number(unwrap)
+      position += unwrap ? item.content.size : item.nodeSize
+    }
+  }
+
+  if (owner.type === nodes.list_item) {
+    // Lift only the chosen items. Their former siblings stay with their owner.
+    const remaining = [
+      ...list.children.slice(0, start),
+      ...list.children.slice(end),
+    ]
+    const children = [...owner.children]
+    const listIndex = $from.index(ownerDepth)
+    const replacement = remaining.length
+      ? [list.type.create(list.attrs, remaining)]
+      : []
+    children.splice(listIndex, 1, ...replacement)
+    const spread =
+      owner.attrs.spread ||
+      (remaining.length > 0 &&
+        list.type === nodes.ordered_list &&
+        list.attrs.order !== 1 &&
+        children[listIndex - 1]?.isTextblock)
+    const updatedOwner = owner.type.create({ ...owner.attrs, spread }, children)
+    const ownerStart = $from.before(ownerDepth)
+    if (list.type === nodes.ordered_list && selected.length === 1) {
+      outdentedOrderedItems.set(selected[0], {
+        originalOwner: owner,
+        remainingOwner: updatedOwner,
+        itemOffset: $from.before(depth + 1) - ownerStart,
+      })
+    }
+    tr.replaceWith(ownerStart, ownerStart + owner.nodeSize, [
+      updatedOwner,
+      ...selected,
+    ])
+    placeItems(list.children.slice(0, start), 0, from + 1)
+    placeItems(
+      list.children.slice(end),
+      end,
+      from + 1 + (left?.content.size ?? 0),
+    )
+    placeItems(selected, start, ownerStart + updatedOwner.nodeSize)
+  } else {
+    const blocks = selected.flatMap((item) => item.children)
+    if (list.type === nodes.ordered_list) {
+      selected.forEach((item, index) => {
+        orderedListOrigins.set(item.firstChild!, {
+          order: list.attrs.order + start + index,
+          before: left,
+          after: right,
+          children: item.children.slice(1),
+        })
+      })
+    }
+    tr.replaceWith(from, from + list.nodeSize, [
+      ...(left ? [left] : []),
+      ...blocks,
+      ...(right ? [right] : []),
+    ])
+    const middle = from + (left?.nodeSize ?? 0)
+    const size = selected.reduce((total, item) => total + item.content.size, 0)
+    placeItems(list.children.slice(0, start), 0, from + 1)
+    placeItems(selected, start, middle, true)
+    placeItems(list.children.slice(end), end, middle + size + 1)
+  }
+  dispatch(
+    restoreListSelection(
+      tr,
+      selection,
+      ($pos) =>
+        itemPositions[$pos.index(depth)] + $pos.pos - $pos.before(depth + 1),
+    ),
+  )
+  return true
+}
+
+export const backspaceListItem: Command = (state, dispatch, view) => {
+  const { selection } = state
+  const { $from, empty } = selection
+  if (
+    view?.composing ||
+    !(selection instanceof TextSelection) ||
+    !empty ||
+    $from.depth < 3 ||
+    $from.parentOffset !== 0 ||
+    $from.index(-1) !== 0 ||
+    $from.node(-1).type !== nodes.list_item
+  )
+    return false
+  return removeListFormat(state, dispatch)
+}
+
+function rejoinsOrderedList($cursor: ResolvedPos): boolean {
+  const split = orderedListOrigins.get($cursor.parent)
+  if (!split?.before || !split.after) return false
+  return (
+    $cursor.doc.resolve($cursor.before()).nodeBefore === split.before &&
+    $cursor.doc.resolve($cursor.after()).nodeAfter === split.after
+  )
+}
+
+function isBlankParagraph(node: Node) {
+  return (
+    node.type === nodes.paragraph &&
+    node.children.every((child) => child.isText && !child.text?.trim())
+  )
+}
+
+export const removeEmptyParagraph: Command = (state, dispatch, view) => {
+  const { selection } = state
+  if (view?.composing || !(selection instanceof TextSelection)) return false
+  const { $cursor } = selection
+  if (!$cursor || !isBlankParagraph($cursor.parent)) return false
+
+  const index = $cursor.index(-1)
+  if (!$cursor.node(-1).canReplace(index, index + 1)) return false
+  if (dispatch) {
+    // Remove the blank row itself. A generic join can pull it into the
+    // previous list and create an empty continuation Markdown cannot retain.
+    const from = $cursor.before()
+    const tr = state.tr.delete(from, $cursor.after())
+    if (rejoinsOrderedList($cursor)) tr.join(from)
+    const boundary = tr.doc.resolve(tr.mapping.map(from, -1))
+    const caret =
+      Selection.findFrom(boundary, -1, true) ??
+      Selection.findFrom(boundary, 1, true) ??
+      Selection.near(boundary)
+    dispatch(tr.setSelection(caret).scrollIntoView())
+  }
+  return true
+}
+
+export const joinParagraphAfterList: Command = (state, dispatch, view) => {
+  const { selection } = state
+  if (view?.composing || !(selection instanceof TextSelection)) return false
+  const { $cursor } = selection
+  if (
+    !$cursor ||
+    $cursor.parentOffset ||
+    $cursor.parent.type !== nodes.paragraph
+  )
+    return false
+  const previous = state.doc.resolve($cursor.before()).nodeBefore
+  if (!previous || !listTypes.includes(previous.type)) return false
+  let last = previous.lastChild
+  while (last && !last.isTextblock) last = last.lastChild
+  if (last?.type !== nodes.paragraph) return false
+  return joinTextblockBackward(
+    state,
+    dispatch &&
+      ((tr) => {
+        if (rejoinsOrderedList($cursor))
+          tr.join(tr.mapping.map($cursor.after(), -1))
+        dispatch(tr)
+      }),
+    view,
+  )
+}
+
+const sinkVisualListItem = sinkListItem(nodes.list_item)
+
+function restoreIndentedItem(
+  state: EditorState,
+  range: ListRange,
+  dispatch?: Parameters<Command>[1],
+) {
+  if (range.end !== range.start + 1) return false
+  const item = range.list.child(range.start)
+  const origin = outdentedOrderedItems.get(item)
+  if (!origin) return false
+
+  const { selection } = state
+  const itemStart = selection.$from.before(range.depth + 1)
+  if (
+    selection.to >= itemStart + item.nodeSize ||
+    state.doc.resolve(itemStart).nodeBefore !== origin.remainingOwner
+  )
+    return false
+  if (dispatch) {
+    const ownerStart = itemStart - origin.remainingOwner.nodeSize
+    const tr = state.tr.replaceWith(
+      ownerStart,
+      itemStart + item.nodeSize,
+      origin.originalOwner,
+    )
+    dispatch(
+      restoreListSelection(
+        tr,
+        selection,
+        ($pos) => ownerStart + origin.itemOffset + $pos.pos - itemStart,
+      ),
+    )
+  }
+  return true
+}
+
+export function changeListIndent(outdent: boolean): Command {
+  return (state, dispatch, view) => {
+    const { $from } = state.selection
+    if (view?.composing || isInTable(state) || !ancestor($from, listTypes))
+      return false
+    const range = listRange(state)
+    if (range && outdent) removeListFormat(state, dispatch)
+    if (range && !outdent && !restoreIndentedItem(state, range, dispatch)) {
+      const { $to, from, anchor } = state.selection
+      let selected = state
+      if ($to.index(range.depth) === range.end) {
+        const boundary = state.doc.resolve($to.before(range.depth + 1))
+        const end = Selection.findFrom(boundary, -1, true)
+        if (end) {
+          const forward = anchor === from
+          selected = state.apply(
+            state.tr.setSelection(
+              TextSelection.create(
+                state.doc,
+                forward ? from : end.from,
+                forward ? end.from : from,
+              ),
+            ),
+          )
+        }
+      }
+      sinkVisualListItem(selected, dispatch, view)
+    }
+    // If there is no valid parent item, keep the caret in the editor.
+    return true
+  }
+}
+
+export function changeCodeIndent(outdent: boolean): Command {
+  return (state, dispatch, view) => {
+    const { $from, $to, empty } = state.selection
+    if (
+      view?.composing ||
+      !$from.sameParent($to) ||
+      $from.parent.type !== nodes.code_block
+    )
+      return false
+    if (!dispatch) return true
+
+    const text = $from.parent.textContent
+    let line = text.slice(0, $from.parentOffset).lastIndexOf('\n') + 1
+    const end = $to.parentOffset - Number(!empty)
+    const start = $from.start()
+    const tr = state.tr
+    while (line <= end) {
+      const pos = tr.mapping.map(start + line)
+      if (outdent) {
+        const indent = /^(?:\t| {1,4})/.exec(text.slice(line))?.[0]
+        if (indent) tr.delete(pos, pos + indent.length)
+      } else {
+        tr.insert(pos, visualSchema.text('\t'))
+      }
+      const next = text.indexOf('\n', line)
+      if (next < 0) break
+      line = next + 1
+    }
+    if (tr.docChanged) dispatch(tr.scrollIntoView())
+    return true
+  }
+}
+
+export function isVisualActionAvailable(
+  state: EditorState,
+  action: VisualAction,
+) {
+  if (action === 'link') {
+    const { $from, $to } = state.selection
+    return (
+      $from.sameParent($to) &&
+      $from.parent.isTextblock &&
+      $from.parent.type.allowsMarkType(marks.link)
+    )
+  }
+  if (action === 'image' || action === 'attachment') {
+    const { $from, $to } = state.selection
+    return (
+      $from.sameParent($to) &&
+      $from.parent.isTextblock &&
+      !$from.parent.type.spec.code
+    )
+  }
+  if (
+    isInTable(state) &&
+    [
+      'quote',
+      'heading1',
+      'heading2',
+      'heading3',
+      'heading4',
+      'heading5',
+      'heading6',
+      'bulletList',
+      'orderedList',
+      'taskList',
+      'codeBlock',
+    ].includes(action)
+  ) {
+    return false
+  }
+  return actions[action]?.(state) ?? false
+}

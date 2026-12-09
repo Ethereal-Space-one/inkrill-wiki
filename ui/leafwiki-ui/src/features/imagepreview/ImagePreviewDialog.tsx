@@ -14,9 +14,10 @@ import { useTranslation } from 'react-i18next'
 type Props = {
   src: string
   alt?: string
+  downloadName?: string
 }
 
-export function ImagePreviewDialog({ src, alt }: Props) {
+export function ImagePreviewDialog({ src, alt, downloadName }: Props) {
   const { t } = useTranslation('viewer')
   const closeDialog = useDialogsStore((s) => s.closeDialog)
   const registerHotkey = useHotKeysStore((s) => s.registerHotkey)
@@ -77,12 +78,15 @@ export function ImagePreviewDialog({ src, alt }: Props) {
 
             <a
               href={src}
-              target="_blank"
+              download={downloadName}
+              target={downloadName ? undefined : '_blank'}
               rel="noreferrer noopener"
               className="text-muted-foreground hover:text-foreground ml-auto text-sm underline"
               onClick={(e) => e.stopPropagation()}
             >
-              {t('imagePreview.openInNewTab')}
+              {t(
+                downloadName ? 'toc.downloadFile' : 'imagePreview.openInNewTab',
+              )}
             </a>
           </DialogTitle>
         </DialogHeader>

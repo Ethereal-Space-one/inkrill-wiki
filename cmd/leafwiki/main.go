@@ -141,7 +141,10 @@ func runResetAdminPasswordCommand(cfg *serverConfig) error {
 // the wiki server.
 func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) error {
 	basePath := normalizeBasePath(cfg.server.basePath)
-	maxAssetUploadSize := mustParseByteSize(cfg.frontend.maxAssetUploadSize, "max asset upload size")
+	var maxAssetUploadSize int64
+	if strings.TrimSpace(cfg.frontend.maxAssetUploadSize) != "0" {
+		maxAssetUploadSize = mustParseByteSize(cfg.frontend.maxAssetUploadSize, "max asset upload size")
+	}
 	restoreUploadMaxSize := mustParseByteSize(cfg.backup.restoreUploadMaxSize, "restore upload max size")
 
 	logoutURL := cfg.proxy.logoutURL
@@ -383,6 +386,7 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 		BasePath:                basePath,
 		MaxAssetUploadSizeBytes: maxAssetUploadSize,
 		EnableRevision:          cfg.frontend.enableRevision,
+		EnableVisualEditor:      cfg.frontend.enableVisualEditor,
 		EnableLinkRefactor:      cfg.frontend.enableLinkRefactor,
 		EnableAPIKeyManagement:  cfg.frontend.enableAPIKeyManagement,
 		Metrics:                 metrics,

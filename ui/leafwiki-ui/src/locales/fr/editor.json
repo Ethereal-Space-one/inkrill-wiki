@@ -22,6 +22,28 @@
     "saveButton": "Modifier",
     "dateTitleTooltip": "Définir le titre à la date du jour"
   },
+  "codeMirror": {
+    "Find": "Rechercher",
+    "Replace": "Remplacer",
+    "next": "suivant",
+    "previous": "précédent",
+    "all": "tout sélectionner",
+    "match case": "respecter la casse",
+    "regexp": "expression régulière",
+    "by word": "mot entier",
+    "replace": "remplacer",
+    "replace all": "tout remplacer",
+    "close": "fermer",
+    "Go to line": "Aller à la ligne",
+    "go": "aller",
+    "replaced match on line $": "occurrence remplacée à la ligne $",
+    "replaced $ matches": "$ occurrences remplacées",
+    "current match": "occurrence actuelle",
+    "on line": "à la ligne",
+    "Completions": "Suggestions",
+    "Control character": "Caractère de contrôle",
+    "Selection deleted": "Sélection supprimée"
+  },
   "toolbar": {
     "closeEditorButton": "Fermer l'éditeur",
     "savePageButton": "Enregistrer la page",
@@ -34,6 +56,8 @@
     "heading2Tooltip": "Titre 2 (Ctrl+Alt+2)",
     "heading3Tooltip": "Titre 3 (Ctrl+Alt+3)",
     "tableTooltip": "Tableau",
+    "tableHeaderPlaceholder": "Colonne {{index}}",
+    "tableCellPlaceholder": "Cellule",
     "tableSizeSelect": "Sélectionner la taille",
     "tableSizeLabel": "{{col}} × {{row}}",
     "tableInsertAriaLabel": "Insérer un tableau {{col}} x {{row}}",
@@ -85,7 +109,8 @@
     "textPlaceholder": "Texte du lien",
     "urlPlaceholder": "https:// ou rechercher des pages…",
     "cancelButton": "Annuler",
-    "insertButton": "Insérer"
+    "insertButton": "Insérer",
+    "invalidUrl": "Saisissez un chemin du wiki ou un lien HTTP, HTTPS ou de courriel."
   },
   "frontmatterPanel": {
     "metadataTitle": "Métadonnées",
@@ -131,5 +156,107 @@
   },
   "titleBar": {
     "dirtyIndicator": "(Modifié)"
+  },
+  "mode": {
+    "label": "Mode d’édition",
+    "markdown": "Markdown",
+    "visual": "Visuel",
+    "loading": "Ouverture de l’éditeur…",
+    "finishInput": "Terminez la saisie en cours avant de changer de mode.",
+    "unavailable": "Ce mode d’édition n’a pas pu être ouvert. Vous pouvez continuer à modifier le texte en Markdown."
+  },
+  "visual": {
+    "contentLabel": "Contenu du document",
+    "contentHint": "Tapez / pour afficher les formats",
+    "toolbarLabel": "Mise en forme du document",
+    "blockFormats": "Formats de bloc",
+    "textColor": {
+      "label": "Couleur du texte",
+      "hint": "Définissez la couleur du texte sélectionné ou du prochain texte saisi.",
+      "hex": "Couleur hexadécimale",
+      "pick": "Choisir une couleur",
+      "invalid": "Saisissez une couleur hexadécimale à trois ou six chiffres.",
+      "default": "Couleur par défaut",
+      "apply": "Appliquer"
+    },
+    "lineMenu": {
+      "label": "Format de la ligne",
+      "insertBelow": "Ajouter une ligne en dessous"
+    },
+    "formatMenu": "Menu de mise en forme",
+    "noFormats": "Aucun format correspondant",
+    "uploading": "Envoi en cours…",
+    "changeRejected": "Cette modification ne peut pas être enregistrée en Markdown. Votre brouillon précédent est conservé.",
+    "editSource": "Modifier en Markdown",
+    "mediaUnavailable": "Média indisponible",
+    "protected": {
+      "mermaid": "Diagramme Mermaid",
+      "math": "Formule",
+      "html": "Bloc HTML",
+      "reference": "Références",
+      "special": "Bloc Markdown spécial"
+    },
+    "command": {
+      "paragraph": "Paragraphe",
+      "heading1": "Titre 1",
+      "heading2": "Titre 2",
+      "heading3": "Titre 3",
+      "heading4": "Titre 4",
+      "heading5": "Titre 5",
+      "heading6": "Titre 6",
+      "bulletList": "Liste à puces",
+      "orderedList": "Liste numérotée",
+      "taskList": "Liste de tâches",
+      "table": "Tableau",
+      "quote": "Citation",
+      "codeBlock": "Bloc de code",
+      "image": "Image",
+      "attachment": "Pièce jointe",
+      "link": "Lien",
+      "bold": "Gras",
+      "italic": "Italique",
+      "strikethrough": "Barré",
+      "inlineCode": "Code en ligne",
+      "undo": "Annuler",
+      "redo": "Rétablir",
+      "addRow": "Ajouter une ligne",
+      "addColumn": "Ajouter une colonne",
+      "deleteRow": "Supprimer la ligne",
+      "deleteColumn": "Supprimer la colonne",
+      "addRowBefore": "Insérer une ligne au-dessus",
+      "addColumnBefore": "Insérer une colonne à gauche",
+      "moveRowUp": "Monter la ligne",
+      "moveRowDown": "Descendre la ligne",
+      "moveColumnLeft": "Déplacer la colonne à gauche",
+      "moveColumnRight": "Déplacer la colonne à droite",
+      "alignColumnLeft": "Aligner la colonne à gauche",
+      "alignColumnCenter": "Centrer la colonne",
+      "alignColumnRight": "Aligner la colonne à droite",
+      "selectTableRow": "Sélectionner la ligne",
+      "selectTableColumn": "Sélectionner la colonne",
+      "resetTableWidths": "Rétablir la largeur automatique des colonnes",
+      "deleteTable": "Supprimer le tableau"
+    },
+    "table": {
+      "size": "Taille du tableau",
+      "headerHint": "La première ligne sert d’en-tête.",
+      "dimensions": "{{rows}} lignes × {{columns}} colonnes",
+      "rowActions": "Actions de ligne",
+      "columnActions": "Actions de colonne",
+      "deleteHint": "Supprimer ce tableau et son contenu ? Vous pouvez annuler cette modification.",
+      "pasteTitle": "Convertir les cellules de la feuille de calcul ?",
+      "pasteValues": "Coller les valeurs seules",
+      "pasteError": {
+        "mergedCells": "Le tableau contient des cellules fusionnées. Dissociez-les dans la feuille de calcul, puis recopiez la plage.",
+        "multilineCell": "Le tableau contient des sauts de ligne dans certaines cellules. Utilisez une ligne par cellule ou joignez la feuille de calcul.",
+        "unsupportedContent": "Une partie du contenu ne peut pas être enregistrée dans un tableau Markdown. Copiez uniquement les valeurs ou joignez la feuille de calcul.",
+        "unsupportedSize": "Le tableau copié est trop grand. Copiez une plage plus petite.",
+        "outOfBounds": "Le bloc copié ne tient pas ici. Sélectionnez la cellule de départ ou une plage de même taille, puis ajoutez des lignes ou des colonnes si nécessaire."
+      },
+      "pasteConvert": {
+        "mergedCells": "La plage copiée contient des cellules fusionnées. Le collage des valeurs conserve le texte dans la cellule en haut à gauche. Les autres cellules restent vides. Les sauts de ligne deviennent des espaces. La mise en forme et les destinations des liens sont supprimées.",
+        "multilineCell": "La plage copiée contient des sauts de ligne dans certaines cellules. Le collage des valeurs les remplace par des espaces et supprime la mise en forme et les destinations des liens."
+      }
+    }
   }
 }

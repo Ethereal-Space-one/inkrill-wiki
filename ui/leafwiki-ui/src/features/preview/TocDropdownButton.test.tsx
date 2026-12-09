@@ -12,6 +12,7 @@ vi.mock('react-i18next', () => ({
     t: (key: string) => {
       const map: Record<string, string> = {
         'toc.onThisPage': 'On this page',
+        'history:list.title': 'Version history',
         'toc.downloads': 'Attached Media',
       }
       return map[key] ?? key
@@ -85,6 +86,21 @@ describe('TocDropdownButton — rendering', () => {
     expect(
       screen.getByRole('button', { name: /on this page/i }),
     ).toBeInTheDocument()
+  })
+
+  it('offers version history without an empty dropdown on small screens', async () => {
+    const user = userEvent.setup()
+    const onOpenHistory = vi.fn()
+    render(
+      <TocDropdownButton
+        sections={[]}
+        onOpenHistory={onOpenHistory}
+        historyOpen={false}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Version history' }))
+    expect(onOpenHistory).toHaveBeenCalledOnce()
   })
 
   it('shows all entries after opening', async () => {

@@ -28,10 +28,10 @@ func (x *ZipExtractor) ExtractToTemp(zipPath string) (*ZipWorkspace, error) {
 }
 
 func (x *ZipExtractor) ExtractToDir(zipPath string, baseDir string) (*ZipWorkspace, error) {
-	return x.extractToDirWithLimits(zipPath, baseDir, shared.DefaultZipExtractionLimits)
+	return x.extractToDirWithLimits(zipPath, baseDir, shared.DefaultZipExtractionLimits, 0)
 }
 
-func (x *ZipExtractor) extractToDirWithLimits(zipPath string, baseDir string, limits shared.ExtractionLimits) (*ZipWorkspace, error) {
+func (x *ZipExtractor) extractToDirWithLimits(zipPath string, baseDir string, limits shared.ExtractionLimits, maxMarkdownBytes int64) (*ZipWorkspace, error) {
 	r, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return nil, fmt.Errorf("open zip: %w", err)
@@ -86,6 +86,11 @@ func (x *ZipExtractor) extractToDirWithLimits(zipPath string, baseDir string, li
 			return fail(fmt.Errorf("mkdir: %w", err))
 		}
 
+		entryLimits := limits
+		if maxMarkdownBytes > 0 && strings.EqualFold(filepath.Ext(name), ".md") {
+			entryLimits.MaxEntryBytes = min(limits.MaxEntryBytes, maxMarkdownBytes)
+		}
+
 		// Extract single file in inner scope to ensure deterministic cleanup per iteration
 		if err := func() error {
 			rc, err := f.Open()
@@ -108,7 +113,7 @@ func (x *ZipExtractor) extractToDirWithLimits(zipPath string, baseDir string, li
 				}
 			}()
 
-			if err := shared.CopyWithBudget(out, rc, f.CompressedSize64, limits, budget); err != nil {
+			if err := shared.CopyWithBudget(out, rc, f.CompressedSize64, entryLimits, budget); err != nil {
 				return fmt.Errorf("write file: %w", err)
 			}
 

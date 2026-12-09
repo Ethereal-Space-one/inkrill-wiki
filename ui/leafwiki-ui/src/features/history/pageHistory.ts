@@ -2,7 +2,6 @@ import { mapApiError, type ApiUiError } from '@/lib/api/errors'
 import i18next from '@/lib/i18n'
 import {
   compareRevisions,
-  getLatestRevision,
   getRevisionSnapshot,
   listRevisions,
   type Revision,
@@ -11,18 +10,19 @@ import {
 } from '@/lib/api/revisions'
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { useProgressbarStore } from '../progressbar/progressbarStore'
 
 export type HistoryTab = 'changes' | 'preview' | 'raw' | 'assets'
+export type ComparisonMode = 'previous' | 'current'
 
 type PageHistoryState = {
   pageId: string
+  loadId: number
   revisions: Revision[]
   selectedRevisionId: string | null
   latestRevisionId: string | null
-  isRevisionViewOpen: boolean
   snapshot: RevisionSnapshot | null
   comparison: RevisionComparison | null
+  comparisonMode: ComparisonMode
   activeTab: HistoryTab
   listLoading: boolean
   previewLoading: boolean
@@ -37,19 +37,19 @@ type PageHistoryStore = PageHistoryState & {
   update: (patch: Partial<PageHistoryState>) => void
   reset: () => void
   selectRevision: (revisionId: string) => void
-  openRevisionView: () => void
-  closeRevisionView: () => void
   setActiveTab: (tab: HistoryTab) => void
+  setComparisonMode: (mode: ComparisonMode) => void
 }
 
 const initialState: PageHistoryState = {
   pageId: '',
+  loadId: 0,
   revisions: [],
   selectedRevisionId: null,
   latestRevisionId: null,
-  isRevisionViewOpen: false,
   snapshot: null,
   comparison: null,
+  comparisonMode: 'current',
   activeTab: 'preview',
   listLoading: false,
   previewLoading: false,
@@ -60,95 +60,88 @@ const initialState: PageHistoryState = {
   loadingMore: false,
 }
 
+let nextLoadId = 0
+
 async function loadPageHistoryState(
   pageId: string,
-  update: (patch: Partial<PageHistoryState>) => void,
+  defaultTab: HistoryTab,
+  cancelled = () => false,
 ) {
+  const { update } = usePageHistoryStore.getState()
+  const loadId = ++nextLoadId
+  const showChanges = defaultTab === 'changes'
+
   update({
+    ...initialState,
     pageId,
-    revisions: [],
-    selectedRevisionId: null,
-    latestRevisionId: null,
-    isRevisionViewOpen: false,
-    snapshot: null,
-    comparison: null,
-    activeTab: 'preview',
+    loadId,
+    activeTab: defaultTab,
+    comparisonMode: showChanges ? 'previous' : 'current',
     listLoading: true,
-    previewLoading: false,
-    compareLoading: false,
-    listError: null,
-    previewError: null,
-    nextCursor: '',
-    loadingMore: false,
   })
 
+  const isCurrent = () =>
+    !cancelled() && usePageHistoryStore.getState().loadId === loadId
+
   try {
-    const historyData = await listRevisions(pageId)
+    const { revisions, nextCursor } = await listRevisions(pageId)
+    if (!isCurrent()) return
 
-    if (historyData.revisions.length === 0) {
-      update({
-        revisions: [],
-        nextCursor: historyData.nextCursor,
-        latestRevisionId: null,
-        selectedRevisionId: null,
-      })
-      return
-    }
-
-    const latestRevision = await getLatestRevision(pageId)
-    const revisions = historyData.revisions
-    const firstHistoricalRevision =
-      revisions.find((revision) => revision.id !== latestRevision.id) ?? null
-    const initialSelectedRevision =
-      firstHistoricalRevision ?? revisions[0] ?? null
-
+    // The API lists revisions newest-first, including the current version.
+    const newest = revisions[0]
+    const initiallySelected = showChanges ? newest : (revisions[1] ?? newest)
     update({
       revisions,
-      nextCursor: historyData.nextCursor,
-      latestRevisionId: latestRevision.id,
-      selectedRevisionId: initialSelectedRevision?.id ?? null,
+      nextCursor,
+      latestRevisionId: newest?.id ?? null,
+      selectedRevisionId: initiallySelected?.id ?? null,
     })
   } catch (err) {
+    if (!isCurrent()) return
     update({
       listError: mapApiError(
         err,
         i18next.t('errors.loadListFallback', { ns: 'history' }),
       ),
-      revisions: [],
-      nextCursor: '',
-      latestRevisionId: null,
     })
   } finally {
-    update({ listLoading: false })
+    if (isCurrent()) update({ listLoading: false })
   }
 }
 
 export const usePageHistoryStore = create<PageHistoryStore>((set) => ({
   ...initialState,
-  update: (patch) => set((state) => ({ ...state, ...patch })),
+  update: (patch) => set(patch),
   reset: () => set(initialState),
   selectRevision: (revisionId) =>
-    set({
-      selectedRevisionId: revisionId,
-      isRevisionViewOpen: true,
-      previewError: null,
-      snapshot: null,
-      comparison: null,
-    }),
-  openRevisionView: () => set({ isRevisionViewOpen: true }),
-  closeRevisionView: () =>
-    set({
-      isRevisionViewOpen: false,
-      previewError: null,
-      snapshot: null,
-      comparison: null,
-    }),
-  setActiveTab: (activeTab) => set({ activeTab }),
+    set((state) =>
+      state.selectedRevisionId === revisionId
+        ? state
+        : {
+            selectedRevisionId: revisionId,
+            previewError: null,
+            snapshot: null,
+            comparison: null,
+          },
+    ),
+  setActiveTab: (activeTab) => set({ activeTab, previewError: null }),
+  setComparisonMode: (comparisonMode) =>
+    set((state) =>
+      state.comparisonMode === comparisonMode
+        ? state
+        : { comparisonMode, comparison: null, previewError: null },
+    ),
 }))
 
-export function usePageHistory(pageId: string | null, enabled = true) {
+export function usePageHistory(
+  pageId: string | null,
+  enabled = true,
+  defaultTab: HistoryTab = 'preview',
+) {
   const update = usePageHistoryStore((state) => state.update)
   const reset = usePageHistoryStore((state) => state.reset)
+  const statePageId = usePageHistoryStore((state) => state.pageId)
+  const loadId = usePageHistoryStore((state) => state.loadId)
   const selectedRevisionId = usePageHistoryStore(
     (state) => state.selectedRevisionId,
   )
@@ -156,57 +149,65 @@ export function usePageHistory(pageId: string | null, enabled = true) {
     (state) => state.latestRevisionId,
   )
   const activeTab = usePageHistoryStore((state) => state.activeTab)
+  const comparisonMode = usePageHistoryStore((state) => state.comparisonMode)
+  const previousRevisionId = usePageHistoryStore((state) => {
+    const index = state.revisions.findIndex(
+      (revision) => revision.id === state.selectedRevisionId,
+    )
+    return index < 0 ? null : (state.revisions[index + 1]?.id ?? null)
+  })
+  const earlierCursor = usePageHistoryStore((state) =>
+    state.revisions.at(-1)?.id === state.selectedRevisionId
+      ? state.nextCursor
+      : '',
+  )
 
   useEffect(() => {
+    if (!enabled) return
     if (!pageId) {
       reset()
       return
     }
 
-    if (!enabled) {
-      return
-    }
-
     let cancelled = false
-
-    const load = async () => {
-      await loadPageHistoryState(pageId, (patch) => {
-        if (!cancelled) {
-          update(patch)
-        }
-      })
-    }
-
-    void load()
-
+    void loadPageHistoryState(pageId, defaultTab, () => cancelled)
     return () => {
       cancelled = true
     }
-  }, [enabled, pageId, reset, update])
+  }, [defaultTab, enabled, pageId, reset])
 
   useEffect(() => {
     if (
+      !enabled ||
       !pageId ||
+      statePageId !== pageId ||
       !selectedRevisionId ||
-      (activeTab !== 'preview' && activeTab !== 'raw' && activeTab !== 'assets')
+      activeTab === 'changes'
     ) {
       return
     }
 
     let cancelled = false
+    const isCurrent = () => {
+      const state = usePageHistoryStore.getState()
+      return (
+        !cancelled &&
+        state.loadId === loadId &&
+        state.selectedRevisionId === selectedRevisionId &&
+        state.activeTab === activeTab
+      )
+    }
 
     const loadSnapshot = async () => {
-      useProgressbarStore.getState().setLoading(true)
       update({
         previewLoading: true,
         previewError: null,
       })
       try {
         const data = await getRevisionSnapshot(pageId, selectedRevisionId)
-        if (cancelled) return
-        update({ snapshot: data })
+        if (isCurrent()) update({ snapshot: data })
       } catch (err) {
-        if (cancelled) return
+        if (!isCurrent()) return
         update({
           snapshot: null,
           previewError: mapApiError(
@@ -215,23 +216,29 @@ export function usePageHistory(pageId: string | null, enabled = true) {
           ),
         })
       } finally {
-        if (!cancelled) {
-          update({ previewLoading: false })
-        }
-        useProgressbarStore.getState().setLoading(false)
+        if (isCurrent()) update({ previewLoading: false })
       }
     }
 
     void loadSnapshot()
-
     return () => {
       cancelled = true
     }
-  }, [activeTab, pageId, selectedRevisionId, update])
+  }, [
+    activeTab,
+    enabled,
+    loadId,
+    pageId,
+    selectedRevisionId,
+    statePageId,
+    update,
+  ])
 
   useEffect(() => {
     if (
+      !enabled ||
       !pageId ||
+      statePageId !== pageId ||
       !selectedRevisionId ||
       !latestRevisionId ||
       activeTab !== 'changes'
@@ -240,23 +247,48 @@ export function usePageHistory(pageId: string | null, enabled = true) {
     }
 
     let cancelled = false
+    const isCurrent = () => {
+      const state = usePageHistoryStore.getState()
+      return (
+        !cancelled &&
+        state.loadId === loadId &&
+        state.selectedRevisionId === selectedRevisionId &&
+        state.activeTab === activeTab &&
+        state.comparisonMode === comparisonMode
+      )
+    }
 
     const loadComparison = async () => {
-      useProgressbarStore.getState().setLoading(true)
-      update({
-        compareLoading: true,
-        previewError: null,
-      })
+      update({ compareLoading: true, comparison: null, previewError: null })
       try {
+        // Revision.parentId points to the containing page, so compare against
+        // the preceding saved snapshot in this page's chronological history.
+        let baseRevisionId =
+          comparisonMode === 'previous'
+            ? previousRevisionId
+            : selectedRevisionId
+        const targetRevisionId =
+          comparisonMode === 'previous' ? selectedRevisionId : latestRevisionId
+
+        if (!baseRevisionId && earlierCursor) {
+          const { revisions } = await listRevisions(pageId, earlierCursor, 1)
+          baseRevisionId = revisions[0]?.id ?? null
+        }
+        if (
+          !isCurrent() ||
+          !baseRevisionId ||
+          baseRevisionId === targetRevisionId
+        )
+          return
+
         const data = await compareRevisions(
           pageId,
-          selectedRevisionId,
-          latestRevisionId,
+          baseRevisionId,
+          targetRevisionId,
         )
-        if (cancelled) return
-        update({ comparison: data })
+        if (isCurrent()) update({ comparison: data })
       } catch (err) {
-        if (cancelled) return
+        if (!isCurrent()) return
         update({
           comparison: null,
           previewError: mapApiError(
@@ -265,51 +297,62 @@ export function usePageHistory(pageId: string | null, enabled = true) {
           ),
         })
       } finally {
-        if (!cancelled) {
-          update({ compareLoading: false })
-        }
-        useProgressbarStore.getState().setLoading(false)
+        if (isCurrent()) update({ compareLoading: false })
       }
     }
 
     void loadComparison()
-
     return () => {
       cancelled = true
     }
-  }, [activeTab, latestRevisionId, pageId, selectedRevisionId, update])
+  }, [
+    activeTab,
+    comparisonMode,
+    earlierCursor,
+    enabled,
+    latestRevisionId,
+    loadId,
+    pageId,
+    previousRevisionId,
+    selectedRevisionId,
+    statePageId,
+    update,
+  ])
 }
 
 export async function loadMorePageHistory() {
-  const state = usePageHistoryStore.getState()
-  if (!state.pageId || !state.nextCursor || state.loadingMore) return
+  const { loadId, pageId, nextCursor, loadingMore, update } =
+    usePageHistoryStore.getState()
+  if (!pageId || !nextCursor || loadingMore) return
 
-  state.update({
-    loadingMore: true,
-    listError: null,
-  })
+  const isCurrent = () => usePageHistoryStore.getState().loadId === loadId
+  update({ loadingMore: true, listError: null })
 
   try {
-    const data = await listRevisions(state.pageId, state.nextCursor)
+    const data = await listRevisions(pageId, nextCursor)
+    if (!isCurrent()) return
     const currentRevisions = usePageHistoryStore.getState().revisions
-    usePageHistoryStore.getState().update({
+    update({
       revisions: [...currentRevisions, ...data.revisions],
       nextCursor: data.nextCursor,
     })
   } catch (err) {
-    usePageHistoryStore.getState().update({
+    if (!isCurrent()) return
+    update({
       listError: mapApiError(
         err,
         i18next.t('errors.loadMoreFallback', { ns: 'history' }),
       ),
     })
   } finally {
-    usePageHistoryStore.getState().update({
-      loadingMore: false,
-    })
+    if (isCurrent()) update({ loadingMore: false })
   }
 }
 
-export async function reloadPageHistory(pageId: string) {
-  await loadPageHistoryState(pageId, usePageHistoryStore.getState().update)
+export async function reloadPageHistory(
+  pageId: string,
+  defaultTab: HistoryTab = 'preview',
+) {
+  if (usePageHistoryStore.getState().pageId !== pageId) return
+  await loadPageHistoryState(pageId, defaultTab)
 }

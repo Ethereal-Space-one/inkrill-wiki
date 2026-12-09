@@ -1,5 +1,6 @@
-import { getAssets, uploadAsset } from '@/lib/api/assets'
+import { getAssets } from '@/lib/api/assets'
 import { mapApiError } from '@/lib/api/errors'
+import { formatAssetMarkdown, isImageAsset } from '@/lib/assetMarkdown'
 import { formatBytes } from '@/lib/config'
 import { useConfigStore } from '@/stores/config'
 import { UploadCloud } from 'lucide-react'
@@ -7,10 +8,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AssetItem } from './AssetItem'
+import { uploadAssetWithProgress } from './uploadAssetWithProgress'
+
+export type AssetPickerMode = 'image' | 'attachment'
 
 type Props = {
   pageId: string
-  onInsert?: (md: string) => void
+  mode?: AssetPickerMode
+  onInsert: (md: string) => boolean
   onFilenameChange?: (before: string, after: string) => void
   onAssetVersionChange?: () => void
   isRenamingRef: React.RefObject<boolean>
@@ -18,6 +23,7 @@ type Props = {
 
 export function AssetManager({
   pageId,
+  mode,
   onInsert,
   onFilenameChange,
   onAssetVersionChange,
@@ -27,11 +33,11 @@ export function AssetManager({
   const [assets, setAssets] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const fileInput = useRef<HTMLInputElement>(null)
-  const dropRef = useRef<HTMLDivElement>(null)
+  const loadRequest = useRef(0)
   const [isDragging, setIsDragging] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
   const [editingFilename, setEditingFilename] = useState<string | null>(null)
-  const [uploadingFiles, setUploadingFiles] = useState<Set<string>>(new Set())
+  const [uploadCount, setUploadCount] = useState(0)
   const maxAssetUploadSizeBytes = useConfigStore(
     (s) => s.maxAssetUploadSizeBytes,
   )
@@ -43,14 +49,15 @@ export function AssetManager({
 
   const loadAssets = useCallback(
     async (showLoading = false) => {
+      const request = ++loadRequest.current
       if (showLoading) setLoading(true)
       try {
         const result = await getAssets(pageId)
-        setAssets(result)
+        if (request === loadRequest.current) setAssets(result)
       } catch (err) {
         console.error('Failed to load assets', err)
       } finally {
-        if (showLoading) setLoading(false)
+        if (request === loadRequest.current) setLoading(false)
       }
     },
     [pageId],
@@ -58,10 +65,17 @@ export function AssetManager({
 
   useEffect(() => {
     loadAssets(true)
+    return () => {
+      loadRequest.current += 1
+    }
   }, [pageId, loadAssets])
 
   const handleUploadFile = async (file: File) => {
-    if (file.size > maxAssetUploadSizeBytes) {
+    if (mode === 'image' && !isImageAsset(file.name, file.type)) {
+      toast.error(t('manager.imageOnly'))
+      return
+    }
+    if (maxAssetUploadSizeBytes > 0 && file.size > maxAssetUploadSizeBytes) {
       toast.error(
         t('manager.fileTooLarge', {
           maxSize: formatBytes(maxAssetUploadSizeBytes),
@@ -70,36 +84,55 @@ export function AssetManager({
       return
     }
 
-    setUploadingFiles((prev) => new Set(prev).add(file.name))
+    setUploadCount((count) => count + 1)
 
     try {
-      await uploadAsset(pageId, file)
-      await loadAssets(false)
-      onAssetVersionChange?.()
+      const result = await uploadAssetWithProgress(pageId, file)
+      toast.success(t('manager.fileUploaded', { filename: file.name }))
+      return { name: file.name, path: result.file }
     } catch (err) {
       console.error('Upload failed', err)
       toast.error(mapApiError(err, t('manager.uploadErrorFallback')).message)
     } finally {
-      setUploadingFiles((prev) => {
-        const next = new Set(prev)
-        next.delete(file.name)
-        return next
-      })
+      setUploadCount((count) => count - 1)
+    }
+  }
+
+  const uploadFiles = async (files: File[]) => {
+    const uploaded = (await Promise.all(files.map(handleUploadFile))).filter(
+      (file) => file !== undefined,
+    )
+    if (!uploaded.length) return
+
+    onAssetVersionChange?.()
+    if (!mode) {
+      await loadAssets(false)
+      return
+    }
+
+    const markdown = uploaded
+      .map(({ path, name }) =>
+        formatAssetMarkdown(path, name, mode === 'image'),
+      )
+      .join('')
+    if (!onInsert(markdown)) {
+      for (const { name: filename } of uploaded) {
+        toast.info(t('manager.uploadedWithoutInsert', { filename }))
+      }
+      await loadAssets(false)
     }
   }
 
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? [])
-    await Promise.all(files.map(handleUploadFile))
     if (fileInput.current) fileInput.current.value = ''
+    await uploadFiles(files)
   }
 
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
     setIsDragging(false)
-    await Promise.all(
-      Array.from(e.dataTransfer.files ?? []).map(handleUploadFile),
-    )
+    await uploadFiles(Array.from(e.dataTransfer.files ?? []))
   }
 
   const dropzoneClassName = [
@@ -113,13 +146,19 @@ export function AssetManager({
     .filter(Boolean)
     .join(' ')
 
+  const choices =
+    mode === 'image' ? assets.filter((path) => isImageAsset(path)) : assets
+
   return (
     <div className="asset-manager">
-      <div className="asset-manager__title">{t('manager.title')}</div>
+      {!mode && (
+        <div className="asset-manager__title">{t('manager.title')}</div>
+      )}
 
       <div
         data-testid="asset-upload-dropzone"
-        ref={dropRef}
+        role="button"
+        tabIndex={0}
         onDragOver={(e) => {
           e.preventDefault()
           setIsDragging(true)
@@ -132,28 +171,39 @@ export function AssetManager({
         onDrop={handleDrop}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        onClick={() => fileInput.current?.click()}
+        onClick={(e) => {
+          if (e.target !== fileInput.current) fileInput.current?.click()
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            fileInput.current?.click()
+          }
+        }}
         className={dropzoneClassName}
       >
         <UploadCloud className="asset-manager__dropzone-icon" size={20} />
         <p className="asset-manager__dropzone-text">
           {t('manager.dropzoneText')}
         </p>
-        <p className="asset-manager__dropzone-text">
-          {t('manager.maxFileSize', {
-            maxSize: formatBytes(maxAssetUploadSizeBytes),
-          })}
-        </p>
+        {maxAssetUploadSizeBytes > 0 && (
+          <p className="asset-manager__dropzone-text">
+            {t('manager.maxFileSize', {
+              maxSize: formatBytes(maxAssetUploadSizeBytes),
+            })}
+          </p>
+        )}
         <input
           type="file"
           ref={fileInput}
           onChange={handleUpload}
           className="hidden"
+          accept={mode === 'image' ? 'image/*' : undefined}
           multiple
         />
-        {uploadingFiles.size > 0 && (
+        {uploadCount > 0 && (
           <div className="asset-manager__dropzone-uploading">
-            {t('manager.uploading', { count: uploadingFiles.size })}
+            {t('manager.uploading', { count: uploadCount })}
           </div>
         )}
       </div>
@@ -161,20 +211,23 @@ export function AssetManager({
       <div className="asset-manager__list-container">
         {loading ? (
           <p className="asset-manager__loading">{t('manager.loading')}</p>
-        ) : assets.length === 0 ? (
-          <p className="asset-manager__empty">{t('manager.empty')}</p>
+        ) : choices.length === 0 ? (
+          <p className="asset-manager__empty">
+            {t(mode === 'image' ? 'manager.noImages' : 'manager.empty')}
+          </p>
         ) : (
           <ul className="asset-manager__list custom-scrollbar">
-            {assets.map((filename) => (
+            {choices.map((filename) => (
               <AssetItem
                 key={filename}
                 filename={filename}
+                mode={mode}
                 editingFilename={editingFilename}
                 setEditingFilename={handleSetEditingFilename}
                 pageId={pageId}
                 onReload={loadAssets}
                 onAssetVersionChange={onAssetVersionChange}
-                onInsert={(md) => onInsert?.(md)}
+                onInsert={onInsert}
                 onFilenameChange={onFilenameChange}
               />
             ))}
@@ -182,7 +235,7 @@ export function AssetManager({
         )}
       </div>
 
-      <p className="asset-manager__tip">{t('manager.tip')}</p>
+      {!mode && <p className="asset-manager__tip">{t('manager.tip')}</p>}
     </div>
   )
 }

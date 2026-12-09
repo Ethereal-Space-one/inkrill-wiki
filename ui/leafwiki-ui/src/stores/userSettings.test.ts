@@ -20,6 +20,7 @@ vi.mock('sonner', () => ({
 
 import * as userSettingsApi from '@/lib/api/userSettings'
 import { toast } from 'sonner'
+import { useConfigStore } from './config'
 import { useUserSettingsStore } from './userSettings'
 
 function makeSettings(overrides: Partial<UserSettings> = {}): UserSettings {
@@ -37,6 +38,7 @@ function makeSettings(overrides: Partial<UserSettings> = {}): UserSettings {
 describe('useUserSettingsStore', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    useConfigStore.setState({ defaultLanguage: '' })
     // Also resets the module-scoped format writers (epoch + last-persisted value)
     // so their state doesn't leak between tests.
     useUserSettingsStore.getState().clearUserSettings()
@@ -111,6 +113,26 @@ describe('useUserSettingsStore', () => {
 
     expect(useUserSettingsStore.getState().language).toBe('en')
     expect(useUserSettingsStore.getState().loaded).toBe(false)
+  })
+
+  it('returns to the site language on logout and discards in-flight preferences', async () => {
+    useConfigStore.setState({ defaultLanguage: 'zh' })
+    await i18next.changeLanguage('de')
+    let resolveSettings: (settings: UserSettings) => void = () => {}
+    ;(userSettingsApi.getUserSettings as Mock).mockReturnValue(
+      new Promise((resolve) => {
+        resolveSettings = resolve
+      }),
+    )
+
+    const loading = useUserSettingsStore.getState().loadUserSettings()
+    useUserSettingsStore.getState().clearUserSettings()
+    resolveSettings(makeSettings({ language: 'de' }))
+    await loading
+
+    expect(useUserSettingsStore.getState().language).toBe('zh')
+    expect(useUserSettingsStore.getState().loaded).toBe(false)
+    expect(i18next.language).toBe('zh')
   })
 
   it('toggleAutoSave confirms a successful save with a toast', async () => {

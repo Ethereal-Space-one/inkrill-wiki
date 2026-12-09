@@ -32,6 +32,18 @@ describe('MarkdownPreview syntax highlighting', () => {
     }))
   })
 
+  it('numbers nested ordered items using their parent and explicit starts', () => {
+    const { container } = renderPreview(
+      '4. Parent\n\n   7. Child\n      1. Grandchild\n   8. Next child\n\n5. Next\n\n- Bullet\n\n  3. Independent',
+    )
+
+    expect(
+      Array.from(container.querySelectorAll('li'), (item) =>
+        item.getAttribute('data-ordered-number'),
+      ),
+    ).toEqual(['4', '4.7', '4.7.1', '4.8', '5', null, '3'])
+  })
+
   it('highlights bash, shell session, and powershell code fences', () => {
     const content = `\`\`\`bash
 echo "$HOME"
@@ -1144,4 +1156,119 @@ describe('MarkdownPreview plain link tree refresh', () => {
       expect(link?.textContent).toBe('Target')
     },
   )
+})
+
+describe('MarkdownPreview table column widths', () => {
+  const table = [
+    '| Name | Value | Time |',
+    '| :--- | ---: | :---: |',
+    '| [Guide](https://example.com/guide) | **Budget** | 10:00 |',
+  ].join('\n')
+
+  const preview = (content: string) => (
+    <MemoryRouter>
+      <TooltipProvider>
+        <MarkdownPreview content={content} />
+      </TooltipProvider>
+    </MemoryRouter>
+  )
+
+  beforeEach(() => {
+    useDesignModeStore.setState({ mode: 'light' })
+  })
+
+  it('applies saved column widths and keeps native table text, links and alignment', () => {
+    const { container } = render(
+      preview(`${table}\n<!-- leafwiki:table-widths=160,0,280 -->`),
+    )
+    const element = container.querySelector('table')
+    expect(element?.parentElement).toHaveClass('table-wrapper')
+    expect(element).toHaveStyle({
+      maxWidth: 'none',
+      minWidth: '520px',
+      width: '100%',
+      tableLayout: 'fixed',
+    })
+    expect(
+      Array.from(
+        element?.querySelectorAll('col') ?? [],
+        (col) => col.style.width,
+      ),
+    ).toEqual(['160px', '', '280px'])
+    expect(element?.querySelector('a')).toHaveAttribute(
+      'href',
+      'https://example.com/guide',
+    )
+    expect(element?.querySelector('strong')).toHaveTextContent('Budget')
+    expect(element?.querySelector('th:nth-child(2)')).toHaveStyle({
+      textAlign: 'right',
+    })
+    expect(element?.querySelector('th:nth-child(3)')).toHaveStyle({
+      textAlign: 'center',
+    })
+    expect(container.innerHTML).not.toContain('leafwiki:table-widths')
+  })
+
+  it('updates all-fixed widths in live preview and restores auto layout when removed', () => {
+    const { container, rerender } = render(
+      preview(`${table}\n<!-- leafwiki:table-widths=300,320,350 -->`),
+    )
+    expect(container.querySelector('table')).toHaveStyle({
+      width: '970px',
+      tableLayout: 'fixed',
+    })
+
+    rerender(preview(`${table}\n<!-- leafwiki:table-widths=500,320,350 -->`))
+    expect(container.querySelector('table')).toHaveStyle({
+      width: '1170px',
+      tableLayout: 'fixed',
+    })
+
+    rerender(preview(table))
+    expect(container.querySelector('table')?.style.cssText).toBe('')
+    expect(container.querySelector('colgroup')).toBeNull()
+  })
+
+  it.each([
+    '\n\n<!-- leafwiki:table-widths=160,0,280 -->',
+    '\n<!-- leafwiki:table-widths=160,280 -->',
+    '\n<!-- leafwiki:table-widths=1,0,9000 -->',
+    '\n<!-- leafwiki:table-widths=160,0,calc(280px) -->',
+    '\n<!-- leafwiki:table-widths=0,0,0 -->',
+  ])(
+    'does not apply nonadjacent, invalid or all-auto widths (%j)',
+    (suffix) => {
+      const { container } = render(preview(table + suffix))
+      expect(container.querySelector('table')).not.toHaveAttribute('style')
+      expect(container.querySelector('colgroup')).toBeNull()
+      expect(container.querySelector('strong')).toHaveTextContent('Budget')
+    },
+  )
+
+  it('pairs each table with its own comment, including tables inside quotes', () => {
+    const nested = (table + '\n<!-- leafwiki:table-widths=200,0,320 -->')
+      .split('\n')
+      .map((line) => '> ' + line)
+      .join('\n')
+    const { container } = render(
+      preview(table + '\n<!-- leafwiki:table-widths=96,0,320 -->\n\n' + nested),
+    )
+    expect(
+      Array.from(
+        container.querySelectorAll('table col:first-child'),
+        (col) => (col as HTMLTableColElement).style.width,
+      ),
+    ).toEqual(['96px', '200px'])
+  })
+
+  it('does not apply a nearby width comment to a raw HTML table', () => {
+    const { container } = render(
+      preview(
+        '<table><tr><td>HTML cell</td></tr></table>\n<!-- leafwiki:table-widths=160 -->',
+      ),
+    )
+    expect(container.querySelector('table')).toHaveTextContent('HTML cell')
+    expect(container.querySelector('table')).not.toHaveAttribute('style')
+    expect(container.querySelector('colgroup')).toBeNull()
+  })
 })

@@ -330,12 +330,15 @@ func TestRevisionRoutes_Get(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status code = %d, want 200; body=%s", rec.Code, rec.Body.String())
 		}
-		test_utils.AssertJSONObjectShape(t, rec.Body.Bytes(), map[string]string{"revision": "object", "content": "string", "assets": "array"})
+		test_utils.AssertJSONObjectShape(t, rec.Body.Bytes(), map[string]string{"revision": "object", "content": "string", "assets": "array", "frontmatter": "object"})
 		var body map[string]json.RawMessage
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatalf("decode %s: %v", rec.Body.String(), err)
 		}
 		assertRevision(t, body["revision"], revID)
+		if got := string(body["frontmatter"]); got != "{}" {
+			t.Errorf("captured empty frontmatter = %s, want {}", got)
+		}
 		return body
 	}
 
@@ -389,7 +392,7 @@ func TestRevisionRoutes_Compare(t *testing.T) {
 		t.Errorf("assetChanges = %s, want %s", got, want)
 	}
 	for _, side := range []string{"base", "target"} {
-		test_utils.AssertJSONObjectShape(t, body[side], map[string]string{"revision": "object", "content": "string", "assets": "array"})
+		test_utils.AssertJSONObjectShape(t, body[side], map[string]string{"revision": "object", "content": "string", "assets": "array", "frontmatter": "object"})
 	}
 
 	t.Run("missing target", func(t *testing.T) {

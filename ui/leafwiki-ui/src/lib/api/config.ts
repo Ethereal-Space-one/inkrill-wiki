@@ -33,6 +33,7 @@ export type Config = {
   avatarAllowedExts: string[]
   enableRevision: boolean
   enableLinkRefactor: boolean
+  enableVisualEditor?: boolean
   enableApiKeyManagement: boolean
   gitBackupEnabled: boolean
   gitBackupEnvManaged: boolean

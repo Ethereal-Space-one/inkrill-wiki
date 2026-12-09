@@ -69,12 +69,20 @@ describe('MarkdownToolbar paste controls', () => {
   const pastePlainMock = vi.fn()
   const editorRef: RefObject<MarkdownEditorRef> = {
     current: {
+      getSelectedText: () => '',
+      insertMarkdown: () => true,
+      insertLink: () => true,
+      formatInline: vi.fn(),
+      isFocused: () => false,
+      dismissEscape: () => false,
       canUndo: () => false,
       canRedo: () => false,
       getMarkdown: () => '',
       insertWrappedText: vi.fn(),
       insertHeading: vi.fn(),
       insertAtCursor: vi.fn(),
+      insertBlock: vi.fn(),
+      insertCodeBlock: vi.fn(),
       replaceSelection: vi.fn(),
       pasteRich: pasteRichMock,
       pastePlain: pastePlainMock,
@@ -170,12 +178,20 @@ describe('MarkdownToolbar highlight control', () => {
   const insertWrappedTextMock = vi.fn()
   const editorRef: RefObject<MarkdownEditorRef> = {
     current: {
+      getSelectedText: () => '',
+      insertMarkdown: () => true,
+      insertLink: () => true,
+      formatInline: vi.fn(),
+      isFocused: () => false,
+      dismissEscape: () => false,
       canUndo: () => false,
       canRedo: () => false,
       getMarkdown: () => '',
       insertWrappedText: insertWrappedTextMock,
       insertHeading: vi.fn(),
       insertAtCursor: vi.fn(),
+      insertBlock: vi.fn(),
+      insertCodeBlock: vi.fn(),
       replaceSelection: vi.fn(),
       pasteRich: vi.fn(),
       pastePlain: vi.fn(),
@@ -237,12 +253,20 @@ describe('MarkdownToolbar highlight control', () => {
 describe('MarkdownToolbar spell check control', () => {
   const editorRef: RefObject<MarkdownEditorRef> = {
     current: {
+      getSelectedText: () => '',
+      insertMarkdown: () => true,
+      insertLink: () => true,
+      formatInline: vi.fn(),
+      isFocused: () => false,
+      dismissEscape: () => false,
       canUndo: () => false,
       canRedo: () => false,
       getMarkdown: () => '',
       insertWrappedText: vi.fn(),
       insertHeading: vi.fn(),
       insertAtCursor: vi.fn(),
+      insertBlock: vi.fn(),
+      insertCodeBlock: vi.fn(),
       replaceSelection: vi.fn(),
       pasteRich: vi.fn(),
       pastePlain: vi.fn(),

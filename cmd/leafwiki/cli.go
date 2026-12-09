@@ -208,6 +208,13 @@ func validateByteSizeValue(v string) error {
 	return err
 }
 
+func validateAssetUploadSize(v string) error {
+	if strings.TrimSpace(v) == "0" {
+		return nil
+	}
+	return validateByteSizeValue(v)
+}
+
 func redirectURLValidator(flagName string) func(string) error {
 	return func(v string) error {
 		return validateRedirectURL(flagName, v)

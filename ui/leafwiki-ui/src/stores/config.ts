@@ -31,6 +31,7 @@ type ConfigStore = {
   avatarAllowedExts: string[]
   enableRevision: boolean
   enableLinkRefactor: boolean
+  enableVisualEditor: boolean
   enableApiKeyManagement: boolean
   gitBackupEnabled: boolean
   gitBackupEnvManaged: boolean
@@ -87,6 +88,7 @@ export const useConfigStore = create<ConfigStore>((set) => ({
   avatarAllowedExts: DEFAULT_AVATAR_ALLOWED_EXTS,
   enableRevision: false,
   enableLinkRefactor: false,
+  enableVisualEditor: false,
   enableApiKeyManagement: false,
   gitBackupEnabled: false,
   gitBackupEnvManaged: false,
@@ -126,6 +128,19 @@ export const useConfigStore = create<ConfigStore>((set) => ({
             ? config.avatarAllowedExts
             : DEFAULT_AVATAR_ALLOWED_EXTS
 
+        if (config.defaultLanguage) {
+          const isKnownLanguage = getAvailableLanguages().some(
+            (language) => language.code === config.defaultLanguage,
+          )
+          if (isKnownLanguage) {
+            await i18next.changeLanguage(config.defaultLanguage)
+          } else {
+            console.warn(
+              `Configured default language "${config.defaultLanguage}" is not shipped with the frontend, ignoring`,
+            )
+          }
+        }
+
         set({
           publicAccess: config.publicAccess,
           publicAccessEnvManaged: config.publicAccessEnvManaged ?? false,
@@ -138,6 +153,7 @@ export const useConfigStore = create<ConfigStore>((set) => ({
           avatarAllowedExts,
           enableRevision: config.enableRevision ?? false,
           enableLinkRefactor: config.enableLinkRefactor ?? false,
+          enableVisualEditor: config.enableVisualEditor ?? false,
           enableApiKeyManagement: config.enableApiKeyManagement ?? false,
           gitBackupEnabled: config.gitBackupEnabled ?? false,
           gitBackupEnvManaged: config.gitBackupEnvManaged ?? false,
@@ -156,18 +172,6 @@ export const useConfigStore = create<ConfigStore>((set) => ({
           loading: false,
         })
 
-        if (config.defaultLanguage) {
-          const isKnownLanguage = getAvailableLanguages().some(
-            (language) => language.code === config.defaultLanguage,
-          )
-          if (isKnownLanguage) {
-            void i18next.changeLanguage(config.defaultLanguage)
-          } else {
-            console.warn(
-              `Configured default language "${config.defaultLanguage}" is not shipped with the frontend, ignoring`,
-            )
-          }
-        }
         return
       } catch (error) {
         if (attempt === CONFIG_LOAD_MAX_ATTEMPTS) {

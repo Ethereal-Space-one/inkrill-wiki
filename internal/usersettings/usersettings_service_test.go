@@ -19,7 +19,7 @@ func TestUserSettingsService_Get_NoRow_ReturnsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if got.Language != DefaultLanguage || got.AutoSave != true {
+	if got.Language != "" || got.AutoSave != true {
 		t.Fatalf("expected defaults, got %+v", got)
 	}
 }
@@ -171,7 +171,7 @@ func TestUserSettingsService_Update_ValidFormats_Persist(t *testing.T) {
 		t.Fatalf("expected persisted formats, got %+v", got)
 	}
 	// A format-only patch must not touch the language default.
-	if got.Language != DefaultLanguage {
+	if got.Language != "" {
 		t.Fatalf("expected language untouched, got %+v", got)
 	}
 }

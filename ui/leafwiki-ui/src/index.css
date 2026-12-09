@@ -2553,19 +2553,42 @@
     @apply text-page-text;
   }
 
-  .markdown-editor__preview ul li,
-  .page-viewer__content ul li,
-  .page-history__preview-body ul li {
-    @apply list-disc;
+  :is(
+    .markdown-editor__preview,
+    .page-viewer__content,
+    .page-history__preview-body,
+    .visual-editor__paper
+  ) {
+    --nested-marker-first: initial;
+    --nested-marker-second: initial;
+    --nested-marker-third: initial;
+
+    & :is(ul, ol) {
+      --list-marker-first: var(--nested-marker-first, '✿\00a0');
+      --list-marker-second: var(--nested-marker-second, '❀\00a0');
+      --list-marker-third: var(--nested-marker-third, '❁\00a0');
+    }
+
+    /* Rotate the floral markers once per level, including inside numbered lists. */
+    & :is(ul, ol) > li {
+      --nested-marker-first: var(--list-marker-second);
+      --nested-marker-second: var(--list-marker-third);
+      --nested-marker-third: var(--list-marker-first);
+    }
+
+    & ul > li:not(.task-list-item, .visual-editor__task) {
+      list-style-type: var(--list-marker-first);
+    }
+
+    /* Render task checkboxes on their own (#1579). */
+    & ul > li.task-list-item {
+      @apply list-none;
+    }
   }
 
-  /* remark-gfm marks task-list items with this class, but the forced
-     list-disc above still applies to them, so the checkbox renders next to
-     a bullet dot instead of alone (#1579). */
-  .markdown-editor__preview ul li.task-list-item,
-  .page-viewer__content ul li.task-list-item,
-  .page-history__preview-body ul li.task-list-item {
-    @apply list-none;
+  ol > li[data-ordered-number*='.']:not(.task-list-item, .visual-editor__task)::marker {
+    content: attr(data-ordered-number) '.\00a0';
+    font-variant-numeric: tabular-nums;
   }
 
   .markdown-editor__preview .markdown-footnotes,

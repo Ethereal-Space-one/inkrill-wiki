@@ -73,6 +73,7 @@
     "title": "目录",
     "onThisPage": "本页目录",
     "highlights": "高亮标记",
+    "downloadFile": "下载",
     "downloads": "附件",
     "collapse": "折叠目录",
     "expand": "展开目录"
@@ -140,6 +141,10 @@
   "designToggle": {
     "switchToLight": "切换到浅色模式",
     "switchToDark": "切换到深色模式"
+  },
+  "videoPreview": {
+    "title": "视频预览",
+    "playbackFailed": "浏览器无法播放此视频，可下载后打开。"
   },
   "imagePreview": {
     "openInNewTab": "在新标签页打开"

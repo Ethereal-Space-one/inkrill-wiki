@@ -73,6 +73,7 @@
     "title": "Tabla de contenidos",
     "onThisPage": "En esta página",
     "highlights": "Resaltados",
+    "downloadFile": "Descargar",
     "downloads": "Multimedia Adjunta",
     "collapse": "Contraer tabla de contenidos",
     "expand": "Expandir tabla de contenidos"
@@ -140,6 +141,10 @@
   "designToggle": {
     "switchToLight": "Cambiar al modo claro",
     "switchToDark": "Cambiar al modo oscuro"
+  },
+  "videoPreview": {
+    "title": "Vista previa del vídeo",
+    "playbackFailed": "El navegador no pudo reproducir este vídeo. Descárgalo para abrirlo."
   },
   "imagePreview": {
     "openInNewTab": "Abrir en una pestaña nueva"

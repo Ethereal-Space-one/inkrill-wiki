@@ -31,7 +31,7 @@ func TestGetUserSettings_NoPriorSettings_ReturnsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	if out.Language != coreusersettings.DefaultLanguage || !out.AutoSave {
+	if out.Language != "" || !out.AutoSave {
 		t.Fatalf("expected defaults, got %+v", out)
 	}
 }

@@ -52,3 +52,31 @@ func TestRevisionListResponse_Marshal_MatchesGinH(t *testing.T) {
 		})
 	}
 }
+
+func TestRevisionSnapshotFrontmatterOmittedOnlyWhenUnknown(t *testing.T) {
+	tests := []struct {
+		name  string
+		extra map[string]interface{}
+		want  string
+	}{
+		{name: "unknown legacy snapshot"},
+		{name: "captured metadata", extra: map[string]interface{}{"owner": "team"}, want: `{"owner":"team"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raw, err := json.Marshal(toSnapshotResponse(&revision.RevisionSnapshot{
+				Revision: &revision.Revision{ExtraFrontmatter: tt.extra},
+			}, nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &body); err != nil {
+				t.Fatal(err)
+			}
+			if got := string(body["frontmatter"]); got != tt.want {
+				t.Errorf("snapshot frontmatter = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}

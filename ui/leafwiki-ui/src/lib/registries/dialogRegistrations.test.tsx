@@ -34,6 +34,7 @@ describe('application dialog registrations', () => {
       'delete-api-key-confirmation',
       'unsaved-changes',
       'image-preview',
+      'video-preview',
       'page-quick-switcher',
       'shortcuts-help',
       'page-refactor-confirmation',

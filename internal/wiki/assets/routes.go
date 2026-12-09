@@ -3,6 +3,7 @@ package assets
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -80,7 +81,7 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 // handleUpload handles POST /api/pages/{id}/assets
 //
 //	@Summary		Upload an asset to a page
-//	@Description	Stores one file, sent as the multipart form field "file", in the page's asset folder and answers 201 with its URL. The stored name may differ from the uploaded one (a duplicate gets a numeric suffix, spaces and other unsafe characters are normalized, a directory part is dropped), so use the returned URL. The size limit is --max-asset-upload-size (default 50MiB); an upload over it answers 413 asset_file_too_large. A body that is not valid multipart (JSON, empty, a multipart type without boundary) answers 413 asset_file_too_large as well; a valid multipart body without a "file" part answers 400.
+//	@Description	Stores one file, sent as the multipart form field "file", in the page's asset folder and answers 201 with its URL. The stored name may differ from the uploaded one (a duplicate gets a numeric suffix, spaces and other unsafe characters are normalized, a directory part is dropped), so use the returned URL. A positive --max-asset-upload-size caps the multipart request. Larger requests answer 413 asset_file_too_large. The default 0 applies no size limit. A body that is not valid multipart (JSON, empty, a multipart type without boundary) answers 413 asset_file_too_large as well; a valid multipart body without a "file" part answers 400.
 //	@Description	Access: editor or admin (session cookie, API key or reverse-proxy identity); public access does not open it, anonymous callers get 401 also when public access is on, and a viewer gets 403. Cookie sessions need the CSRF cookie and a matching X-CSRF-Token header; API keys skip CSRF.
 //	@Tags			assets
 //	@Accept			mpfd
@@ -99,9 +100,13 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 //	@Failure		503		{object}	object	"Writes are blocked while a live restore runs (an ErrorResponse), or the API-key store is unavailable during one (a LegacyError, when API-key management is enabled). Swagger 2.0 cannot express this alternative, so the schema is a broad object."
 //	@Router			/pages/{id}/assets [post]
 func (r *Routes) handleUpload(maxUploadSize int64) gin.HandlerFunc {
+	bodyLimit := maxUploadSize
+	if bodyLimit <= 0 {
+		bodyLimit = math.MaxInt64
+	}
 	return func(c *gin.Context) {
 		pageID := c.Param("id")
-		file, header, err := httpinternal.ParseUploadedFile(c, maxUploadSize, "file")
+		file, header, err := httpinternal.ParseUploadedFile(c, bodyLimit, "file")
 		if errors.Is(err, httpinternal.ErrUploadTooLarge) {
 			respondWithAssetStatusError(c, http.StatusRequestEntityTooLarge, ErrCodeAssetFileTooLarge, "File too large", "file too large")
 			return

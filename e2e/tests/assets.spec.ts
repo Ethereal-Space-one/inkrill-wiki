@@ -45,6 +45,8 @@ test.describe('Asset Uploads', () => {
     await editPage.closeEditor();
 
     test.expect(await viewPage.amountOfImages()).toBe(1);
+    await page.getByTestId('toc-preview-upload-test.png').click();
+    await test.expect(page.getByRole('dialog').getByRole('img')).toBeVisible();
   });
 
   test('drop-text-file-uploads-it-instead-of-inlining-its-content', async ({ page }) => {
@@ -131,5 +133,12 @@ test.describe('Asset Uploads', () => {
     await page.locator('article video[controls]').waitFor({ state: 'visible' });
     test.expect(await page.locator('article audio[controls]').count()).toBe(1);
     test.expect(await page.locator('article video[controls]').count()).toBe(1);
+
+    await page.getByTestId('toc-preview-upload-test.mp4').click();
+    const preview = page.getByRole('dialog', { name: 'upload-test.mp4' });
+    await test.expect(preview).toBeVisible();
+    await test
+      .expect(preview.getByRole('link', { name: 'Download' }))
+      .toHaveAttribute('download', 'upload-test.mp4');
   });
 });

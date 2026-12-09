@@ -1,72 +1,20 @@
-import { indentLess, insertTab } from '@codemirror/commands'
-import { indentUnit, syntaxTree } from '@codemirror/language'
-import { EditorState, Extension, SelectionRange } from '@codemirror/state'
-import { Command, EditorView, KeyBinding } from '@codemirror/view'
+import { encodeAssetPath, escapeAssetLabel } from '@/lib/assetMarkdown'
+import { isolateHistory } from '@codemirror/commands'
+import { markdownLanguage } from '@codemirror/lang-markdown'
+import { ensureSyntaxTree, indentUnit } from '@codemirror/language'
+import {
+  countColumn,
+  EditorSelection,
+  type ChangeSpec,
+  type EditorState,
+  type Extension,
+} from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
+import type { SyntaxNode } from '@lezer/common'
+import { REGEX as highlightPattern } from 'remark-flexible-markers'
+import { markdownLink } from './documentEditor'
 
-// Everything up to the cursor when it sits right behind a list marker: indent
-// or blockquote markers, the marker, and an optional task checkbox.
-const LIST_PREFIX_RE =
-  /^(?<lead>[\s>]*)(?:[-*+]|(?<number>\d+)[.)])\s+(?:\[[ xX]\]\s+)?$/
-
-// The list item a Tab at this cursor can nest under its previous sibling.
-// Without a previous sibling there is nothing to nest under: Markdown would read
-// the indented line as a code block or as plain text of the item above, so the
-// list would silently disappear from the page.
-function findNestableListItem(state: EditorState, range: SelectionRange) {
-  if (!range.empty) return null
-
-  const line = state.doc.lineAt(range.head)
-  const match = LIST_PREFIX_RE.exec(line.text.slice(0, range.head - line.from))
-  if (!match?.groups) return null
-
-  const from = line.from + match.groups.lead.length
-  const item = syntaxTree(state).resolveInner(from, 1).parent
-  if (item?.name !== 'ListItem' || !item.prevSibling) return null
-
-  return { from, number: match.groups.number }
-}
-
-// Tab right behind a list marker moves the item one level in, so nothing has to
-// walk the cursor back in front of the marker first. Everything else stays with
-// `insertTab`, including items that can't be nested.
-const indentListItemOrInsertTab: Command = (view) => {
-  const { state } = view
-  if (state.readOnly) return false
-
-  const items = state.selection.ranges.map((range) =>
-    findNestableListItem(state, range),
-  )
-  if (items.some((item) => item === null)) return insertTab(view)
-
-  const unit = state.facet(indentUnit)
-  // Two cursors can sit behind the same marker; that line is indented once.
-  const itemsByStart = new Map(items.map((item) => [item!.from, item!]))
-  const changes = [...itemsByStart.values()].map(({ from, number }) =>
-    // Only "1" may start a nested ordered list, any other number would stay
-    // plain text of the item above.
-    number
-      ? { from, to: from + number.length, insert: `${unit}1` }
-      : { from, insert: unit },
-  )
-
-  view.dispatch(
-    state.update({ changes, scrollIntoView: true, userEvent: 'input.indent' }),
-  )
-  return true
-}
-
-// Tab inserts a single indentation character at the cursor, and only falls back
-// to indenting whole lines when the selection actually spans them (that's what
-// `insertTab` does). This replaces CodeMirror's `indentWithTab`, which always
-// ran `indentMore` — indenting the entire current line even for a collapsed
-// cursor, so pressing Tab mid-line shifted the whole line instead of inserting
-// at the caret. List items right behind their marker are the one exception.
-// Shift-Tab still dedents via `indentLess`.
-export const tabIndentKeyBinding: KeyBinding = {
-  key: 'Tab',
-  run: indentListItemOrInsertTab,
-  shift: indentLess,
-}
+export { tabIndentKeyBinding } from './markdownListCommands'
 
 // Use a real tab as the indent unit so `insertTab` (caret), `indentMore`
 // (selection) and `indentLess` (Shift-Tab) all stay consistent — without this
@@ -74,69 +22,380 @@ export const tabIndentKeyBinding: KeyBinding = {
 // collapsed-caret Tab inserts "\t".
 export const tabIndentUnit: Extension = indentUnit.of('\t')
 
-export function insertWrappedText(
-  view: EditorView,
-  before: string,
-  after: string = before,
-) {
-  const { from, to } = view.state.selection.main
-  const selected = view.state.doc.sliceString(from, to)
-  const hasSelection = from !== to
+const inlineNodeNames = new Set(['Paragraph', 'TableCell', 'Task'])
+function longestBacktickRun(text: string) {
+  let max = 0
+  for (const [run] of text.matchAll(/`+/g)) max = Math.max(max, run.length)
+  return max
+}
 
-  if (hasSelection) {
-    // Case 1: The selection itself IS the formatted block (e.g. user selected "**bold**")
-    if (
-      selected.startsWith(before) &&
-      selected.endsWith(after) &&
-      selected.length > before.length + after.length
-    ) {
-      const unwrapped = selected.slice(
-        before.length,
-        selected.length - after.length,
-      )
-      view.dispatch({
-        changes: { from, to, insert: unwrapped },
-        selection: { anchor: from + unwrapped.length },
-      })
-      view.focus()
-      return
-    }
+const markNodes: Record<string, string> = {
+  '*': 'Emphasis',
+  '**': 'StrongEmphasis',
+  '~~': 'Strikethrough',
+  '`': 'InlineCode',
+}
 
-    // Case 2: Markers are directly outside the selection (e.g. user selected "bold" with ** around it)
-    const docLen = view.state.doc.length
-    const extBefore = view.state.doc.sliceString(
-      Math.max(0, from - before.length),
-      from,
-    )
-    const extAfter = view.state.doc.sliceString(
-      to,
-      Math.min(docLen, to + after.length),
-    )
-    if (extBefore === before && extAfter === after) {
-      view.dispatch({
-        changes: [
-          { from: from - before.length, to: from, insert: '' },
-          { from: to, to: to + after.length, insert: '' },
-        ],
-        selection: { anchor: from - before.length + selected.length },
-      })
-      view.focus()
-      return
+function inlineBounds(node: SyntaxNode) {
+  if (node.name.startsWith('ATXHeading')) {
+    const open = node.getChild('HeaderMark')
+    const close = node.lastChild
+    return {
+      from: open?.to ?? node.from,
+      to:
+        close?.name === 'HeaderMark' && close.from !== open?.from
+          ? close.from
+          : node.to,
     }
   }
+  if (node.name.startsWith('SetextHeading')) {
+    return { from: node.from, to: node.getChild('HeaderMark')?.from ?? node.to }
+  }
+  if (node.name === 'Task') {
+    return { from: node.getChild('TaskMarker')?.to ?? node.from, to: node.to }
+  }
+  return { from: node.from, to: node.to }
+}
 
-  const insertText = hasSelection
-    ? `${before}${selected}${after}`
-    : `${before}${after}`
-  const cursorPos = hasSelection
-    ? from + insertText.length
-    : from + before.length
+function highlightDelimiters(
+  state: EditorState,
+  from: number,
+  to: number,
+  bounds: { from: number; to: number },
+): ChangeSpec[] | undefined {
+  const prefix = /=(?:[a-z])?=$/.exec(
+    state.sliceDoc(Math.max(bounds.from, from - 3), from),
+  )?.[0]
+  const candidates = [[from, to]]
+  if (prefix && to + 2 <= bounds.to) {
+    candidates.push([from - prefix.length, to + 2])
+  }
 
+  for (const [start, end] of candidates) {
+    const match = highlightPattern.exec(state.sliceDoc(start, end))
+    if (match?.index !== 0 || match[0].length !== end - start) continue
+    return [
+      { from: start, to: start + match[1].length + 2 },
+      { from: end - 2, to: end },
+    ]
+  }
+}
+
+export function insertWrappedText(view: EditorView, before: string) {
+  const { state } = view
+  if (state.readOnly) return
+  const { from, to, anchor } = state.selection.main
+  if (from === to) {
+    view.dispatch({
+      changes: { from, insert: before + before },
+      selection: { anchor: from + before.length },
+      annotations: isolateHistory.of('full'),
+    })
+    view.focus()
+    return
+  }
+
+  const tree = ensureSyntaxTree(state, to)
+  if (!tree) return
+  const changes: ChangeSpec[] = []
+  const mark = markNodes[before]
+  tree.iterate({
+    from,
+    to,
+    enter(ref) {
+      const { node, name } = ref
+      if (!inlineNodeNames.has(name) && !/^(ATX|Setext)Heading/.test(name))
+        return
+      const bounds = inlineBounds(node)
+      let start = Math.max(from, bounds.from)
+      let end = Math.min(to, bounds.to)
+      if (start >= end) return false
+
+      const selected = state.sliceDoc(start, end)
+      start += selected.length - selected.trimStart().length
+      end -= selected.length - selected.trimEnd().length
+      if (start >= end) return false
+
+      // Only toggle an actual Markdown node, so italic can remove existing
+      // underscores without stripping a star from around bold text.
+      let existing: SyntaxNode | undefined
+      if (mark) {
+        tree.iterate({
+          from: start,
+          to: end,
+          enter(token) {
+            const open = token.node.firstChild
+            const close = token.node.lastChild
+            if (
+              token.name === mark &&
+              open &&
+              close &&
+              (token.from === start || open.to === start) &&
+              (token.to === end || close.from === end)
+            ) {
+              existing = token.node
+              return false
+            }
+          },
+        })
+      }
+      if (existing?.firstChild && existing.lastChild) {
+        const { firstChild, lastChild } = existing
+        changes.push(
+          { from: firstChild.from, to: firstChild.to },
+          { from: lastChild.from, to: lastChild.to },
+        )
+      } else {
+        const highlight =
+          before === '=='
+            ? highlightDelimiters(state, start, end, bounds)
+            : undefined
+        if (highlight) {
+          changes.push(...highlight)
+          return false
+        }
+        const content = state.sliceDoc(start, end)
+        const runLength = before === '`' ? longestBacktickRun(content) : 0
+        const fence = runLength ? before.repeat(runLength + 1) : before
+        const pad = before === '`' && /^`|`$/.test(content) ? ' ' : ''
+        changes.push(
+          { from: start, insert: fence + pad },
+          { from: end, insert: pad + fence },
+        )
+      }
+      return false
+    },
+  })
+  if (!changes.length) return
+
+  const edits = state.changes(changes)
+  const start = edits.mapPos(from, 1)
+  const end = edits.mapPos(to, -1)
   view.dispatch({
-    changes: { from, to, insert: insertText },
-    selection: { anchor: cursorPos },
+    changes: edits,
+    annotations: isolateHistory.of('full'),
+    selection:
+      anchor === from
+        ? EditorSelection.range(start, end)
+        : EditorSelection.range(end, start),
   })
   view.focus()
+}
+
+function leadingBreaks(text: string) {
+  if (!text.length) return ''
+  if (text.endsWith('\n\n')) return ''
+  return text.endsWith('\n') ? '\n' : '\n\n'
+}
+
+function trailingBreaks(text: string) {
+  if (!text.length || text.startsWith('\n\n')) return ''
+  return text.startsWith('\n') ? '\n' : '\n\n'
+}
+
+export function insertMarkdownBlock(
+  view: EditorView,
+  content: string,
+  { replaceSelection = false, cursorOffset = content.length } = {},
+) {
+  const { state } = view
+  if (state.readOnly) return
+  let { from, to } = state.selection.main
+  if (!replaceSelection) {
+    // Keep existing lists, tables and fenced blocks intact when inserting beside them.
+    let node = ensureSyntaxTree(state, from)?.resolveInner(from, -1)
+    while (node?.parent && node.parent.name !== 'Document') node = node.parent
+    if (node?.type.isTop === false && node.name !== 'Paragraph') {
+      from = state.doc.lineAt(node.to).to
+    }
+    to = from
+  }
+
+  const before = leadingBreaks(state.sliceDoc(Math.max(0, from - 2), from))
+  const after = trailingBreaks(
+    state.sliceDoc(to, Math.min(state.doc.length, to + 2)),
+  )
+  view.dispatch({
+    changes: { from, to, insert: before + content + after },
+    annotations: isolateHistory.of('full'),
+    selection: { anchor: from + before.length + cursorOffset },
+    scrollIntoView: true,
+  })
+  view.focus()
+}
+
+const codeSelectionBoundaries = new Set([
+  'Blockquote',
+  'BulletList',
+  'OrderedList',
+  'Table',
+  'FencedCode',
+  'CodeBlock',
+  'Link',
+  'Autolink',
+  'Image',
+  'Emphasis',
+  'StrongEmphasis',
+  'Strikethrough',
+  'InlineCode',
+  'HTMLTag',
+])
+
+function canWrapInCodeBlock(state: EditorState, from: number, to: number) {
+  const tree = ensureSyntaxTree(state, state.doc.length)
+  if (!tree) return false
+  let complete = true
+  tree.iterate({
+    from,
+    to,
+    enter({ from: start, to: end, name }) {
+      if (
+        codeSelectionBoundaries.has(name) &&
+        from < end &&
+        start < to &&
+        (start < from || to < end)
+      ) {
+        complete = false
+        return false
+      }
+    },
+  })
+  return complete
+}
+
+export function insertCodeBlock(view: EditorView) {
+  const { state } = view
+  const { from, to } = state.selection.main
+  if (from !== to && !canWrapInCodeBlock(state, from, to)) return
+  const body = state.sliceDoc(from, to)
+  const fence = '`'.repeat(Math.max(3, longestBacktickRun(body) + 1))
+  insertMarkdownBlock(view, fence + '\n' + body + '\n' + fence, {
+    replaceSelection: from !== to,
+    cursorOffset: fence.length + 1 + body.length,
+  })
+}
+
+type SourceLinkScope = {
+  label: { from: number; to: number }
+  text: { from: number; to: number }
+  url: { from: number; to: number }
+}
+
+const labelWrappers = new Set(Object.values(markNodes))
+
+function coversVisibleLinkLabel(
+  node: SyntaxNode,
+  label: { from: number; to: number },
+  from: number,
+  to: number,
+): boolean {
+  let bounds = label
+  for (;;) {
+    if (bounds.from === from && bounds.to === to) return true
+    const wrapper = node.childAfter(bounds.from)
+    if (
+      !wrapper ||
+      wrapper.from !== bounds.from ||
+      wrapper.to !== bounds.to ||
+      !labelWrappers.has(wrapper.name) ||
+      !wrapper.firstChild ||
+      !wrapper.lastChild
+    )
+      return false
+
+    bounds = { from: wrapper.firstChild.to, to: wrapper.lastChild.from }
+    node = wrapper
+  }
+}
+
+function sourceLinkScope(
+  state: EditorState,
+): SourceLinkScope | 'partial' | undefined {
+  const { from, to } = state.selection.main
+  const tree = ensureSyntaxTree(state, state.doc.length)
+  if (!tree) return 'partial'
+  let scope: SourceLinkScope | 'partial' | undefined
+  tree.iterate({
+    from,
+    to,
+    enter({ name, node }) {
+      if (!['Link', 'Image', 'Autolink'].includes(name)) return
+      if (node.to <= from || node.from >= to) return false
+      const [start, end, opening] = node.getChildren('LinkMark')
+      const isDirectLink =
+        name === 'Link' &&
+        opening &&
+        state.sliceDoc(opening.from, opening.to) === '('
+      const label = isDirectLink ? { from: start.to, to: end.from } : undefined
+      const selectionCoversLabel =
+        label && from !== to && coversVisibleLinkLabel(node, label, from, to)
+      if (
+        opening &&
+        label &&
+        ((from === node.from && to === node.to) ||
+          selectionCoversLabel ||
+          (from === to && label.from <= from && from <= label.to))
+      ) {
+        const url = node.getChild('URL')
+        scope = {
+          label,
+          text: selectionCoversLabel ? { from, to } : label,
+          url: { from: url?.from ?? opening.to, to: url?.to ?? opening.to },
+        }
+      } else if (name !== 'Link' || node.from <= from || to <= node.to) {
+        scope = 'partial'
+      }
+      return false
+    },
+  })
+  return scope
+}
+
+export function getSourceLinkText(state: EditorState) {
+  const scope = sourceLinkScope(state)
+  const range = scope && scope !== 'partial' ? scope.text : state.selection.main
+  return state.sliceDoc(range.from, range.to)
+}
+
+export function insertSourceLink(view: EditorView, text: string, href: string) {
+  const { state } = view
+  if (state.readOnly) return false
+  const scope = sourceLinkScope(state)
+  if (scope === 'partial') return false
+  const { from, to } = state.selection.main
+  let changes
+  if (scope) {
+    const { label, url } = scope
+    // Use the existing link serializer for each component and keep the original
+    // label markup and title around a destination-only edit.
+    const edits: ChangeSpec[] = [
+      { ...url, insert: markdownLink('', href).slice('[]('.length, -1) },
+    ]
+    if (state.sliceDoc(scope.text.from, scope.text.to) !== text) {
+      edits.push({
+        ...label,
+        insert: markdownLink(text, '/').slice(1, -'](/)'.length),
+      })
+    }
+    changes = state.changes(edits)
+  } else {
+    changes = state.changes({ from, to, insert: markdownLink(text, href) })
+  }
+  if (!changes.apply(state.doc).eq(state.doc)) {
+    view.dispatch({
+      changes,
+      annotations: isolateHistory.of('full'),
+      selection: { anchor: changes.mapPos(to, 1) },
+      scrollIntoView: true,
+    })
+  }
+  view.focus()
+  return true
+}
+
+export function hasMarkdownBlock(content: string) {
+  const block = markdownLanguage.parser.parse(content).topNode.firstChild
+  return Boolean(block && (block.name !== 'Paragraph' || block.nextSibling))
 }
 
 function escapeRegExp(value: string) {
@@ -152,32 +411,150 @@ export function replaceFilenameInText(
   after: string,
 ) {
   const newFilename = after.startsWith('/') ? after.slice(1) : after
+  const escapedLabel = escapeAssetLabel(before)
+  const newLabel = escapeAssetLabel(newFilename)
+  const newPath = encodeAssetPath(newFilename)
+  const names = [before, encodeAssetPath(before)].map(escapeRegExp).join('|')
   const regex = new RegExp(
-    `(!?\\[)([^\\]]*?)(\\]\\((?:(?!\\]\\().)*?\\/?)\\/${escapeRegExp(before)}(\\))`,
+    `(!?\\[)((?:\\\\.|[^\\]\\\\])*?)(\\]\\((?:(?!\\]\\().)*?\\/)(?:${names})(\\))`,
     'g',
   )
 
   return docText.replace(
     regex,
     (_match, bracket, altText, pathPrefix, closeParen) => {
-      const newAltText = altText === before ? newFilename : altText
-      return `${bracket}${newAltText}${pathPrefix}/${newFilename}${closeParen}`
+      const newAltText =
+        altText === before || altText === escapedLabel ? newLabel : altText
+      return `${bracket}${newAltText}${pathPrefix}${newPath}${closeParen}`
     },
   )
 }
 
-// Inserts a heading of the specified level (1, 2, or 3) at the current line at the start position
-export function insertHeadingAtStart(view: EditorView, level: 1 | 2 | 3) {
-  const { from } = view.state.selection.main
-  const line = view.state.doc.lineAt(from)
-  const lineStart = line.from
-  const prefix = '#'.repeat(level) + ' '
+function changeSetextHeading(
+  state: EditorState,
+  heading: SyntaxNode,
+  level: 1 | 2 | 3,
+): ChangeSpec[] {
+  const underline = heading.getChild('HeaderMark')
+  if (!underline) return []
+  const first = state.doc.lineAt(heading.from)
+  const rule = state.doc.lineAt(underline.from)
+  const last = state.doc.line(rule.number - 1)
 
-  const transaction = view.state.update({
-    changes: { from: lineStart, insert: prefix },
-    selection: { anchor: from + prefix.length - (from - lineStart) },
-    scrollIntoView: true,
+  if (first.number !== last.number && level <= 2) {
+    // Setext can carry separate lines, including hard breaks.
+    return [
+      {
+        from: underline.from,
+        to: underline.to,
+        insert: (level === 1 ? '=' : '-').repeat(underline.to - underline.from),
+      },
+    ]
+  }
+  if (heading.getChild('HardBreak')) return []
+
+  const changes: ChangeSpec[] = [
+    { from: heading.from, insert: '#'.repeat(level) + ' ' },
+    { from: last.to, to: rule.to },
+  ]
+  const quoteMarks = heading.getChildren('QuoteMark').reverse()
+  for (let index = first.number + 1; index <= last.number; index++) {
+    const line = state.doc.line(index)
+    const quote = quoteMarks.find(
+      (mark) => mark.from >= line.from && mark.to <= line.to,
+    )
+    const start = quote?.to ?? line.from
+    const whitespace = /^[ \t]*/.exec(state.sliceDoc(start, line.to))![0]
+    changes.push({
+      from: state.doc.line(index - 1).to,
+      to: start + whitespace.length,
+      insert: ' ',
+    })
+  }
+  // An ATX heading would hide trailing literal hashes as a closing marker.
+  const literalHashes = /[ \t](#+)[ \t]*$/.exec(last.text)
+  if (literalHashes) {
+    changes.push({ from: last.from + literalHashes.index + 1, insert: '\\' })
+  }
+  return changes
+}
+
+// Set a title level without leaving old Markdown markers in the title or body.
+export function insertHeadingAtStart(view: EditorView, level: 1 | 2 | 3) {
+  const { state } = view
+  if (state.readOnly) return
+  const line = state.doc.lineAt(state.selection.main.from)
+  const nextLine = state.doc.line(Math.min(line.number + 1, state.doc.lines))
+  const tree = ensureSyntaxTree(state, nextLine.to)
+  if (!tree) return
+
+  const prefix = '#'.repeat(level)
+  let change: ChangeSpec | undefined
+  let contentStart: number | undefined
+  let listItem: SyntaxNode | undefined
+  let emptyListMarker = false
+  tree.iterate({
+    from: line.from,
+    to: line.to,
+    enter({ name, node }) {
+      if (['FencedCode', 'CodeBlock', 'Table', 'Task'].includes(name)) {
+        change = []
+        return false
+      }
+      if (name.startsWith('SetextHeading')) {
+        change = changeSetextHeading(state, node, level)
+        return false
+      }
+      if (name === 'ListItem') listItem = node
+      if (node.from < line.from) return
+      if (name === 'ListMark' && node.to === line.to) {
+        contentStart = node.to
+        emptyListMarker = true
+      }
+      if (name === 'Paragraph') contentStart = node.from
+      if (!name.startsWith('ATXHeading')) return
+      const marker = node.getChild('HeaderMark')
+      if (!marker) return
+      change = {
+        from: marker.from,
+        to: marker.to,
+        insert: prefix + (marker.to === line.to ? ' ' : ''),
+      }
+      return false
+    },
   })
-  view.dispatch(transaction)
+  if (!change) {
+    // A continuation becomes a separate heading inside its existing item
+    // only if the original indentation is sufficient to keep it there.
+    if (listItem && contentStart === undefined) {
+      const paragraph = listItem.getChild('Paragraph')
+      if (!paragraph) return
+      const first = state.doc.lineAt(paragraph.from)
+      const firstIndent = countColumn(
+        state.sliceDoc(first.from, paragraph.from),
+        4,
+      )
+      const continuation = /^(?:[ \t]*>[ \t]?)*[ \t]*/.exec(line.text)![0]
+      const indent = countColumn(continuation, 4)
+      if (indent < firstIndent || indent >= firstIndent + 4) return
+      contentStart = line.from + continuation.length
+    }
+    const lead = /^(?: {0,3}>[ \t]?)* {0,3}/.exec(line.text)![0]
+    // Apply a heading inside the existing quote container, if present.
+    change = {
+      from: contentStart ?? line.from + lead.length,
+      insert: (emptyListMarker ? ' ' : '') + prefix + ' ',
+    }
+  }
+
+  const changes = state.changes(change)
+  if (!changes.apply(state.doc).eq(state.doc)) {
+    view.dispatch({
+      changes,
+      annotations: isolateHistory.of('full'),
+      selection: state.selection.map(changes, 1),
+      scrollIntoView: true,
+    })
+  }
   view.focus()
 }

@@ -148,8 +148,8 @@ export async function updatePage(
   title: string,
   slug: string,
   content: string,
-  tags: string[],
-  properties: Record<string, string>,
+  tags?: string[],
+  properties?: Record<string, string>,
 ): Promise<Page | null> {
   return await fetchWithAuth<Page | null>(`/api/pages/${id}`, {
     method: 'PUT',

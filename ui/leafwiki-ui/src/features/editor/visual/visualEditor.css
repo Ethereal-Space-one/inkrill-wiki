@@ -1,0 +1,283 @@
+.visual-editor {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.visual-editor__toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.3rem 0.75rem;
+  overflow-x: auto;
+  color: var(--color-interface-text);
+  background: var(--color-markdown-toolbar);
+  border-block: 1px solid var(--color-markdown-toolbar-border);
+}
+
+.visual-editor__toolbar button {
+  flex-shrink: 0;
+}
+
+.visual-editor__block-menu[data-state='closed'] {
+  animation: none;
+}
+
+.visual-editor__toolbar button[aria-pressed='true'],
+.visual-editor__menu button[aria-selected='true'] {
+  background: var(--color-accent);
+  color: var(--color-accent-foreground);
+}
+
+.visual-editor__divider {
+  width: 1px;
+  height: 1.25rem;
+  flex: none;
+  margin-inline: 0.25rem;
+  background: var(--color-surface-border);
+}
+
+.visual-editor__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(0.75rem, 3vw, 2rem);
+  background: var(--color-surface-alt);
+}
+
+.visual-editor__paper {
+  position: relative;
+  min-height: 100%;
+  max-width: 52rem;
+  margin-inline: auto;
+  border: 1px solid var(--color-surface-border);
+  border-radius: 0.4rem;
+  background: var(--color-surface);
+}
+
+.visual-editor__paper .ProseMirror {
+  min-height: max(20rem, 50vh);
+  padding: clamp(1rem, 5vw, 3.5rem);
+  padding-inline-start: clamp(2.375rem, 5vw, 3.5rem);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.visual-editor__paper .ProseMirror > :first-child {
+  margin-top: 0;
+}
+
+.visual-editor__paper
+  .ProseMirror:has(
+    > p:only-child > br.ProseMirror-trailingBreak:only-child
+  )::before {
+  position: absolute;
+  color: var(--color-muted-foreground);
+  content: attr(data-empty-hint);
+  pointer-events: none;
+}
+
+.visual-editor__paper
+  .ProseMirror:has(
+    > p:only-child > br.ProseMirror-trailingBreak:only-child
+  ):focus::before {
+  opacity: 0.75;
+}
+
+.visual-editor__paper [data-visual-link] {
+  color: var(--color-brand);
+  text-decoration: underline;
+}
+
+.visual-editor__paper .tableWrapper {
+  margin-block: 1.25em;
+  overflow-x: auto;
+}
+
+.visual-editor__paper table {
+  width: 100%;
+  margin: 0;
+  table-layout: auto;
+}
+
+.visual-editor__paper table:has(> colgroup > col[style*='width:']) {
+  table-layout: fixed;
+}
+
+.visual-editor__paper .ProseMirror :is(td, th) {
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--color-surface-border);
+}
+
+.visual-editor__paper .column-resize-handle {
+  background: var(--color-brand);
+}
+
+.visual-editor__paper th {
+  background: var(--color-surface-alt);
+}
+
+.visual-editor__paper :is(td, th) > p,
+.visual-editor__paper li > div > p {
+  margin: 0;
+}
+
+.visual-editor__task {
+  list-style-type: none;
+}
+
+.visual-editor__task > input {
+  position: absolute;
+  inset-inline-start: -1.3em;
+  top: 0.38em;
+  width: 1em;
+  height: 1em;
+  accent-color: var(--color-brand);
+}
+
+.visual-editor__image {
+  display: inline;
+}
+
+.visual-editor__protected {
+  margin-block: 1rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--color-surface-border);
+  border-radius: 0.375rem;
+  background: var(--color-surface-alt);
+}
+
+.visual-editor__protected-header,
+.visual-editor__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--color-interface-text);
+  font-size: 0.85rem;
+}
+
+.visual-editor__notice {
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--color-surface-border);
+  background: var(--color-surface-alt);
+}
+
+.visual-editor__protected-preview {
+  overflow: auto;
+  white-space: normal;
+}
+
+.visual-editor__image-placeholder,
+.visual-editor__uploading {
+  padding-inline: 0.35rem;
+  border-radius: 0.25rem;
+  background: var(--color-surface-alt);
+  color: var(--color-muted-foreground);
+  font-size: 0.875em;
+}
+
+.visual-editor__menu {
+  position: fixed;
+  z-index: 60;
+  overflow: auto;
+  padding: 0.25rem;
+  border: 1px solid var(--color-surface-border);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-interface-text);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 14%);
+}
+
+.visual-editor__menu button {
+  width: 100%;
+  justify-content: flex-start;
+  padding-inline: 0.55rem;
+}
+
+.visual-editor__menu p {
+  padding: 0.35rem 0.55rem;
+  color: var(--color-muted-foreground);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 640px) {
+  .visual-editor__scroll {
+    padding: 0;
+    background: var(--color-surface);
+  }
+
+  .visual-editor__paper {
+    border: 0;
+  }
+
+  .visual-editor__toolbar button,
+  .visual-editor__menu button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}
+
+.visual-editor__line-handle {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  padding: 0;
+  color: var(--color-muted-foreground);
+  background: var(--color-surface);
+  border: 1px solid var(--color-surface-border);
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.visual-editor__line-handle:is(:hover, :focus-visible, [data-state='open']) {
+  color: var(--color-interface-text);
+  background: var(--color-accent);
+  border-color: var(--color-brand);
+}
+
+.visual-editor__table-size {
+  width: calc(100% - 2rem);
+  max-width: 22rem;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+}
+
+.visual-editor__table-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: clamp(0.15rem, 1vw, 0.3rem);
+}
+
+.visual-editor__table-grid button {
+  aspect-ratio: 1;
+  border: 1px solid var(--color-surface-border);
+  border-radius: 0.2rem;
+  background: var(--color-surface-alt);
+  cursor: pointer;
+}
+
+.visual-editor__table-grid button[data-highlighted='true'] {
+  border-color: var(--color-brand);
+  background: color-mix(in srgb, var(--color-brand) 18%, var(--color-surface));
+}
+
+.visual-editor__table-grid button:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 1px;
+}
+
+.visual-editor__table-handle {
+  position: absolute;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  border-radius: 0.25rem;
+  color: var(--color-muted-foreground);
+}

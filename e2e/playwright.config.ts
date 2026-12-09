@@ -12,6 +12,14 @@ if (ports?.[0] && workerIndex !== undefined) {
 const baseURL = process.env.E2E_BASE_URL || 'http://localhost:8080';
 const headless = process.env.E2E_HEADLESS !== 'false';
 const maxFailures = Number(process.env.E2E_MAX_FAILURES || '1');
+const browserName = process.env.E2E_BROWSER || 'chromium';
+const channel = process.env.E2E_BROWSER_CHANNEL || undefined;
+if (browserName !== 'chromium' && browserName !== 'firefox' && browserName !== 'webkit') {
+  throw new Error('E2E_BROWSER must be chromium, firefox or webkit.');
+}
+if (channel && browserName !== 'chromium') {
+  throw new Error('E2E_BROWSER_CHANNEL applies only to Chromium.');
+}
 
 export default defineConfig({
   testDir: './tests',
@@ -22,6 +30,8 @@ export default defineConfig({
   use: {
     baseURL,
     headless,
+    browserName,
+    channel,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     // Video records every test (dropped on pass) and costs CPU; CI keeps it,

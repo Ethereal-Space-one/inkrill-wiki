@@ -64,6 +64,14 @@ type assetManifest struct {
 	Items []AssetRef `json:"items"`
 }
 
+var emptyFrontmatterHash = sha256HexBytes([]byte("{}"))
+
+// HasCapturedFrontmatter distinguishes a known empty set from old revisions
+// that did not preserve metadata.
+func (r *Revision) HasCapturedFrontmatter() bool {
+	return len(r.ExtraFrontmatter) != 0 || r.ExtraFrontmatterHash == emptyFrontmatterHash
+}
+
 type RevisionIntegrityIssue struct {
 	PageID     string `json:"page_id"`
 	RevisionID string `json:"revision_id,omitempty"`

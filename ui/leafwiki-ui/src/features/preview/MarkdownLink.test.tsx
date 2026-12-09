@@ -1,6 +1,9 @@
 import type { PageNode } from '@/lib/api/pages'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { DIALOG_CREATE_PAGE_BY_PATH } from '@/lib/registries'
+import {
+  DIALOG_CREATE_PAGE_BY_PATH,
+  DIALOG_VIDEO_PREVIEW,
+} from '@/lib/registries'
 import { useConfigStore } from '@/stores/config'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useSessionStore } from '@/stores/session'
@@ -29,6 +32,26 @@ vi.mock('react-i18next', () => ({
 
 import { suggestSlug } from '@/lib/api/pages'
 const mockSuggestSlug = suggestSlug as ReturnType<typeof vi.fn>
+
+it('opens a Markdown video attachment link in the reader', () => {
+  useDialogsStore.getState().closeDialog()
+  render(
+    <MemoryRouter>
+      <MarkdownLink href="/assets/p1/training%20day.mp4">
+        Training video
+      </MarkdownLink>
+    </MemoryRouter>,
+  )
+  fireEvent.click(screen.getByRole('link', { name: 'Training video' }))
+  expect(useDialogsStore.getState()).toMatchObject({
+    dialogType: DIALOG_VIDEO_PREVIEW,
+    dialogProps: {
+      src: '/assets/p1/training%20day.mp4',
+      filename: 'training day.mp4',
+    },
+  })
+  useDialogsStore.getState().closeDialog()
+})
 
 function makeFolder(id: string, path: string): PageNode {
   return {

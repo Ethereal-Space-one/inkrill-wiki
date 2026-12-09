@@ -5,7 +5,7 @@ package usersettings
 
 import "time"
 
-// DefaultLanguage is the language assigned to a user who has never set one.
+// DefaultLanguage is the fallback when neither the user nor the site specifies a language.
 const DefaultLanguage = "en"
 
 // DefaultDateFormat / DefaultTimeFormat mean "follow the active UI language"
@@ -17,7 +17,8 @@ const (
 
 // UserSettings holds a single user's preferences.
 type UserSettings struct {
-	UserID     string    `json:"userId"`
+	UserID string `json:"userId"`
+	// An empty stored language follows the site default.
 	Language   string    `json:"language"`
 	AutoSave   bool      `json:"autoSave"`
 	DateFormat string    `json:"dateFormat"`
@@ -30,9 +31,19 @@ type UserSettings struct {
 func DefaultUserSettings(userID string) *UserSettings {
 	return &UserSettings{
 		UserID:     userID,
-		Language:   DefaultLanguage,
 		AutoSave:   true,
 		DateFormat: DefaultDateFormat,
 		TimeFormat: DefaultTimeFormat,
 	}
+}
+
+// EffectiveLanguage resolves an unset preference against the site default.
+func (s UserSettings) EffectiveLanguage(siteDefault string) string {
+	if IsAllowedLanguage(s.Language) {
+		return s.Language
+	}
+	if IsAllowedLanguage(siteDefault) {
+		return siteDefault
+	}
+	return DefaultLanguage
 }

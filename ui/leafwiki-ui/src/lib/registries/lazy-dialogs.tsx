@@ -25,6 +25,11 @@ export const ImagePreviewDialog = lazy(() =>
     default: m.ImagePreviewDialog,
   })),
 )
+export const VideoPreviewDialog = lazy(() =>
+  import('@/features/assets/VideoPreviewDialog').then((m) => ({
+    default: m.VideoPreviewDialog,
+  })),
+)
 export const RestoreRevisionDialog = lazy(() =>
   import('@/features/history/RestoreRevisionDialog').then((m) => ({
     default: m.RestoreRevisionDialog,

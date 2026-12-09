@@ -279,6 +279,10 @@ func (f *NodeStore) UpsertContentAndMetadata(
 		if k == "tags" {
 			continue // handled separately below
 		}
+		if properties == nil {
+			extra[k] = v
+			continue
+		}
 		switch v.(type) {
 		case string, map[string]interface{}:
 			// string: editor-owned, replaced by incoming properties

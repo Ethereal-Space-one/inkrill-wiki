@@ -83,6 +83,10 @@ func (uc *UpdatePageUseCase) Execute(_ context.Context, in UpdatePageInput) (out
 	// Snapshot mutable fields before UpdateNode mutates the live tree node.
 	oldTitle := before.Title
 	oldContent := before.Content
+	frontmatterSubmitted := in.Tags != nil || in.Properties != nil || in.PreserveFrontmatter && in.Content != nil
+	if in.Content == nil && (in.Tags != nil || in.Properties != nil) {
+		in.Content = &oldContent
+	}
 
 	var subtreeIDs []string
 	if slugChanged {
@@ -115,14 +119,15 @@ func (uc *UpdatePageUseCase) Execute(_ context.Context, in UpdatePageInput) (out
 	titleChanged := oldTitle != after.Title
 
 	event := pagesave.PageSaveEvent{
-		Operation:      pagesave.PageOperationUpdate,
-		UserID:         in.UserID,
-		After:          after,
-		OldPath:        oldPath,
-		OldTitle:       oldTitle,
-		ContentChanged: contentChanged,
-		SlugChanged:    slugChanged,
-		TitleChanged:   titleChanged,
+		Operation:            pagesave.PageOperationUpdate,
+		UserID:               in.UserID,
+		After:                after,
+		OldPath:              oldPath,
+		OldTitle:             oldTitle,
+		ContentChanged:       contentChanged,
+		FrontmatterSubmitted: frontmatterSubmitted,
+		SlugChanged:          slugChanged,
+		TitleChanged:         titleChanged,
 	}
 
 	if slugChanged {

@@ -165,8 +165,9 @@ type RouterOptions struct {
 	HideLinkMetadataSection bool                     // Whether to hide the link metadata section in the frontend UI
 	AuthDisabled            bool                     // Whether authentication is disabled
 	BasePath                string                   // URL prefix when served behind a reverse proxy (e.g. "/wiki")
-	MaxAssetUploadSizeBytes int64                    // Maximum allowed size in bytes for asset uploads
+	MaxAssetUploadSizeBytes int64                    // Maximum body size for asset uploads; 0 is unlimited
 	EnableRevision          bool                     // Whether the revision / page history feature is enabled
+	EnableVisualEditor      bool                     // Whether document editors can choose the visual mode
 	EnableLinkRefactor      bool                     // Whether the link refactoring feature is enabled in the frontend
 	EnableAPIKeyManagement  bool                     // Whether the experimental API key management feature is enabled
 	Metrics                 *httpmetrics.HTTPMetrics // Optional Prometheus HTTP metrics collector; nil disables request instrumentation

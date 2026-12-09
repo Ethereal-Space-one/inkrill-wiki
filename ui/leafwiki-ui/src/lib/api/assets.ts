@@ -67,6 +67,7 @@ export async function getPageAttachments(
 export async function uploadAsset(
   pageId: string,
   file: File,
+  onUploadProgress?: (percent: number) => void,
 ): Promise<UploadAssetResponse> {
   const form = new FormData()
   form.append('file', file)
@@ -75,6 +76,7 @@ export async function uploadAsset(
     {
       method: 'POST',
       body: form,
+      ...(onUploadProgress && { onUploadProgress }),
     },
   )
   invalidatePageAttachments(pageId)

@@ -42,9 +42,10 @@ type RevisionAssetResponse struct {
 
 // RevisionSnapshotResponse is the JSON representation of a revision snapshot.
 type RevisionSnapshotResponse struct {
-	Revision *RevisionResponse       `json:"revision"`
-	Content  string                  `json:"content"`
-	Assets   []RevisionAssetResponse `json:"assets"`
+	Revision    *RevisionResponse       `json:"revision"`
+	Content     string                  `json:"content"`
+	Assets      []RevisionAssetResponse `json:"assets"`
+	Frontmatter *map[string]interface{} `json:"frontmatter,omitempty"`
 }
 
 // RevisionAssetDeltaResponse is the JSON representation of an asset delta.
@@ -113,11 +114,19 @@ func toSnapshotResponse(snapshot *revision.RevisionSnapshot, userResolver *corea
 	for _, a := range snapshot.Assets {
 		assets = append(assets, RevisionAssetResponse{Name: a.Name, SHA256: a.SHA256, SizeBytes: a.SizeBytes, MIMEType: a.MIMEType})
 	}
-	return &RevisionSnapshotResponse{
+	out := &RevisionSnapshotResponse{
 		Revision: toRevisionResponse(snapshot.Revision, userResolver),
 		Content:  snapshot.Content,
 		Assets:   assets,
 	}
+	if rev := snapshot.Revision; rev != nil && rev.HasCapturedFrontmatter() {
+		extra := rev.ExtraFrontmatter
+		if extra == nil {
+			extra = map[string]interface{}{}
+		}
+		out.Frontmatter = &extra
+	}
+	return out
 }
 
 func toComparisonResponse(cmp *revision.RevisionComparison, userResolver *coreauth.UserResolver) *RevisionComparisonResponse {

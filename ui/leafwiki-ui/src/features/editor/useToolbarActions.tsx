@@ -8,9 +8,6 @@ import { useAppMode } from '@/lib/useAppMode'
 import { isHotkeyAllowedOnElement } from '@/lib/hotkeys'
 import { useIsReadOnly } from '@/lib/useIsReadOnly'
 import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
-import { closeSearchPanel, searchPanelOpen } from '@codemirror/search'
-import type { EditorView } from '@codemirror/view'
-import { completionStatus } from '@codemirror/autocomplete'
 import { Save, X, Cloud } from 'lucide-react'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,6 +16,7 @@ import { useIsMobile } from '@/lib/useIsMobile'
 import { type ToolbarButton, useToolbarStore } from '../toolbar/toolbarStore'
 import { usePageEditorStore } from './pageEditorStore'
 import { isDirtyState } from './pageEditorStore'
+import type { DocumentEditorHandle } from './documentEditor'
 
 export interface ToolbarActionsOptions {
   savePage: () => void
@@ -28,7 +26,7 @@ export interface ToolbarActionsOptions {
   formatInlineCode: () => void
   openLinkDialog: () => void
   insertHeading: (level: 1 | 2 | 3) => void
-  getEditorView?: () => EditorView | null
+  getEditor?: () => DocumentEditorHandle | null
 }
 
 // Hook to set up toolbar actions based on app mode and read-only status
@@ -40,7 +38,7 @@ export function useToolbarActions({
   formatInlineCode,
   openLinkDialog,
   insertHeading,
-  getEditorView,
+  getEditor,
 }: ToolbarActionsOptions) {
   const { t } = useTranslation('editor')
   const setButtons = useToolbarStore((state) => state.setButtons)
@@ -121,8 +119,8 @@ export function useToolbarActions({
     }
 
     const editorCloseShouldHandle = () => {
-      const view = getEditorView?.()
-      if (!view) return false
+      const editor = getEditor?.()
+      if (!editor) return false
 
       const activeElement = document.activeElement
       if (activeElement instanceof Element) {
@@ -131,10 +129,7 @@ export function useToolbarActions({
         }
       }
 
-      return (
-        view.hasFocus ||
-        (activeElement instanceof Node && view.dom.contains(activeElement))
-      )
+      return editor.isFocused()
     }
 
     const saveHotKey: HotKeyDefinition = createHotkeyDefinition(
@@ -145,17 +140,7 @@ export function useToolbarActions({
     const closeHotkey: HotKeyDefinition = createHotkeyDefinition(
       'editor.page.close',
       () => {
-        const view = getEditorView?.()
-        if (view && completionStatus(view.state) !== null) {
-          return
-        }
-
-        if (view && searchPanelOpen(view.state)) {
-          closeSearchPanel(view)
-          return
-        }
-
-        closePage()
+        if (!getEditor?.()?.dismissEscape()) closePage()
       },
       { shouldHandle: editorCloseShouldHandle },
     )
@@ -227,7 +212,7 @@ export function useToolbarActions({
     formatInlineCode,
     openLinkDialog,
     insertHeading,
-    getEditorView,
+    getEditor,
     registerHotkey,
     unregisterHotkey,
     dirty,

@@ -23,9 +23,10 @@ type PageSaveEvent struct {
 	// After is the page state after the operation; nil for Delete.
 	After *tree.Page
 
-	ContentChanged bool
-	SlugChanged    bool
-	TitleChanged   bool
+	ContentChanged       bool
+	FrontmatterSubmitted bool // The revision service deduplicates unchanged frontmatter.
+	SlugChanged          bool
+	TitleChanged         bool
 
 	// OldPath is the path of the page before the mutation (CalculatePath on a live node
 	// returns the new path after UpdateNode/MoveNode mutates the tree in place).

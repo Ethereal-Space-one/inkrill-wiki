@@ -9,7 +9,12 @@
     "uploading_other": "Subiendo {{count}} archivos…",
     "loading": "Cargando recursos…",
     "empty": "Aún no hay recursos",
-    "tip": "Consejo: Haz doble clic para insertar la anotación predeterminada. También puedes añadir imágenes y PDFs como enlaces; el audio y el vídeo tienen un botón para insertar el reproductor."
+    "tip": "Consejo: Haz doble clic para insertar la anotación predeterminada. También puedes añadir imágenes y PDFs como enlaces; el audio y el vídeo tienen un botón para insertar el reproductor.",
+    "fileUploadProgress": "Subiendo {{filename}} ({{percent}} %)",
+    "fileUploaded": "{{filename}} se ha subido",
+    "imageOnly": "Selecciona un archivo de imagen.",
+    "noImages": "Esta página aún no tiene imágenes.",
+    "uploadedWithoutInsert": "{{filename}} se subió a los archivos adjuntos de la página original."
   },
   "item": {
     "renameSuccess": "Recurso renombrado",
@@ -26,10 +31,15 @@
     "insertPdf": "Insertar PDF",
     "insertLink": "Insertar enlace",
     "rename": "Renombrar",
-    "delete": "Eliminar"
+    "delete": "Eliminar",
+    "insertAttachment": "Insertar enlace al archivo adjunto"
   },
   "dialog": {
     "title": "Gestor de Recursos",
-    "description": "Sube o selecciona un recurso para insertarlo en la página."
+    "description": "Sube o selecciona un recurso para insertarlo en la página.",
+    "imageTitle": "Insertar imagen",
+    "imageDescription": "Selecciona una imagen de esta página o sube una nueva.",
+    "attachmentTitle": "Insertar archivo adjunto",
+    "attachmentDescription": "Selecciona un archivo de esta página o sube uno nuevo para insertar un enlace."
   }
 }

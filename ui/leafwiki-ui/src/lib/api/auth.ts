@@ -229,7 +229,10 @@ export async function logout() {
 // caller; the body is not validated at runtime.
 export async function fetchWithAuth<T = unknown>(
   path: string,
-  options: RequestInit = {},
+  {
+    onUploadProgress,
+    ...options
+  }: RequestInit & { onUploadProgress?: (percent: number) => void } = {},
   retry = true,
 ): Promise<T> {
   const store = useSessionStore.getState()
@@ -245,13 +248,6 @@ export async function fetchWithAuth<T = unknown>(
   }
 
   const method = (options.method || 'GET').toUpperCase()
-  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
-    const csrfToken = getCsrfTokenFromCookie()
-    if (csrfToken) {
-      headers.set('X-CSRF-Token', csrfToken)
-    }
-  }
-
   let originalBody = options.body
   if (
     options.body &&
@@ -262,7 +258,15 @@ export async function fetchWithAuth<T = unknown>(
   }
 
   const doFetch = async (): Promise<Response> => {
-    return fetch(`${API_BASE_URL}${path}`, {
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+      const csrfToken = getCsrfTokenFromCookie()
+      if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
+    }
+    const url = `${API_BASE_URL}${path}`
+    if (onUploadProgress && originalBody instanceof FormData) {
+      return sendUpload(url, method, headers, originalBody, onUploadProgress)
+    }
+    return fetch(url, {
       ...options,
       credentials: 'include',
       headers,
@@ -340,6 +344,42 @@ export async function fetchWithAuth<T = unknown>(
   } catch {
     return null as T
   }
+}
+
+function sendUpload(
+  url: string,
+  method: string,
+  headers: Headers,
+  body: FormData,
+  onProgress: (percent: number) => void,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.open(method, url)
+    request.withCredentials = true
+    headers.forEach((value, name) => request.setRequestHeader(name, value))
+    let lastPercent = 0
+    request.upload.addEventListener(
+      'progress',
+      ({ lengthComputable, loaded, total }) => {
+        if (!lengthComputable || total === 0) return
+        const percent = Math.floor((loaded / total) * 100)
+        if (percent === lastPercent) return
+        lastPercent = percent
+        onProgress(percent)
+      },
+    )
+    request.onload = () => {
+      resolve(
+        new Response(request.responseText || null, { status: request.status }),
+      )
+    }
+    request.onerror = request.onabort = () => {
+      reject(new ApiError(t('apiErrors.requestFailed'), request.status))
+    }
+    onProgress(0)
+    request.send(body)
+  })
 }
 
 declare global {

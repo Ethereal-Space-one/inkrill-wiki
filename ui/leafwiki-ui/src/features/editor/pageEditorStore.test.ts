@@ -121,6 +121,45 @@ describe('pageEditorStore.savePage', () => {
     useLinkStatusStore.setState({ fetchLinkStatusForPage: vi.fn() })
   })
 
+  it('omits untouched metadata on body saves', async () => {
+    editPage(pageA, 'Edited')
+    vi.mocked(updatePage).mockResolvedValueOnce({
+      ...pageA,
+      content: 'Edited',
+      version: 'a2',
+    })
+
+    await usePageEditorStore.getState().savePage({ silent: true })
+
+    expect(updatePage).toHaveBeenCalledWith(
+      pageA.id,
+      pageA.version,
+      pageA.title,
+      pageA.slug,
+      'Edited',
+      undefined,
+      undefined,
+    )
+  })
+
+  it('sends an explicit empty tag list when tags are cleared', async () => {
+    editPage(pageA, pageA.content)
+    usePageEditorStore.getState().setTags([])
+    vi.mocked(updatePage).mockResolvedValueOnce({ ...pageA, tags: [] })
+
+    await usePageEditorStore.getState().savePage({ silent: true })
+
+    expect(updatePage).toHaveBeenCalledWith(
+      pageA.id,
+      pageA.version,
+      pageA.title,
+      pageA.slug,
+      pageA.content,
+      [],
+      undefined,
+    )
+  })
+
   it('applies the response to the page it saved and keeps edits typed meanwhile', async () => {
     editPage(pageA, 'A edited')
     const resolveSave = deferUpdatePage()

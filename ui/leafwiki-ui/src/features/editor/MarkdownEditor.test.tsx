@@ -2,12 +2,13 @@ import { uploadAsset } from '@/lib/api/assets'
 import { act, fireEvent, render } from '@testing-library/react'
 import { useEffect, useRef } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import MarkdownEditor from './MarkdownEditor'
+import MarkdownEditor, { type MarkdownEditorRef } from './MarkdownEditor'
 
 // Track each time MarkdownCodeEditor mounts and what initialValue it received.
 // We use useEffect([]) so this only fires on mount, not on re-renders.
 const mountSpy = vi.fn()
 let capturedOnChange: ((val: string) => void) | null = null
+let toolbarEditorRef: React.RefObject<MarkdownEditorRef | null> | null = null
 let mockEditorState = {
   previewVisible: false,
   previewStacked: false,
@@ -40,7 +41,10 @@ vi.mock('../preview/MarkdownPreview', () => ({
 }))
 
 vi.mock('./MarkdownToolbar', () => ({
-  default: () => <div data-testid="toolbar" />,
+  default: ({ editorRef }: { editorRef: typeof toolbarEditorRef }) => {
+    toolbarEditorRef = editorRef
+    return <div data-testid="toolbar" />
+  },
 }))
 
 let mockIsMobile = false
@@ -67,7 +71,13 @@ vi.mock('./pageEditorStore', () => ({
 }))
 
 vi.mock('sonner', () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+  toast: {
+    error: vi.fn(),
+    success: vi.fn(),
+    info: vi.fn(),
+    loading: vi.fn(),
+    dismiss: vi.fn(),
+  },
 }))
 
 vi.mock('@/lib/api/assets', () => ({
@@ -79,7 +89,9 @@ vi.mock('@/lib/api/errors', () => ({
 }))
 
 vi.mock('@codemirror/commands', () => ({
-  historyField: {},
+  isolateHistory: { of: vi.fn() },
+  redoDepth: vi.fn(() => 0),
+  undoDepth: vi.fn(() => 0),
   redo: vi.fn(() => false),
   undo: vi.fn(() => false),
   indentLess: vi.fn(() => true),
@@ -108,6 +120,7 @@ describe('MarkdownEditor – breakpoint remount preserves content', () => {
   beforeEach(() => {
     mountSpy.mockClear()
     capturedOnChange = null
+    toolbarEditorRef = null
     window.localStorage.clear()
     mockIsMobile = false
     mockEditorState = {
@@ -115,6 +128,15 @@ describe('MarkdownEditor – breakpoint remount preserves content', () => {
       previewVisible: false,
       previewStacked: false,
     }
+  })
+
+  it('keeps the source toolbar connected when a mode supplies a callback ref', () => {
+    const connect = vi.fn<(handle: MarkdownEditorRef | null) => void>()
+    render(<MarkdownEditor ref={connect} pageId="page-1" onChange={vi.fn()} />)
+
+    const commands = connect.mock.lastCall?.[0]
+    expect(commands?.insertWrappedText).toBeTypeOf('function')
+    expect(toolbarEditorRef?.current).toBe(commands)
   })
 
   it('passes edited content (not original initialValue) to MarkdownCodeEditor on remount', async () => {
@@ -295,7 +317,11 @@ describe('MarkdownEditor – breakpoint remount preserves content', () => {
       fireEvent.drop(wrapper, { dataTransfer: { files: [file] } })
     })
 
-    expect(uploadAsset).toHaveBeenCalledWith('page-1', file)
+    expect(uploadAsset).toHaveBeenCalledWith(
+      'page-1',
+      file,
+      expect.any(Function),
+    )
   })
 
   it('uploads an image dropped directly onto the editor instead of leaving it to native handling', async () => {
@@ -314,7 +340,11 @@ describe('MarkdownEditor – breakpoint remount preserves content', () => {
       fireEvent.drop(wrapper, { dataTransfer: { files: [file] } })
     })
 
-    expect(uploadAsset).toHaveBeenCalledWith('page-1', file)
+    expect(uploadAsset).toHaveBeenCalledWith(
+      'page-1',
+      file,
+      expect.any(Function),
+    )
   })
 
   it('uploads every file in a mixed-type drop instead of silently skipping some', async () => {
@@ -338,7 +368,15 @@ describe('MarkdownEditor – breakpoint remount preserves content', () => {
       })
     })
 
-    expect(uploadAsset).toHaveBeenCalledWith('page-1', pdfFile)
-    expect(uploadAsset).toHaveBeenCalledWith('page-1', imageFile)
+    expect(uploadAsset).toHaveBeenCalledWith(
+      'page-1',
+      pdfFile,
+      expect.any(Function),
+    )
+    expect(uploadAsset).toHaveBeenCalledWith(
+      'page-1',
+      imageFile,
+      expect.any(Function),
+    )
   })
 })

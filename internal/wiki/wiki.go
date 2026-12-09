@@ -121,7 +121,7 @@ type WikiOptions struct {
 	EnableShareLinks        bool          // Whether the experimental share links feature (#1252) is enabled
 	MaxRevisionHistory      int           // Max revisions kept per page; 0 = unlimited
 	EditorLimit             int           // Max admin+editor users allowed; 0 = unlimited
-	MaxAssetUploadSizeBytes int64         // Maximum allowed size in bytes for asset/import uploads; 0 = default
+	MaxAssetUploadSizeBytes int64         // Maximum size for asset uploads and import assets; 0 is unlimited
 	RevisionCoalesceWindow  time.Duration // Window for coalescing rapid successive saves; 0 = disabled
 	TOTPEncryptionKey       string        // Key used to encrypt per-user TOTP secrets at rest; empty disables TOTP self-service
 	SMTP                    email.Config  // SMTP config for password-reset/invite email; SMTP.Enabled()==false disables the feature entirely

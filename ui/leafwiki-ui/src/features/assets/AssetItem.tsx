@@ -2,8 +2,13 @@ import { Button } from '@/components/ui/button'
 import { deleteAsset, renameAsset } from '@/lib/api/assets'
 import { mapApiError } from '@/lib/api/errors'
 import {
+  assetExtension,
+  encodeAssetPath,
+  formatAssetMarkdown,
+  isImageAsset,
+} from '@/lib/assetMarkdown'
+import {
   AUDIO_EXTENSIONS,
-  IMAGE_EXTENSIONS,
   PDF_EXTENSIONS,
   VIDEO_EXTENSIONS,
 } from '@/lib/config'
@@ -14,16 +19,13 @@ import { Check, FileText, Link2, Pencil, Play, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import type { AssetPickerMode } from './AssetManager'
 import { AssetPreviewTooltip } from './AssetPreviewTooltip'
-
-const imageExtensions = IMAGE_EXTENSIONS
-const audioExtensions = AUDIO_EXTENSIONS
-const videoExtensions = VIDEO_EXTENSIONS
-const pdfExtensions = PDF_EXTENSIONS
 
 type Props = {
   pageId: string
   filename: string
+  mode?: AssetPickerMode
   editingFilename: string | null
   setEditingFilename: (filename: string | null) => void
   onAssetVersionChange?: () => void
@@ -35,6 +37,7 @@ type Props = {
 export function AssetItem({
   pageId,
   filename,
+  mode,
   editingFilename,
   setEditingFilename,
   onReload,
@@ -43,18 +46,17 @@ export function AssetItem({
   onAssetVersionChange,
 }: Props) {
   const { t } = useTranslation('assets')
-  const markdownAssetUrl = filename
   const assetPath = filename.startsWith('/assets/')
     ? filename
     : filename.startsWith('assets/')
       ? `/${filename}`
       : `/assets/${filename}`
-  const assetUrl = withBasePath(assetPath)
-  const ext = filename.split('.').pop()?.toLowerCase()
-  const isImage = imageExtensions.includes(ext ?? '')
-  const isAudio = audioExtensions.includes(ext ?? '')
-  const isVideo = videoExtensions.includes(ext ?? '')
-  const isPdf = pdfExtensions.includes(ext ?? '')
+  const assetUrl = withBasePath(encodeAssetPath(assetPath))
+  const ext = assetExtension(filename)
+  const isImage = isImageAsset(filename)
+  const isAudio = AUDIO_EXTENSIONS.includes(ext)
+  const isVideo = VIDEO_EXTENSIONS.includes(ext)
+  const isPdf = PDF_EXTENSIONS.includes(ext)
   const isPlayableMedia = isAudio || isVideo
   const isEmbeddable = isImage || isPdf
   const baseName = filename.split('/').pop() ?? filename
@@ -106,34 +108,23 @@ export function AssetItem({
 
   const handleInsertMarkdown = () => {
     if (isEditing) return
-    onInsert(buildInsertMarkdown('default'))
+    const embed = mode === 'image' || (!mode && isEmbeddable)
+    onInsert(formatAssetMarkdown(filename, baseName, embed))
   }
 
   const handleInsertLink = () => {
     if (isEditing) return
-    onInsert(buildInsertMarkdown('link'))
+    onInsert(formatAssetMarkdown(filename, baseName, false))
   }
 
   const handleInsertPlayer = () => {
     if (isEditing || !isPlayableMedia) return
-    onInsert(buildInsertMarkdown('player'))
-  }
-
-  const buildInsertMarkdown = (mode: 'default' | 'link' | 'player') => {
-    if (mode === 'player' && isPlayableMedia) {
-      if (isAudio) {
-        return `<audio controls src="${markdownAssetUrl}"></audio>\n`
-      }
-      return `<video controls preload="metadata" src="${markdownAssetUrl}"></video>\n`
-    }
-
-    if (mode === 'link') {
-      return `[${baseName}](${markdownAssetUrl})\n`
-    }
-
-    return isEmbeddable
-      ? `![${baseName}](${markdownAssetUrl})\n`
-      : `[${baseName}](${markdownAssetUrl})\n`
+    const url = encodeAssetPath(filename)
+    onInsert(
+      isAudio
+        ? `<audio controls src="${url}"></audio>\n`
+        : `<video controls preload="metadata" src="${url}"></video>\n`,
+    )
   }
 
   // hotkeys for rename
@@ -204,7 +195,16 @@ export function AssetItem({
       </div>
 
       <div className="asset-item__actions">
-        {isEditing ? (
+        {mode ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleInsertMarkdown}
+            data-testid="asset-insert-default-button"
+          >
+            {t(mode === 'image' ? 'item.insertImage' : 'item.insertAttachment')}
+          </Button>
+        ) : isEditing ? (
           <>
             <Button
               variant="outline"

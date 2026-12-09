@@ -308,6 +308,8 @@ func CopyWithLimit(dst io.Writer, src io.Reader, max int64) error {
 	return nil
 }
 
+// WriteStreamAtomic stages the contents on disk before replacing the target.
+// A positive maxBytes bounds the copy.
 func WriteStreamAtomic(targetPath string, src io.Reader, maxBytes int64, perm os.FileMode) error {
 	dir := atomicWriteDir(targetPath)
 
@@ -336,7 +338,12 @@ func WriteStreamAtomic(targetPath string, src io.Reader, maxBytes int64, perm os
 		}
 	}()
 
-	if err := CopyWithLimit(out, src, maxBytes); err != nil {
+	if maxBytes > 0 {
+		err = CopyWithLimit(out, src, maxBytes)
+	} else {
+		_, err = io.Copy(out, src)
+	}
+	if err != nil {
 		return err
 	}
 

@@ -40,7 +40,7 @@ import { useUserSettingsStore } from '@/stores/userSettings'
 import { MarkdownEditorRef } from './MarkdownEditor'
 
 type Props = {
-  editorRef: React.RefObject<MarkdownEditorRef>
+  editorRef: React.RefObject<MarkdownEditorRef | null>
   onAssetVersionChange?: (version: number) => void
   pageId: string
   previewVisible: boolean
@@ -71,6 +71,21 @@ export default function MarkdownToolbar({
   const [canRedo, setCanRedo] = useState(false)
   const isRenamingRef = useRef(false)
   const isMobile = useIsMobile()
+  const lineWrapLabel = t(
+    lineWrap
+      ? 'toolbar.lineWrapDisableTooltip'
+      : 'toolbar.lineWrapEnableTooltip',
+  )
+  const previewLayoutLabel = t(
+    previewStacked
+      ? 'toolbar.previewSplitTooltip'
+      : 'toolbar.previewStackedTooltip',
+  )
+  const previewLabel = t(
+    previewVisible
+      ? 'toolbar.hidePreviewTooltip'
+      : 'toolbar.showPreviewTooltip',
+  )
 
   useEffect(() => {
     const check = () => {
@@ -98,10 +113,15 @@ export default function MarkdownToolbar({
   const buildTableMarkdown = (cols: number, rows: number): string => {
     const header =
       '| ' +
-      Array.from({ length: cols }, (_, i) => `Header ${i + 1}`).join(' | ') +
+      Array.from({ length: cols }, (_, i) =>
+        t('toolbar.tableHeaderPlaceholder', { index: i + 1 }),
+      ).join(' | ') +
       ' |'
     const divider = '|' + Array(cols).fill('----------').join('|') + '|'
-    const row = '| ' + Array(cols).fill('Cell').join(' | ') + ' |'
+    const row =
+      '| ' +
+      Array(cols).fill(t('toolbar.tableCellPlaceholder')).join(' | ') +
+      ' |'
     return [header, divider, ...Array(rows).fill(row)].join('\n')
   }
 
@@ -118,6 +138,7 @@ export default function MarkdownToolbar({
             size="icon"
             onClick={() => editorRef.current?.insertWrappedText('**')}
             className="markdown-toolbar__button"
+            aria-label={t('toolbar.boldTooltip')}
             data-testid="format-bold-button"
           >
             <Bold className="markdown-toolbar__icon" />
@@ -131,8 +152,9 @@ export default function MarkdownToolbar({
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => editorRef.current?.insertWrappedText('_')}
+            onClick={() => editorRef.current?.insertWrappedText('*')}
             className="markdown-toolbar__button"
+            aria-label={t('toolbar.italicTooltip')}
             data-testid="format-italic-button"
           >
             <Italic className="markdown-toolbar__icon" />
@@ -149,6 +171,7 @@ export default function MarkdownToolbar({
               size="icon"
               onClick={() => editorRef.current?.insertWrappedText('~~')}
               className="markdown-toolbar__button"
+              aria-label={t('toolbar.strikethroughTooltip')}
             >
               <Strikethrough className="markdown-toolbar__icon" />
             </Button>
@@ -165,6 +188,7 @@ export default function MarkdownToolbar({
               size="icon"
               onClick={() => editorRef.current?.insertWrappedText('==')}
               className="markdown-toolbar__button"
+              aria-label={t('toolbar.highlightTooltip')}
               data-testid="format-highlight-button"
             >
               <Highlighter className="markdown-toolbar__icon" />
@@ -180,15 +204,20 @@ export default function MarkdownToolbar({
             variant="ghost"
             size="icon"
             className="markdown-toolbar__button"
+            aria-label={t('toolbar.linkTooltip')}
             onClick={() => {
-              const view = editorRef.current?.editorViewRef.current
-              const selectedText = view
-                ? view.state.doc.sliceString(
-                    view.state.selection.main.from,
-                    view.state.selection.main.to,
-                  )
-                : ''
-              openDialog(DIALOG_LINK_INSERT, { editorRef, selectedText })
+              const origin = editorRef.current
+              if (!origin) return
+              openDialog(DIALOG_LINK_INSERT, {
+                selectedText: origin.getSelectedText(),
+                onInsertLink: (text: string, href: string) => {
+                  if (editorRef.current === origin)
+                    origin.insertLink(text, href)
+                },
+                onCloseFocus: () => {
+                  if (editorRef.current === origin) origin.focus()
+                },
+              })
             }}
           >
             <Link className="markdown-toolbar__icon" />
@@ -206,6 +235,7 @@ export default function MarkdownToolbar({
                 variant="ghost"
                 size="icon"
                 className="markdown-toolbar__button"
+                aria-label={t('toolbar.heading1Tooltip')}
                 onClick={() => editorRef.current?.insertHeading(1)}
               >
                 H1
@@ -220,6 +250,7 @@ export default function MarkdownToolbar({
                 variant="ghost"
                 size="icon"
                 className="markdown-toolbar__button"
+                aria-label={t('toolbar.heading2Tooltip')}
                 onClick={() => editorRef.current?.insertHeading(2)}
               >
                 H2
@@ -234,6 +265,7 @@ export default function MarkdownToolbar({
                 variant="ghost"
                 size="icon"
                 className="markdown-toolbar__button"
+                aria-label={t('toolbar.heading3Tooltip')}
                 onClick={() => editorRef.current?.insertHeading(3)}
               >
                 H3
@@ -257,6 +289,7 @@ export default function MarkdownToolbar({
                     variant="ghost"
                     size="icon"
                     className="markdown-toolbar__button"
+                    aria-label={t('toolbar.tableTooltip')}
                   >
                     <Table className="markdown-toolbar__icon" />
                   </Button>
@@ -298,7 +331,7 @@ export default function MarkdownToolbar({
                           onMouseEnter={() => setHovered({ col, row })}
                           onMouseLeave={() => setHovered(null)}
                           onClick={() => {
-                            editorRef.current?.insertAtCursor(
+                            editorRef.current?.insertBlock(
                               buildTableMarkdown(col, row),
                             )
                             setTablePickerOpen(false)
@@ -322,9 +355,8 @@ export default function MarkdownToolbar({
             variant="ghost"
             size="icon"
             className="markdown-toolbar__button"
-            onClick={() =>
-              editorRef.current?.insertWrappedText('```\n', '\n```')
-            }
+            aria-label={t('toolbar.codeBlockTooltip')}
+            onClick={() => editorRef.current?.insertCodeBlock()}
           >
             <Code className="markdown-toolbar__icon" />
           </Button>
@@ -338,6 +370,7 @@ export default function MarkdownToolbar({
             variant="ghost"
             size="icon"
             className="markdown-toolbar__button"
+            aria-label={t('toolbar.inlineCodeTooltip')}
             data-testid="format-inline-code-button"
             onClick={() => editorRef.current?.insertWrappedText('`')}
           >
@@ -354,14 +387,34 @@ export default function MarkdownToolbar({
             variant="ghost"
             size={isMobile ? 'icon' : 'sm'}
             aria-label={t('toolbar.imageTooltip')}
-            onClick={() =>
+            onClick={() => {
+              const origin = editorRef.current
+              if (!origin) return
+              const view = origin.editorViewRef.current
+              const isOriginalEditor = () =>
+                view
+                  ? editorRef.current?.editorViewRef.current === view
+                  : editorRef.current === origin
               openDialog(DIALOG_ASSET_MANAGER, {
                 pageId,
-                editorRef,
                 isRenamingRef,
-                onAssetVersionChange: assetChangedHandler,
+                onInsert: (markdown: string) => {
+                  if (!isOriginalEditor()) return false
+                  origin.insertAtCursor(markdown)
+                  return true
+                },
+                onFilenameChange: (before: string, after: string) => {
+                  if (isOriginalEditor())
+                    origin.replaceFilenameInMarkdown?.(before, after)
+                },
+                onAssetVersionChange: () => {
+                  if (isOriginalEditor()) assetChangedHandler()
+                },
+                onCloseFocus: () => {
+                  if (isOriginalEditor()) origin.focus()
+                },
               })
-            }
+            }}
             className="markdown-toolbar__button"
           >
             <Paperclip className="markdown-toolbar__icon" />
@@ -380,6 +433,7 @@ export default function MarkdownToolbar({
                 variant="ghost"
                 size="icon"
                 className="markdown-toolbar__button"
+                aria-label={t('toolbar.pasteRichTooltip')}
                 data-testid="paste-rich-button"
                 onClick={() => editorRef.current?.pasteRich()}
               >
@@ -395,6 +449,7 @@ export default function MarkdownToolbar({
                 variant="ghost"
                 size="icon"
                 className="markdown-toolbar__button"
+                aria-label={t('toolbar.pastePlainTooltip')}
                 data-testid="paste-plain-button"
                 onClick={() => editorRef.current?.pastePlain()}
               >
@@ -414,6 +469,7 @@ export default function MarkdownToolbar({
             size="icon"
             onClick={() => editorRef.current?.undo()}
             className="markdown-toolbar__button"
+            aria-label={t('toolbar.undoTooltip')}
             disabled={!canUndo}
           >
             <Undo className="markdown-toolbar__icon" />
@@ -429,21 +485,14 @@ export default function MarkdownToolbar({
             size="icon"
             onClick={() => editorRef.current?.redo()}
             className="markdown-toolbar__button"
+            aria-label={t('toolbar.redoTooltip')}
             disabled={!canRedo}
           >
             <Redo className="markdown-toolbar__icon" />
           </Button>
         </TooltipWrapper>
         {!isMobile && (
-          <TooltipWrapper
-            label={t(
-              lineWrap
-                ? 'toolbar.lineWrapDisableTooltip'
-                : 'toolbar.lineWrapEnableTooltip',
-            )}
-            side="top"
-            align="center"
-          >
+          <TooltipWrapper label={lineWrapLabel} side="top" align="center">
             <Button
               variant="ghost"
               size="icon"
@@ -451,6 +500,7 @@ export default function MarkdownToolbar({
               className={cn('markdown-toolbar__button', {
                 'markdown-toolbar__button--active': lineWrap,
               })}
+              aria-label={lineWrapLabel}
               data-testid="toggle-line-wrap-button"
             >
               <WrapText className="markdown-toolbar__icon" />
@@ -536,7 +586,7 @@ export default function MarkdownToolbar({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onSelect={() =>
-                  editorRef.current?.insertAtCursor(buildTableMarkdown(3, 3))
+                  editorRef.current?.insertBlock(buildTableMarkdown(3, 3))
                 }
               >
                 <Table size={14} />
@@ -591,11 +641,7 @@ export default function MarkdownToolbar({
           <>
             <div className="markdown-toolbar__separator" />
             <TooltipWrapper
-              label={t(
-                previewStacked
-                  ? 'toolbar.previewSplitTooltip'
-                  : 'toolbar.previewStackedTooltip',
-              )}
+              label={previewLayoutLabel}
               side="top"
               align="center"
             >
@@ -603,6 +649,7 @@ export default function MarkdownToolbar({
                 variant="ghost"
                 size="icon"
                 onClick={onTogglePreviewLayout}
+                aria-label={previewLayoutLabel}
                 className={cn(
                   'markdown-toolbar__button markdown-toolbar__button--desktop-only',
                   {
@@ -617,19 +664,12 @@ export default function MarkdownToolbar({
                 )}
               </Button>
             </TooltipWrapper>
-            <TooltipWrapper
-              label={t(
-                previewVisible
-                  ? 'toolbar.hidePreviewTooltip'
-                  : 'toolbar.showPreviewTooltip',
-              )}
-              side="top"
-              align="center"
-            >
+            <TooltipWrapper label={previewLabel} side="top" align="center">
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={onTogglePreview}
+                aria-label={previewLabel}
                 className={cn(
                   'markdown-toolbar__button markdown-toolbar__button--desktop-only',
                   {

@@ -11,21 +11,29 @@ import { useDialogsStore } from '@/stores/dialogs'
 import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AssetManager } from './AssetManager'
+import { AssetManager, type AssetPickerMode } from './AssetManager'
 
 export type AssetManagerDialogProps = {
   pageId: string
-  editorRef: React.RefObject<{
-    insertAtCursor: (md: string) => void
-    replaceFilenameInMarkdown?: (before: string, after: string) => void
-  }>
-  onAssetVersionChange: () => void
+  mode?: AssetPickerMode
+  onInsert: (markdown: string) => boolean
+  onCloseFocus?: () => void
+  onFilenameChange?: (before: string, after: string) => void
+  onAssetVersionChange?: () => void
   isRenamingRef: React.RefObject<boolean>
 }
 
 export function AssetManagerDialog(props: AssetManagerDialogProps) {
   const { t } = useTranslation('assets')
-  const { pageId, editorRef, onAssetVersionChange, isRenamingRef } = props
+  const {
+    pageId,
+    mode,
+    onInsert,
+    onCloseFocus,
+    onFilenameChange,
+    onAssetVersionChange,
+    isRenamingRef,
+  } = props
   const closeDialog = useDialogsStore((s) => s.closeDialog)
   const open = useDialogsStore((s) => s.dialogType === DIALOG_ASSET_MANAGER)
   const registerHotkey = useHotKeysStore((s) => s.registerHotkey)
@@ -51,6 +59,21 @@ export function AssetManagerDialog(props: AssetManagerDialogProps) {
     }
   }, [open, isRenamingRef, registerHotkey, unregisterHotkey, closeDialog])
 
+  const insert = (markdown: string) => {
+    const { dialogType, dialogProps } = useDialogsStore.getState()
+    // A completed upload belongs to the page and picker that started it.
+    if (
+      dialogType !== DIALOG_ASSET_MANAGER ||
+      dialogProps?.onInsert !== onInsert ||
+      dialogProps.pageId !== pageId ||
+      dialogProps.mode !== mode
+    )
+      return false
+    const inserted = onInsert(markdown)
+    if (inserted) closeDialog()
+    return inserted
+  }
+
   return (
     <Dialog
       open={open}
@@ -62,26 +85,35 @@ export function AssetManagerDialog(props: AssetManagerDialogProps) {
     >
       <DialogContent
         className="asset-manager-dialog__content"
+        onCloseAutoFocus={(event) => {
+          if (onCloseFocus && !useDialogsStore.getState().isAnyDialogOpen()) {
+            event.preventDefault()
+            onCloseFocus()
+          }
+        }}
         onEscapeKeyDown={(e: KeyboardEvent) => {
           e.preventDefault()
         }}
       >
         <DialogHeader>
-          <DialogTitle>{t('dialog.title')}</DialogTitle>
-          <DialogDescription>{t('dialog.description')}</DialogDescription>
+          <DialogTitle>
+            {t(mode ? `dialog.${mode}Title` : 'dialog.title')}
+          </DialogTitle>
+          <DialogDescription>
+            {t(mode ? `dialog.${mode}Description` : 'dialog.description')}
+          </DialogDescription>
         </DialogHeader>
-        <AssetManager
-          pageId={pageId}
-          onAssetVersionChange={onAssetVersionChange}
-          onInsert={(md) => {
-            editorRef.current?.insertAtCursor(md)
-            closeDialog()
-          }}
-          onFilenameChange={(before, after) => {
-            editorRef.current?.replaceFilenameInMarkdown?.(before, after)
-          }}
-          isRenamingRef={isRenamingRef}
-        />
+        {open && (
+          <AssetManager
+            key={`${pageId}-${mode ?? 'manage'}`}
+            pageId={pageId}
+            mode={mode}
+            onAssetVersionChange={onAssetVersionChange}
+            onInsert={insert}
+            onFilenameChange={onFilenameChange}
+            isRenamingRef={isRenamingRef}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )

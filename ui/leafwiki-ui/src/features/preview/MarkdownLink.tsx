@@ -2,9 +2,11 @@ import { Link } from 'react-router'
 
 import { Button } from '@/components/ui/button'
 import { TooltipWrapper } from '@/components/TooltipWrapper'
+import { isVideoAsset } from '@/lib/assetMarkdown'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import {
   DIALOG_CREATE_PAGE_BY_PATH,
+  DIALOG_VIDEO_PREVIEW,
   DIALOG_WIKILINK_DISAMBIGUATION,
 } from '@/lib/registries'
 import { buildViewUrl, stripBasePath, withBasePath } from '@/lib/routePath'
@@ -212,12 +214,29 @@ export function MarkdownLink({
 
     const resolvedPath = resolveAssetUrl?.(path) ?? path
     const assetHref = withBasePath(resolvedPath)
+    const filename = safeDecodeURIComponent(
+      path.split(/[?#]/, 1)[0].split('/').pop() ?? '',
+    )
     return (
       <a
         href={assetHref}
         {...props}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={(event) => {
+          props.onClick?.(event)
+          if (
+            event.defaultPrevented ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.shiftKey ||
+            !isVideoAsset(filename)
+          )
+            return
+          event.preventDefault()
+          openDialog(DIALOG_VIDEO_PREVIEW, { src: assetHref, filename })
+        }}
         className="text-brand hover:text-brand-dark no-underline hover:underline"
       >
         {children}

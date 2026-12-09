@@ -13,6 +13,7 @@ vi.mock('react-i18next', () => ({
       const map: Record<string, string> = {
         'toc.title': 'Table of contents',
         'toc.onThisPage': 'On this page',
+        'history:list.title': 'Version history',
         'toc.downloads': 'Attached Media',
         'toc.collapse': 'Collapse table of contents',
         'toc.expand': 'Expand table of contents',
@@ -84,6 +85,24 @@ describe('TocSidePanel — rendering', () => {
   it('renders the "On this page" title', () => {
     render(<Panel entries={entries} />)
     expect(screen.getByText('On this page')).toBeInTheDocument()
+  })
+
+  it('opens version history for pages without an outline, even when collapsed', () => {
+    const onOpenHistory = vi.fn()
+    useTocPanelStore.setState({ collapsed: true })
+    render(
+      <TocSidePanel
+        sections={[]}
+        onOpenHistory={onOpenHistory}
+        historyOpen={false}
+      />,
+    )
+
+    const button = screen.getByRole('button', { name: 'Version history' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog')
+    fireEvent.click(button)
+    expect(onOpenHistory).toHaveBeenCalledOnce()
   })
 
   it('renders all entry texts', () => {

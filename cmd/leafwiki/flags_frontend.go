@@ -14,6 +14,7 @@ type frontendOptions struct {
 	hideLinkMetadataSection bool
 	maxAssetUploadSize      string
 	enableRevision          bool
+	enableVisualEditor      bool
 	enableLinkRefactor      bool
 	enableAPIKeyManagement  bool
 	enableShareLinks        bool
@@ -61,10 +62,10 @@ func (o *frontendOptions) Flags() []cli.Flag {
 			Name:             "max-asset-upload-size",
 			Destination:      &o.maxAssetUploadSize,
 			Category:         catFrontend,
-			Usage:            "maximum size for asset uploads (e.g. 50MiB, 50MB, 52428800)",
-			Value:            "50MiB",
+			Usage:            "maximum size for asset uploads (0 for unlimited, 200MiB for a cap)",
+			Value:            "0",
 			Sources:          envVars("LEAFWIKI_MAX_ASSET_UPLOAD_SIZE"),
-			Validator:        validateByteSizeValue,
+			Validator:        validateAssetUploadSize,
 			ValidateDefaults: true,
 			Config:           trimmed,
 		},
@@ -74,6 +75,13 @@ func (o *frontendOptions) Flags() []cli.Flag {
 			Category:    catFeatures,
 			Usage:       "enable the revision / page history feature",
 			Sources:     envBoolVars("LEAFWIKI_ENABLE_REVISION"),
+		},
+		&cli.BoolFlag{
+			Name:        "enable-visual-editor",
+			Destination: &o.enableVisualEditor,
+			Category:    catFeatures,
+			Usage:       "offer visual editing alongside the Markdown editor",
+			Sources:     envBoolVars("LEAFWIKI_ENABLE_VISUAL_EDITOR"),
 		},
 		&cli.BoolFlag{
 			Name:        "enable-link-refactor",

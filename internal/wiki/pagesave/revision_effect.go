@@ -50,7 +50,8 @@ func (e *RevisionSideEffect) Apply(event PageSaveEvent) {
 				e.recordStructure(event.After.ID, event.UserID, event.Operation)
 			}
 		}
-		if event.ContentChanged && event.After != nil {
+		frontmatterOnly := event.FrontmatterSubmitted && !event.SlugChanged && !event.TitleChanged
+		if event.After != nil && (event.ContentChanged || frontmatterOnly) {
 			e.recordContent(event.After.ID, event.UserID, event.Summary, event.Operation)
 		}
 

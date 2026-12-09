@@ -74,7 +74,7 @@
 :root:not(.dark) .page-viewer__content .inline-code,
 :root:not(.dark) .markdown-editor__preview .inline-code {
   background: hsl(var(--surface-alt)) !important;
-  color: hsl(var(--foreground)) !important;
+  color: var(--markdown-inline-code-color, hsl(var(--foreground))) !important;
 }
 
 :root:not(.dark) .page-viewer__content,
@@ -100,7 +100,7 @@
 .dark .page-viewer__content .inline-code,
 .dark .markdown-editor__preview .inline-code {
   background: hsl(var(--surface-border)) !important;
-  color: hsl(var(--foreground)) !important;
+  color: var(--markdown-inline-code-color, hsl(var(--foreground))) !important;
 }
 
 .dark .page-viewer__content,
@@ -437,4 +437,16 @@
 .markdown-editor__preview .hljs-deletion {
   color: var(--hljs-deletion);
   background-color: var(--hljs-deletion-bg);
+}
+
+/* A document's explicit text color also applies inside inline formatting. */
+:is(
+    .page-viewer__content,
+    .page-history__preview-body,
+    .markdown-editor__preview
+  )
+  span[style^='color:']
+  :is(strong, em, del, mark, code.inline-code) {
+  --markdown-inline-code-color: currentColor;
+  color: inherit;
 }

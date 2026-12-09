@@ -6,6 +6,7 @@ import { useEditorFileUpload } from './useEditorFileUpload'
 
 const uploadAssetMock = vi.fn()
 const toastError = vi.fn()
+const toastInfo = vi.fn()
 const toastSuccess = vi.fn()
 
 vi.mock('@/lib/api/assets', () => ({
@@ -14,7 +15,10 @@ vi.mock('@/lib/api/assets', () => ({
 vi.mock('sonner', () => ({
   toast: {
     error: (...a: unknown[]) => toastError(...a),
+    info: (...a: unknown[]) => toastInfo(...a),
     success: (...a: unknown[]) => toastSuccess(...a),
+    loading: vi.fn(),
+    dismiss: vi.fn(),
   },
 }))
 vi.mock('@/stores/config', () => ({
@@ -43,14 +47,15 @@ function file(name: string, type: string, size = 10) {
 
 function setup(view: ReturnType<typeof makeView> | null) {
   const onDocChange = vi.fn()
+  const editorViewRef = { current: view as never }
   const hook = renderHook(() =>
     useEditorFileUpload({
-      editorViewRef: { current: view as never },
+      editorViewRef,
       pageId: 'p1',
       onDocChange,
     }),
   )
-  return { ...hook, onDocChange }
+  return { ...hook, onDocChange, editorViewRef }
 }
 
 const paste = (clipboardData: unknown) =>
@@ -92,7 +97,7 @@ describe('useEditorFileUpload', () => {
       'Unicode name',
       'Größe 日本 ü.jpeg',
       '',
-      '![Größe 日本 ü.jpeg](/assets/p1/Größe 日本 ü.jpeg)\n',
+      '![Größe 日本 ü.jpeg](/assets/p1/Größe%20日本%20ü.jpeg)\n',
     ],
   ])(
     'pastes %s as the right markdown at the cursor',
@@ -105,6 +110,7 @@ describe('useEditorFileUpload', () => {
       expect(view.dispatch).toHaveBeenCalledWith({
         changes: { from: 2, insert: md },
         selection: { anchor: 2 + md.length },
+        annotations: expect.anything(),
       })
       expect(onDocChange).toHaveBeenCalledWith(view)
       expect(view.focus).toHaveBeenCalled()
@@ -210,6 +216,37 @@ describe('useEditorFileUpload', () => {
     )
     expect(uploadAssetMock).toHaveBeenCalled()
     expect(onDocChange).not.toHaveBeenCalled()
+  })
+
+  it('keeps pending file uploads on the originating page when the view is replaced', async () => {
+    const original = makeView('original')
+    const replacement = makeView('replacement')
+    const { result, onDocChange, editorViewRef } = setup(original)
+    let resolveUpload: (result: { file: string }) => void = () => {}
+    uploadAssetMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve
+        }),
+    )
+
+    const upload = result.current.handlePaste(
+      paste({ files: [file('a.png', 'image/png'), file('b.zip', '')] }),
+    )
+    editorViewRef.current = replacement as never
+    resolveUpload({ file: '/assets/p1/a.png' })
+    await act(() => upload)
+
+    expect(uploadAssetMock.mock.calls.map(([pageId]) => pageId)).toEqual([
+      'p1',
+      'p1',
+    ])
+    expect(original.dispatch).not.toHaveBeenCalled()
+    expect(replacement.dispatch).not.toHaveBeenCalled()
+    expect(onDocChange).not.toHaveBeenCalled()
+    expect(toastInfo).toHaveBeenCalledWith(
+      'a.png was uploaded to the original page’s attachments.',
+    )
   })
 
   it('drop without files is ignored', async () => {

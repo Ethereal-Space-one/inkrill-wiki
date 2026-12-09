@@ -1,3 +1,4 @@
+import '@/lib/i18n'
 import { act, render } from '@testing-library/react'
 import { createRef } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,10 +9,17 @@ import type { EditorView as EditorViewType } from '@codemirror/view'
 const createSpy = vi.fn()
 
 vi.mock('@codemirror/state', () => ({
-  EditorState: { create: (args: unknown) => createSpy(args as never) },
+  EditorState: {
+    create: (args: unknown) => createSpy(args as never),
+    phrases: { of: (phrases: unknown) => phrases },
+  },
+  Prec: { highest: (extension: unknown) => extension },
   Compartment: class {
     of() {
       return {}
+    }
+    get() {
+      return undefined
     }
     reconfigure() {
       return {}
@@ -59,7 +67,10 @@ vi.mock('@codemirror/language', () => ({
   indentUnit: { of: () => ({}) },
 }))
 
-vi.mock('@codemirror/lang-markdown', () => ({ markdown: () => ({}) }))
+vi.mock('@codemirror/lang-markdown', () => ({
+  markdownLanguage: {},
+  markdown: () => ({}),
+}))
 vi.mock('@codemirror/search', () => ({
   search: () => ({}),
   searchKeymap: [],

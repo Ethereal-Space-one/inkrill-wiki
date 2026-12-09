@@ -4,9 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/perber/wiki/internal/core/assets"
+	"github.com/perber/wiki/internal/core/markdown"
 	"github.com/perber/wiki/internal/core/revision"
 	"github.com/perber/wiki/internal/core/tree"
 	"github.com/perber/wiki/internal/links"
@@ -173,5 +175,95 @@ func TestRestoreRevisionUseCase_RestoresAssetsAndStructure(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(assetDir, "new.txt")); !os.IsNotExist(err) {
 		t.Fatalf("expected new asset to be removed, got %v", err)
+	}
+}
+
+func TestMetadataOnlySaveCreatesRestorableRevision(t *testing.T) {
+	deps := newTestDeps(t)
+	ctx := context.Background()
+	orchestrator := newTestOrchestrator(deps)
+	create := wikipages.NewCreatePageUseCase(deps.tree, deps.slug, orchestrator, nil, nil)
+	update := wikipages.NewUpdatePageUseCase(deps.tree, deps.slug, orchestrator, nil, nil)
+	restore := wikirevisions.NewRestoreRevisionUseCase(deps.revision, deps.tree, orchestrator, nil, nil)
+
+	out, err := create.Execute(ctx, wikipages.CreatePageInput{
+		UserID: "author", Title: "History", Slug: "history", Kind: pageKind(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := out.Page
+	body := "# Body\n"
+	save, err := update.Execute(ctx, wikipages.UpdatePageInput{
+		UserID: "author", ID: page.ID, Version: page.Version(), Title: page.Title, Slug: page.Slug, Content: &body,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseline, err := deps.revision.GetLatestRevision(page.ID)
+	if err != nil || baseline == nil || !baseline.HasCapturedFrontmatter() {
+		t.Fatalf("expected an explicit, empty frontmatter baseline: %#v, %v", baseline, err)
+	}
+
+	input := wikipages.UpdatePageInput{
+		UserID: "author", ID: page.ID, Version: save.Page.Version(), Title: page.Title, Slug: page.Slug,
+		Tags: []string{"handbook"}, Properties: map[string]string{"owner": "team"},
+	}
+	withMetadata, err := update.Execute(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata, err := deps.revision.GetLatestRevision(page.ID)
+	if err != nil || metadata == nil || metadata.ID == baseline.ID || metadata.ExtraFrontmatter["owner"] != "team" || metadata.ExtraFrontmatter["tags"] == nil {
+		t.Fatalf("expected a metadata revision: %#v, %v", metadata, err)
+	}
+	if withMetadata.Page.Content != body || metadata.ContentHash != baseline.ContentHash {
+		t.Fatal("metadata-only save changed the body")
+	}
+	input.Version = withMetadata.Page.Version()
+	unchanged, err := update.Execute(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := deps.revision.GetLatestRevision(page.ID)
+	if err != nil || latest == nil || latest.ID != metadata.ID {
+		t.Fatalf("unchanged metadata generated a new revision: %#v, %v", latest, err)
+	}
+
+	raw, err := markdown.BuildMarkdownWithExtraFrontmatter(
+		map[string]interface{}{"custom": map[string]interface{}{"priority": 7}}, body,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := update.Execute(ctx, wikipages.UpdatePageInput{
+		UserID: "author", ID: page.ID, Version: unchanged.Page.Version(), Title: page.Title, Slug: page.Slug,
+		Content: &raw, PreserveFrontmatter: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	custom, err := deps.revision.GetLatestRevision(page.ID)
+	if err != nil || custom == nil || custom.ID == metadata.ID || custom.ExtraFrontmatter["custom"] == nil || custom.ContentHash != baseline.ContentHash {
+		t.Fatalf("expected a custom-frontmatter-only revision: %#v, %v", custom, err)
+	}
+
+	testRestore := func(revisionID string) *tree.Page {
+		t.Helper()
+		out, err := restore.Execute(ctx, wikirevisions.RestoreRevisionInput{
+			UserID: "restorer", PageID: page.ID, RevisionID: revisionID,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Page.Content != body {
+			t.Fatalf("restore changed body: %q", out.Page.Content)
+		}
+		return out.Page
+	}
+	if got := testRestore(baseline.ID); got.RawContent == "" || strings.Contains(got.RawContent, "owner:") || strings.Contains(got.RawContent, "tags:") {
+		t.Fatalf("restore to clean frontmatter left later metadata: %q", got.RawContent)
+	}
+	if got := testRestore(metadata.ID); !strings.Contains(got.RawContent, "owner: team") || !strings.Contains(got.RawContent, "- handbook") {
+		t.Fatalf("metadata snapshot did not restore: %q", got.RawContent)
 	}
 }

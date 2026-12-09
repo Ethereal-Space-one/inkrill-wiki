@@ -597,6 +597,9 @@ func TestRestoreRevisionRehydratesLivePageState(t *testing.T) {
 		t.Fatalf("Remove(old asset) failed: %v", err)
 	}
 	writeLiveAsset(t, storageDir, pageID, "new.txt", "new-asset")
+	if _, created, err := service.RecordAssetChange(pageID, "tester", "changed attachments"); err != nil || !created {
+		t.Fatalf("record changed attachments: created=%v, err=%v", created, err)
+	}
 
 	if err := service.RestoreRevision(pageID, originalRev.ID, "tester"); err != nil {
 		t.Fatalf("RestoreRevision failed: %v", err)
@@ -634,6 +637,26 @@ func TestRestoreRevisionRehydratesLivePageState(t *testing.T) {
 	}
 	if latest == nil || latest.Type != RevisionTypeRestore {
 		t.Fatalf("latest revision = %#v", latest)
+	}
+	if err := treeService.UpdateNode(tree.UpdateNodeInput{
+		UserID: "tester", ID: pageID, Title: page.Title, Slug: page.Slug,
+		Content: &originalContent, Tags: []string{"restored"}, ExpectedVersion: tree.VersionUnchecked,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	metadata, created, err := service.RecordContentUpdate(pageID, "tester", "metadata after restore")
+	if err != nil || !created {
+		t.Fatalf("record metadata after restore: created=%v, err=%v", created, err)
+	}
+	comparison, err := service.CompareRevisionSnapshots(pageID, latest.ID, metadata.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if comparison.ContentChanged || len(comparison.AssetChanges) != 0 {
+		t.Fatalf("metadata save changed restored content or attachments: %#v", comparison.AssetChanges)
+	}
+	if metadata.AssetManifestHash != originalRev.AssetManifestHash {
+		t.Fatalf("metadata revision has an incorrect attachment manifest: %s", metadata.AssetManifestHash)
 	}
 }
 
@@ -1383,5 +1406,60 @@ func TestRecordContentUpdate_CoalescingGCsOldScopedBlob(t *testing.T) {
 	newBlobPath := service.store.contentBlobPath(pageID, rev2.ContentHash)
 	if _, err := os.Stat(newBlobPath); os.IsNotExist(err) {
 		t.Fatalf("expected new scoped blob to exist at %s", newBlobPath)
+	}
+}
+
+func TestRestoreRevisionFailurePreservesUnrecordedLiveAssetsAndEmptyFrontmatter(t *testing.T) {
+	service, treeService, storageDir := newRevisionTestService(t)
+	pageID := createRevisionTestPage(t, treeService, "Page", "page", "Old content")
+	historical, err := markdown.BuildMarkdownWithExtraFrontmatter(map[string]interface{}{"marker": "historical"}, "Historical body")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := treeService.UpdateNode(tree.UpdateNodeInput{
+		UserID: "tester", ID: pageID, Title: "Page", Slug: "page", Content: &historical,
+		ExpectedVersion: tree.VersionUnchecked, PreserveFrontmatter: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	writeLiveAsset(t, storageDir, pageID, "historical.txt", "historical attachment")
+	target, created, err := service.RecordAssetChange(pageID, "tester", "target")
+	if err != nil || !created {
+		t.Fatalf("record target: %v, %v", err, created)
+	}
+
+	currentBody := "---\nexample: part of the Markdown body\n---\nLatest body"
+	currentRaw, err := markdown.BuildMarkdownWithFrontmatter(markdown.Frontmatter{LeafWikiID: pageID}, currentBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := treeService.UpdateNode(tree.UpdateNodeInput{
+		UserID: "tester", ID: pageID, Title: "Current title", Slug: "page", Content: &currentRaw,
+		ExpectedVersion: tree.VersionUnchecked, PreserveFrontmatter: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(storageDir, "assets", pageID, "historical.txt")); err != nil {
+		t.Fatal(err)
+	}
+	writeLiveAsset(t, storageDir, pageID, "unrecorded.txt", "new attachment")
+	if err := os.Remove(service.store.AssetBlobPath(sha256HexBytes([]byte("historical attachment")))); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := service.RestoreRevision(pageID, target.ID, "restorer"); err == nil {
+		t.Fatal("restore unexpectedly succeeded without the target blob")
+	}
+	got, err := os.ReadFile(filepath.Join(storageDir, "assets", pageID, "unrecorded.txt"))
+	if err != nil || string(got) != "new attachment" {
+		t.Fatalf("rollback lost the original asset: %q, %v", got, err)
+	}
+	page, err := treeService.GetPage(pageID)
+	if err != nil || page == nil || page.Content != currentBody || page.Title != "Current title" {
+		t.Fatalf("rollback lost the original page: %#v, %v", page, err)
+	}
+	fm, _, _, err := markdown.ParseFrontmatter(page.RawContent)
+	if err != nil || len(fm.ExtraFields) != 0 {
+		t.Fatalf("rollback leaked target metadata: %#v, %v", fm.ExtraFields, err)
 	}
 }

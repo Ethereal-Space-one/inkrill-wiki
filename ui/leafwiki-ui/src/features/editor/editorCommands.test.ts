@@ -1,12 +1,31 @@
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { EditorSelection, EditorState, Transaction } from '@codemirror/state'
-import { EditorView, keymap, runScopeHandlers } from '@codemirror/view'
-import { describe, expect, it } from 'vitest'
 import {
+  defaultKeymap,
+  history,
+  redo,
+  undo,
+  undoDepth,
+} from '@codemirror/commands'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import {
+  EditorSelection,
+  EditorState,
+  Prec,
+  Transaction,
+} from '@codemirror/state'
+import { EditorView, keymap, runScopeHandlers } from '@codemirror/view'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  getSourceLinkText,
+  insertCodeBlock,
+  insertHeadingAtStart,
+  insertMarkdownBlock,
+  insertSourceLink,
+  insertWrappedText,
   replaceFilenameInText,
   tabIndentKeyBinding,
   tabIndentUnit,
 } from './editorCommands'
+import { listBackspaceKeyBinding } from './markdownListCommands'
 
 // Runs the Tab / Shift-Tab binding against a real EditorState and returns the
 // resulting document and cursor head. `head`/`anchor` default to a collapsed
@@ -34,7 +53,7 @@ function runTab(
       ...extraCursors.map((cursor) => EditorSelection.cursor(cursor)),
     ]),
     extensions: [
-      markdown(),
+      markdown({ base: markdownLanguage }),
       tabIndentUnit,
       EditorState.allowMultipleSelections.of(true),
       EditorState.readOnly.of(readOnly),
@@ -234,7 +253,7 @@ describe('tabIndentKeyBinding', () => {
         doc: '- a',
         selection: { anchor: '- a'.length },
         extensions: [
-          markdown(),
+          markdown({ base: markdownLanguage }),
           tabIndentUnit,
           keymap.of([tabIndentKeyBinding]),
         ],
@@ -251,6 +270,65 @@ describe('tabIndentKeyBinding', () => {
     view.destroy()
   })
 
+  it('nests a completed list item at the cursor and carries its body and children', () => {
+    const initial = '- 父项\n- 子项\n\n  子项说明\n  - 孙项\n- 外部'
+    const nested = '- 父项\n\t- 子项\n\n\t  子项说明\n\t  - 孙项\n- 外部'
+    const { doc, head } = runTab(initial, { anchor: '- 父项\n- 子项'.length })
+    expect(doc).toBe(nested)
+    expect(head).toBe('- 父项\n\t- 子项'.length)
+    expect(hasNestedList(doc)).toBe(true)
+    expect(runTab(doc, { anchor: head, shift: true }).doc).toBe(initial)
+  })
+
+  it('keeps later children and paragraphs with their original parent when lifting an item', () => {
+    const initial = '- 父项\n  - 子项\n  - 留下\n\n  父项说明\n- 后续'
+    const { doc, head } = runTab(initial, {
+      anchor: '- 父项\n  - 子项'.length,
+      shift: true,
+    })
+    expect(doc).toBe('- 父项\n  - 留下\n\n  父项说明\n- 子项\n- 后续')
+    expect(head).toBe('- 父项\n  - 留下\n\n  父项说明\n- 子项'.length)
+  })
+
+  it('nests a selection of consecutive items as siblings', () => {
+    const initial = '- 父项\n- 第二项\n- 第三项'
+    const { doc } = runTab(initial, {
+      anchor: '- 父项\n- 第'.length,
+      head: initial.length,
+    })
+    expect(doc).toBe('- 父项\n\t- 第二项\n\t- 第三项')
+  })
+
+  it('continues an existing numbered child list when indenting consecutive items', () => {
+    const initial = '4. Parent\n\n   8. Child\n5. Next\n6. Last'
+    const { doc } = runTab(initial, {
+      anchor: initial.indexOf('Next'),
+      head: initial.length,
+    })
+    expect(doc).toBe('4. Parent\n\n   8. Child\n   9. Next\n   10. Last')
+    expect(hasNestedList(doc)).toBe(true)
+  })
+
+  it('starts a separate child list when its ordered marker delimiter differs', () => {
+    const initial = '4. Parent\n   1) Existing\n5. New child'
+    const { doc } = runTabAtEnd(initial)
+    expect(doc).toBe('4. Parent\n   1) Existing\n   1. New child')
+    const lists = markdownLanguage.parser
+      .parse(doc)
+      .topNode.firstChild?.firstChild?.getChildren('OrderedList')
+    expect(lists).toHaveLength(2)
+  })
+
+  it('keeps an ordered item’s continuation attached after shortening its marker', () => {
+    const initial = '9. 父项\n10. 子项\n\n    子项说明'
+    const { doc } = runTab(initial, { anchor: '9. 父项\n10. 子项'.length })
+    expect(doc).toBe('9. 父项\n\t1. 子项\n\n\t   子项说明')
+    const tree = markdownLanguage.parser.parse(doc)
+    const child =
+      tree.topNode.firstChild!.firstChild!.getChild('OrderedList')!.firstChild!
+    expect(child.getChildren('Paragraph')).toHaveLength(2)
+  })
+
   it('indents every line when the selection spans multiple lines', () => {
     const { doc } = runTab('alpha\nbravo', {
       anchor: 0,
@@ -262,6 +340,121 @@ describe('tabIndentKeyBinding', () => {
   it('dedents the current line on Shift-Tab', () => {
     const { doc } = runTab('\t\tindented', { anchor: 4, shift: true })
     expect(doc).toBe('\tindented')
+  })
+})
+
+describe('list format deletion in the Markdown editor', () => {
+  function editAtCaret(docWithCaret: string, key = 'Backspace') {
+    const anchor = docWithCaret.indexOf('|')
+    const view = new EditorView({
+      state: EditorState.create({
+        doc: docWithCaret.replace('|', ''),
+        selection: { anchor },
+        extensions: [
+          markdown({ base: markdownLanguage }),
+          Prec.highest(keymap.of([listBackspaceKeyBinding])),
+          keymap.of(defaultKeymap),
+        ],
+      }),
+    })
+    runScopeHandlers(view, new KeyboardEvent('keydown', { key }), 'editor')
+    const doc = view.state.doc.toString()
+    const head = view.state.selection.main.head
+    view.destroy()
+    return doc.slice(0, head) + '|' + doc.slice(head)
+  }
+
+  it('removes a complete prefix, keeping its paragraph separate from other list items', () => {
+    expect(editAtCaret('9. First\n10. |**Middle**\n11. Last')).toBe(
+      '9. First\n\n|**Middle**\n\n10. Last',
+    )
+    expect(editAtCaret('1. |')).toBe('|')
+    expect(editAtCaret('9. First\n10. |\n11. Last')).toBe(
+      '9. First\n|\n10. Last',
+    )
+  })
+
+  it.each([
+    ['.', ')'],
+    [')', '.'],
+  ])(
+    'keeps a blank row in the same numbered list when its %s marker is restored',
+    (delimiter, independent) => {
+      const following = `\n\n9${independent} Independent`
+      const result = editAtCaret(
+        `4${delimiter} First\n5${delimiter} |\n6${delimiter} Last${following}`,
+      )
+      expect(result).toBe(
+        `4${delimiter} First\n|\n5${delimiter} Last${following}`,
+      )
+      const restored = result.replace('|', `5${delimiter} Middle`)
+      const lists = markdownLanguage.parser
+        .parse(restored)
+        .topNode.getChildren('OrderedList')
+      expect(lists.map((list) => list.getChildren('ListItem').length)).toEqual([
+        3, 1,
+      ])
+    },
+  )
+  it('renumbers the affected list and adjusts continuation indentation across a digit boundary', () => {
+    expect(
+      editAtCaret(
+        '8. |First\n9. Next\n10. Last\n    continued\n    - Child\n\n42) Unrelated',
+      ),
+    ).toBe(
+      '|First\n\n8. Next\n9. Last\n   continued\n   - Child\n\n42) Unrelated',
+    )
+  })
+
+  it('lifts an item one level and retains nested sibling ownership', () => {
+    expect(
+      editAtCaret('1. Parent\n   1. |Move\n      - Child\n   2. Stay\n2. Next'),
+    ).toBe('1. Parent\n   1. Stay\n1. |Move\n   - Child\n2. Next')
+  })
+
+  it('keeps the current item’s continuation and nested list when removing the prefix', () => {
+    expect(editAtCaret('1. |Hello\n   continued\n   8. Nested')).toBe(
+      '|Hello\ncontinued\n\n8. Nested',
+    )
+    expect(editAtCaret('1. First\n2. |Middle\n   8. Child\n3. Last')).toBe(
+      '1. First\n\n|Middle\n\n8. Child\n\n2) Last',
+    )
+  })
+
+  it.each([
+    ['-', '', '-'],
+    ['*', '[ ] ', '*'],
+    ['+', '[X] ', '+'],
+    ['2.', '[x] ', '3.'],
+  ])(
+    'removes the %s prefix and a checkbox when present',
+    (prefix, checkbox, following) => {
+      expect(
+        editAtCaret(
+          `${prefix} Before\n${prefix} ${checkbox}|**Middle**\n${prefix} After`,
+        ),
+      ).toBe(`${prefix} Before\n\n|**Middle**\n\n${following} After`)
+    },
+  )
+
+  it('outdents a checked task with its children and keeps other checkbox states', () => {
+    expect(
+      editAtCaret('- Parent\n  - [x] |Move\n    - Child\n  - [ ] Stay\n- Next'),
+    ).toBe('- Parent\n  - [ ] Stay\n- [x] |Move\n  - Child\n- Next')
+  })
+
+  it('removes a blank task marker and leaves adjacent items separate', () => {
+    expect(editAtCaret('- [x] First\n- [ ] |\n- [ ] Last')).toBe(
+      '- [x] First\n|\n+ [ ] Last',
+    )
+    expect(editAtCaret('- |[x] mark in text', 'Delete')).toBe(
+      '- |x] mark in text',
+    )
+  })
+
+  it('leaves ordinary text deletion and forward Delete to the default keymap', () => {
+    expect(editAtCaret('1. Al|pha')).toBe('1. A|pha')
+    expect(editAtCaret('1. |Alpha', 'Delete')).toBe('1. |lpha')
   })
 })
 
@@ -284,10 +477,16 @@ describe('replaceFilenameInText', () => {
     expect(result).toBe('[new-name.pdf](/assets/new-name.pdf)')
   })
 
-  it('handles filenames containing regex-special characters', () => {
-    const doc = '![old (1).png](/assets/old (1).png)'
-    const result = replaceFilenameInText(doc, 'old (1).png', 'new.png')
-    expect(result).toBe('![new.png](/assets/new.png)')
+  it.each([
+    ['legacy raw path', '![old (1).png](/assets/old (1).png)', 'old (1).png'],
+    [
+      'encoded path and escaped label',
+      '![old \\[1\\].png](/assets/old%20%5B1%5D.png)',
+      'old [1].png',
+    ],
+  ])('updates a filename with punctuation in a %s', (_name, doc, before) => {
+    const result = replaceFilenameInText(doc, before, 'new (2).png')
+    expect(result).toBe('![new (2).png](/assets/new%20%282%29.png)')
   })
 
   it('replaces every occurrence in the document', () => {
@@ -311,5 +510,439 @@ describe('replaceFilenameInText', () => {
     expect(result).toBe(
       '![foo.png](/assets/foo.png) and ![new-name.png](/assets/new-name.png)',
     )
+  })
+})
+
+function makeEditor(doc: string, anchor: number, head = anchor) {
+  return new EditorView({
+    state: EditorState.create({
+      doc,
+      selection: EditorSelection.single(anchor, head),
+      extensions: [markdown({ base: markdownLanguage })],
+    }),
+  })
+}
+
+describe('source format history', () => {
+  function withHistory(
+    doc: string,
+    anchor: number,
+    check: (view: EditorView) => void,
+  ) {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const view = new EditorView({
+      state: EditorState.create({
+        doc,
+        selection: { anchor },
+        extensions: [markdown({ base: markdownLanguage }), history()],
+      }),
+    })
+    try {
+      check(view)
+    } finally {
+      view.destroy()
+      vi.useRealTimers()
+    }
+  }
+
+  function type(view: EditorView, input: string) {
+    const from = view.state.selection.main.head
+    view.dispatch({
+      changes: { from, insert: input },
+      selection: { anchor: from + input.length },
+      userEvent: 'input.type',
+    })
+  }
+
+  it.each([
+    [
+      '- [x] First\n- [x] Target\n- [ ] Next',
+      '- [x] First\n\nTarget\n\n- [ ] Next',
+    ],
+    ['- Parent\n  - [x] Target\n- Next', '- Parent\n- [x] Target\n- Next'],
+  ])(
+    'keeps list-format removal or outdent separate from immediate typing',
+    (before, afterFormat) => {
+      withHistory(before, before.indexOf('Target'), (view) => {
+        expect(listBackspaceKeyBinding.run!(view)).toBe(true)
+        expect(view.state.doc.toString()).toBe(afterFormat)
+        type(view, 'X')
+        const afterTyping = view.state.doc.toString()
+        expect(afterTyping).toBe(afterFormat.replace('Target', 'XTarget'))
+        expect(undo(view)).toBe(true)
+        expect(view.state.doc.toString()).toBe(afterFormat)
+        expect(undo(view)).toBe(true)
+        expect(view.state.doc.toString()).toBe(before)
+        expect(redo(view)).toBe(true)
+        expect(view.state.doc.toString()).toBe(afterFormat)
+        expect(redo(view)).toBe(true)
+        expect(view.state.doc.toString()).toBe(afterTyping)
+      })
+    },
+  )
+
+  it('isolates a heading change from typing on both sides of the formatting operation', () => {
+    withHistory('## Heading', 0, (view) => {
+      type(view, '#')
+      insertHeadingAtStart(view, 2)
+      type(view, 'X')
+      expect(view.state.doc.toString()).toBe('##X Heading')
+      expect(undo(view)).toBe(true)
+      expect(view.state.doc.toString()).toBe('## Heading')
+      expect(undo(view)).toBe(true)
+      expect(view.state.doc.toString()).toBe('### Heading')
+      expect(undo(view)).toBe(true)
+      expect(view.state.doc.toString()).toBe('## Heading')
+    })
+  })
+
+  it('does not create an undo step for reapplying unchanged link or heading formatting', () => {
+    withHistory('## [**Title**](/old "title")', 7, (view) => {
+      insertHeadingAtStart(view, 2)
+      expect(insertSourceLink(view, '**Title**', '/old')).toBe(true)
+      expect(undoDepth(view.state)).toBe(0)
+    })
+  })
+
+  it('keeps ordinary backward deletion and following input grouped', () => {
+    withHistory('AB', 2, (view) => {
+      const backspace = defaultKeymap.find(({ key }) => key === 'Backspace')
+      expect(backspace?.run?.(view)).toBe(true)
+      type(view, 'C')
+      expect(view.state.doc.toString()).toBe('AC')
+      expect(undo(view)).toBe(true)
+      expect(view.state.doc.toString()).toBe('AB')
+    })
+  })
+})
+
+describe('source formatting', () => {
+  it('changes an ATX heading level in place and keeps the caret in the same text', () => {
+    const doc = '> ## 原标题 ##'
+    const view = makeEditor(doc, doc.indexOf('标'))
+    try {
+      insertHeadingAtStart(view, 3)
+      expect(view.state.doc.toString()).toBe('> ### 原标题 ##')
+      expect(view.state.selection.main.head).toBe('> ### 原'.length)
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it.each([
+    {
+      source: '原标题\n===\n\n正文',
+      anchor: 1,
+      expected: '### 原标题\n\n正文',
+      caret: 5,
+    },
+    {
+      source: '原标题\n---\n正文',
+      anchor: 5,
+      expected: '### 原标题\n正文',
+      caret: 7,
+    },
+    {
+      source: '> 原标题 #\n> ===\n> 正文',
+      anchor: 4,
+      expected: '> ### 原标题 \\#\n> 正文',
+      caret: 8,
+    },
+    {
+      source: '标题一\n标题二\n-------\n\n正文',
+      anchor: 10,
+      expected: '### 标题一 标题二\n\n正文',
+      caret: 11,
+    },
+  ])(
+    'converts Setext title in $source without retaining its underline',
+    ({ source, anchor, expected, caret }) => {
+      const view = makeEditor(source, anchor)
+      try {
+        insertHeadingAtStart(view, 3)
+        expect(view.state.doc.toString()).toBe(expected)
+        expect(view.state.selection.main.head).toBe(caret)
+      } finally {
+        view.destroy()
+      }
+    },
+  )
+
+  it('keeps explicit line breaks when changing the level of a multiline Setext title', () => {
+    const source = '标题一  \n标题二\n===\n\n正文'
+    const view = makeEditor(source, 2)
+    try {
+      insertHeadingAtStart(view, 2)
+      expect(view.state.doc.toString()).toBe('标题一  \n标题二\n---\n\n正文')
+      expect(view.state.selection.main.head).toBe(2)
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('starts an empty title with the caret after the heading marker', () => {
+    const view = makeEditor('', 0)
+    try {
+      insertHeadingAtStart(view, 2)
+      expect(view.state.doc.toString()).toBe('## ')
+      expect(view.state.selection.main.head).toBe(3)
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('keeps the list marker when making the item text a heading', () => {
+    const view = makeEditor('- 列表项', 4)
+    try {
+      insertHeadingAtStart(view, 2)
+      expect(view.state.doc.toString()).toBe('- ## 列表项')
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it.each([
+    ['| Column |\n| --- |\n| Data |', 'Column'],
+    ['| Column |\n| --- |\n| Data |', 'Data'],
+    ['- [x] Task\n- [ ] Neighbor', 'Task'],
+    ['> - [x] Quoted task', 'Quoted'],
+  ])(
+    'keeps the %s structure when the selected text cannot be a heading',
+    (source, selection) => {
+      const view = makeEditor(source, source.indexOf(selection) + 1)
+      try {
+        insertHeadingAtStart(view, 2)
+        expect(view.state.doc.toString()).toBe(source)
+      } finally {
+        view.destroy()
+      }
+    },
+  )
+
+  it('keeps an indented heading in its existing list item', () => {
+    const source = '100. First\n     Heading\n101. Next'
+    const view = makeEditor(source, source.indexOf('Heading'))
+    try {
+      insertHeadingAtStart(view, 2)
+      expect(view.state.doc.toString()).toBe(
+        '100. First\n     ## Heading\n101. Next',
+      )
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('leaves a lazy list continuation intact when a heading would split the list', () => {
+    const source = '100. First\nHeading\n101. Next'
+    const view = makeEditor(source, source.indexOf('Heading'))
+    try {
+      insertHeadingAtStart(view, 2)
+      expect(view.state.doc.toString()).toBe(source)
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('keeps an empty list marker when starting a heading', () => {
+    const view = makeEditor('1.\n2. Next', 2)
+    try {
+      insertHeadingAtStart(view, 2)
+      expect(view.state.doc.toString()).toBe('1. ## \n2. Next')
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it.each([
+    ['=r=完成==', '=r=完成==', '完成'],
+    ['以前 =r=完成== 以后', '完成', '以前 完成 以后'],
+    ['==完成==', '完成', '完成'],
+    ['=r=**完成**==', '**完成**', '**完成**'],
+  ])('toggles complete highlights in %s', (source, selection, expected) => {
+    const anchor = source.indexOf(selection)
+    const view = makeEditor(source, anchor, anchor + selection.length)
+    try {
+      insertWrappedText(view, '==')
+      expect(view.state.doc.toString()).toBe(expected)
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('does not strip malformed highlight delimiters', () => {
+    const source = '=r= 完成=='
+    const view = makeEditor(source, 0, source.length)
+    try {
+      insertWrappedText(view, '==')
+      expect(view.state.doc.toString()).toContain(source)
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('uses valid emphasis inside a Chinese sentence and keeps the selected text', () => {
+    const view = makeEditor('请核对资料', 1, 3)
+    try {
+      insertWrappedText(view, '*')
+      const doc = view.state.doc.toString()
+      expect(doc).toBe('请*核对*资料')
+      expect(
+        markdownLanguage.parser
+          .parse(doc)
+          .topNode.firstChild?.getChild('Emphasis'),
+      ).toBeTruthy()
+      const { from, to } = view.state.selection.main
+      expect(view.state.sliceDoc(from, to)).toBe('核对')
+      insertWrappedText(view, '*')
+      expect(view.state.doc.toString()).toBe('请核对资料')
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('still removes existing underscore italics', () => {
+    const view = makeEditor('_保留文字_', 1, 5)
+    try {
+      insertWrappedText(view, '*')
+      expect(view.state.doc.toString()).toBe('保留文字')
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('formats separate paragraphs and leaves a selected list marker intact', () => {
+    const doc = '第一段\n\n第二段\n\n- 列表项'
+    const view = makeEditor(doc, 0, doc.length)
+    try {
+      insertWrappedText(view, '**')
+      expect(view.state.doc.toString()).toBe(
+        '**第一段**\n\n**第二段**\n\n- **列表项**',
+      )
+      insertWrappedText(view, '**')
+      expect(view.state.doc.toString()).toBe(doc)
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('places a table in its own block and keeps text on both sides', () => {
+    const view = makeEditor('前文后文', 2)
+    try {
+      insertMarkdownBlock(view, '| 列 |\n|---|\n| 值 |')
+      const doc = view.state.doc.toString()
+      expect(doc).toBe('前文\n\n| 列 |\n|---|\n| 值 |\n\n后文')
+      expect(
+        markdownLanguage.parser.parse(doc).topNode.getChild('Table'),
+      ).toBeTruthy()
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it.each([
+    ['Before [Linked](/reference) after', 'Linked'],
+    ['Before **Bold** after', 'Bold'],
+    ['Before ![Image](/asset) after', 'Image'],
+    ['| Column |\n| --- |\n| Data |', 'Column'],
+    ['- First\n- Next', 'First'],
+    ['```txt\nExisting code\n```', 'Existing code'],
+  ])(
+    'leaves %s intact when selection cuts a Markdown structure',
+    (source, selection) => {
+      const anchor = source.indexOf(selection)
+      const view = makeEditor(source, anchor, anchor + selection.length)
+      try {
+        insertCodeBlock(view)
+        expect(view.state.doc.toString()).toBe(source)
+      } finally {
+        view.destroy()
+      }
+    },
+  )
+
+  it.each(['**Reference**', '[**Reference**](/old "title")'])(
+    'preserves label formatting and title when replacing the selected link %s',
+    (selection) => {
+      const source = 'Before [**Reference**](/old "title") after'
+      const anchor = source.indexOf(selection)
+      const view = makeEditor(source, anchor, anchor + selection.length)
+      try {
+        const text = getSourceLinkText(view.state)
+        expect(text).toBe('**Reference**')
+        expect(insertSourceLink(view, text, '/new(2)')).toBe(true)
+        expect(view.state.doc.toString()).toBe(
+          'Before [**Reference**](/new\\(2\\) "title") after',
+        )
+      } finally {
+        view.destroy()
+      }
+    },
+  )
+
+  it.each(['**Reference**', '***Reference***', '~~Reference~~'])(
+    'keeps the formatting when only the complete visible label is selected inside %s',
+    (label) => {
+      const source = `[${label}](/old "title")`
+      const anchor = source.indexOf('Reference')
+      const view = makeEditor(source, anchor, anchor + 'Reference'.length)
+      try {
+        expect(getSourceLinkText(view.state)).toBe('Reference')
+        expect(insertSourceLink(view, 'Reference', '/new')).toBe(true)
+        expect(view.state.doc.toString()).toBe(`[${label}](/new "title")`)
+      } finally {
+        view.destroy()
+      }
+    },
+  )
+
+  it('leaves a partial formatted label intact', () => {
+    const source = '[**Full label**](/old)'
+    const view = makeEditor(source, 3, 7)
+    try {
+      expect(insertSourceLink(view, 'Full', '/new')).toBe(false)
+      expect(view.state.doc.toString()).toBe(source)
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('changes an existing link label without nesting another link', () => {
+    const source = '[Old label](/old "title")'
+    const view = makeEditor(source, 1, source.indexOf(']'))
+    try {
+      expect(insertSourceLink(view, 'New label', '/new')).toBe(true)
+      expect(view.state.doc.toString()).toBe('[New label](/new "title")')
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('leaves partial selections and their link intact', () => {
+    const source = '[Old label](/old)'
+    const view = makeEditor(source, 1, 4)
+    try {
+      expect(insertSourceLink(view, 'Old', '/new')).toBe(false)
+      expect(view.state.doc.toString()).toBe(source)
+    } finally {
+      view.destroy()
+    }
+  })
+
+  it('uses a wider fence when a selected code sample contains backticks', () => {
+    const doc = '前文a ``` b后文'
+    const view = makeEditor(doc, 2, doc.length - 2)
+    try {
+      insertCodeBlock(view)
+      expect(view.state.doc.toString()).toBe(
+        '前文\n\n````\na ``` b\n````\n\n后文',
+      )
+      expect(
+        markdownLanguage.parser
+          .parse(view.state.doc.toString())
+          .topNode.getChild('FencedCode'),
+      ).toBeTruthy()
+    } finally {
+      view.destroy()
+    }
   })
 })

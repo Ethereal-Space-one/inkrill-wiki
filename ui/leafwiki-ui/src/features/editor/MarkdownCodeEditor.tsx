@@ -4,13 +4,14 @@ import {
   completionStatus,
 } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { markdown } from '@codemirror/lang-markdown'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
-import { Compartment, EditorState } from '@codemirror/state'
+import { Compartment, EditorState, Prec, Transaction } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { EditorView, keymap } from '@codemirror/view'
 import { githubLight } from '@fsegurai/codemirror-theme-github-light'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useDesignModeStore } from '../designtoggle/designmode'
 import {
   insertHeadingAtStart,
@@ -23,6 +24,9 @@ import {
   internalLinkCompletionSource,
   wikiLinkCompletionSource,
 } from './internalLinkCompletion'
+import { listBackspaceKeyBinding } from './markdownListCommands'
+import type { DocumentHistoryBridge } from './documentHistory'
+import { moveMarkdownHistory } from './markdownHistory'
 import { spellcheck as spellcheckExtension } from './spellcheck'
 
 // Extensions toggled via lineWrapCompartment
@@ -47,6 +51,7 @@ const wrapExtensions = [
 type MarkdownCodeEditorProps = {
   initialValue: string
   resetKey: string
+  historyBridge?: DocumentHistoryBridge
   onChange: (value: string) => void
   onCursorLineChange?: (line: number) => void
   editorViewRef: React.RefObject<EditorView | null>
@@ -80,6 +85,7 @@ function openReplacePanel(view: EditorView) {
 export default function MarkdownCodeEditor({
   initialValue,
   resetKey,
+  historyBridge,
   editorViewRef,
   onChange,
   onCursorLineChange,
@@ -87,9 +93,11 @@ export default function MarkdownCodeEditor({
   spellcheck = true,
   onPasteRich,
 }: MarkdownCodeEditorProps) {
+  const { t } = useTranslation('editor')
   const editorRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const onChangeRef = useRef(onChange)
+  const bridgeRef = useRef(historyBridge)
   const onPasteRichRef = useRef(onPasteRich)
   const valueRef = useRef(initialValue)
   // Always tracks the latest initialValue so the setup effect can read it
@@ -97,12 +105,21 @@ export default function MarkdownCodeEditor({
   const initialValueRef = useRef(initialValue)
   useLayoutEffect(() => {
     initialValueRef.current = initialValue
+    bridgeRef.current = historyBridge
   })
 
   const designMode = useDesignModeStore((state) => state.mode)
   const [themeCompartment] = useState(() => new Compartment())
   const [lineWrapCompartment] = useState(() => new Compartment())
   const [spellcheckCompartment] = useState(() => new Compartment())
+  const [phrasesCompartment] = useState(() => new Compartment())
+  const phrases = useMemo(
+    () =>
+      EditorState.phrases.of(
+        t('codeMirror', { returnObjects: true }) as Record<string, string>,
+      ),
+    [t],
+  )
 
   // Always use the latest onChange function
   useEffect(() => {
@@ -120,6 +137,17 @@ export default function MarkdownCodeEditor({
 
     const updateListener = EditorView.updateListener.of((update) => {
       if (update.docChanged) {
+        if (
+          bridgeRef.current &&
+          update.transactions.some(
+            (tr) =>
+              tr.docChanged &&
+              !tr.isUserEvent('undo') &&
+              !tr.isUserEvent('redo') &&
+              tr.annotation(Transaction.addToHistory) !== false,
+          )
+        )
+          bridgeRef.current.clearRedo()
         const newValue = update.state.doc.toString()
         valueRef.current = newValue // Update internal tracker
         onChangeRef.current(newValue)
@@ -141,7 +169,7 @@ export default function MarkdownCodeEditor({
       {
         key: 'Mod-b',
         run: (view: EditorView) => {
-          insertWrappedText(view, '**', '**')
+          insertWrappedText(view, '**')
           return true
         },
         preventDefault: true,
@@ -149,7 +177,7 @@ export default function MarkdownCodeEditor({
       {
         key: 'Mod-i',
         run: (view: EditorView) => {
-          insertWrappedText(view, '_', '_')
+          insertWrappedText(view, '*')
           return true
         },
         preventDefault: true,
@@ -157,7 +185,7 @@ export default function MarkdownCodeEditor({
       {
         key: 'Mod-`',
         run: (view: EditorView) => {
-          insertWrappedText(view, '`', '`')
+          insertWrappedText(view, '`')
           return true
         },
         preventDefault: true,
@@ -214,8 +242,9 @@ export default function MarkdownCodeEditor({
       extensions: [
         themeCompartment.of(designMode === 'light' ? githubLight : oneDark),
         lineWrapCompartment.of(lineWrap ? wrapExtensions : noWrapExtensions),
-        markdown(),
+        markdown({ base: markdownLanguage }),
         spellcheckCompartment.of(spellcheck ? spellcheckExtension : []),
+        phrasesCompartment.of(phrases),
         tabIndentUnit,
         search({
           top: true,
@@ -238,6 +267,45 @@ export default function MarkdownCodeEditor({
           ],
         }),
         history(),
+        Prec.highest(
+          keymap.of([
+            listBackspaceKeyBinding,
+            {
+              key: 'Mod-z',
+              run: (view) =>
+                moveMarkdownHistory(view, 'undo', bridgeRef.current),
+              preventDefault: true,
+            },
+            {
+              key: 'Mod-y',
+              run: (view) =>
+                moveMarkdownHistory(view, 'redo', bridgeRef.current),
+              preventDefault: true,
+            },
+            {
+              key: 'Shift-Mod-z',
+              run: (view) =>
+                moveMarkdownHistory(view, 'redo', bridgeRef.current),
+              preventDefault: true,
+            },
+          ]),
+        ),
+        Prec.highest(
+          EditorView.domEventHandlers({
+            beforeinput(event, view) {
+              const direction =
+                event.inputType === 'historyUndo'
+                  ? 'undo'
+                  : event.inputType === 'historyRedo'
+                    ? 'redo'
+                    : undefined
+              if (!direction || !bridgeRef.current) return false
+              event.preventDefault()
+              moveMarkdownHistory(view, direction, bridgeRef.current)
+              return true
+            },
+          }),
+        ),
         keymap.of([
           ...customShortcuts,
           ...searchKeymap,
@@ -412,6 +480,12 @@ export default function MarkdownCodeEditor({
       ),
     })
   }, [spellcheck, spellcheckCompartment])
+
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view || phrasesCompartment.get(view.state) === phrases) return
+    view.dispatch({ effects: phrasesCompartment.reconfigure(phrases) })
+  }, [phrases, phrasesCompartment])
 
   return <div ref={editorRef} className="markdown-code-editor" />
 }

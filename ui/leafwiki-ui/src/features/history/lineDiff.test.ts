@@ -141,6 +141,26 @@ describe('buildLineDiff', () => {
     expect(buildLineDiff(base, target)).toEqual({ lines, summary })
   })
 
+  it('computes exact differences in a large document with shared context', () => {
+    const prefix = Array.from({ length: 2500 }, (_, i) => `prefix ${i}`)
+    const suffix = Array.from({ length: 1500 }, (_, i) => `suffix ${i}`)
+    const base = [...prefix, 'before', ...suffix].join('\n')
+    const target = [...prefix, 'after', ...suffix].join('\n')
+    const result = buildLineDiff(base, target)
+    expect(result.summary).toEqual({ addedLines: 1, removedLines: 1 })
+    expect(result.lines.slice(2500, 2503)).toEqual([
+      removed('before', 2501),
+      added('after', 2501),
+      ctx('suffix 0', 2502, 2502),
+    ])
+  })
+
+  it('avoids allocating an oversized matrix for unrelated documents', () => {
+    const base = Array.from({ length: 2500 }, (_, i) => `old ${i}`).join('\n')
+    const target = Array.from({ length: 2500 }, (_, i) => `new ${i}`).join('\n')
+    expect(buildLineDiff(base, target).tooLarge).toBe(true)
+  })
+
   it('handles a large, fully different document', () => {
     const base = Array.from({ length: 1000 }, (_, i) => `old ${i}`).join('\n')
     const target = Array.from({ length: 800 }, (_, i) => `new ${i}`).join('\n')

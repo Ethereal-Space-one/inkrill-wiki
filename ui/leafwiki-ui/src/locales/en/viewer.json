@@ -73,6 +73,7 @@
     "title": "Table of contents",
     "onThisPage": "On this page",
     "highlights": "Highlights",
+    "downloadFile": "Download",
     "downloads": "Attached Media",
     "collapse": "Collapse table of contents",
     "expand": "Expand table of contents"
@@ -140,6 +141,10 @@
   "designToggle": {
     "switchToLight": "Switch to light mode",
     "switchToDark": "Switch to dark mode"
+  },
+  "videoPreview": {
+    "title": "Video preview",
+    "playbackFailed": "The browser could not play this video. Download it to open it."
   },
   "imagePreview": {
     "openInNewTab": "Open in new tab"

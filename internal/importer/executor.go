@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/perber/wiki/internal/core/assets"
 	"github.com/perber/wiki/internal/core/markdown"
 	"github.com/perber/wiki/internal/core/tree"
 )
@@ -60,9 +59,6 @@ type Executor struct {
 // NewExecutor applies plan through wiki. slugger is the planner's, so links are
 // rewritten to the same slugs the plan gave the pages.
 func NewExecutor(plan *PlanResult, planOptions *PlanOptions, assetMaxBytes int64, wiki ImporterWiki, slugger *tree.SlugService, logger *slog.Logger) *Executor {
-	if assetMaxBytes <= 0 {
-		assetMaxBytes = assets.DefaultMaxUploadSizeBytes
-	}
 	return &Executor{
 		plan:          plan,
 		planOptions:   planOptions,

@@ -24,14 +24,16 @@
   },
   "restoreDialog": {
     "title": "Restore revision?",
-    "description": "This restores the revision content, title, and assets. The current slug and location stay unchanged.",
+    "description": "This restores content, title, attachments, and any tags and properties recorded in this version. The page keeps its current path and location.",
     "cancel": "Cancel",
     "confirm": "Restore revision",
     "restoredTitleLabel": "Restored title:",
     "slugNote": "This revision used slug <mono>{{revisionSlug}}</mono>. The current slug <mono>{{currentSlug}}</mono> will stay unchanged."
   },
   "diff": {
-    "noTextDifference": "No text difference between this revision and the active version."
+    "noTextDifference": "No text difference between this revision and the active version.",
+    "noPreviousTextDifference": "No text differences from the previous retained version.",
+    "tooLarge": "This change is too large for an inline line diff. Open Raw Text to inspect each version."
   },
   "changes": {
     "summaryHeading": "Change Summary",
@@ -43,7 +45,11 @@
     "assetsDetails": "Assets ({{count}})",
     "assetAdded": "{{count}} added",
     "assetReplaced": "{{count}} replaced",
-    "assetRemoved": "{{count}} removed"
+    "assetRemoved": "{{count}} removed",
+    "compareLabel": "Comparison range",
+    "comparePrevious": "Compare with previous",
+    "compareCurrent": "Compare with current",
+    "previousDiffNote": "compared to the previous saved version"
   },
   "rawText": {
     "heading": "Raw Text",
@@ -74,7 +80,8 @@
     "noChangesFromCurrent": "No differences from the current version.",
     "noComparisonData": "No comparison data available.",
     "noRawText": "No raw text available.",
-    "noAssetData": "No asset data available."
+    "noAssetData": "No asset data available.",
+    "noPreviousRevision": "This is the earliest retained version. There is no earlier version to compare."
   },
   "list": {
     "loading": "Loading history...",
@@ -93,7 +100,12 @@
     "restore": "Restore",
     "titleLabel": "Title",
     "slugLabel": "Slug",
-    "emptyValue": "(empty)"
+    "emptyValue": "(empty)",
+    "kindLabel": "Type",
+    "kinds": {
+      "page": "Page",
+      "section": "Section"
+    }
   },
   "chips": {
     "revisionSlug": "Revision slug: {{slug}}",
@@ -106,5 +118,10 @@
   "toasts": {
     "restoreSuccess": "Revision restored",
     "restoreErrorFallback": "Failed to restore revision"
+  },
+  "metadata": {
+    "heading": "Tags and properties",
+    "tags": "Tags",
+    "unavailable": "Some versions in this comparison did not store tags and properties."
   }
 }

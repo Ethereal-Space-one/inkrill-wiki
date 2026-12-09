@@ -37,6 +37,7 @@ export type RevisionSnapshot = {
   revision: Revision
   content: string
   assets: RevisionAsset[]
+  frontmatter?: Record<string, unknown>
 }
 
 export type RevisionAssetChange = {

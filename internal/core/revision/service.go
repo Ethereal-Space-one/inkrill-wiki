@@ -614,7 +614,19 @@ func (s *Service) RestoreRevision(pageID, revisionID, authorID string) error {
 		)
 	}
 
-	restoredContent, restorePreserveFrontmatter, err := buildRestoredRawContent(rev.ExtraFrontmatter, string(content))
+	// The live set may contain files that have never been included in a revision.
+	// Keep their blobs available before replacing the assets on disk.
+	if err := s.persistLiveAssets(pageID, beforeState.Assets); err != nil {
+		return sharederrors.NewLocalizedError(
+			"revision_restore_failed",
+			errFailedToRestorePage,
+			errFailedToRestorePageFmt,
+			err,
+			pageID,
+		)
+	}
+
+	restoredContent, restorePreserveFrontmatter, err := buildRestoredRawContent(pageID, rev.ExtraFrontmatter, rev.HasCapturedFrontmatter(), string(content))
 	if err != nil {
 		return sharederrors.NewLocalizedError(
 			"revision_restore_failed",
@@ -643,7 +655,7 @@ func (s *Service) RestoreRevision(pageID, revisionID, authorID string) error {
 	}
 
 	if err := s.restoreAssets(pageID, assets); err != nil {
-		restoreRollbackContent, rollbackPreserveFrontmatter, buildErr := buildRestoredRawContent(beforeState.ExtraFrontmatter, beforeState.Content)
+		restoreRollbackContent, rollbackPreserveFrontmatter, buildErr := buildRestoredRawContent(pageID, beforeState.ExtraFrontmatter, true, beforeState.Content)
 		if buildErr != nil {
 			s.log.Warn("failed to rebuild rollback content", "pageID", pageID, "error", buildErr)
 			restoreRollbackContent = beforeState.Content
@@ -673,7 +685,7 @@ func (s *Service) RestoreRevision(pageID, revisionID, authorID string) error {
 	}
 
 	if err := s.recordRestoreRevision(pageID, authorID); err != nil {
-		restoreRollbackContent, rollbackPreserveFrontmatter, buildErr := buildRestoredRawContent(beforeState.ExtraFrontmatter, beforeState.Content)
+		restoreRollbackContent, rollbackPreserveFrontmatter, buildErr := buildRestoredRawContent(pageID, beforeState.ExtraFrontmatter, true, beforeState.Content)
 		if buildErr != nil {
 			s.log.Warn("failed to rebuild rollback content", "pageID", pageID, "error", buildErr)
 			restoreRollbackContent = beforeState.Content
@@ -789,7 +801,7 @@ func (s *Service) recordContentUpdateForPage(page *tree.Page, authorID, summary 
 		return nil, false, err
 	}
 
-	if prev != nil && prev.ContentHash == state.ContentHash && prev.ExtraFrontmatterHash == state.ExtraFrontmatterHash {
+	if prev != nil && prev.ContentHash == state.ContentHash && sameRevisionFrontmatter(prev, state) {
 		return prev, false, nil
 	}
 
@@ -898,7 +910,7 @@ func (s *Service) enrichStateWithExtraFrontmatter(pageID string, state *Revision
 	}
 	if !has || len(fm.ExtraFields) == 0 {
 		state.ExtraFrontmatter = nil
-		state.ExtraFrontmatterHash = ""
+		state.ExtraFrontmatterHash = emptyFrontmatterHash
 		return nil
 	}
 
@@ -911,9 +923,16 @@ func (s *Service) enrichStateWithExtraFrontmatter(pageID string, state *Revision
 	return nil
 }
 
+// Older revisions omitted the hash for empty frontmatter. Do not create a
+// duplicate version on startup just to upgrade a legacy empty snapshot.
+func sameRevisionFrontmatter(prev *Revision, state *RevisionState) bool {
+	return prev.ExtraFrontmatterHash == state.ExtraFrontmatterHash ||
+		!prev.HasCapturedFrontmatter() && state.ExtraFrontmatterHash == emptyFrontmatterHash
+}
+
 func hashExtraFrontmatter(extra map[string]interface{}) (string, error) {
 	if len(extra) == 0 {
-		return "", nil
+		return emptyFrontmatterHash, nil
 	}
 
 	raw, err := json.Marshal(extra)
@@ -923,12 +942,17 @@ func hashExtraFrontmatter(extra map[string]interface{}) (string, error) {
 	return sha256HexBytes(raw), nil
 }
 
-func buildRestoredRawContent(extra map[string]interface{}, body string) (string, bool, error) {
-	if len(extra) == 0 {
+func buildRestoredRawContent(pageID string, extra map[string]interface{}, captured bool, body string) (string, bool, error) {
+	if !captured {
 		return body, false, nil
 	}
 
-	raw, err := markdown.BuildMarkdownWithExtraFrontmatter(extra, body)
+	// An explicit header replaces the metadata even when the captured user
+	// fields are empty. The tree preserves its own managed fields separately.
+	raw, err := markdown.BuildMarkdownWithFrontmatter(markdown.Frontmatter{
+		LeafWikiID:  pageID,
+		ExtraFields: extra,
+	}, body)
 	if err != nil {
 		return "", false, err
 	}
@@ -1099,5 +1123,9 @@ func (s *Service) recordRestoreRevision(pageID, authorID string) error {
 	if err != nil {
 		return err
 	}
-	return s.store.SaveRevision(rev)
+	if err := s.store.SaveRevision(rev); err != nil {
+		return err
+	}
+	s.assetManifestCache.Store(pageID, assetManifestEntry{hash: savedManifestHash})
+	return nil
 }

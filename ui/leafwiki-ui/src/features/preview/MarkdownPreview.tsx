@@ -41,10 +41,11 @@ import { MarkdownLink } from './MarkdownLink'
 import { MarkdownPdfEmbed } from './MarkdownPdfEmbed'
 import './markdownPreviewCodeTheme.css'
 import MermaidBlock from './MermaidBlock'
-import { normalizeMarkdownListIndentation } from './normalizeMarkdownListIndentation'
+import { normalizeMarkdownListIndentation } from '@/lib/normalizeMarkdownListIndentation'
 import { normalizeMarkdownBlocks } from './normalizeMarkdownBlocks'
 import { rehypeCodeFenceLineNumbers } from './rehypeCodeFenceLineNumbers'
 import { rehypeLineNumber } from './rehypeLineNumber'
+import { rehypeOrderedListNumbers } from './rehypeOrderedListNumbers'
 import { rehypeWhitelistStyles } from './rehypeWhitelistStyles'
 import { syntaxHighlightLanguages } from './syntaxHighlightLanguages'
 import { TocDropdownButton } from './TocDropdownButton'
@@ -62,6 +63,10 @@ import {
   type MarkdownNodeProp,
 } from './previewHelpers'
 import { previewSanitizeSchema } from './previewSanitizeSchema'
+import {
+  rehypeApplyTableWidths,
+  remarkCollectTableWidths,
+} from './previewTableWidths'
 
 type Props = {
   content: string
@@ -479,6 +484,7 @@ export default function MarkdownPreview({
             remarkPlugins={[
               [remarkMath, { singleDollarTextMath: false }],
               remarkGfm,
+              remarkCollectTableWidths,
               remarkFlexibleMarkers,
               remarkImageSize,
             ]}
@@ -488,6 +494,8 @@ export default function MarkdownPreview({
               rehypeCodeFenceLineNumbers,
               rehypeWhitelistStyles,
               [rehypeSanitize, previewSanitizeSchema],
+              rehypeApplyTableWidths,
+              rehypeOrderedListNumbers,
               // KaTeX runs after sanitizing, like highlighting: its markup is
               // generated from the TeX source (trust stays off, so \htmlClass,
               // \href and friends are refused), and the sanitizer never has to

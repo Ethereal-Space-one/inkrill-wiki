@@ -7,6 +7,7 @@ import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { buildHistoryUrl } from '@/lib/routePath'
 import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
 import { useIsMobile } from '@/lib/useIsMobile'
+import { useIsReadOnly } from '@/lib/useIsReadOnly'
 import { useTreeStore } from '@/stores/tree'
 import {
   type MouseEvent as ReactMouseEvent,
@@ -32,6 +33,7 @@ import {
 } from './pageHistory'
 import {
   AssetsPanel,
+  ChangeChip,
   ChangesPanel,
   PreviewPanel,
   RawTextPanel,
@@ -41,6 +43,8 @@ export type PageHistoryContentProps = {
   pageId: string
   pageTitle: string
   pageSlug?: string
+  defaultTab?: HistoryTab
+  onRestored?: (page: Page) => void
   testidPrefix?: string
 }
 
@@ -91,29 +95,6 @@ function MetaChip({ children }: { children: ReactNode }) {
   return <span className="page-history__meta-chip">{children}</span>
 }
 
-function ChangeChip({
-  label,
-  from,
-  to,
-}: {
-  label: string
-  from: string
-  to: string
-}) {
-  return (
-    <div className="page-history__change-chip">
-      <span className="page-history__change-chip-label">{label}</span>
-      <span className="page-history__change-chip-value">
-        <span className="page-history__change-chip-from">{from}</span>
-        <span className="page-history__change-chip-arrow" aria-hidden="true">
-          →
-        </span>
-        <span className="page-history__change-chip-to">{to}</span>
-      </span>
-    </div>
-  )
-}
-
 function RevisionBadge({
   children,
   testId,
@@ -141,13 +122,17 @@ export function PageHistoryContent({
   pageId,
   pageTitle,
   pageSlug,
+  defaultTab = 'preview',
+  onRestored,
   testidPrefix = 'page-history',
 }: PageHistoryContentProps) {
   const { t } = useTranslation('history')
+  const canRestore = !useIsReadOnly()
   const { formatDateOnly, formatTimeOnly, formatDateTime, formatRelativeTime } =
     useDateTimeFormat()
   const navigate = useNavigate()
   const isMobile = useIsMobile()
+  const loadedPageId = usePageHistoryStore((state) => state.pageId)
   const revisions = usePageHistoryStore((state) => state.revisions)
   const selectedRevisionId = usePageHistoryStore(
     (state) => state.selectedRevisionId,
@@ -155,6 +140,10 @@ export function PageHistoryContent({
   const snapshot = usePageHistoryStore((state) => state.snapshot)
   const comparison = usePageHistoryStore((state) => state.comparison)
   const activeTab = usePageHistoryStore((state) => state.activeTab)
+  const comparisonMode = usePageHistoryStore((state) => state.comparisonMode)
+  const setComparisonMode = usePageHistoryStore(
+    (state) => state.setComparisonMode,
+  )
   const listLoading = usePageHistoryStore((state) => state.listLoading)
   const previewLoading = usePageHistoryStore((state) => state.previewLoading)
   const compareLoading = usePageHistoryStore((state) => state.compareLoading)
@@ -168,6 +157,13 @@ export function PageHistoryContent({
   const loadingMore = usePageHistoryStore((state) => state.loadingMore)
   const selectRevision = usePageHistoryStore((state) => state.selectRevision)
   const [restoreLoading, setRestoreLoading] = useState(false)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const [listWidth, setListWidth] = useState(getInitialHistoryListWidth)
   const [isResizingList, setIsResizingList] = useState(false)
   const [isListResizeHovered, setIsListResizeHovered] = useState(false)
@@ -276,11 +272,21 @@ export function PageHistoryContent({
       })
     }
 
-    if (comparison.base.revision?.slug !== comparison.target.revision?.slug) {
+    if (comparison.base.revision.path !== comparison.target.revision.path) {
       changes.push({
         label: t('header.slugLabel'),
-        from: comparison.base.revision?.slug || t('header.emptyValue'),
-        to: comparison.target.revision?.slug || t('header.emptyValue'),
+        from: comparison.base.revision.path || t('header.emptyValue'),
+        to: comparison.target.revision.path || t('header.emptyValue'),
+      })
+    }
+
+    if (comparison.base.revision.kind !== comparison.target.revision.kind) {
+      const kindLabel = (kind: string) =>
+        kind === 'page' || kind === 'section' ? t(`header.kinds.${kind}`) : kind
+      changes.push({
+        label: t('header.kindLabel'),
+        from: kindLabel(comparison.base.revision.kind),
+        to: kindLabel(comparison.target.revision.kind),
       })
     }
 
@@ -297,9 +303,7 @@ export function PageHistoryContent({
   ]
 
   const detailLoading =
-    activeTab === 'changes' || activeTab === 'assets'
-      ? compareLoading
-      : previewLoading
+    activeTab === 'changes' ? compareLoading : previewLoading
 
   useEffect(() => {
     liveListWidthRef.current = listWidth
@@ -349,36 +353,50 @@ export function PageHistoryContent({
   )
 
   const handleRestore = async () => {
-    if (!selectedRevision || isSelectedRevisionLatest || restoreLoading) return
-
-    const confirmed = await confirmRestoreRevision(
-      selectedRevision,
-      pageSlug || '',
+    if (
+      !canRestore ||
+      !selectedRevision ||
+      isSelectedRevisionLatest ||
+      restoreLoading
     )
-    if (confirmed !== true) return
+      return
+
+    const isViewingPage = () =>
+      mounted.current &&
+      usePageHistoryStore.getState().pageId === pageId &&
+      useViewerStore.getState().page?.id === pageId
 
     setRestoreLoading(true)
     try {
+      const confirmed = await confirmRestoreRevision(
+        selectedRevision,
+        pageSlug || '',
+      )
+      if (confirmed !== true || !isViewingPage()) return
+
       const restoredPage = (await restoreRevision(
         pageId,
         selectedRevision.id,
       )) as Page
 
       await useTreeStore.getState().reloadTree()
-      await useViewerStore.getState().loadPageData(restoredPage.path)
-
-      const viewerPageID = useViewerStore.getState().page?.id
-      if (viewerPageID) {
-        await useLinkStatusStore.getState().fetchLinkStatusForPage(viewerPageID)
-      } else {
-        useLinkStatusStore.getState().clear()
+      if (isViewingPage()) {
+        await useViewerStore.getState().loadPageData(restoredPage.path)
+        if (isViewingPage()) {
+          await useLinkStatusStore.getState().fetchLinkStatusForPage(pageId)
+          await reloadPageHistory(pageId, defaultTab)
+        }
+        if (isViewingPage()) {
+          if (onRestored) {
+            onRestored(restoredPage)
+          } else {
+            navigate(buildHistoryUrl(restoredPage.path), {
+              replace: true,
+              state: createNavigationVisitState(),
+            })
+          }
+        }
       }
-
-      await reloadPageHistory(pageId)
-      navigate(buildHistoryUrl(restoredPage.path), {
-        replace: true,
-        state: createNavigationVisitState(),
-      })
       toast.success(t('toasts.restoreSuccess'))
     } catch (err) {
       const mapped = mapApiError(err, t('toasts.restoreErrorFallback'))
@@ -430,7 +448,7 @@ export function PageHistoryContent({
       )
     }
 
-    if (listError) {
+    if (listError && revisions.length === 0) {
       return <ErrorNotice error={listError} />
     }
 
@@ -443,10 +461,10 @@ export function PageHistoryContent({
       )
     }
 
-    if (detailLoading && !comparison && !snapshot) {
+    if (detailLoading && !(activeTab === 'changes' ? comparison : snapshot)) {
       return (
         <div className="page-history__loading-state">
-          {activeTab === 'changes' || activeTab === 'assets'
+          {activeTab === 'changes'
             ? t('detail.loadingDiff')
             : t('detail.loadingPreview')}
         </div>
@@ -468,7 +486,7 @@ export function PageHistoryContent({
     }
 
     if (activeTab === 'changes') {
-      if (isSelectedRevisionLatest) {
+      if (isSelectedRevisionLatest && comparisonMode === 'current') {
         return (
           <div className="page-history__empty-message page-history__empty-message--padded">
             {t('detail.noChangesFromCurrent')}
@@ -477,10 +495,14 @@ export function PageHistoryContent({
       }
 
       return comparison ? (
-        <ChangesPanel comparison={comparison} />
+        <ChangesPanel comparison={comparison} mode={comparisonMode} />
       ) : (
         <div className="page-history__empty-message page-history__empty-message--padded">
-          {t('detail.noComparisonData')}
+          {t(
+            comparisonMode === 'previous'
+              ? 'detail.noPreviousRevision'
+              : 'detail.noComparisonData',
+          )}
         </div>
       )
     }
@@ -514,7 +536,7 @@ export function PageHistoryContent({
       )
     }
 
-    if (listError) {
+    if (listError && revisions.length === 0) {
       return (
         <div className="page-history__list-status">
           <ErrorNotice error={listError} />
@@ -565,14 +587,23 @@ export function PageHistoryContent({
                       </RevisionBadge>
                     ) : null}
                   </div>
-                  <div className="history-sidebar__item-meta">
-                    {authorLabel(revision)}
+                  <div className="history-sidebar__item-meta flex items-center gap-2">
+                    <span className="truncate">{authorLabel(revision)}</span>
+                    <code className="shrink-0" title={revision.id}>
+                      {revision.id.slice(0, 8)}
+                    </code>
                   </div>
                 </ListViewItem>
               )
             })}
           </div>
         ))}
+
+        {listError && (
+          <div className="page-history__list-status">
+            <ErrorNotice error={listError} />
+          </div>
+        )}
 
         {nextCursor ? (
           <div className="history-sidebar__load-more">
@@ -587,6 +618,14 @@ export function PageHistoryContent({
           </div>
         ) : null}
       </>
+    )
+  }
+
+  if (loadedPageId !== pageId) {
+    return (
+      <div className="page-history__loading-state" role="status">
+        {t('detail.loadingHistory')}
+      </div>
     )
   }
 
@@ -721,24 +760,26 @@ export function PageHistoryContent({
               ) : null}
             </div>
 
-            <div className="page-history__actions">
-              <Button
-                variant="default"
-                disabled={
-                  !selectedRevision ||
-                  isSelectedRevisionLatest ||
-                  restoreLoading
-                }
-                onClick={() => void handleRestore()}
-                data-testid={`${testidPrefix}-restore`}
-              >
-                {restoreLoading
-                  ? t('header.restoreLoading')
-                  : isSelectedRevisionLatest
-                    ? t('header.currentVersion')
-                    : t('header.restore')}
-              </Button>
-            </div>
+            {canRestore && (
+              <div className="page-history__actions">
+                <Button
+                  variant="default"
+                  disabled={
+                    !selectedRevision ||
+                    isSelectedRevisionLatest ||
+                    restoreLoading
+                  }
+                  onClick={() => void handleRestore()}
+                  data-testid={`${testidPrefix}-restore`}
+                >
+                  {restoreLoading
+                    ? t('header.restoreLoading')
+                    : isSelectedRevisionLatest
+                      ? t('header.currentVersion')
+                      : t('header.restore')}
+                </Button>
+              </div>
+            )}
           </div>
 
           <div className="page-history__tabs" role="tablist">
@@ -760,6 +801,31 @@ export function PageHistoryContent({
               </button>
             ))}
           </div>
+
+          {activeTab === 'changes' && selectedRevision && (
+            <div
+              className="border-surface-border flex flex-wrap gap-2 border-b px-4 py-2"
+              role="group"
+              aria-label={t('changes.compareLabel')}
+            >
+              <Button
+                size="sm"
+                variant={comparisonMode === 'previous' ? 'secondary' : 'ghost'}
+                aria-pressed={comparisonMode === 'previous'}
+                onClick={() => setComparisonMode('previous')}
+              >
+                {t('changes.comparePrevious')}
+              </Button>
+              <Button
+                size="sm"
+                variant={comparisonMode === 'current' ? 'secondary' : 'ghost'}
+                aria-pressed={comparisonMode === 'current'}
+                onClick={() => setComparisonMode('current')}
+              >
+                {t('changes.compareCurrent')}
+              </Button>
+            </div>
+          )}
 
           <div className="page-history__detail-content custom-scrollbar">
             {renderDetailContent()}

@@ -239,6 +239,9 @@ run-e2e-local:
 	@echo "⚡ Starting end-to-end tests (local fast path)..."
 	@E2E_RUN_MODE=local ./e2e/run.sh
 
+editor-regression:
+	@bash scripts/editor-regression.sh
+
 # Skip the Vite build when dist/ is already up to date; useful when iterating
 # on tests without changing the frontend. Pass GREP=<pattern> to filter tests,
 # e.g.: make run-e2e-local-fast GREP="shoutout"
@@ -273,6 +276,7 @@ help:
 	@echo "  make run-e2e              – Run end-to-end tests (using Docker)"
 	@echo "  make run-proxy-e2e        – Run reverse-proxy auth E2E tests (Docker + nginx)"
 	@echo "  make run-e2e-local        – Run end-to-end tests via local fast path"
+	@echo "  make editor-regression    – Run frontend tests and both isolated editor browser groups"
 	@echo "  make run-e2e-local-fast   – Run E2E tests locally, skip UI build (use when dist/ is current)"
 	@echo "                              Optional: GREP=<pattern> to filter tests"
 	@echo "  make run                  – Run development server (API only; use Vite for UI)"
@@ -283,4 +287,4 @@ help:
 	@echo "                              Optional: SCAN_PLATFORM, TRIVY_EXIT_CODE, TRIVY_EXTRA_FLAGS"
 	@echo "  make changelog            – Generate changelog"
 
-.PHONY: all build build-api ui setup setup-e2e doctor dev run api-docs clean test lint deadcode ui-deps ui-lint ui-test ui-check ci bench cross verify verify-commits help docker-build-publish require-trivy scan-image scan-published-image changelog run-e2e run-e2e-local run-e2e-local-fast run-proxy-e2e
+.PHONY: all build build-api ui setup setup-e2e doctor dev run api-docs clean test lint deadcode ui-deps ui-lint ui-test ui-check ci bench cross verify verify-commits help docker-build-publish require-trivy scan-image scan-published-image changelog run-e2e run-e2e-local run-e2e-local-fast run-proxy-e2e editor-regression

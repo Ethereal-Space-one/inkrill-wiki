@@ -1,5 +1,34 @@
+import { normalizeTextColor } from '@/lib/markdownTextColor'
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
+
+export function normalizeClipboardTextColor(value: string): string | null {
+  const hex = normalizeTextColor(value)
+  if (hex) return hex
+
+  // CSSOM serializes ordinary hexadecimal HTML colors as integer RGB values.
+  const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(
+    value.trim(),
+  )
+  if (!rgb) return null
+  const components = rgb.slice(1).map(Number)
+  if (components.some((component) => component > 255)) return null
+  return (
+    '#' +
+    components
+      .map((component) => component.toString(16).padStart(2, '0'))
+      .join('')
+  )
+}
+
+function clipboardTextColor(element: HTMLElement) {
+  const color = element.style?.getPropertyValue('color')
+  return normalizeClipboardTextColor(
+    color ||
+      (element.nodeName === 'FONT' ? element.getAttribute('color') : '') ||
+      '',
+  )
+}
 
 function createConverter(): TurndownService {
   const td = new TurndownService({
@@ -8,7 +37,7 @@ function createConverter(): TurndownService {
     bulletListMarker: '-',
     codeBlockStyle: 'fenced',
     fence: '```',
-    emDelimiter: '_',
+    emDelimiter: '*',
     strongDelimiter: '**',
     linkStyle: 'inlined',
   })
@@ -16,6 +45,18 @@ function createConverter(): TurndownService {
   td.use(gfm)
 
   td.remove(['style', 'script'])
+
+  td.addRule('textColor', {
+    filter: (node) =>
+      (node.nodeName === 'SPAN' || node.nodeName === 'FONT') &&
+      !!clipboardTextColor(node as HTMLElement),
+    replacement(content, node) {
+      const color = clipboardTextColor(node as HTMLElement)
+      return color && content
+        ? `<span style="color: ${color}">${content}</span>`
+        : content
+    },
+  })
 
   // GFM plugin uses single tilde; override to use double tilde (standard GFM)
   td.addRule('strikethrough', {
@@ -27,21 +68,30 @@ function createConverter(): TurndownService {
   td.addRule('listItem', {
     filter: 'li',
     replacement(content, node, options) {
+      const parent = node.parentNode as HTMLElement
+      const prefix =
+        parent.nodeName === 'OL'
+          ? `${orderedListStart(parent) + Array.from(parent.children).indexOf(node)}. `
+          : `${options.bulletListMarker} `
       content = content
         .replace(/^\n+/, '')
         .replace(/\n+$/, '\n')
-        .replace(/\n/gm, '\n    ')
+        .replace(/\n/g, `\n${' '.repeat(Math.max(4, prefix.length))}`)
         // Collapse double space after task list checkbox marker ([ ]  → [ ] )
         .replace(/^(\[[ x]\]) {2}/, '$1 ')
 
-      const parent = node.parentNode as Element
-      const isOrdered = parent.nodeName === 'OL'
-      const prefix = isOrdered
-        ? `${Array.from(parent.children).indexOf(node as Element) + 1}. `
-        : `${options.bulletListMarker} `
-
       return `${prefix}${content}${node.nextSibling ? '\n' : ''}`
     },
+  })
+
+  // A nested ordered list starting at a number other than 1 needs a blank
+  // line before it. Otherwise Markdown reads it as a paragraph continuation.
+  td.addRule('nonDefaultNestedListStart', {
+    filter: (node) =>
+      node.nodeName === 'OL' &&
+      node.parentElement?.nodeName === 'LI' &&
+      orderedListStart(node) !== 1,
+    replacement: (content) => `\n\n${content}\n\n`,
   })
 
   // Google Docs renders headings as <ol><li style="list-style-type:none"> to preserve
@@ -136,10 +186,75 @@ function isFirstTableRow(tr: HTMLTableRowElement): boolean {
 }
 
 function tableCell(content: string, node: HTMLTableCellElement): string {
-  const index = Array.from(node.parentNode?.childNodes ?? []).indexOf(node)
-  const prefix = index === 0 ? '| ' : ' '
-  const flattened = content.trim().replace(/\s*\n+\s*/g, ' ')
+  const prefix = node.cellIndex === 0 ? '| ' : ' '
+  const flattened = content
+    .trim()
+    .replace(/\s*\n+\s*/g, ' ')
+    // GFM counts the pipe as a cell boundary after an even number of
+    // backslashes. Turndown has already escaped literal backslashes in text.
+    .replace(/\\+\|?|\|/g, (run) =>
+      run.endsWith('|') && run.length % 2 === 1 ? `\\${run}` : run,
+    )
   return `${prefix}${flattened} |`
+}
+
+function orderedListStart(node: HTMLElement): number {
+  const start = (node as HTMLOListElement).start
+  return start >= 0 && start <= 999_999_999 ? start : 1
+}
+
+const wordListStyle =
+  /(?:^|;)\s*mso-list\s*:\s*(l\d+)\s+level([1-9])\s+(lfo\d+)\s*(?:;|$)/i
+const wordMarkerStyle = /(?:^|;)\s*mso-list\s*:\s*ignore\s*(?:;|$)/i
+
+// Word can represent a list as adjacent paragraphs with an mso-list depth
+// instead of list elements. Normalize these in the detached clipboard document
+// so Turndown can handle them like semantic HTML without losing inline content.
+function normalizeWordLists(body: HTMLElement) {
+  const levels: {
+    depth: number
+    list: HTMLOListElement | HTMLUListElement
+    item: HTMLLIElement
+  }[] = []
+  let nextSibling: Element | null = null
+  let previousList = ''
+
+  for (const paragraph of body.querySelectorAll('p[style]')) {
+    const match = wordListStyle.exec(paragraph.getAttribute('style') ?? '')
+    if (!match) continue
+    const [, listId, level, overrideId] = match
+    const key = `${listId}:${overrideId}`.toLowerCase()
+    const depth = Number(level)
+    if (paragraph !== nextSibling || key !== previousList) levels.length = 0
+    nextSibling = paragraph.nextElementSibling
+    previousList = key
+
+    const marker = Array.from(paragraph.querySelectorAll('span[style]')).find(
+      (span) => wordMarkerStyle.test(span.getAttribute('style') ?? ''),
+    )
+    const number = /^(\d{1,9})[.)]$/.exec(
+      marker?.textContent?.trim() ?? '',
+    )?.[1]
+    marker?.remove()
+
+    while ((levels.at(-1)?.depth ?? 0) > depth) levels.pop()
+    const previous = levels.at(-1)?.depth === depth ? levels.pop() : undefined
+    const tag = number ? 'ol' : 'ul'
+    let list = previous?.list
+    if (list?.localName !== tag) {
+      list = body.ownerDocument.createElement(tag)
+      if (number && number !== '1') list.setAttribute('start', number)
+      const parent = levels.at(-1)?.item
+      if (parent) parent.append(list)
+      else paragraph.before(list)
+    }
+
+    const item = body.ownerDocument.createElement('li')
+    while (paragraph.firstChild) item.append(paragraph.firstChild)
+    list.append(item)
+    paragraph.remove()
+    levels.push({ depth, list, item })
+  }
 }
 
 const converter = createConverter()
@@ -164,6 +279,12 @@ export function htmlToMarkdown(html: string): string {
   // Strip Word/Outlook <o:p> tags before DOM parsing; they survive as unknown
   // elements and produce empty noise in the output.
   const cleaned = html.replace(/<\/?o:p[^>]*>/gi, '')
-  const converted = converter.turndown(cleaned).trim()
+  let input: string | HTMLElement = cleaned
+  if (/\bmso-list\s*:\s*l\d+\s+level[1-9]\s+lfo\d+\b/i.test(cleaned)) {
+    const { body } = new DOMParser().parseFromString(cleaned, 'text/html')
+    normalizeWordLists(body)
+    input = body
+  }
+  const converted = converter.turndown(input).trim()
   return normalizeNbspOutsideCode(converted)
 }

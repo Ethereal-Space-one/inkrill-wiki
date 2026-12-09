@@ -9,7 +9,12 @@
     "uploading_other": "Envoi de {{count}} fichiers…",
     "loading": "Chargement des ressources…",
     "empty": "Aucune ressource",
-    "tip": "Astuce : un double-clic insère le balisage par défaut. Les images et les PDF peuvent aussi être ajoutés comme liens ; les fichiers audio et vidéo disposent d'un bouton d'insertion de lecteur."
+    "tip": "Astuce : un double-clic insère le balisage par défaut. Les images et les PDF peuvent aussi être ajoutés comme liens ; les fichiers audio et vidéo disposent d'un bouton d'insertion de lecteur.",
+    "fileUploadProgress": "Envoi de {{filename}} ({{percent}} %)",
+    "fileUploaded": "{{filename}} envoyé",
+    "imageOnly": "Choisissez un fichier image.",
+    "noImages": "Cette page ne contient aucune image pour le moment.",
+    "uploadedWithoutInsert": "{{filename}} a été ajouté aux pièces jointes de la page d’origine."
   },
   "item": {
     "renameSuccess": "Ressource renommée",
@@ -26,10 +31,15 @@
     "insertPdf": "Insérer un PDF",
     "insertLink": "Insérer un lien",
     "rename": "Renommer",
-    "delete": "Supprimer"
+    "delete": "Supprimer",
+    "insertAttachment": "Insérer un lien vers la pièce jointe"
   },
   "dialog": {
     "title": "Gestionnaire de ressources",
-    "description": "Envoyez ou sélectionnez une ressource à insérer dans la page."
+    "description": "Envoyez ou sélectionnez une ressource à insérer dans la page.",
+    "imageTitle": "Insérer une image",
+    "imageDescription": "Choisissez une image de cette page ou ajoutez-en une nouvelle.",
+    "attachmentTitle": "Insérer une pièce jointe",
+    "attachmentDescription": "Choisissez un fichier de cette page ou ajoutez-en un nouveau pour insérer un lien."
   }
 }

@@ -1,5 +1,9 @@
+import { fromMarkdown } from 'mdast-util-from-markdown'
+import { gfmFromMarkdown } from 'mdast-util-gfm'
+import { gfm } from 'micromark-extension-gfm'
 import { describe, expect, it } from 'vitest'
 import { htmlToMarkdown } from './htmlToMarkdown'
+import { readVisualDraft } from './visual/model'
 
 describe('htmlToMarkdown', () => {
   describe('headings', () => {
@@ -34,7 +38,7 @@ describe('htmlToMarkdown', () => {
     })
 
     it('converts italic', () => {
-      expect(htmlToMarkdown('<p><em>italic</em></p>')).toBe('_italic_')
+      expect(htmlToMarkdown('<p><em>italic</em></p>')).toBe('*italic*')
     })
 
     it('converts b tag as bold', () => {
@@ -42,7 +46,21 @@ describe('htmlToMarkdown', () => {
     })
 
     it('converts i tag as italic', () => {
-      expect(htmlToMarkdown('<p><i>italic</i></p>')).toBe('_italic_')
+      expect(htmlToMarkdown('<p><i>italic</i></p>')).toBe('*italic*')
+    })
+
+    it('keeps emphasis between adjacent Chinese characters', () => {
+      const markdown = htmlToMarkdown('<p>需<em>审批</em>后发布</p>')
+      expect(fromMarkdown(markdown).children).toMatchObject([
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'text', value: '需' },
+            { type: 'emphasis', children: [{ type: 'text', value: '审批' }] },
+            { type: 'text', value: '后发布' },
+          ],
+        },
+      ])
     })
 
     it('converts strikethrough', () => {
@@ -123,6 +141,32 @@ describe('htmlToMarkdown', () => {
       const html = '<ol><li>First<ol><li>Sub-first</li></ol></li></ol>'
       const result = htmlToMarkdown(html)
       expect(result).toBe('1. First\n    1. Sub-first')
+    })
+
+    it('preserves the ordered list start and a non-default nested start', () => {
+      const markdown = htmlToMarkdown(
+        '<ol start="7"><li>First<ol start="42"><li>Sub-first</li></ol></li><li>Second</li></ol>',
+      )
+      expect(fromMarkdown(markdown).children).toMatchObject([
+        {
+          type: 'list',
+          ordered: true,
+          start: 7,
+          children: [
+            {
+              children: [
+                { type: 'paragraph', children: [{ value: 'First' }] },
+                { type: 'list', ordered: true, start: 42 },
+              ],
+            },
+            {
+              children: [
+                { type: 'paragraph', children: [{ value: 'Second' }] },
+              ],
+            },
+          ],
+        },
+      ])
     })
   })
 
@@ -232,6 +276,49 @@ describe('htmlToMarkdown', () => {
       const result = htmlToMarkdown(html)
       expect(result).toBe('| Name | Age |\n| --- | --- |\n| Alice | 30 |')
     })
+
+    it.each([
+      ['A|B', 'text', 'A|B'],
+      ['<code>A|B</code>', 'inlineCode', 'A|B'],
+      ['A\\|B', 'text', 'A\\|B'],
+    ])(
+      'keeps %s in one cell and preserves the next column',
+      (cell, type, value) => {
+        const markdown = htmlToMarkdown(`
+        <table>
+          <tr><th>规则</th><th>审批</th></tr>
+          <tr><td>${cell}</td><td>须审批</td></tr>
+        </table>
+      `)
+        const { children } = fromMarkdown(markdown, {
+          extensions: [gfm()],
+          mdastExtensions: [gfmFromMarkdown()],
+        })
+        expect(children).toMatchObject([
+          {
+            type: 'table',
+            children: [
+              { type: 'tableRow' },
+              {
+                type: 'tableRow',
+                children: [
+                  { type: 'tableCell', children: [{ type, value }] },
+                  {
+                    type: 'tableCell',
+                    children: [{ type: 'text', value: '须审批' }],
+                  },
+                ],
+              },
+            ],
+          },
+        ])
+        const visualRow = readVisualDraft(markdown).doc.firstChild?.lastChild
+        expect(visualRow?.children.map((cell) => cell.textContent)).toEqual([
+          value,
+          '须审批',
+        ])
+      },
+    )
   })
 
   describe('paragraphs', () => {
@@ -305,6 +392,25 @@ describe('htmlToMarkdown', () => {
     it('removes <o:p> with attributes', () => {
       expect(htmlToMarkdown('<p>Hello<o:p class="x"></o:p></p>')).toBe('Hello')
     })
+
+    it('keeps the hierarchy and inline content of Word list paragraphs', () => {
+      const result = htmlToMarkdown(`
+        <p class="MsoListParagraph" style="mso-list:l0 level1 lfo1">
+          <span style="mso-list:Ignore">7.<span>&nbsp;</span></span><strong>父项</strong>
+        </p>
+        <p class="MsoListParagraph" style="mso-list:l0 level2 lfo1">
+          <span style="mso-list:Ignore">·&nbsp;</span><a href="https://example.com/">子项</a>
+        </p>
+        <p class="MsoListParagraph" style="mso-list:l0 level1 lfo1">
+          <span style="mso-list:Ignore">8.&nbsp;</span>同级项
+        </p>
+        <p>普通正文</p>
+        <p class="MsoListParagraph" style="mso-list:l0 level2 lfo1">另一组</p>
+      `)
+      expect(result).toBe(
+        '7. **父项**\n    - [子项](https://example.com/)\n8. 同级项\n\n普通正文\n\n- 另一组',
+      )
+    })
   })
 
   describe('non-breaking spaces', () => {
@@ -354,7 +460,7 @@ describe('htmlToMarkdown', () => {
       `
       const result = htmlToMarkdown(html)
       expect(result).toBe(
-        '## Steps\n\nFollow these **important** steps:\n\n1. Open the app\n2. Click _Settings_',
+        '## Steps\n\nFollow these **important** steps:\n\n1. Open the app\n2. Click *Settings*',
       )
     })
 

@@ -9,7 +9,12 @@
     "uploading_other": "正在上传 {{count}} 个文件…",
     "loading": "正在加载附件…",
     "empty": "暂无附件",
-    "tip": "提示：双击可插入默认标记。图片和 PDF 也可作为链接插入，音视频则有播放器插入按钮。"
+    "tip": "提示：双击可插入默认标记。图片和 PDF 也可作为链接插入，音视频则有播放器插入按钮。",
+    "fileUploadProgress": "正在上传 {{filename}}（{{percent}}%）",
+    "fileUploaded": "已上传 {{filename}}",
+    "imageOnly": "请选择图片文件。",
+    "noImages": "此页面暂无图片。",
+    "uploadedWithoutInsert": "{{filename}} 已上传到原页面的附件中。"
   },
   "item": {
     "renameSuccess": "附件已重命名",
@@ -26,10 +31,15 @@
     "insertPdf": "插入 PDF",
     "insertLink": "插入链接",
     "rename": "重命名",
-    "delete": "删除"
+    "delete": "删除",
+    "insertAttachment": "插入附件链接"
   },
   "dialog": {
     "title": "附件管理器",
-    "description": "上传或选择附件以插入到页面中。"
+    "description": "上传或选择附件以插入到页面中。",
+    "imageTitle": "插入图片",
+    "imageDescription": "从本页选择一张图片，或上传新图片。",
+    "attachmentTitle": "插入附件",
+    "attachmentDescription": "从本页选择文件或上传新文件，插入附件链接。"
   }
 }

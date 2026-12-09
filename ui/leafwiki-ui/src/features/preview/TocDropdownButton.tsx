@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, History } from 'lucide-react'
 import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -20,6 +20,8 @@ import {
 
 type Props = {
   sections: PagePanelSection[]
+  onOpenHistory?: () => void
+  historyOpen?: boolean
 }
 
 function getTocEntryClassName(level: number) {
@@ -38,8 +40,30 @@ function getTocEntryClassName(level: number) {
   return 'pl-12 text-sm'
 }
 
-export function TocDropdownButton({ sections }: Props) {
-  const { t } = useTranslation('viewer')
+export function TocDropdownButton({
+  sections,
+  onOpenHistory,
+  historyOpen,
+}: Props) {
+  const { t } = useTranslation(['viewer', 'history'])
+  const visibleSections = visiblePanelSections(sections)
+  const historyLabel = t('history:list.title')
+
+  if (onOpenHistory && !visibleSections.length) {
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onOpenHistory}
+        aria-haspopup="dialog"
+        aria-expanded={historyOpen}
+        data-testid="toc-dropdown-version-history"
+      >
+        <History size={14} aria-hidden="true" />
+        {historyLabel}
+      </Button>
+    )
+  }
 
   return (
     <DropdownMenu>
@@ -53,7 +77,7 @@ export function TocDropdownButton({ sections }: Props) {
         align="start"
         className="max-h-[70vh] max-w-96 min-w-48 overflow-y-auto"
       >
-        {visiblePanelSections(sections).map((section, index) => (
+        {visibleSections.map((section, index) => (
           <Fragment key={section.id}>
             {/* The first section is titled by the trigger button. */}
             {index > 0 && (
@@ -67,6 +91,20 @@ export function TocDropdownButton({ sections }: Props) {
             ))}
           </Fragment>
         ))}
+        {onOpenHistory && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={onOpenHistory}
+              data-testid="toc-dropdown-version-history"
+              aria-haspopup="dialog"
+              aria-expanded={historyOpen}
+            >
+              <History size={14} aria-hidden="true" />
+              {historyLabel}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -12,9 +12,96 @@ import { useTranslation } from 'react-i18next'
 import { AssetPreviewTooltip } from '../assets/AssetPreviewTooltip'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import { buildLineDiff } from './lineDiff'
+import type { ComparisonMode } from './pageHistory'
 
 // Detail panels for a selected revision: changes (summary + line diff),
 // rendered preview, raw text and assets.
+
+export function ChangeChip({
+  label,
+  from,
+  to,
+}: {
+  label: string
+  from: string
+  to: string
+}) {
+  return (
+    <div className="page-history__change-chip">
+      <span className="page-history__change-chip-label">{label}</span>
+      <span className="page-history__change-chip-value">
+        <span className="page-history__change-chip-from">{from}</span>
+        <span className="page-history__change-chip-arrow" aria-hidden="true">
+          →
+        </span>
+        <span className="page-history__change-chip-to">{to}</span>
+      </span>
+    </div>
+  )
+}
+
+// Object property order is not a change to the saved metadata.
+function formatMetadataValue(value: unknown): string | undefined {
+  return JSON.stringify(value, (_key, item) => {
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const entries = Object.entries(item)
+      entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      return Object.fromEntries(entries)
+    }
+    return item
+  })
+}
+
+function MetadataChanges({ comparison }: { comparison: RevisionComparison }) {
+  const { t } = useTranslation('history')
+  const before = comparison.base.frontmatter
+  const after = comparison.target.frontmatter
+  if (!before || !after) {
+    return (
+      <section className="page-history__section">
+        <div className="page-history__section-heading">
+          {t('metadata.heading')}
+        </div>
+        <div className="page-history__empty-message">
+          {t('metadata.unavailable')}
+        </div>
+      </section>
+    )
+  }
+
+  const changes = Array.from(
+    new Set([...Object.keys(before), ...Object.keys(after)]),
+  )
+    .sort()
+    .flatMap((key) => {
+      const oldValue = Object.hasOwn(before, key)
+        ? formatMetadataValue(before[key])
+        : undefined
+      const newValue = Object.hasOwn(after, key)
+        ? formatMetadataValue(after[key])
+        : undefined
+      return oldValue === newValue ? [] : [{ key, oldValue, newValue }]
+    })
+  if (!changes.length) return null
+
+  return (
+    <section className="page-history__section">
+      <div className="page-history__section-heading">
+        {t('metadata.heading')}
+      </div>
+      <div className="page-history__change-chips">
+        {changes.map(({ key, oldValue, newValue }) => (
+          <ChangeChip
+            key={key}
+            label={key === 'tags' ? t('metadata.tags') : key}
+            from={oldValue ?? t('header.emptyValue')}
+            to={newValue ?? t('header.emptyValue')}
+          />
+        ))}
+      </div>
+    </section>
+  )
+}
 
 function SummaryStat({
   label,
@@ -42,16 +129,27 @@ function SummaryStat({
 function DiffView({
   comparison,
   diff,
+  mode,
 }: {
   comparison: RevisionComparison
   diff: ReturnType<typeof buildLineDiff>
+  mode: ComparisonMode
 }) {
   const { t } = useTranslation('history')
+
+  if (diff.tooLarge)
+    return (
+      <div className="page-history__empty-message">{t('diff.tooLarge')}</div>
+    )
 
   if (!comparison.contentChanged) {
     return (
       <div className="page-history__empty-message">
-        {t('diff.noTextDifference')}
+        {t(
+          mode === 'previous'
+            ? 'diff.noPreviousTextDifference'
+            : 'diff.noTextDifference',
+        )}
       </div>
     )
   }
@@ -83,8 +181,10 @@ function DiffView({
 
 export function ChangesPanel({
   comparison,
+  mode = 'current',
 }: {
   comparison: RevisionComparison
+  mode?: ComparisonMode
 }) {
   const { t } = useTranslation('history')
 
@@ -102,8 +202,19 @@ export function ChangesPanel({
   }
 
   const diff = useMemo(
-    () => buildLineDiff(comparison.base.content, comparison.target.content),
-    [comparison.base.content, comparison.target.content],
+    () =>
+      comparison.contentChanged
+        ? buildLineDiff(comparison.base.content, comparison.target.content)
+        : {
+            lines: [],
+            summary: { addedLines: 0, removedLines: 0 },
+            tooLarge: undefined,
+          },
+    [
+      comparison.base.content,
+      comparison.target.content,
+      comparison.contentChanged,
+    ],
   )
 
   const assetSummary = useMemo(() => {
@@ -121,18 +232,22 @@ export function ChangesPanel({
           {t('changes.summaryHeading')}
         </div>
         <div className="page-history__summary-grid">
-          <SummaryStat
-            label={t('changes.linesAdded')}
-            value={String(diff.summary.addedLines)}
-            emphasized={diff.summary.addedLines > 0}
-            tone="added"
-          />
-          <SummaryStat
-            label={t('changes.linesRemoved')}
-            value={String(diff.summary.removedLines)}
-            emphasized={diff.summary.removedLines > 0}
-            tone="removed"
-          />
+          {!diff.tooLarge && (
+            <>
+              <SummaryStat
+                label={t('changes.linesAdded')}
+                value={String(diff.summary.addedLines)}
+                emphasized={diff.summary.addedLines > 0}
+                tone="added"
+              />
+              <SummaryStat
+                label={t('changes.linesRemoved')}
+                value={String(diff.summary.removedLines)}
+                emphasized={diff.summary.removedLines > 0}
+                tone="removed"
+              />
+            </>
+          )}
           <SummaryStat
             label={t('changes.assetsChanged')}
             value={String(comparison.assetChanges.length)}
@@ -145,11 +260,17 @@ export function ChangesPanel({
         <div className="page-history__section-heading">
           {t('changes.diffHeading')}{' '}
           <span className="page-history__section-heading-note">
-            {t('changes.diffNote')}
+            {t(
+              mode === 'previous'
+                ? 'changes.previousDiffNote'
+                : 'changes.diffNote',
+            )}
           </span>
         </div>
-        <DiffView comparison={comparison} diff={diff} />
+        <DiffView comparison={comparison} diff={diff} mode={mode} />
       </section>
+
+      <MetadataChanges comparison={comparison} />
 
       {comparison.assetChanges.length > 0 ? (
         <details className="page-history__asset-details">
@@ -257,7 +378,7 @@ function HistoryAssetItem({
   pageId: string
   revisionId: string
 }) {
-  const { t } = useTranslation('history')
+  const { t, i18n } = useTranslation('history')
   const assetUrl = withBasePath(
     buildRevisionAssetUrl(pageId, revisionId, asset.name),
   )
@@ -284,7 +405,11 @@ function HistoryAssetItem({
           <span className="asset-item__filename">{baseName}</span>
           <span className="page-history__asset-copy-meta">
             {asset.mimeType || t('assetsPanel.octetStream')} ·{' '}
-            {Intl.NumberFormat().format(asset.sizeBytes)} bytes
+            {new Intl.NumberFormat(i18n.language, {
+              style: 'unit',
+              unit: 'byte',
+              unitDisplay: 'short',
+            }).format(asset.sizeBytes)}
           </span>
         </div>
       </div>

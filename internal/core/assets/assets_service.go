@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	DefaultMaxUploadSizeBytes int64 = 50 * 1024 * 1024
+	DefaultMaxUploadSizeBytes int64 = 0
 	errInvalidAssetName             = "Invalid asset name"
 	errInvalidAssetNameFmt          = "invalid asset name %s"
 	errAssetNotFound                = "Asset not found"

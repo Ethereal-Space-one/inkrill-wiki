@@ -27,6 +27,7 @@ import {
   SortPagesDialog,
   UnsavedChangesDialog,
   UserFormDialog,
+  VideoPreviewDialog,
   WikiLinkDisambiguationDialog,
 } from './lazy-dialogs'
 
@@ -78,6 +79,7 @@ export const DIALOG_API_KEY_FORM = 'api-key-form'
 export const DIALOG_DELETE_API_KEY_CONFIRMATION = 'delete-api-key-confirmation'
 export const DIALOG_UNSAVED_CHANGES = 'unsaved-changes'
 export const DIALOG_IMAGE_PREVIEW = 'image-preview'
+export const DIALOG_VIDEO_PREVIEW = 'video-preview'
 export const DIALOG_PAGE_QUICK_SWITCHER = 'page-quick-switcher'
 export const DIALOG_PAGE_REFACTOR_CONFIRMATION = 'page-refactor-confirmation'
 export const DIALOG_PAGE_PERMALINK = 'page-permalink'
@@ -137,6 +139,7 @@ registerDialog(DIALOG_DELETE_API_KEY_CONFIRMATION, DeleteApiKeyDialog)
 registerDialog(DIALOG_UNSAVED_CHANGES, UnsavedChangesDialog)
 
 registerDialog(DIALOG_IMAGE_PREVIEW, ImagePreviewDialog)
+registerDialog(DIALOG_VIDEO_PREVIEW, VideoPreviewDialog)
 
 registerDialog(DIALOG_PAGE_QUICK_SWITCHER, PageQuickSwitcherDialog, {
   withoutProps: true,

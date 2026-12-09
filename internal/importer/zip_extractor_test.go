@@ -119,7 +119,7 @@ func TestZipExtractor_ExtractToDirWithLimits_RejectsEntryLargerThanPerFileLimit(
 	}
 
 	extractor := NewZipExtractor()
-	ws, err := extractor.extractToDirWithLimits(zipPath, t.TempDir(), limits)
+	ws, err := extractor.extractToDirWithLimits(zipPath, t.TempDir(), limits, 0)
 	if ws != nil {
 		defer func() { _ = ws.Cleanup() }()
 	}
@@ -142,7 +142,7 @@ func TestZipExtractor_ExtractToDirWithLimits_RejectsManyFilesSummingPastCumulati
 	}
 
 	extractor := NewZipExtractor()
-	ws, err := extractor.extractToDirWithLimits(zipPath, t.TempDir(), limits)
+	ws, err := extractor.extractToDirWithLimits(zipPath, t.TempDir(), limits, 0)
 	if ws != nil {
 		defer func() { _ = ws.Cleanup() }()
 	}
@@ -163,7 +163,7 @@ func TestZipExtractor_ExtractToDirWithLimits_RejectsHighDecompressionRatio(t *te
 	}
 
 	extractor := NewZipExtractor()
-	ws, err := extractor.extractToDirWithLimits(zipPath, t.TempDir(), limits)
+	ws, err := extractor.extractToDirWithLimits(zipPath, t.TempDir(), limits, 0)
 	if ws != nil {
 		defer func() { _ = ws.Cleanup() }()
 	}
@@ -184,7 +184,7 @@ func TestZipExtractor_ExtractToDirWithLimits_AllowsLowRatioContentUnderFloor(t *
 	}
 
 	extractor := NewZipExtractor()
-	ws, err := extractor.extractToDirWithLimits(zipPath, t.TempDir(), limits)
+	ws, err := extractor.extractToDirWithLimits(zipPath, t.TempDir(), limits, 0)
 	if err != nil {
 		t.Fatalf("expected success for small under-floor content, got: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestZipExtractor_ExtractToDirWithLimits_RejectsTooManyEntriesBeforeExtracti
 	limits.MaxEntries = 10
 	baseDir := t.TempDir()
 
-	ws, err := NewZipExtractor().extractToDirWithLimits(zipPath, baseDir, limits)
+	ws, err := NewZipExtractor().extractToDirWithLimits(zipPath, baseDir, limits, 0)
 	if ws != nil {
 		defer func() { _ = ws.Cleanup() }()
 	}
@@ -284,7 +284,7 @@ func TestZipExtractor_EntryCapBoundaries(t *testing.T) {
 			} else {
 				limits := shared.DefaultZipExtractionLimits
 				limits.MaxEntries = tt.maxEntries
-				ws, err = NewZipExtractor().extractToDirWithLimits(zipPath, baseDir, limits)
+				ws, err = NewZipExtractor().extractToDirWithLimits(zipPath, baseDir, limits, 0)
 			}
 			if ws != nil {
 				defer func() { _ = ws.Cleanup() }()

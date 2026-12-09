@@ -1,6 +1,8 @@
 import { useDebounce } from '@/lib/useDebounce'
 import { useIsMobile } from '@/lib/useIsMobile'
-import { historyField, redo, undo } from '@codemirror/commands'
+import { isolateHistory, redoDepth, undoDepth } from '@codemirror/commands'
+import { completionStatus } from '@codemirror/autocomplete'
+import { closeSearchPanel, searchPanelOpen } from '@codemirror/search'
 import { EditorView } from '@codemirror/view'
 import { Code2, Eye } from 'lucide-react'
 import {
@@ -9,6 +11,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -17,7 +20,12 @@ import MarkdownPreview from '../preview/MarkdownPreview'
 import MarkdownCodeEditor from './MarkdownCodeEditor'
 import MarkdownToolbar from './MarkdownToolbar'
 import {
+  getSourceLinkText,
+  hasMarkdownBlock,
+  insertCodeBlock,
   insertHeadingAtStart,
+  insertMarkdownBlock,
+  insertSourceLink,
   insertWrappedText,
   replaceFilenameInText,
 } from './editorCommands'
@@ -35,16 +43,21 @@ import {
 } from './useSplitPaneResize'
 import { htmlToMarkdown } from './htmlToMarkdown'
 import { uploadInlineDataUriImages } from './pasteImageUpload'
+import type {
+  DocumentEditorHandle,
+  DocumentEditorProps,
+} from './documentEditor'
+import { captureMarkdownHistory, moveMarkdownHistory } from './markdownHistory'
 
-export type MarkdownEditorRef = {
+export type MarkdownEditorRef = DocumentEditorHandle & {
   insertAtCursor: (text: string) => void
+  insertBlock: (text: string) => void
+  insertCodeBlock: () => void
   getMarkdown: () => string
-  insertWrappedText: (before: string, after?: string) => void
-  insertHeading: (level: 1 | 2 | 3) => void
+  insertWrappedText: (before: string) => void
   replaceSelection: (text: string) => void
   replaceFilenameInMarkdown?: (before: string, after: string) => void
   editorViewRef: React.RefObject<EditorView | null>
-  focus: () => void
   undo: () => void
   redo: () => void
   canUndo: () => boolean
@@ -57,16 +70,18 @@ type Props = {
   initialValue?: string
   onChange: (newValue: string) => void
   pageId: string
+  historyBridge?: DocumentEditorProps['historyBridge']
 }
 
 const MarkdownEditor = (
-  { initialValue = '', onChange, pageId }: Props,
+  { initialValue = '', onChange, pageId, historyBridge }: Props,
   ref: React.ForwardedRef<MarkdownEditorRef>,
 ) => {
   const { t } = useTranslation('editor')
 
   const path = usePageEditorStore((s) => s.page?.path)
   const editorViewRef = useRef<EditorView | null>(null)
+  const toolbarEditorRef = useRef<MarkdownEditorRef>(null)
   const [assetVersion, setAssetVersion] = useState(() => Date.now()) // Initial version based on current timestamp
 
   const [markdown, setMarkdown] = useState(initialValue)
@@ -138,6 +153,7 @@ const MarkdownEditor = (
     const startView = editorViewRef.current
     if (!startView) return
     let md: string | null = null
+    let convertedHtml = false
     try {
       if (typeof navigator.clipboard.read === 'function') {
         const items = await navigator.clipboard.read()
@@ -145,6 +161,7 @@ const MarkdownEditor = (
           if (item.types.includes('text/html')) {
             const blob = await item.getType('text/html')
             md = htmlToMarkdown(await blob.text()) || null
+            convertedHtml = md !== null
             break
           }
         }
@@ -180,11 +197,18 @@ const MarkdownEditor = (
     // live view the paste was initiated on.
     const view = editorViewRef.current
     if (!view || view !== startView) return
-    const sel = view.state.selection.main
-    view.dispatch({
-      changes: { from: sel.from, to: sel.to, insert: md },
-      selection: { anchor: sel.from + md.length },
-    })
+    if (convertedHtml && hasMarkdownBlock(md)) {
+      insertMarkdownBlock(view, md.replace(/^\n+|\n+$/g, ''), {
+        replaceSelection: true,
+      })
+    } else {
+      const sel = view.state.selection.main
+      view.dispatch({
+        changes: { from: sel.from, to: sel.to, insert: md },
+        selection: { anchor: sel.from + md.length },
+        annotations: isolateHistory.of('full'),
+      })
+    }
     syncFromView(view)
     view.focus()
   }, [maxAssetUploadSizeBytes, pageId, syncFromView, t])
@@ -210,112 +234,179 @@ const MarkdownEditor = (
     view.dispatch({
       changes: { from: sel.from, to: sel.to, insert: text },
       selection: { anchor: sel.from + text.length },
+      annotations: isolateHistory.of('full'),
     })
     syncFromView(view)
     view.focus()
   }, [syncFromView, t])
 
-  useImperativeHandle(ref, () => ({
-    insertAtCursor: (text: string) => {
+  const insertSource = useCallback(
+    (text: string, replaceSelection: boolean) => {
       const view = editorViewRef.current
-      if (!view) return
-      const { from } = view.state.selection.main
-      view.dispatch({
-        changes: { from, insert: text },
-        selection: { anchor: from + text.length },
-      })
-      syncFromView(view)
-      editorViewRef.current?.focus()
-    },
-    insertWrappedText: (before: string, after = before) => {
-      const view = editorViewRef.current
-      if (!view) return
-      insertWrappedText(view, before, after)
-      syncFromView(view)
-      editorViewRef.current?.focus()
-    },
-    replaceSelection: (text: string) => {
-      const view = editorViewRef.current
-      if (!view) return
+      if (!view || view.state.readOnly) return false
       const { from, to } = view.state.selection.main
       view.dispatch({
-        changes: { from, to, insert: text },
+        changes: { from, to: replaceSelection ? to : from, insert: text },
         selection: { anchor: from + text.length },
+        annotations: isolateHistory.of('full'),
       })
       syncFromView(view)
-      editorViewRef.current?.focus()
+      view.focus()
+      return true
     },
-    insertHeading: (level: 1 | 2 | 3) => {
-      const view = editorViewRef.current
-      if (!view) return
-      insertHeadingAtStart(view, level)
-      syncFromView(view)
-      editorViewRef.current?.focus()
-    },
-    replaceFilenameInMarkdown: (before: string, after: string) => {
-      const view = editorViewRef.current
-      if (!view) return
-      const docText = view.state.doc.toString()
+    [syncFromView],
+  )
 
-      const updatedText = replaceFilenameInText(docText, before, after)
+  const handle = useMemo<MarkdownEditorRef>(
+    () => ({
+      insertAtCursor: (text) => {
+        insertSource(text, false)
+      },
+      insertBlock: (text) => {
+        const view = editorViewRef.current
+        if (!view) return
+        insertMarkdownBlock(view, text)
+        syncFromView(view)
+      },
+      insertCodeBlock: () => {
+        const view = editorViewRef.current
+        if (!view) return
+        insertCodeBlock(view)
+        syncFromView(view)
+      },
+      insertMarkdown: (text) => insertSource(text, true),
+      insertLink: (text, href) => {
+        const view = editorViewRef.current
+        if (!view || !insertSourceLink(view, text, href)) return false
+        syncFromView(view)
+        return true
+      },
+      getSelectedText: () => {
+        const view = editorViewRef.current
+        return view ? getSourceLinkText(view.state) : ''
+      },
+      formatInline: (format) => {
+        const view = editorViewRef.current
+        if (!view) return
+        const markup = { bold: '**', italic: '*', inlineCode: '`' }[format]
+        insertWrappedText(view, markup)
+        syncFromView(view)
+        view.focus()
+      },
+      isFocused: () =>
+        Boolean(
+          editorViewRef.current?.hasFocus ||
+          editorViewRef.current?.dom.contains(document.activeElement),
+        ),
+      isComposing: () => Boolean(editorViewRef.current?.composing),
+      dismissEscape: () => {
+        const view = editorViewRef.current
+        if (!view) return false
+        if (view.composing || completionStatus(view.state) !== null) return true
+        return searchPanelOpen(view.state) && closeSearchPanel(view)
+      },
+      selectSourceRange: (from, to) => {
+        const view = editorViewRef.current
+        if (!view) return
+        const size = view.state.doc.length
+        const offset = (position: number) =>
+          Math.min(
+            initialValue.slice(0, position).replaceAll('\r\n', '\n').length,
+            size,
+          )
+        view.dispatch({
+          selection: { anchor: offset(from), head: offset(to) },
+          scrollIntoView: true,
+        })
+        view.focus()
+      },
+      insertWrappedText: (before: string) => {
+        const view = editorViewRef.current
+        if (!view) return
+        insertWrappedText(view, before)
+        syncFromView(view)
+        editorViewRef.current?.focus()
+      },
+      replaceSelection: (text) => {
+        insertSource(text, true)
+      },
+      insertHeading: (level: 1 | 2 | 3) => {
+        const view = editorViewRef.current
+        if (!view) return
+        insertHeadingAtStart(view, level)
+        syncFromView(view)
+        editorViewRef.current?.focus()
+      },
+      replaceFilenameInMarkdown: (before: string, after: string) => {
+        const view = editorViewRef.current
+        if (!view) return
+        const docText = view.state.doc.toString()
 
-      // Replace the entire document content
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: updatedText },
-      })
+        const updatedText = replaceFilenameInText(docText, before, after)
 
-      setMarkdown(updatedText)
-      onChange(updatedText)
-    },
-    editorViewRef: editorViewRef,
-    getMarkdown: () => editorViewRef.current?.state.doc.toString() || '',
-    focus: () => editorViewRef.current?.focus(),
-    canUndo: () => {
-      const view = editorViewRef.current
-      if (!view) return false
-      const hist = view.state.field(historyField, false) as
-        | {
-            done: unknown[]
-            undone: unknown[]
-          }
-        | undefined
+        if (updatedText === docText) return
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: updatedText },
+          annotations: isolateHistory.of('full'),
+        })
 
-      if (!hist || typeof hist !== 'object') return false
-      // Not sure why this is > 1, but it seems to work
-      // It might be because the initial state counts as a change
-      // or because the first change is always recorded in the history
-
-      return hist?.done?.length > 1
-    },
-    canRedo: () => {
-      const view = editorViewRef.current
-      if (!view) return false
-      const hist = view.state.field(historyField, false) as
-        | {
-            done: unknown[]
-            undone: unknown[]
-          }
-        | undefined
-
-      if (!hist || typeof hist !== 'object') return false
-
-      return hist?.undone?.length > 0
-    },
-    undo: () => {
-      const view = editorViewRef.current
-      if (view) {
-        undo(view)
-      }
-    },
-    redo: () => {
-      const view = editorViewRef.current
-      if (view) {
-        redo(view)
-      }
-    },
-    pasteRich,
-    pastePlain,
-  }))
+        setMarkdown(updatedText)
+        onChange(updatedText)
+      },
+      editorViewRef: editorViewRef,
+      getMarkdown: () => editorViewRef.current?.state.doc.toString() || '',
+      focus: () => editorViewRef.current?.focus(),
+      moveHistory: (direction) => {
+        const view = editorViewRef.current
+        return !!view && moveMarkdownHistory(view, direction, historyBridge)
+      },
+      captureHistory: () => {
+        const view = editorViewRef.current
+        return view ? captureMarkdownHistory(view.state) : {}
+      },
+      canUndo: () => {
+        const view = editorViewRef.current
+        return (
+          !!view &&
+          !view.composing &&
+          (undoDepth(view.state) > 0 ||
+            (historyBridge?.canRestore('undo') ?? false))
+        )
+      },
+      canRedo: () => {
+        const view = editorViewRef.current
+        return (
+          !!view &&
+          !view.composing &&
+          (redoDepth(view.state) > 0 ||
+            (historyBridge?.canRestore('redo') ?? false))
+        )
+      },
+      undo: () => {
+        const view = editorViewRef.current
+        if (view && moveMarkdownHistory(view, 'undo', historyBridge))
+          view.focus()
+      },
+      redo: () => {
+        const view = editorViewRef.current
+        if (view && moveMarkdownHistory(view, 'redo', historyBridge))
+          view.focus()
+      },
+      pasteRich,
+      pastePlain,
+    }),
+    [
+      historyBridge,
+      initialValue,
+      insertSource,
+      onChange,
+      pastePlain,
+      pasteRich,
+      syncFromView,
+    ],
+  )
+  useImperativeHandle(toolbarEditorRef, () => handle, [handle])
+  useImperativeHandle(ref, () => handle, [handle])
 
   const onAssetVersionChange = useCallback(
     (version: number) => {
@@ -330,7 +421,7 @@ const MarkdownEditor = (
   const renderToolbar = useCallback((): JSX.Element => {
     return (
       <MarkdownToolbar
-        editorRef={ref as React.RefObject<MarkdownEditorRef>}
+        editorRef={toolbarEditorRef}
         pageId={pageId}
         onTogglePreview={togglePreview}
         onTogglePreviewLayout={togglePreviewLayout}
@@ -342,7 +433,6 @@ const MarkdownEditor = (
   }, [
     onAssetVersionChange,
     pageId,
-    ref,
     showPreview,
     previewStacked,
     togglePreview,
@@ -357,6 +447,7 @@ const MarkdownEditor = (
           <MarkdownCodeEditor
             initialValue={markdown}
             resetKey={pageId}
+            historyBridge={historyBridge}
             onChange={handleEditorChange}
             onCursorLineChange={onCursorLineChange}
             editorViewRef={editorViewRef}
@@ -369,6 +460,7 @@ const MarkdownEditor = (
     },
     [
       handleEditorChange,
+      historyBridge,
       markdown,
       pageId,
       pasteRich,

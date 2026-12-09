@@ -46,7 +46,10 @@ export async function uploadInlineDataUriImages(
         result = result.replace(fullMatch, alt)
         continue
       }
-      if (estimateBase64DecodedSize(base64) > maxAssetUploadSizeBytes) {
+      if (
+        maxAssetUploadSizeBytes > 0 &&
+        estimateBase64DecodedSize(base64) > maxAssetUploadSizeBytes
+      ) {
         result = result.replace(fullMatch, alt)
         continue
       }
@@ -56,7 +59,7 @@ export async function uploadInlineDataUriImages(
         base64,
         `pasted-image-${Date.now()}-${index}.${ext}`,
       )
-      if (file.size > maxAssetUploadSizeBytes) {
+      if (maxAssetUploadSizeBytes > 0 && file.size > maxAssetUploadSizeBytes) {
         result = result.replace(fullMatch, alt)
         continue
       }

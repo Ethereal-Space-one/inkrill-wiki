@@ -1784,3 +1784,27 @@ func TestNodeStore_CreatePage_PassesThroughNonIgnoredPath(t *testing.T) {
 		t.Fatalf("expected readme.md to exist: %v", statErr)
 	}
 }
+
+func TestNodeStore_UpsertContentAndMetadata_TagsPreserveNestedProperties(t *testing.T) {
+	tmp := t.TempDir()
+	store := NewNodeStore(tmp, NewSlugService(nil))
+	root := &PageNode{ID: "root", Slug: "root", Kind: NodeKindSection}
+	page := &PageNode{ID: "p1", Slug: "p", Title: "Page", Kind: NodeKindPage, Parent: root}
+	file := filepath.Join(tmp, "root", "p.md")
+	mustWriteFile(t, file, "---\norigin:\n  ref: handbook\n  verified: true\ntags: [guide]\n---\nBody\n", 0o644)
+	if err := store.UpsertContentAndMetadata(page, "Edited body", []string{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	frontmatter, body, has, err := markdown.ParseFrontmatter(string(mustRead(t, file)))
+	if err != nil || !has || strings.TrimSpace(body) != "Edited body" {
+		t.Fatalf("page content: %q, %v", body, err)
+	}
+	props, ok := frontmatter.ExtraFields["origin"].(map[string]interface{})
+	if !ok || props["ref"] != "handbook" || props["verified"] != true {
+		t.Fatalf("nested properties: %#v", frontmatter.ExtraFields)
+	}
+	tags, ok := frontmatter.ExtraFields["tags"].([]interface{})
+	if !ok || len(tags) != 0 {
+		t.Fatalf("cleared tags: %#v", frontmatter.ExtraFields["tags"])
+	}
+}

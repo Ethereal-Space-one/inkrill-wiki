@@ -171,9 +171,13 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
       const titleChanged = page.title !== title
       const slugChanged = page.slug !== slug
       const enableLinkRefactor = useConfigStore.getState().enableLinkRefactor
-      const frontmatterChanged =
-        tagsChanged(tags, page.tags ?? []) ||
-        propertiesChanged(frontmatterFields, page.properties ?? {})
+      const editedTags = tagsChanged(tags, page.tags ?? []) ? tags : undefined
+      const editedProperties = propertiesChanged(
+        frontmatterFields,
+        page.properties ?? {},
+      )
+        ? properties
+        : undefined
 
       let updatedPage: Page | null = null
 
@@ -199,15 +203,18 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
           rewriteLinks,
         })
 
-        if (updatedPage && frontmatterChanged) {
+        if (
+          updatedPage &&
+          (editedTags !== undefined || editedProperties !== undefined)
+        ) {
           updatedPage = await updatePage(
             updatedPage.id,
             updatedPage.version,
             title,
             slug,
             content,
-            tags,
-            properties,
+            editedTags,
+            editedProperties,
           )
         }
       } else {
@@ -217,8 +224,8 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
           title,
           slug,
           content,
-          tags,
-          properties,
+          editedTags,
+          editedProperties,
         )
       }
 

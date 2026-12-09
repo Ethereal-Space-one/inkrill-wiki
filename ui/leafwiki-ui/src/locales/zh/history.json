@@ -24,14 +24,16 @@
   },
   "restoreDialog": {
     "title": "恢复此版本？",
-    "description": "这会恢复该版本的内容、标题和附件。当前路径与位置保持不变。",
+    "description": "将恢复内容、标题、附件和该版本中记录的标签及属性。页面路径与位置保持不变。",
     "cancel": "取消",
     "confirm": "恢复版本",
     "restoredTitleLabel": "恢复后的标题：",
     "slugNote": "此版本使用路径 <mono>{{revisionSlug}}</mono>，当前路径 <mono>{{currentSlug}}</mono> 保持不变。"
   },
   "diff": {
-    "noTextDifference": "此版本与当前版本无文本差异。"
+    "noTextDifference": "此版本与当前版本无文本差异。",
+    "noPreviousTextDifference": "此版本与上一保留版本无文本差异。",
+    "tooLarge": "变更范围过大，无法在此显示逐行差异。可切到原始文本查看版本内容。"
   },
   "changes": {
     "summaryHeading": "变更摘要",
@@ -43,7 +45,11 @@
     "assetsDetails": "附件（{{count}}）",
     "assetAdded": "新增 {{count}}",
     "assetReplaced": "替换 {{count}}",
-    "assetRemoved": "移除 {{count}}"
+    "assetRemoved": "移除 {{count}}",
+    "compareLabel": "比较范围",
+    "comparePrevious": "与上一版本比较",
+    "compareCurrent": "与当前版本比较",
+    "previousDiffNote": "以上一保留版本为基准"
   },
   "rawText": {
     "heading": "原始文本",
@@ -74,7 +80,8 @@
     "noChangesFromCurrent": "与当前版本无差异。",
     "noComparisonData": "无可用比较数据。",
     "noRawText": "无可用原始文本。",
-    "noAssetData": "无可用附件数据。"
+    "noAssetData": "无可用附件数据。",
+    "noPreviousRevision": "这是最早保留的版本，没有更早版本可供比较。"
   },
   "list": {
     "loading": "正在加载历史…",
@@ -93,7 +100,12 @@
     "restore": "恢复",
     "titleLabel": "标题",
     "slugLabel": "路径",
-    "emptyValue": "（空）"
+    "emptyValue": "（空）",
+    "kindLabel": "类型",
+    "kinds": {
+      "page": "页面",
+      "section": "分区"
+    }
   },
   "chips": {
     "revisionSlug": "版本路径：{{slug}}",
@@ -106,5 +118,10 @@
   "toasts": {
     "restoreSuccess": "版本已恢复",
     "restoreErrorFallback": "恢复版本失败"
+  },
+  "metadata": {
+    "heading": "标签和属性",
+    "tags": "标签",
+    "unavailable": "这一组版本中有历史记录未保存标签和属性。"
   }
 }

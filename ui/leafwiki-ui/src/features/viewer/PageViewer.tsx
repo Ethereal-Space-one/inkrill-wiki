@@ -9,7 +9,8 @@ import {
   DIALOG_DELETE_PAGE_CONFIRMATION,
   DIALOG_PAGE_PERMALINK,
 } from '@/lib/registries'
-import { buildHistoryUrl } from '@/lib/routePath'
+import { buildHistoryUrl, buildViewUrl } from '@/lib/routePath'
+import type { Page } from '@/lib/api/pages'
 import { FavoriteToggleButton } from '@/features/favorites/FavoriteToggleButton'
 import { getPageAttachments, type PageAttachment } from '@/lib/api/assets'
 import { hiddenPanelSectionIds } from '@/lib/panelSections'
@@ -29,7 +30,15 @@ import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { useSessionStore } from '@/stores/session'
 import { useTocPanelStore } from '@/stores/tocPanel'
 import { useTreeStore } from '@/stores/tree'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { createPortal } from 'react-dom'
@@ -56,6 +65,8 @@ import { useSetPageTitle } from './useSetPageTitle'
 import { useToolbarActions } from './useToolbarActions'
 import { useViewerStore } from './viewer'
 
+const PageHistoryDrawer = lazy(() => import('../history/PageHistoryDrawer'))
+
 function displayUser(label?: { username: string }) {
   return label?.username || null
 }
@@ -80,6 +91,47 @@ export default function PageViewer() {
     page ? (s.byId[page.id]?.pinned ?? false) : false,
   )
   const isLoggedIn = useSessionStore((s) => s.user !== null)
+  const authDisabled = useConfigStore((s) => s.authDisabled)
+  const enableRevision = useConfigStore((s) => s.enableRevision)
+  const canOpenHistory = enableRevision && (isLoggedIn || authDisabled)
+  const [historyVisit, setHistoryVisit] = useState<{
+    visit: string
+    pageId: string
+  } | null>(null)
+  const historyOpener = useRef<HTMLElement | null>(null)
+  const visit = getNavigationVisitKey(location)
+  const historyPageId = page?.id
+  const historyOpen =
+    canOpenHistory &&
+    !!historyPageId &&
+    visit === historyVisit?.visit &&
+    historyPageId === historyVisit.pageId
+  const openHistory = useCallback(() => {
+    if (!historyPageId || loading) return
+    historyOpener.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    setHistoryVisit({ visit, pageId: historyPageId })
+  }, [historyPageId, loading, visit])
+  const closeHistory = useCallback(() => {
+    setHistoryVisit(null)
+    const opener = historyOpener.current
+    requestAnimationFrame(() => {
+      if (opener?.isConnected) opener.focus()
+    })
+  }, [])
+  const onHistoryRestore = useCallback(
+    (restored: Page) => {
+      if (page && restored.path !== page.path) {
+        navigate(buildViewUrl(restored.path), {
+          replace: true,
+          state: createNavigationVisitState(),
+        })
+      }
+    },
+    [navigate, page],
+  )
 
   const actions = {
     pageKind: page?.kind,
@@ -124,7 +176,7 @@ export default function PageViewer() {
     }, [page, isPinned, setPinnedLocally, t]),
   }
 
-  useScrollRestoration(getNavigationVisitKey(location), loading)
+  useScrollRestoration(visit, loading)
   useScrollToHeadline({ content: page?.content || '', isLoading: loading })
   useScrollToSearchQuery({ content: page?.content || '', isLoading: loading })
   useToolbarActions(actions)
@@ -176,7 +228,7 @@ export default function PageViewer() {
     return () => {
       cancelled = true
     }
-  }, [page?.id])
+  }, [page?.id, page?.version])
 
   const alwaysShowToc = useConfigStore((s) => s.pageDisplay.alwaysShowToc)
   // Set on the subheader, metadata bar and viewer alike: the first two are
@@ -202,13 +254,15 @@ export default function PageViewer() {
         [
           headingsSection,
           highlightsSection,
-          buildAttachmentsSection(attachments),
+          buildAttachmentsSection(attachments, openDialog),
         ],
         hiddenPanelSectionIds(pageDisplay),
       ),
-    [headingsSection, highlightsSection, attachments, pageDisplay],
+    [headingsSection, highlightsSection, attachments, openDialog, pageDisplay],
   )
-  const showRightPane = visiblePanelSections(panelSections).length > 0
+  const showRightPane =
+    canOpenHistory || visiblePanelSections(panelSections).length > 0
+  const historyAction = canOpenHistory && !loading ? openHistory : undefined
 
   const toggleTocCollapsed = useTocPanelStore((state) => state.toggleCollapsed)
   const tocCollapsed = useTocPanelStore((state) => state.collapsed)
@@ -273,7 +327,11 @@ export default function PageViewer() {
               </div>
               {showRightPane && (
                 <div className="page-viewer__toc-button">
-                  <TocDropdownButton sections={panelSections} />
+                  <TocDropdownButton
+                    sections={panelSections}
+                    onOpenHistory={historyAction}
+                    historyOpen={historyOpen}
+                  />
                 </div>
               )}
             </div>
@@ -284,13 +342,30 @@ export default function PageViewer() {
 
   const tocPane =
     showRightPane && page && !error && tocPaneRoot
-      ? createPortal(<TocSidePanel sections={panelSections} />, tocPaneRoot)
+      ? createPortal(
+          <TocSidePanel
+            sections={panelSections}
+            onOpenHistory={historyAction}
+            historyOpen={historyOpen}
+          />,
+          tocPaneRoot,
+        )
       : null
 
   return (
     <>
       {subheader}
       {tocPane}
+      {page && !error && historyOpen && (
+        <Suspense fallback={null}>
+          <PageHistoryDrawer
+            key={page.id}
+            page={page}
+            onClose={closeHistory}
+            onRestored={onHistoryRestore}
+          />
+        </Suspense>
+      )}
       {page && !error && (
         <div
           className="page-viewer__metadata-bar hidden sm:block print:hidden"

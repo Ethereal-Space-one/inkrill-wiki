@@ -236,6 +236,7 @@ func baseConfig(opts httpinternal.RouterOptions) gin.H {
 		"avatarAllowedExts":        coreavatar.AllowedExts(),
 		"enableRevision":           opts.EnableRevision,
 		"enableLinkRefactor":       opts.EnableLinkRefactor,
+		"enableVisualEditor":       opts.EnableVisualEditor,
 		"enableApiKeyManagement":   opts.EnableAPIKeyManagement,
 		"gitBackupEnabled":         opts.GitBackupEnabled,
 		"gitBackupEnvManaged":      opts.GitBackupEnvManaged,

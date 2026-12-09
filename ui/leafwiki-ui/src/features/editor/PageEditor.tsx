@@ -1,16 +1,26 @@
 import Page404 from '@/components/Page404'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { mapApiError, asApiLocalizedError } from '@/lib/api/errors'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { buildBrowserEditUrl } from '@/lib/routePath'
-import { DIALOG_LINK_INSERT } from '@/lib/registries'
+import { DIALOG_ASSET_MANAGER, DIALOG_LINK_INSERT } from '@/lib/registries'
 import { getWikiTargetRoutePath } from '@/lib/wikiPath'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
-import { useCallback, useEffect, useRef } from 'react'
+import { useEditorStore } from '@/stores/editor'
+import { useSessionStore } from '@/stores/session'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import MarkdownEditor, { MarkdownEditorRef } from './MarkdownEditor'
+import type { DocumentEditorHandle, EditorAssetKind } from './documentEditor'
+import { EditorModeSurface } from './EditorModeSurface'
+import { DocumentHistory, type DocumentHistoryBridge } from './documentHistory'
+import {
+  markdownEditorMode,
+  sourceEditorMode,
+  useEditorModes,
+} from './editorModes'
 import { PageFrontmatterPanel } from './PageFrontmatterPanel'
 import { usePageEditorStore } from './pageEditorStore'
 import { isDirtyState } from './pageEditorStore'
@@ -18,13 +28,30 @@ import { useAutoSave } from './useAutoSave'
 import useNavigationGuard from './useNavigationGuard'
 import { useToolbarActions } from './useToolbarActions'
 
+type EditorVisit = { pathname: string; userId: string }
+type SourceSelection = EditorVisit & { from: number; to: number }
+
 export default function PageEditor() {
   const { t } = useTranslation('editor')
   const { '*': path } = useParams()
 
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const editorRef = useRef<MarkdownEditorRef>(null)
+  const editorRef = useRef<DocumentEditorHandle>(null)
+  const focusOnConnect = useRef(false)
+  const [historyRevision, setHistoryRevision] = useState(0)
+  const sourceSelection = useRef<SourceSelection | null>(null)
+  const [sourceVisit, setSourceVisit] = useState<EditorVisit | null>(null)
+  const isRenamingAsset = useRef(false)
+  const modes = useEditorModes()
+  const userId = useSessionStore((state) => state.user?.id ?? 'local')
+  const preferredMode = useEditorStore((state) => state.modeByUser[userId])
+  const rememberMode = useEditorStore((state) => state.rememberMode)
+  const editingSourceTemporarily =
+    sourceVisit?.pathname === pathname && sourceVisit.userId === userId
+  const mode = editingSourceTemporarily
+    ? sourceEditorMode
+    : (modes.find(({ id }) => id === preferredMode) ?? sourceEditorMode)
   const skipNavigationGuardRef = useRef(false)
   const openDialog = useDialogsStore((s) => s.openDialog)
   const reloadTree = useTreeStore((s) => s.reloadTree)
@@ -46,6 +73,44 @@ export default function PageEditor() {
   const openNode = useTreeStore((s) => s.openNode)
   const dirty = usePageEditorStore(isDirtyState)
 
+  // The original loaded page, unlike its saved version, identifies this visit.
+  const historyVisit = useMemo(
+    () => ({
+      page: initialPage,
+      user: userId,
+      timeline: new DocumentHistory(),
+    }),
+    [initialPage, userId],
+  )
+  const documentHistory = historyVisit.timeline
+  const historyBridge = useMemo<DocumentHistoryBridge>(
+    () => ({
+      canRestore: (direction) => documentHistory.canRestore(direction),
+      clearRedo: () => documentHistory.clearRedo(),
+      restore(direction) {
+        const state = usePageEditorStore.getState()
+        if (
+          state.initialPage !== historyVisit.page ||
+          (useSessionStore.getState().user?.id ?? 'local') !==
+            historyVisit.user ||
+          editorRef.current?.isComposing?.()
+        )
+          return false
+        const next = documentHistory.restore(
+          direction,
+          state.content,
+          editorRef.current?.captureHistory?.(),
+        )
+        if (next === undefined) return false
+        focusOnConnect.current = true
+        setContent(next)
+        setHistoryRevision((revision) => revision + 1)
+        return true
+      },
+    }),
+    [documentHistory, historyVisit.page, historyVisit.user, setContent],
+  )
+
   // Auto-save hook — must be called unconditionally
   useAutoSave()
 
@@ -62,6 +127,11 @@ export default function PageEditor() {
     if (!path) return
     loadPageData(path)
   }, [path, loadPageData])
+
+  useEffect(() => {
+    setSourceVisit(null)
+    sourceSelection.current = null
+  }, [pathname, userId])
 
   // Open node
   useEffect(() => {
@@ -82,6 +152,7 @@ export default function PageEditor() {
 
   // callbacks to save / close
   const handleSave = useCallback(() => {
+    if (editorRef.current?.isComposing?.()) return
     savePage()
       .then(async (page) => {
         if (page) {
@@ -164,34 +235,104 @@ export default function PageEditor() {
   }, [navigate])
 
   const openLinkDialog = useCallback(() => {
-    const view = editorRef.current?.editorViewRef.current
-    const selectedText = view
-      ? view.state.doc.sliceString(
-          view.state.selection.main.from,
-          view.state.selection.main.to,
-        )
-      : ''
-    openDialog(DIALOG_LINK_INSERT, { editorRef, selectedText })
-  }, [editorRef, openDialog])
+    const origin = editorRef.current
+    if (!origin) return
+    openDialog(DIALOG_LINK_INSERT, {
+      selectedText: origin.getSelectedText(),
+      onInsertLink: (text: string, href: string) => {
+        if (editorRef.current === origin) origin.insertLink(text, href)
+      },
+      onCloseFocus: () => {
+        if (editorRef.current === origin) origin.focus()
+      },
+    })
+  }, [openDialog])
+
+  const openAssetPicker = useCallback(
+    (kind: EditorAssetKind) => {
+      const origin = editorRef.current
+      if (!initialPage || !origin) return
+      openDialog(DIALOG_ASSET_MANAGER, {
+        pageId: initialPage.id,
+        mode: kind,
+        isRenamingRef: isRenamingAsset,
+        onInsert: (markup: string) =>
+          editorRef.current === origin && origin.insertMarkdown(markup),
+        onCloseFocus: () => {
+          if (editorRef.current === origin) origin.focus()
+        },
+      })
+    },
+    [initialPage, openDialog],
+  )
+
+  const changeMode = useCallback(
+    (id: string, sourceRange?: { from: number; to: number }) => {
+      if (id === mode.id) return
+      if (editorRef.current?.isComposing?.()) {
+        toast.info(t('mode.finishInput'))
+        return
+      }
+      documentHistory.capture(editorRef.current?.captureHistory?.())
+      focusOnConnect.current = true
+      if (sourceRange) {
+        sourceSelection.current = { ...sourceRange, pathname, userId }
+        setSourceVisit({ pathname, userId })
+        return
+      }
+      setSourceVisit(null)
+      rememberMode(userId, id)
+    },
+    [documentHistory, mode.id, pathname, rememberMode, t, userId],
+  )
+
+  const openSource = useCallback(
+    (from: number, to: number) => {
+      changeMode(markdownEditorMode, { from, to })
+    },
+    [changeMode],
+  )
+
+  const connectEditor = useCallback(
+    (editor: DocumentEditorHandle | null) => {
+      editorRef.current = editor
+      if (!editor) return
+      const selection = editor.selectSourceRange
+        ? sourceSelection.current
+        : null
+      if (selection) sourceSelection.current = null
+      const focus = focusOnConnect.current
+      focusOnConnect.current = false
+      if (!selection && !focus) return
+      requestAnimationFrame(() => {
+        if (editorRef.current !== editor) return
+        if (selection?.pathname === pathname && selection.userId === userId)
+          editor.selectSourceRange?.(selection.from, selection.to)
+        else if (focus && !editor.isFocused()) editor.focus()
+      })
+    },
+    [pathname, userId],
+  )
 
   // register toolbar actions
   useToolbarActions({
     savePage: () => handleSave(),
     closePage: handleClose,
-    formatBold: () => editorRef.current?.insertWrappedText('**', '**'),
-    formatItalic: () => editorRef.current?.insertWrappedText('_', '_'),
-    formatInlineCode: () => editorRef.current?.insertWrappedText('`', '`'),
+    formatBold: () => editorRef.current?.formatInline('bold'),
+    formatItalic: () => editorRef.current?.formatInline('italic'),
+    formatInlineCode: () => editorRef.current?.formatInline('inlineCode'),
     openLinkDialog,
     insertHeading: (level) => editorRef.current?.insertHeading(level),
-    getEditorView: () => editorRef.current?.editorViewRef.current ?? null,
+    getEditor: () => editorRef.current,
   })
 
   // content changes in the editor are synced to the store
   const handleEditorChange = useCallback(
     (value: string) => {
-      setContent(value) // store update
+      if (usePageEditorStore.getState().initialPage === initialPage)
+        setContent(value)
     },
-    [setContent],
+    [initialPage, setContent],
   )
 
   if (notFound) {
@@ -204,6 +345,32 @@ export default function PageEditor() {
         {t('pageEditor.errorPrefix', { error })}
       </p>
     )
+
+  const surface = initialPage && (
+    <EditorModeSurface
+      key={
+        initialPage.id +
+        ':' +
+        historyVisit.user +
+        ':' +
+        mode.id +
+        ':' +
+        historyRevision
+      }
+      mode={mode}
+      pageId={initialPage.id}
+      connect={connectEditor}
+      historyBridge={historyBridge}
+      onChange={handleEditorChange}
+      onOpenSource={openSource}
+      onOpenLink={openLinkDialog}
+      onOpenAssets={openAssetPicker}
+      onError={() => {
+        setSourceVisit({ pathname, userId })
+        toast.error(t('mode.unavailable'))
+      }}
+    />
+  )
 
   return (
     <>
@@ -218,12 +385,52 @@ export default function PageEditor() {
               onTagsChange={setTags}
               onFieldsChange={setFrontmatterFields}
             />
-            <MarkdownEditor
-              ref={editorRef}
-              pageId={initialPage.id}
-              initialValue={initialPage.content || ''}
-              onChange={handleEditorChange}
-            />
+            {modes.length === 1 ? (
+              surface
+            ) : (
+              <Tabs
+                value={mode.id}
+                onValueChange={changeMode}
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <TabsList
+                  className="mx-3 my-2 w-fit self-start"
+                  aria-label={t('mode.label')}
+                  onKeyDown={(event) => {
+                    if (
+                      !(event.ctrlKey || event.metaKey) ||
+                      event.altKey ||
+                      event.nativeEvent.isComposing
+                    )
+                      return
+                    const key = event.key.toLowerCase()
+                    const direction =
+                      key === 'y' || (key === 'z' && event.shiftKey)
+                        ? 'redo'
+                        : key === 'z'
+                          ? 'undo'
+                          : undefined
+                    if (!direction) return
+                    event.preventDefault()
+                    const editor = editorRef.current
+                    if (editor) editor.moveHistory?.(direction)
+                    else historyBridge.restore(direction)
+                  }}
+                >
+                  {modes.map(({ id, label }) => (
+                    <TabsTrigger key={id} value={id}>
+                      {t(label)}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                <TabsContent
+                  value={mode.id}
+                  className="flex min-h-0 flex-1 flex-col"
+                >
+                  {surface}
+                </TabsContent>
+              </Tabs>
+            )}
           </>
         )}
       </div>

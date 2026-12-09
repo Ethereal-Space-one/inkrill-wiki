@@ -4,6 +4,8 @@ import { persist } from 'zustand/middleware'
 export type AutoSaveStatus = 'idle' | 'saving' | 'paused'
 
 type EditorStore = {
+  modeByUser: Record<string, string>
+  rememberMode: (userId: string, mode: string) => void
   previewVisible: boolean
   setPreviewVisible: (visible: boolean) => void
   togglePreview: () => void
@@ -20,6 +22,11 @@ type EditorStore = {
 export const useEditorStore = create<EditorStore>()(
   persist(
     (set, get) => ({
+      modeByUser: {},
+      rememberMode: (userId, mode) =>
+        set((state) => ({
+          modeByUser: { ...state.modeByUser, [userId]: mode },
+        })),
       previewVisible: true,
       setPreviewVisible: (visible) => set({ previewVisible: visible }),
       togglePreview: () => set({ previewVisible: !get().previewVisible }),
@@ -35,6 +42,7 @@ export const useEditorStore = create<EditorStore>()(
     {
       name: 'leafwiki-editor-settings',
       partialize: (state) => ({
+        modeByUser: state.modeByUser,
         previewVisible: state.previewVisible,
         previewStacked: state.previewStacked,
         lineWrap: state.lineWrap,

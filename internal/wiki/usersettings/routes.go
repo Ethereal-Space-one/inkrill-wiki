@@ -36,23 +36,28 @@ func NewRoutes(cfg RoutesConfig) *Routes {
 // only their own settings — there is no admin override.
 func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 	authGroup := ctx.APIAuthGroup(r.authService)
-	authGroup.GET("/user-settings", r.handleGetUserSettings)
-	authGroup.PUT("/user-settings", r.handleUpdateUserSettings)
+	authGroup.GET("/user-settings", func(c *gin.Context) {
+		r.handleGetUserSettings(c, ctx.Opts.DefaultLanguage)
+	})
+	authGroup.PUT("/user-settings", func(c *gin.Context) {
+		r.handleUpdateUserSettings(c, ctx.Opts.DefaultLanguage)
+	})
 }
 
 // ─── Handlers ───────────────────────────────────────────────────────────────
 
-func (r *Routes) handleGetUserSettings(c *gin.Context) {
+func (r *Routes) handleGetUserSettings(c *gin.Context, siteDefaultLanguage string) {
 	user := authmw.MustGetUser(c)
 	settings, err := r.getUserSettings.Execute(c.Request.Context(), user.ID)
 	if err != nil {
 		respondWithUserSettingsError(c, err)
 		return
 	}
+	settings.Language = settings.EffectiveLanguage(siteDefaultLanguage)
 	c.JSON(http.StatusOK, settings)
 }
 
-func (r *Routes) handleUpdateUserSettings(c *gin.Context) {
+func (r *Routes) handleUpdateUserSettings(c *gin.Context, siteDefaultLanguage string) {
 	var req struct {
 		Language   *string `json:"language"`
 		AutoSave   *bool   `json:"autoSave"`
@@ -76,5 +81,6 @@ func (r *Routes) handleUpdateUserSettings(c *gin.Context) {
 		respondWithUserSettingsError(c, err)
 		return
 	}
+	settings.Language = settings.EffectiveLanguage(siteDefaultLanguage)
 	c.JSON(http.StatusOK, settings)
 }

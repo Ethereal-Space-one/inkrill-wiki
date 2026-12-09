@@ -22,6 +22,28 @@
     "saveButton": "Change",
     "dateTitleTooltip": "Set title to today's date"
   },
+  "codeMirror": {
+    "Find": "Find",
+    "Replace": "Replace",
+    "next": "next",
+    "previous": "previous",
+    "all": "all",
+    "match case": "match case",
+    "regexp": "regexp",
+    "by word": "by word",
+    "replace": "replace",
+    "replace all": "replace all",
+    "close": "close",
+    "Go to line": "Go to line",
+    "go": "go",
+    "replaced match on line $": "replaced match on line $",
+    "replaced $ matches": "replaced $ matches",
+    "current match": "current match",
+    "on line": "on line",
+    "Completions": "Completions",
+    "Control character": "Control character",
+    "Selection deleted": "Selection deleted"
+  },
   "toolbar": {
     "closeEditorButton": "Close Editor",
     "savePageButton": "Save Page",
@@ -34,6 +56,8 @@
     "heading2Tooltip": "Heading 2 (Ctrl+Alt+2)",
     "heading3Tooltip": "Heading 3 (Ctrl+Alt+3)",
     "tableTooltip": "Table",
+    "tableHeaderPlaceholder": "Header {{index}}",
+    "tableCellPlaceholder": "Cell",
     "tableSizeSelect": "Select size",
     "tableSizeLabel": "{{col}} × {{row}}",
     "tableInsertAriaLabel": "Insert table {{col}} x {{row}}",
@@ -85,7 +109,8 @@
     "textPlaceholder": "Link text",
     "urlPlaceholder": "https:// or search pages…",
     "cancelButton": "Cancel",
-    "insertButton": "Insert"
+    "insertButton": "Insert",
+    "invalidUrl": "Enter a wiki path or an HTTP, HTTPS or email link."
   },
   "frontmatterPanel": {
     "metadataTitle": "Metadata",
@@ -131,5 +156,107 @@
   },
   "titleBar": {
     "dirtyIndicator": "(Changes)"
+  },
+  "mode": {
+    "label": "Editing mode",
+    "markdown": "Markdown",
+    "visual": "Visual",
+    "loading": "Opening editor…",
+    "finishInput": "Finish the current input before switching modes.",
+    "unavailable": "This editing mode could not be opened. You can continue editing in Markdown."
+  },
+  "visual": {
+    "contentLabel": "Document content",
+    "contentHint": "Type / to browse formats",
+    "toolbarLabel": "Document formatting",
+    "blockFormats": "Block formats",
+    "textColor": {
+      "label": "Text color",
+      "hint": "Set the color of selected text or the text you type next.",
+      "hex": "Hex color",
+      "pick": "Pick a color",
+      "invalid": "Enter a three- or six-digit hexadecimal color.",
+      "default": "Default color",
+      "apply": "Apply"
+    },
+    "lineMenu": {
+      "label": "Line format",
+      "insertBelow": "Add a line below"
+    },
+    "formatMenu": "Format menu",
+    "noFormats": "No matching formats",
+    "uploading": "Uploading…",
+    "changeRejected": "This edit could not be saved to Markdown. Your previous draft is intact.",
+    "editSource": "Edit in Markdown",
+    "mediaUnavailable": "Media unavailable",
+    "protected": {
+      "mermaid": "Mermaid diagram",
+      "math": "Formula",
+      "html": "HTML block",
+      "reference": "References",
+      "special": "Special Markdown block"
+    },
+    "command": {
+      "paragraph": "Paragraph",
+      "heading1": "Heading 1",
+      "heading2": "Heading 2",
+      "heading3": "Heading 3",
+      "heading4": "Heading 4",
+      "heading5": "Heading 5",
+      "heading6": "Heading 6",
+      "bulletList": "Bulleted list",
+      "orderedList": "Numbered list",
+      "taskList": "Task list",
+      "table": "Table",
+      "quote": "Quote",
+      "codeBlock": "Code block",
+      "image": "Image",
+      "attachment": "Attachment",
+      "link": "Link",
+      "bold": "Bold",
+      "italic": "Italic",
+      "strikethrough": "Strikethrough",
+      "inlineCode": "Inline code",
+      "undo": "Undo",
+      "redo": "Redo",
+      "addRow": "Add row",
+      "addColumn": "Add column",
+      "deleteRow": "Delete row",
+      "deleteColumn": "Delete column",
+      "addRowBefore": "Insert row above",
+      "addColumnBefore": "Insert column left",
+      "moveRowUp": "Move row up",
+      "moveRowDown": "Move row down",
+      "moveColumnLeft": "Move column left",
+      "moveColumnRight": "Move column right",
+      "alignColumnLeft": "Align column left",
+      "alignColumnCenter": "Center column",
+      "alignColumnRight": "Align column right",
+      "selectTableRow": "Select row",
+      "selectTableColumn": "Select column",
+      "resetTableWidths": "Reset column widths",
+      "deleteTable": "Delete table"
+    },
+    "table": {
+      "size": "Table size",
+      "headerHint": "The first row is the header.",
+      "dimensions": "{{rows}} rows × {{columns}} columns",
+      "rowActions": "Row actions",
+      "columnActions": "Column actions",
+      "deleteHint": "Delete this table and its contents? You can undo this change.",
+      "pasteTitle": "Convert spreadsheet cells?",
+      "pasteValues": "Paste as values",
+      "pasteError": {
+        "mergedCells": "This table contains merged cells. Unmerge them in the spreadsheet, then copy again.",
+        "multilineCell": "This table contains line breaks inside cells. Use a single line per cell or attach the spreadsheet.",
+        "unsupportedContent": "Some clipboard content cannot be saved in a Markdown table. Try copying plain values or attach the spreadsheet.",
+        "unsupportedSize": "The clipboard table is too large. Copy a smaller range.",
+        "outOfBounds": "The copied block does not fit here. Select the starting cell or a range of the same size, and add rows or columns as needed."
+      },
+      "pasteConvert": {
+        "mergedCells": "The clipboard contains merged cells. Pasting as values keeps text in the top-left cell of each merge, leaves the other cells blank, and converts line breaks to spaces. Formatting and link destinations are dropped.",
+        "multilineCell": "The clipboard contains line breaks inside cells. Pasting as values replaces them with spaces and drops formatting and link destinations."
+      }
+    }
   }
 }

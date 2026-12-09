@@ -9,7 +9,12 @@
     "uploading_other": "Uploading {{count}} files…",
     "loading": "Loading assets…",
     "empty": "No assets yet",
-    "tip": "Tip: Double-click inserts the default markup. Images and PDFs can also be added as links, and audio/video have a player insert button."
+    "tip": "Tip: Double-click inserts the default markup. Images and PDFs can also be added as links, and audio/video have a player insert button.",
+    "fileUploadProgress": "Uploading {{filename}} ({{percent}}%)",
+    "fileUploaded": "Uploaded {{filename}}",
+    "imageOnly": "Choose an image file.",
+    "noImages": "No images on this page yet.",
+    "uploadedWithoutInsert": "{{filename}} was uploaded to the original page’s attachments."
   },
   "item": {
     "renameSuccess": "Asset renamed",
@@ -26,10 +31,15 @@
     "insertPdf": "Insert PDF",
     "insertLink": "Insert link",
     "rename": "Rename",
-    "delete": "Delete"
+    "delete": "Delete",
+    "insertAttachment": "Insert attachment link"
   },
   "dialog": {
     "title": "Asset Manager",
-    "description": "Upload or select an asset to insert into the page."
+    "description": "Upload or select an asset to insert into the page.",
+    "imageTitle": "Insert image",
+    "imageDescription": "Choose an image from this page or upload a new one.",
+    "attachmentTitle": "Insert attachment",
+    "attachmentDescription": "Choose a file from this page or upload a new one to insert a link."
   }
 }

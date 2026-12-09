@@ -73,6 +73,7 @@
     "title": "Inhaltsverzeichnis",
     "onThisPage": "Auf dieser Seite",
     "highlights": "Hervorhebungen",
+    "downloadFile": "Herunterladen",
     "downloads": "Angehängte Medien",
     "collapse": "Inhaltsverzeichnis einklappen",
     "expand": "Inhaltsverzeichnis ausklappen"
@@ -140,6 +141,10 @@
   "designToggle": {
     "switchToLight": "Zum hellen Modus wechseln",
     "switchToDark": "Zum dunklen Modus wechseln"
+  },
+  "videoPreview": {
+    "title": "Videovorschau",
+    "playbackFailed": "Das Video kann im Browser nicht abgespielt werden. Laden Sie es herunter, um es zu öffnen."
   },
   "imagePreview": {
     "openInNewTab": "In neuem Tab öffnen"
