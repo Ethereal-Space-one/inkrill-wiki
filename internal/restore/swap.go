@@ -252,9 +252,8 @@ func sanityCheckSQLiteDB(path, table string, columns []string) error {
 // swapNames lists every top-level item a snapshot ZIP may contain, in the
 // order they're swapped. All are optional in the staging dir — see
 // newSwapper's doc comment. sessions.db is deliberately absent: it's never
-// part of the snapshot (session state is ephemeral, tied to the running
-// process) — see AuthService.InvalidateAllSessions, called post-swap instead
-// of being restored. "avatars" is a plain per-user-avatar asset directory
+// part of the snapshot. Existing sessions are invalidated before live and
+// offline swaps. "avatars" is a plain per-user-avatar asset directory
 // (like "assets"/"branding") — no hot-swappable service owns it, so it
 // carries no reload/rollback step of its own.
 var swapNames = append([]string{"root", "assets", "branding", "avatars", "branding.json", "public-access.json", "toc-display.json", "schema.json", "users.db"}, StateDBFiles()...)

@@ -32,7 +32,14 @@
   "needsInterventionDescription": "La restauration n'a pas pu se terminer proprement et cette instance peut être dans un état partiellement restauré. Les écritures restent désactivées jusqu'à résolution. Redémarrer le serveur maintenant recharge ce qui se trouve réellement sur le disque, ce qui est la méthode recommandée pour revenir à un état cohérent.",
   "selfRestartButton": "Redémarrer le serveur maintenant",
   "selfRestarting": "Redémarrage du serveur… cette page se rechargera automatiquement dans quelques secondes.",
+  "signIn": {
+    "completed": "Restauration terminée. Connectez-vous avec un compte de la sauvegarde restaurée.",
+    "indexingIncomplete": "La reconstruction de l’index de recherche n’a pas pu être confirmée. Actualisez la navigation si les résultats semblent obsolètes.",
+    "failed": "La restauration a échoué et la session précédente a expiré. Reconnectez-vous pour vérifier l’état du Wiki.",
+    "unconfirmed": "Votre session a expiré avant la confirmation du résultat de la restauration. Reconnectez-vous pour vérifier l’état du Wiki."
+  },
   "toast": {
+    "statusUnconfirmed": "Impossible de confirmer le résultat de la restauration. Vérifiez l’état du Wiki avant de réessayer.",
     "restoreAlreadyRunning": "Une restauration est déjà en cours",
     "restoreFailed": "Échec de la restauration",
     "restoreSucceeded": "Restauration terminée. Rechargement…",

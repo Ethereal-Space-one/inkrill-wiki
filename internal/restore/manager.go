@@ -50,9 +50,8 @@ var ErrWritesDisabled = sharederrors.NewLocalizedError(
 
 // gateDrainTimeout bounds how long the restore sequence waits, once the
 // write gate is engaged, for requests already in flight (started just before
-// Engage()) to finish before files are swapped out from under them. A
-// timeout here is logged and the restore proceeds anyway rather than failing
-// the whole operation over a slow request.
+// Engage()) to finish before files are swapped out from under them.
+// A timeout aborts the restore before any live state changes.
 const gateDrainTimeout = 10 * time.Second
 
 // DefaultMaxUploadSizeBytes is used by TriggerRestoreFromUpload's HTTP
@@ -60,8 +59,9 @@ const gateDrainTimeout = 10 * time.Second
 const DefaultMaxUploadSizeBytes int64 = 500 * 1024 * 1024 // 500 MiB
 
 type Manager struct {
-	cfg Config
-	job *Job
+	cfg          Config
+	job          *Job
+	drainTimeout time.Duration
 	// wg tracks the in-flight runLocked goroutine (if any), so callers that
 	// need the process to shut down cleanly (main.go) can wait for a restore
 	// to finish before closing the services it depends on (AuthService,
@@ -70,7 +70,7 @@ type Manager struct {
 }
 
 func NewManager(cfg Config) *Manager {
-	return &Manager{cfg: cfg, job: NewJob()}
+	return &Manager{cfg: cfg, job: NewJob(), drainTimeout: gateDrainTimeout}
 }
 
 // TriggerRestore starts a restore job asynchronously for the given snapshot
@@ -78,11 +78,24 @@ func NewManager(cfg Config) *Manager {
 // or ErrRestoreNeedsIntervention if a previous restore left the instance in
 // a state where a new one must not be started (see ErrRestoreNeedsIntervention).
 func (m *Manager) TriggerRestore(id string) error {
-	if m.job.Status().NeedsIntervention {
-		return ErrRestoreNeedsIntervention
+	return m.triggerRestore(id, nil)
+}
+
+// TriggerRestoreWithStatusToken starts a restore and returns its progress receipt.
+func (m *Manager) TriggerRestoreWithStatusToken(id string) (string, error) {
+	token, receipt, err := newStatusReceipt()
+	if err != nil {
+		return "", err
 	}
-	if !m.job.Start() {
-		return ErrRestoreAlreadyRunning
+	if err := m.triggerRestore(id, receipt); err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+func (m *Manager) triggerRestore(id string, receipt *statusReceipt) error {
+	if err := m.job.start(receipt, false); err != nil {
+		return err
 	}
 	m.wg.Go(func() {
 		m.runLocked(id)
@@ -115,11 +128,24 @@ var uploadExtractionLimits = func() coreshared.ExtractionLimits {
 // the HTTP handler, since the actual restore then runs in a background
 // goroutine after the handler (and its response) has already completed.
 func (m *Manager) TriggerRestoreFromUpload(r io.Reader) error {
-	if m.job.Status().NeedsIntervention {
-		return ErrRestoreNeedsIntervention
+	return m.triggerRestoreFromUpload(r, nil)
+}
+
+// TriggerRestoreFromUploadWithStatusToken starts an uploaded restore and returns its progress receipt.
+func (m *Manager) TriggerRestoreFromUploadWithStatusToken(r io.Reader) (string, error) {
+	token, receipt, err := newStatusReceipt()
+	if err != nil {
+		return "", err
 	}
-	if !m.job.Start() {
-		return ErrRestoreAlreadyRunning
+	if err := m.triggerRestoreFromUpload(r, receipt); err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+func (m *Manager) triggerRestoreFromUpload(r io.Reader, receipt *statusReceipt) error {
+	if err := m.job.start(receipt, false); err != nil {
+		return err
 	}
 
 	zipPath, cleanup, err := m.stageUpload(r)
@@ -240,8 +266,8 @@ func (m *Manager) runGuarded(fn func()) {
 	fn()
 }
 
-// runFromZipPath performs the full validate -> gate -> swap -> reopen-auth ->
-// invalidate-sessions -> reload-branding -> commit -> resync sequence against
+// runFromZipPath validates the backup, drains writes and invalidates sessions
+// before swapping the files, reopening stores and rebuilding indexes from
 // an already-resolved zip file on disk. Shared by the by-id and by-upload
 // restore entrypoints once each has produced a concrete zipPath; limits is
 // uploadExtractionLimits for the by-upload path (untrusted
@@ -262,8 +288,10 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 
 	m.job.SetPhase(PhaseSwapping)
 	m.cfg.WriteGate.Engage()
-	if !m.cfg.WriteGate.WaitForDrain(gateDrainTimeout) {
-		slog.Default().Warn("restore: timed out waiting for in-flight requests to drain, proceeding anyway")
+	if !m.cfg.WriteGate.WaitForDrain(m.drainTimeout) {
+		m.cfg.WriteGate.Disengage()
+		m.job.Finish(errors.New("timed out waiting for in-flight writes to finish before restore"))
+		return
 	}
 
 	// Each store's OS-level handle must be released before SwapAll renames
@@ -278,23 +306,13 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 	// recovery itself fails does this need NeedsIntervention.
 	if m.cfg.AuthService != nil {
 		if err := m.cfg.AuthService.PauseUserStoreForSwap(); err != nil {
-			m.cfg.WriteGate.Disengage()
-			if repErr := m.reopenAllStores(); repErr != nil {
-				m.job.FinishNeedsIntervention(fmt.Errorf("failed to release users.db before swap: %w (and failed to recover stores: %v)", err, repErr))
-				return
-			}
-			m.job.Finish(fmt.Errorf("failed to release users.db before swap: %w", err))
+			m.recoverPreparation(fmt.Errorf("failed to release users.db before swap: %w", err))
 			return
 		}
 	}
 	for _, s := range m.cfg.Stores {
 		if err := s.Store.PauseForSwap(); err != nil {
-			m.cfg.WriteGate.Disengage()
-			if repErr := m.reopenAllStores(); repErr != nil {
-				m.job.FinishNeedsIntervention(fmt.Errorf("failed to release %s before swap: %w (and failed to recover stores: %v)", s.File, err, repErr))
-				return
-			}
-			m.job.Finish(fmt.Errorf("failed to release %s before swap: %w", s.File, err))
+			m.recoverPreparation(fmt.Errorf("failed to release %s before swap: %w", s.File, err))
 			return
 		}
 	}
@@ -312,19 +330,28 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 			continue
 		}
 		if err := removeStaleWALSidecars(filepath.Join(m.cfg.DataDir, name)); err != nil {
-			m.cfg.WriteGate.Disengage()
-			if repErr := m.reopenAllStores(); repErr != nil {
-				m.job.FinishNeedsIntervention(fmt.Errorf("failed to clean up stale %s WAL files before swap: %w (and failed to recover stores: %v)", name, err, repErr))
-				return
-			}
-			m.job.Finish(fmt.Errorf("failed to clean up stale %s WAL files before swap: %w", name, err))
+			m.recoverPreparation(fmt.Errorf("failed to clean up stale %s WAL files before swap: %w", name, err))
 			return
 		}
 	}
 
+	resumeSessions := func() {}
+	if m.cfg.AuthService != nil {
+		m.job.SetPhase(PhaseInvalidatingSessions)
+		resume, err := m.cfg.AuthService.PauseSessionsForRestore()
+		if err != nil {
+			m.recoverPreparation(fmt.Errorf("failed to invalidate sessions before swap: %w", err))
+			return
+		}
+		resumeSessions = resume
+		defer resumeSessions()
+		m.job.requireLogin()
+	}
+
+	m.job.SetPhase(PhaseSwapping)
 	sw := newSwapper(m.cfg.DataDir, stagingDir)
 	if err := sw.SwapAll(); err != nil {
-		m.rollbackOrIntervene(sw, fmt.Errorf("failed to swap restored files: %w", err))
+		m.rollbackOrIntervene(sw, fmt.Errorf("failed to swap restored files: %w", err), resumeSessions)
 		return
 	}
 
@@ -333,24 +360,13 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 	if m.cfg.AuthService != nil {
 		m.job.SetPhase(PhaseReopeningAuth)
 		if err := m.cfg.AuthService.ReplaceUserStore(m.cfg.DataDir); err != nil {
-			m.rollbackOrIntervene(sw, fmt.Errorf("failed to reopen user database: %w", err))
+			m.rollbackOrIntervene(sw, fmt.Errorf("failed to reopen user database: %w", err), resumeSessions)
 			return
-		}
-
-		m.job.SetPhase(PhaseInvalidatingSessions)
-		if err := m.cfg.AuthService.InvalidateAllSessions(); err != nil {
-			// sessions.db isn't part of the restored content, so a failure here
-			// doesn't leave restored data inconsistent — log and continue rather
-			// than rolling back an otherwise-successful restore over it.
-			slog.Default().Warn("restore: failed to invalidate sessions", "error", err)
 		}
 
 		// UserResolver.userService already tracks AuthService's swapped
 		// pointer live, but its own in-memory author-label cache doesn't —
 		// reload it so labels resolved before the restore don't linger.
-		// Same non-fatal treatment as InvalidateAllSessions above: stale
-		// author-name labels are a cosmetic papercut, not a data-integrity
-		// problem worth failing an otherwise-successful restore over.
 		if m.cfg.UserResolver != nil {
 			if err := m.cfg.UserResolver.Reload(); err != nil {
 				slog.Default().Warn("restore: failed to reload user resolver cache", "error", err)
@@ -360,23 +376,33 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 
 	for _, s := range m.cfg.Stores {
 		if err := s.Store.Replace(m.cfg.DataDir); err != nil {
-			m.rollbackOrIntervene(sw, fmt.Errorf("failed to reopen %s: %w", s.File, err))
+			m.rollbackOrIntervene(sw, fmt.Errorf("failed to reopen %s: %w", s.File, err), resumeSessions)
 			return
 		}
 	}
 
 	m.job.SetPhase(PhaseReloadingBranding)
 	if err := m.reloadAll(); err != nil {
-		m.rollbackOrIntervene(sw, fmt.Errorf("failed to reload settings: %w", err))
+		m.rollbackOrIntervene(sw, fmt.Errorf("failed to reload settings: %w", err), resumeSessions)
 		return
 	}
 
 	sw.CommitAll()
+	resumeSessions()
 	m.cfg.WriteGate.Disengage()
 	if m.cfg.TriggerResync != nil {
 		m.cfg.TriggerResync()
 	}
 	m.job.Finish(nil)
+}
+
+func (m *Manager) recoverPreparation(cause error) {
+	if err := m.reopenAllStores(); err != nil {
+		m.job.FinishNeedsIntervention(fmt.Errorf("%w (failed to recover stores: %v)", cause, err))
+		return
+	}
+	m.cfg.WriteGate.Disengage()
+	m.job.Finish(cause)
 }
 
 // reloadAll re-reads every configured settings.Reloadable (nil-safe, one per
@@ -405,7 +431,7 @@ func (m *Manager) reloadAll() error {
 // closed: no mutating request should land in inconsistent state) and the job
 // is marked NeedsIntervention — self-restart (a fresh cold boot reading
 // whatever is actually on disk) is the supported way out.
-func (m *Manager) rollbackOrIntervene(sw *swapper, cause error) {
+func (m *Manager) rollbackOrIntervene(sw *swapper, cause error, resumeSessions func()) {
 	// By the time this runs, each store is either still suspended from
 	// before SwapAll, or — if a later phase (e.g. branding-reload) is what
 	// failed — already reopened against the swapped-in files. RollbackAll
@@ -419,6 +445,8 @@ func (m *Manager) rollbackOrIntervene(sw *swapper, cause error) {
 	if rbErr := sw.RollbackAll(); rbErr != nil {
 		slog.Default().Error("restore: rollback failed after a failed restore phase, instance needs manual intervention",
 			"cause", cause, "rollback_error", rbErr)
+		m.reopenAuthForRecovery()
+		resumeSessions()
 		m.job.FinishNeedsIntervention(fmt.Errorf("%w (rollback also failed: %v)", cause, rbErr))
 		return
 	}
@@ -428,12 +456,29 @@ func (m *Manager) rollbackOrIntervene(sw *swapper, cause error) {
 	if err := m.reopenAllStores(); err != nil {
 		slog.Default().Error("restore: rollback succeeded but re-syncing stores against the restored files failed, instance needs manual intervention",
 			"cause", cause, "resync_error", err)
+		resumeSessions()
 		m.job.FinishNeedsIntervention(fmt.Errorf("%w (rollback succeeded but re-syncing stores failed: %v)", cause, err))
 		return
 	}
 
+	resumeSessions()
 	m.cfg.WriteGate.Disengage()
 	m.job.Finish(cause)
+}
+
+// Reopen a usable user database for operator sign-in and self-restart while
+// leaving the write gate engaged over the unrecovered content and stores.
+func (m *Manager) reopenAuthForRecovery() {
+	if m.cfg.AuthService == nil {
+		return
+	}
+	info, err := os.Lstat(filepath.Join(m.cfg.DataDir, "users.db"))
+	if err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	if err := m.cfg.AuthService.ReplaceUserStore(m.cfg.DataDir); err != nil {
+		slog.Default().Warn("restore: could not reopen authentication for recovery", "error", err)
+	}
 }
 
 // pauseAllStoresForRollback closes every configured store's OS-level handle

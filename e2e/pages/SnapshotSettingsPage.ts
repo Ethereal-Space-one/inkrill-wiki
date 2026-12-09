@@ -27,26 +27,49 @@ export default class SnapshotSettingsPage {
     await this.snapshotRows().nth(before).waitFor({ state: 'visible' });
   }
 
+  async downloadLatest() {
+    const url = await this.snapshotRows()
+      .first()
+      .getByRole('link', { name: 'Download' })
+      .getAttribute('href');
+    if (!url) throw new Error('The latest backup has no download URL');
+    const response = await this.page.request.get(url);
+    if (!response.ok()) throw new Error(`Backup download failed: HTTP ${response.status()}`);
+    return response.body();
+  }
+
   // Restores the most recently created snapshot (the list's first row) and
   // confirms the destructive AlertDialog. Restoring invalidates every
-  // session including the caller's own, so the page ends up on /login (or
-  // wherever the reload lands) once this resolves — callers must log back in
-  // before doing anything else.
+  // session including the caller's own, so wait for the sign-in page and the
+  // restore result before the caller signs back in.
   async restoreLatest() {
     const row = this.snapshotRows().first();
     await row.getByRole('button', { name: 'Restore', exact: true }).click();
+    await this.confirmAndWaitForLogin();
+  }
 
+  async restoreFromUpload(archive: Buffer) {
+    const section = this.page.locator('.settings__section', {
+      has: this.page.getByRole('heading', { name: 'Restore from Uploaded Backup' }),
+    });
+    await section.locator('input[type=file]').setInputFiles({
+      name: 'backup.zip',
+      mimeType: 'application/zip',
+      buffer: archive,
+    });
+    await section.getByRole('button', { name: 'Restore', exact: true }).click();
+    await this.confirmAndWaitForLogin();
+  }
+
+  private async confirmAndWaitForLogin() {
     const confirmDialog = this.page.getByRole('alertdialog');
 
-    // The frontend polls the restore job to completion and then calls
-    // window.location.reload() itself (SnapshotSettings.tsx) once the
-    // restore (and its tail-end resync) finishes — wait for that navigation
-    // rather than polling any status here. Registering the wait alongside
-    // the click (not after it) matters: the click itself resolves almost
-    // immediately, long before the reload actually fires.
     await Promise.all([
-      this.page.waitForEvent('load', { timeout: 60_000 }),
+      this.page.waitForURL((url) => url.pathname === toAppPath('/login'), { timeout: 60_000 }),
       confirmDialog.getByRole('button', { name: 'Restore', exact: true }).click(),
     ]);
+    await this.page
+      .getByText('Restore complete. Sign in with an account from the restored backup.')
+      .waitFor();
   }
 }

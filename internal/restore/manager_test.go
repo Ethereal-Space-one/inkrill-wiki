@@ -3,6 +3,7 @@ package restore
 import (
 	"archive/zip"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -406,6 +407,12 @@ func TestManager_Restore_InvalidatesSessions(t *testing.T) {
 	if status.Error != "" {
 		t.Fatalf("expected successful restore, got error: %s", status.Error)
 	}
+	if !status.RequiresLogin {
+		t.Fatal("successful session rotation did not require a new login")
+	}
+	if _, err := f.authService.Login("snapshot-admin", "snapshot-password-123", ""); err != nil {
+		t.Fatalf("authentication did not resume before the job finished: %v", err)
+	}
 
 	active, err = probe.IsActive("jti-1", "user-1", "refresh", time.Now())
 	if err != nil {
@@ -413,6 +420,62 @@ func TestManager_Restore_InvalidatesSessions(t *testing.T) {
 	}
 	if active {
 		t.Error("expected the session to be invalidated by the restore")
+	}
+}
+
+func TestManager_Restore_RotationFailureLeavesLiveDataAndSession(t *testing.T) {
+	f := newManagerFixture(t, "v1.0.0")
+	issued, err := f.authService.Login("live-admin", "live-password-123", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(f.dataDir, "sessions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TRIGGER fail_rotation BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'session update failed'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.manager.TriggerRestore(f.snapshotID); err != nil {
+		t.Fatal(err)
+	}
+	status := waitForRestoreDone(t, f.manager)
+	if !strings.Contains(status.Error, "failed to invalidate sessions before swap") || status.RequiresLogin || status.NeedsIntervention || f.manager.cfg.WriteGate.Engaged() {
+		t.Fatalf("rotation failure did not abort cleanly: %+v", status)
+	}
+	if _, err := os.Stat(filepath.Join(f.dataDir, "root", "live-page.md")); err != nil {
+		t.Fatalf("rotation failure changed the live data: %v", err)
+	}
+	if _, err := f.authService.ValidateToken(issued.Token); err != nil {
+		t.Fatalf("rotation failure changed the existing session: %v", err)
+	}
+}
+
+func TestManager_Restore_DrainTimeoutLeavesLiveDataAndSession(t *testing.T) {
+	f := newManagerFixture(t, "v1.0.0")
+	f.manager.drainTimeout = 5 * time.Millisecond
+	issued, err := f.authService.Login("live-admin", "live-password-123", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	leave, ok := f.manager.cfg.WriteGate.TryEnter()
+	if !ok {
+		t.Fatal("failed to start an in-flight write")
+	}
+	defer leave()
+	if err := f.manager.TriggerRestore(f.snapshotID); err != nil {
+		t.Fatal(err)
+	}
+	status := waitForRestoreDone(t, f.manager)
+	if !strings.Contains(status.Error, "timed out waiting for in-flight writes") || status.RequiresLogin || status.NeedsIntervention || f.manager.cfg.WriteGate.Engaged() {
+		t.Fatalf("drain timeout did not abort cleanly: %+v", status)
+	}
+	if _, err := os.Stat(filepath.Join(f.dataDir, "root", "live-page.md")); err != nil {
+		t.Fatalf("drain timeout changed the live data: %v", err)
+	}
+	if _, err := f.authService.ValidateToken(issued.Token); err != nil {
+		t.Fatalf("drain timeout changed the existing session: %v", err)
 	}
 }
 

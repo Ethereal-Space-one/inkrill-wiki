@@ -32,7 +32,14 @@
   "needsInterventionDescription": "La restauración no pudo finalizar correctamente y esta instancia podría quedar en un estado parcialmente restaurado. Las escrituras permanecerán desactivadas hasta resolverlo. Reiniciar el servidor ahora vuelve a cargar lo que realmente hay en el disco, que es la forma compatible de recuperar un estado coherente.",
   "selfRestartButton": "Reiniciar el servidor ahora",
   "selfRestarting": "Reiniciando el servidor… esta página se recargará automáticamente en unos segundos.",
+  "signIn": {
+    "completed": "Restauración completada. Inicia sesión con una cuenta de la copia de seguridad restaurada.",
+    "indexingIncomplete": "No se pudo confirmar la reconstrucción del índice. Actualiza la navegación si los resultados de búsqueda parecen obsoletos.",
+    "failed": "La restauración ha fallado y la sesión anterior ha caducado. Vuelve a iniciar sesión para comprobar el Wiki.",
+    "unconfirmed": "La sesión ha caducado antes de que se pudiera confirmar el resultado de la restauración. Vuelve a iniciar sesión para comprobar el Wiki."
+  },
   "toast": {
+    "statusUnconfirmed": "No se ha podido confirmar el resultado de la restauración. Comprueba el Wiki antes de volver a intentarlo.",
     "restoreAlreadyRunning": "Ya hay una restauración en curso",
     "restoreFailed": "La restauración ha fallado",
     "restoreSucceeded": "Restauración completada. Recargando…",

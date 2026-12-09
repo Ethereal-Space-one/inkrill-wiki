@@ -99,6 +99,11 @@ func (w *Wiki) runReloadPhases(ctx context.Context, job *wikiresync.ResyncJob) e
 	return nil
 }
 
+// ResyncStatus returns the progress of the current or most recent reload.
+func (w *Wiki) ResyncStatus() wikiresync.JobStatus {
+	return w.resyncJob.Status()
+}
+
 // TriggerResyncAsync starts a background filesystem reload if none is already running.
 // Used by the signal handler so SIGUSR1/SIGHUP also goes through the shared ResyncJob.
 func (w *Wiki) TriggerResyncAsync() {

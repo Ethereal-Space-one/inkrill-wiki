@@ -32,7 +32,14 @@
   "needsInterventionDescription": "恢复未能干净完成，本实例可能处于部分恢复状态。在此解决前写入保持禁用。现在重启服务器会加载磁盘上实际存在的内容，这是恢复到一致状态的受支持方式。",
   "selfRestartButton": "立即重启服务器",
   "selfRestarting": "正在重启服务器……此页面将在几秒后自动重新加载。",
+  "signIn": {
+    "completed": "恢复完成。请使用备份中的账号重新登录。",
+    "indexingIncomplete": "搜索索引的重建结果尚未确认。若搜索结果仍是旧内容，请刷新导航。",
+    "failed": "恢复失败，原会话已失效。请重新登录查看 Wiki 状态。",
+    "unconfirmed": "原会话已失效，恢复结果尚未确认。请重新登录查看 Wiki 状态。"
+  },
   "toast": {
+    "statusUnconfirmed": "无法确认恢复结果。请检查 Wiki 状态后再试。",
     "restoreAlreadyRunning": "恢复已在进行中",
     "restoreFailed": "恢复失败",
     "restoreSucceeded": "恢复完成。正在重新加载…",

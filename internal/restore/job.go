@@ -14,12 +14,14 @@ const (
 
 // JobStatus is the snapshot returned by Status().
 type JobStatus struct {
-	Running           bool   `json:"running"`
-	Phase             string `json:"phase,omitempty"`
-	Done              bool   `json:"done"`
-	Error             string `json:"error,omitempty"`
-	VersionWarning    string `json:"versionWarning,omitempty"`
-	NeedsIntervention bool   `json:"needsIntervention,omitempty"`
+	Running            bool   `json:"running"`
+	Phase              string `json:"phase,omitempty"`
+	Done               bool   `json:"done"`
+	Error              string `json:"error,omitempty"`
+	VersionWarning     string `json:"versionWarning,omitempty"`
+	NeedsIntervention  bool   `json:"needsIntervention,omitempty"`
+	RequiresLogin      bool   `json:"requiresLogin,omitempty"`
+	IndexingIncomplete bool   `json:"indexingIncomplete,omitempty"`
 }
 
 // Job tracks the lifecycle of a single background restore operation. Mirrors
@@ -34,6 +36,8 @@ type Job struct {
 	err               error
 	versionWarning    string
 	needsIntervention bool
+	requiresLogin     bool
+	receipt           *statusReceipt
 }
 
 func NewJob() *Job {
@@ -43,11 +47,18 @@ func NewJob() *Job {
 // Start marks the job as running and resets all state from a previous run.
 // Returns false if the job is already running (caller should not start a new goroutine).
 func (j *Job) Start() bool {
+	return j.start(nil, true) == nil
+}
+
+func (j *Job) start(receipt *statusReceipt, allowAfterFailure bool) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 
 	if j.running {
-		return false
+		return ErrRestoreAlreadyRunning
+	}
+	if j.needsIntervention && !allowAfterFailure {
+		return ErrRestoreNeedsIntervention
 	}
 	j.running = true
 	j.done = false
@@ -55,7 +66,9 @@ func (j *Job) Start() bool {
 	j.err = nil
 	j.versionWarning = ""
 	j.needsIntervention = false
-	return true
+	j.requiresLogin = false
+	j.receipt = receipt
+	return nil
 }
 
 // SetPhase updates the current phase and is safe to call from the worker goroutine.
@@ -69,6 +82,12 @@ func (j *Job) SetPhase(p Phase) {
 func (j *Job) SetVersionWarning(msg string) {
 	j.mu.Lock()
 	j.versionWarning = msg
+	j.mu.Unlock()
+}
+
+func (j *Job) requireLogin() {
+	j.mu.Lock()
+	j.requiresLogin = true
 	j.mu.Unlock()
 }
 
@@ -98,13 +117,17 @@ func (j *Job) FinishNeedsIntervention(err error) {
 func (j *Job) Status() JobStatus {
 	j.mu.RLock()
 	defer j.mu.RUnlock()
+	return j.statusLocked()
+}
 
+func (j *Job) statusLocked() JobStatus {
 	s := JobStatus{
 		Running:           j.running,
 		Phase:             string(j.phase),
 		Done:              j.done,
 		VersionWarning:    j.versionWarning,
 		NeedsIntervention: j.needsIntervention,
+		RequiresLogin:     j.requiresLogin,
 	}
 	if j.err != nil {
 		s.Error = j.err.Error()

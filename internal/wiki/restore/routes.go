@@ -12,6 +12,8 @@ import (
 	"github.com/perber/wiki/internal/restore"
 )
 
+const restoreStatusTokenHeader = "X-InkRill-Restore-Token"
+
 // Routes is the RouteRegistrar for the live restore admin endpoints.
 type Routes struct {
 	manager     *restore.Manager
@@ -43,6 +45,7 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 	adminGroup.POST("/restore/:id", sessionOnly, r.handleTrigger)
 	adminGroup.GET("/restore/status", r.handleStatus)
 	adminGroup.POST("/restore/self-restart", sessionOnly, r.handleSelfRestart)
+	ctx.CapabilityGroup("/admin/restore/progress").GET("", r.handleProgress)
 }
 
 // respondNotEnabled writes the standard 503 response for handlers that need
@@ -59,16 +62,18 @@ func (r *Routes) handleTrigger(c *gin.Context) {
 		return
 	}
 	id := c.Param("id")
-	if err := r.manager.TriggerRestore(id); err != nil {
+	token, err := r.manager.TriggerRestoreWithStatusToken(id)
+	if err != nil {
 		respondWithRestoreError(c, err)
 		return
 	}
-	c.JSON(http.StatusAccepted, gin.H{"ok": true})
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusAccepted, gin.H{"ok": true, "statusToken": token})
 }
 
 // handleTriggerUpload starts a restore from an uploaded backup ZIP and
 // returns 202 Accepted. Progress and any validation failure (e.g. a
-// malformed or non-LeafWiki ZIP) surface asynchronously via handleStatus,
+// malformed or non-LeafWiki ZIP) surface asynchronously via the progress receipt,
 // exactly as they do for handleTrigger.
 func (r *Routes) handleTriggerUpload(c *gin.Context) {
 	if r.manager == nil {
@@ -105,11 +110,13 @@ func (r *Routes) handleTriggerUpload(c *gin.Context) {
 	}
 	defer func() { _ = file.Close() }()
 
-	if err := r.manager.TriggerRestoreFromUpload(file); err != nil {
+	token, err := r.manager.TriggerRestoreFromUploadWithStatusToken(file)
+	if err != nil {
 		respondWithRestoreError(c, err)
 		return
 	}
-	c.JSON(http.StatusAccepted, gin.H{"ok": true})
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusAccepted, gin.H{"ok": true, "statusToken": token})
 }
 
 // handleStatus returns the current restore job state for client polling.
@@ -119,6 +126,17 @@ func (r *Routes) handleStatus(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, r.manager.Status())
+}
+
+func (r *Routes) handleProgress(c *gin.Context) {
+	if r.manager != nil {
+		if status, ok := r.manager.ReceiptStatus(c.GetHeader(restoreStatusTokenHeader)); ok {
+			c.JSON(http.StatusOK, status)
+			return
+		}
+	}
+	respondWithRestoreStatusError(c, http.StatusUnauthorized, ErrCodeRestoreProgressUnauthorized,
+		"Restore progress receipt is invalid or expired", "restore progress receipt is invalid or expired")
 }
 
 // handleSelfRestart re-execs the server process. Only permitted once the

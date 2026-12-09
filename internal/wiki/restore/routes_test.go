@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,9 @@ import (
 	"github.com/perber/wiki/internal/branding"
 	coreauth "github.com/perber/wiki/internal/core/auth"
 	"github.com/perber/wiki/internal/core/settings"
+	httpinternal "github.com/perber/wiki/internal/http"
+	authmw "github.com/perber/wiki/internal/http/middleware/auth"
+	"github.com/perber/wiki/internal/http/middleware/security"
 	"github.com/perber/wiki/internal/restore"
 	snapshotSvc "github.com/perber/wiki/internal/snapshot"
 	"github.com/perber/wiki/internal/test_utils"
@@ -90,6 +94,101 @@ func newTestRouter(routes *Routes) *gin.Engine {
 	r.GET("/restore/status", routes.handleStatus)
 	r.POST("/restore/self-restart", routes.handleSelfRestart)
 	return r
+}
+
+func TestRestoreReceiptCannotOpenAdminRoutes(t *testing.T) {
+	m := newTestManager(t)
+	defer m.Wait()
+	engine := gin.New()
+	base := engine.Group("/wiki", func(c *gin.Context) {
+		if role := c.GetHeader("X-Test-Role"); role != "" {
+			c.Set("user", &coreauth.User{ID: role, Role: role})
+		}
+		if c.GetHeader("X-Test-API-Key") != "" {
+			c.Set(security.APIKeyAuthContextKey, true)
+		}
+	})
+	NewRoutes(m, nil).RegisterRoutes(httpinternal.RouterContext{
+		Engine: engine, Base: base, Opts: httpinternal.RouterOptions{BasePath: "/wiki"},
+		AuthCookies: authmw.NewAuthCookies(true, time.Minute, time.Minute),
+		CSRFCookie:  security.NewCSRFCookie(true, time.Minute),
+	})
+	const restorePath = "/wiki/api/admin/restore"
+	request := func(method, suffix, role, token string, apiKey bool) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, restorePath+suffix, nil)
+		if role != "" {
+			req.Header.Set("X-Test-Role", role)
+			req.Header.Set("X-CSRF-Token", "test-csrf")
+			req.AddCookie(&http.Cookie{Name: "leafwiki_csrf", Value: "test-csrf"})
+		}
+		if apiKey {
+			req.Header.Set("X-Test-API-Key", "1")
+		}
+		if token != "" {
+			req.Header.Set(restoreStatusTokenHeader, token)
+		}
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, req)
+		return w
+	}
+	for _, denied := range []struct {
+		method, suffix, role string
+		apiKey               bool
+		code                 int
+	}{
+		{http.MethodGet, "/progress", "", false, http.StatusUnauthorized},
+		{http.MethodGet, "/progress", coreauth.RoleAdmin, false, http.StatusUnauthorized},
+		{http.MethodPost, "/missing-backup", coreauth.RoleEditor, false, http.StatusForbidden},
+		{http.MethodPost, "/missing-backup", coreauth.RoleAdmin, true, http.StatusForbidden},
+	} {
+		if w := request(denied.method, denied.suffix, denied.role, "", denied.apiKey); w.Code != denied.code {
+			t.Fatalf("expected %s %s to return %d, got %d: %s", denied.method, denied.suffix, denied.code, w.Code, w.Body.String())
+		}
+	}
+
+	start := func() string {
+		w := request(http.MethodPost, "/missing-backup", coreauth.RoleAdmin, "", false)
+		var accepted struct {
+			OK          bool   `json:"ok"`
+			StatusToken string `json:"statusToken"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &accepted); err != nil || w.Code != http.StatusAccepted || !accepted.OK || accepted.StatusToken == "" {
+			t.Fatalf("expected a restore receipt, got %d: %s (%v)", w.Code, w.Body.String(), err)
+		}
+		if cache := w.Header().Get("Cache-Control"); cache != "no-store" {
+			t.Fatalf("restore receipt is cacheable: %q", cache)
+		}
+		m.Wait()
+		return accepted.StatusToken
+	}
+	token := start()
+	w := request(http.MethodGet, "/progress", "", token, false)
+	var status restore.JobStatus
+	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil || w.Code != http.StatusOK || !status.Done || status.Error == "" || status.RequiresLogin {
+		t.Fatalf("expected sanitized validation failure, got %d: %s (%v)", w.Code, w.Body.String(), err)
+	}
+	if w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), token) {
+		t.Fatal("progress response exposed or cached the receipt")
+	}
+	for _, endpoint := range []struct{ method, suffix string }{
+		{http.MethodGet, "/status"},
+		{http.MethodPost, "/self-restart"},
+	} {
+		if w := request(endpoint.method, endpoint.suffix, "", token, false); w.Code != http.StatusUnauthorized {
+			t.Fatalf("receipt opened %s: %d", endpoint.suffix, w.Code)
+		}
+	}
+	wrong := strings.Repeat("x", len(token))
+	if w := request(http.MethodGet, "/progress", "", wrong, false); w.Code != http.StatusUnauthorized {
+		t.Fatalf("lookalike receipt opened progress: %d", w.Code)
+	}
+	if next := start(); next == token {
+		t.Fatal("different jobs are reusing the same receipt")
+	}
+	if w := request(http.MethodGet, "/progress", "", token, false); w.Code != http.StatusUnauthorized {
+		t.Fatalf("stale receipt opened progress: %d", w.Code)
+	}
 }
 
 // buildFixtureZipPath builds a real, minimal-but-valid backup ZIP (the shape

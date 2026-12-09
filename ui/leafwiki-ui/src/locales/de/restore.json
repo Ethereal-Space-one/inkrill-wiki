@@ -32,7 +32,14 @@
   "needsInterventionDescription": "Die Wiederherstellung konnte nicht sauber abgeschlossen werden, und diese Instanz befindet sich möglicherweise in einem teilweise wiederhergestellten Zustand. Schreibvorgänge bleiben deaktiviert, bis dies behoben ist. Ein Neustart des Servers lädt jetzt den tatsächlichen Stand von der Festplatte neu — dies ist der unterstützte Weg zurück zu einem konsistenten Zustand.",
   "selfRestartButton": "Server jetzt neu starten",
   "selfRestarting": "Server wird neu gestartet… diese Seite lädt in wenigen Sekunden automatisch neu.",
+  "signIn": {
+    "completed": "Die Wiederherstellung ist abgeschlossen. Melden Sie sich mit einem Konto aus der wiederhergestellten Sicherung an.",
+    "indexingIncomplete": "Der Neuaufbau des Suchindexes konnte nicht bestätigt werden. Aktualisieren Sie die Navigation, falls die Suche veraltete Ergebnisse anzeigt.",
+    "failed": "Die Wiederherstellung ist fehlgeschlagen und die vorherige Sitzung ist abgelaufen. Melden Sie sich erneut an, um das Wiki zu prüfen.",
+    "unconfirmed": "Ihre Sitzung ist abgelaufen, bevor das Ergebnis der Wiederherstellung bestätigt werden konnte. Melden Sie sich erneut an, um das Wiki zu prüfen."
+  },
   "toast": {
+    "statusUnconfirmed": "Das Ergebnis der Wiederherstellung konnte nicht bestätigt werden. Prüfen Sie das Wiki, bevor Sie es erneut versuchen.",
     "restoreAlreadyRunning": "Eine Wiederherstellung läuft bereits",
     "restoreFailed": "Wiederherstellung fehlgeschlagen",
     "restoreSucceeded": "Wiederherstellung abgeschlossen. Wird neu geladen…",

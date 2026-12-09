@@ -9,9 +9,13 @@ import {
 } from '@/lib/api/restore'
 import { getResyncStatus } from '@/lib/api/resync'
 import { sleep } from '@/lib/sleep'
+import { ApiError } from '@/lib/api/auth'
+import { useSessionStore } from './session'
 
 const POLL_INTERVAL_MS = 800
 const POLL_ERROR_LIMIT = 3
+
+export class RestoreStatusUnconfirmedError extends Error {}
 
 interface RestoreState {
   isLoading: boolean
@@ -22,6 +26,7 @@ interface RestoreState {
   // store never issues its own resync trigger.
   isResyncPhase: boolean
   needsIntervention: boolean
+  requiresLogin: boolean
   versionWarning: string | null
   // False when the tail-end resync's completion could not be confirmed (the
   // poll lost track of the job or kept erroring). The restore itself still
@@ -39,6 +44,7 @@ export const useRestoreStore = create<RestoreState>((set) => ({
   phase: null,
   isResyncPhase: false,
   needsIntervention: false,
+  requiresLogin: false,
   versionWarning: null,
   resyncConfirmed: true,
 
@@ -48,16 +54,17 @@ export const useRestoreStore = create<RestoreState>((set) => ({
       phase: null,
       isResyncPhase: false,
       needsIntervention: false,
+      requiresLogin: false,
       versionWarning: null,
       resyncConfirmed: true,
     })
     try {
-      await triggerRestore(id)
+      const token = await triggerRestore(id)
+      await pollUntilDone(set, token)
     } catch (err) {
       set({ isLoading: false })
       throw err
     }
-    await pollUntilDone(set)
   },
 
   triggerUpload: async (file: File) => {
@@ -66,16 +73,17 @@ export const useRestoreStore = create<RestoreState>((set) => ({
       phase: null,
       isResyncPhase: false,
       needsIntervention: false,
+      requiresLogin: false,
       versionWarning: null,
       resyncConfirmed: true,
     })
     try {
-      await triggerRestoreFromUpload(file)
+      const token = await triggerRestoreFromUpload(file)
+      await pollUntilDone(set, token)
     } catch (err) {
       set({ isLoading: false })
       throw err
     }
-    await pollUntilDone(set)
   },
 
   selfRestart: async () => {
@@ -95,6 +103,7 @@ export const useRestoreStore = create<RestoreState>((set) => ({
 // server-side job reports progress from here on.
 async function pollUntilDone(
   set: (partial: Partial<RestoreState>) => void,
+  statusToken: string | undefined,
 ): Promise<void> {
   let consecutiveErrors = 0
   for (;;) {
@@ -102,13 +111,23 @@ async function pollUntilDone(
 
     let status: RestoreStatus
     try {
-      status = await getRestoreStatus()
+      status = await getRestoreStatus(statusToken)
+      if (
+        !status ||
+        typeof status.running !== 'boolean' ||
+        typeof status.done !== 'boolean'
+      ) {
+        throw new RestoreStatusUnconfirmedError()
+      }
       consecutiveErrors = 0
     } catch (err) {
-      consecutiveErrors++
-      if (consecutiveErrors >= POLL_ERROR_LIMIT) {
-        set({ isLoading: false, phase: null })
-        throw err
+      const sessionLost =
+        !statusToken &&
+        ((err instanceof ApiError && err.status === 401) ||
+          useSessionStore.getState().user === null)
+      if (sessionLost || ++consecutiveErrors >= POLL_ERROR_LIMIT) {
+        set({ isLoading: false, phase: null, requiresLogin: sessionLost })
+        throw new RestoreStatusUnconfirmedError()
       }
       continue
     }
@@ -119,13 +138,28 @@ async function pollUntilDone(
     })
 
     if (status.done) {
-      if (status.needsIntervention) {
+      if (status.needsIntervention && !status.requiresLogin) {
         set({ isLoading: false, needsIntervention: true })
         return
       }
-      if (status.error) {
-        set({ isLoading: false, phase: null })
-        throw new Error(status.error)
+      if (status.error || status.needsIntervention) {
+        set({
+          isLoading: false,
+          phase: null,
+          requiresLogin: !!status.requiresLogin,
+        })
+        throw new Error(
+          status.error || i18next.t('toast.restoreFailed', { ns: 'restore' }),
+        )
+      }
+      if (status.requiresLogin) {
+        set({
+          isLoading: false,
+          phase: null,
+          requiresLogin: true,
+          resyncConfirmed: !status.indexingIncomplete,
+        })
+        return
       }
       set({ isResyncPhase: true })
       await pollResyncTail(set)
@@ -133,7 +167,9 @@ async function pollUntilDone(
     }
     if (!status.running) {
       set({ isLoading: false, phase: null })
-      throw new Error(i18next.t('errors.jobLost', { ns: 'restore' }))
+      throw new RestoreStatusUnconfirmedError(
+        i18next.t('errors.jobLost', { ns: 'restore' }),
+      )
     }
   }
 }

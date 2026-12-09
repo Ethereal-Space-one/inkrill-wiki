@@ -40,6 +40,65 @@ function renderLoginForm() {
   )
 }
 
+describe('LoginForm restore notices', () => {
+  beforeEach(() => {
+    useSessionStore.setState({ user: null })
+    sessionStorage.removeItem('inkrill.restoreLoginNotice')
+    loginMock.mockReset()
+  })
+
+  it('keeps the completed restore notice across login remounts until sign-in', async () => {
+    const key = 'inkrill.restoreLoginNotice'
+    sessionStorage.setItem(key, JSON.stringify({ outcome: 'completed' }))
+
+    const { unmount } = renderLoginForm()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Sign in with an account from the restored backup',
+    )
+    unmount()
+
+    const user = userEvent.setup()
+    renderLoginForm()
+    expect(screen.getByRole('status')).toHaveTextContent('Restore complete')
+    loginMock.mockResolvedValue({ user: totpUser })
+    await user.type(screen.getByTestId('login-identifier'), 'admin')
+    await user.type(screen.getByTestId('login-password'), 'correct-password')
+    await user.click(screen.getByTestId('login-submit'))
+
+    expect(await screen.findByText('Home page')).toBeVisible()
+    expect(sessionStorage.getItem(key)).toBeNull()
+  })
+
+  it('keeps a revoked-session failure distinct from successful restore', () => {
+    sessionStorage.setItem(
+      'inkrill.restoreLoginNotice',
+      JSON.stringify({ outcome: 'failed', detail: 'Restore did not finish' }),
+    )
+
+    renderLoginForm()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The restore failed')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Restore did not finish',
+    )
+  })
+
+  it('keeps an unconfirmed index distinct from a failed restore', () => {
+    sessionStorage.setItem(
+      'inkrill.restoreLoginNotice',
+      JSON.stringify({ outcome: 'completed', indexingIncomplete: true }),
+    )
+
+    renderLoginForm()
+
+    expect(screen.getByRole('status')).toHaveTextContent('Restore complete')
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Search index rebuilding could not be confirmed',
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
 describe('LoginForm TOTP flow', () => {
   beforeEach(() => {
     loginMock.mockReset()

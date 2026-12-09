@@ -105,7 +105,20 @@ func (s *SessionStore) ensureSchema() error {
 				ON sessions(user_id);
 			CREATE INDEX IF NOT EXISTS sessions_user_id_token_type_idx
 				ON sessions(user_id, token_type);
+
+			CREATE TABLE IF NOT EXISTS session_signing_state (
+				id INTEGER PRIMARY KEY CHECK (id = 1),
+				generation TEXT NOT NULL CHECK (length(generation) = 32)
+			);
 		`)
+		if err != nil {
+			return err
+		}
+		generation, err := generateJTI()
+		if err != nil {
+			return err
+		}
+		_, err = db.Exec(`INSERT OR IGNORE INTO session_signing_state (id, generation) VALUES (1, ?)`, generation)
 		return err
 	})
 }
@@ -204,13 +217,38 @@ func (s *SessionStore) RevokeAllSessionsForUserExcept(userID, exceptID string) e
 	})
 }
 
-// DeleteAllSessions removes every session row regardless of state (active,
-// expired, or already revoked) — used after a restore, where the previous
-// sessions.db content is no longer meaningful against a swapped-in users.db.
-func (s *SessionStore) DeleteAllSessions() error {
-	return s.withDB(func(db *sql.DB) error {
-		_, err := db.Exec(`DELETE FROM sessions;`)
+func (s *SessionStore) signingGeneration() (string, error) {
+	var generation string
+	err := s.withDB(func(db *sql.DB) error {
+		return db.QueryRow(`SELECT generation FROM session_signing_state WHERE id = 1`).Scan(&generation)
+	})
+	return generation, err
+}
+
+// InvalidateAllSessions rotates the signing generation and clears stored
+// refresh tokens and login challenges in the same transaction. This state
+// belongs to the live instance and is never included in snapshots.
+func (s *SessionStore) InvalidateAllSessions() error {
+	generation, err := generateJTI()
+	if err != nil {
 		return err
+	}
+	return s.withDB(func(db *sql.DB) error {
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if _, err := tx.Exec(`
+			INSERT INTO session_signing_state (id, generation) VALUES (1, ?)
+			ON CONFLICT(id) DO UPDATE SET generation = excluded.generation
+		`, generation); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM sessions`); err != nil {
+			return err
+		}
+		return tx.Commit()
 	})
 }
 

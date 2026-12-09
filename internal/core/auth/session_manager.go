@@ -1,9 +1,10 @@
 package auth
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"log/slog"
 	"time"
 
@@ -251,25 +252,43 @@ func generateJTI() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
+// signingKey combines the configured secret with the live instance's
+// persisted generation. Rotating the generation also revokes stateless
+// access JWTs, and keeps old tokens invalid across process restarts.
+func (s *SessionManager) signingKey() ([]byte, error) {
+	generation, err := s.sessionStore.signingGeneration()
+	if err != nil {
+		return nil, err
+	}
+	mac := hmac.New(sha256.New, s.secretKey)
+	_, _ = mac.Write([]byte("inkrill/session-signing/v1\x00" + generation))
+	return mac.Sum(nil), nil
+}
+
 // signClaims signs an arbitrary claim set with the session secret. Used by
 // generateToken below for access/refresh tokens, and directly by
 // AuthService's login-challenge (TOTP handshake) tokens, which share the
 // same secret and signing method but a different claim shape.
 func (s *SessionManager) signClaims(claims jwt.MapClaims) (string, error) {
+	key, err := s.signingKey()
+	if err != nil {
+		return "", err
+	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(s.secretKey)
+	return token.SignedString(key)
 }
 
 // parseClaims validates tokenString's signature and signing method and
 // returns its claims. Used for access/refresh tokens here, and directly by
 // AuthService for login-challenge tokens, which share the same secret.
 func (s *SessionManager) parseClaims(tokenString string) (jwt.MapClaims, error) {
-	token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, errors.New("unexpected signing method")
-		}
-		return s.secretKey, nil
-	})
+	key, err := s.signingKey()
+	if err != nil {
+		return nil, ErrInvalidToken
+	}
+	token, err := jwt.Parse(tokenString, func(*jwt.Token) (interface{}, error) {
+		return key, nil
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
 
 	if err != nil || !token.Valid {
 		return nil, ErrInvalidToken

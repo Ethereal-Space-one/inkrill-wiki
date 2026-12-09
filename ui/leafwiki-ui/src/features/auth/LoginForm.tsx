@@ -6,10 +6,14 @@ import { withBasePath } from '@/lib/routePath'
 import { useBrandingStore } from '@/stores/branding'
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import {
+  readRestoreLoginNotice,
+  removeRestoreLoginNotice,
+} from './restoreLoginNotice'
 
 function getRedirectTo(state: unknown): string | null {
   if (!state || typeof state !== 'object') {
@@ -34,6 +38,7 @@ function getRedirectTo(state: unknown): string | null {
 
 export default function LoginForm() {
   const { t } = useTranslation('auth')
+  const { t: tRestore } = useTranslation('restore')
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [loginChallengeToken, setLoginChallengeToken] = useState<string | null>(
@@ -41,6 +46,7 @@ export default function LoginForm() {
   )
   const [code, setCode] = useState('')
   const [loading, setLoading] = useState(false)
+  const [restoreNotice] = useState(readRestoreLoginNotice)
 
   const location = useLocation()
   const navigate = useNavigate()
@@ -48,6 +54,10 @@ export default function LoginForm() {
   const smtpEnabled = useConfigStore((s) => s.smtpEnabled)
   const { siteName, logoFile, logoVersion } = useBrandingStore()
   const redirectTo = getRedirectTo(location.state)
+
+  useEffect(() => {
+    if (restoreNotice && user) removeRestoreLoginNotice()
+  }, [restoreNotice, user])
 
   // If already logged in, redirect to home
   if (user) {
@@ -66,6 +76,7 @@ export default function LoginForm() {
       }
       // user already set in the store by the login function
       // Restore the originally requested page after successful login.
+      if (restoreNotice) removeRestoreLoginNotice()
       navigate(redirectTo || '/', { replace: true })
     } catch (err) {
       const mapped = mapApiError(err, t('login.errorFallback'))
@@ -83,6 +94,7 @@ export default function LoginForm() {
     try {
       // user already set in the store by completeTOTPLogin
       await completeTOTPLogin(loginChallengeToken, code)
+      if (restoreNotice) removeRestoreLoginNotice()
       navigate(redirectTo || '/', { replace: true })
     } catch (err) {
       const mapped = mapApiError(err, t('login.totp.errorFallback'))
@@ -170,6 +182,22 @@ export default function LoginForm() {
       <div className="login">
         <form onSubmit={handleCredentialsSubmit} className="login__form">
           {logoHeader}
+
+          {restoreNotice && (
+            <div
+              role={restoreNotice.outcome === 'failed' ? 'alert' : 'status'}
+              className="text-muted-foreground grid gap-1 text-sm"
+            >
+              <p>{tRestore(`signIn.${restoreNotice.outcome}`)}</p>
+              {restoreNotice.outcome === 'completed' &&
+                restoreNotice.indexingIncomplete && (
+                  <p>{tRestore('signIn.indexingIncomplete')}</p>
+                )}
+              {restoreNotice.outcome === 'failed' && (
+                <p>{restoreNotice.detail}</p>
+              )}
+            </div>
+          )}
 
           <div className="login__field">
             <Input

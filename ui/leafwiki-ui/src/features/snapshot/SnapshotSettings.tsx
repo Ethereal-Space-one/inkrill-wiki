@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/config'
 import { snapshotDownloadUrl } from '@/lib/api/snapshot'
 import { ApiLocalizedError, mapApiError } from '@/lib/api/errors'
+import { getRestoreStatus } from '@/lib/api/restore'
 import {
   AlertTriangle,
   Download,
@@ -27,7 +28,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useSnapshotStore } from '@/stores/snapshot'
-import { useRestoreStore } from '@/stores/restore'
+import {
+  RestoreStatusUnconfirmedError,
+  useRestoreStore,
+} from '@/stores/restore'
+import { signInAfterRestore } from '../auth/restoreLoginNotice'
 import { useSetTitle } from '../viewer/setTitle'
 
 export default function SnapshotSettings() {
@@ -76,6 +81,26 @@ export default function SnapshotSettings() {
     loadList()
   }, [loadStatus, loadList])
 
+  useEffect(() => {
+    const initialRestore = useRestoreStore.getState()
+    if (initialRestore.isLoading) return
+    let cancelled = false
+    getRestoreStatus()
+      .then((status) => {
+        if (
+          !cancelled &&
+          status?.needsIntervention &&
+          useRestoreStore.getState() === initialRestore
+        ) {
+          useRestoreStore.setState({ needsIntervention: true })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const handleTrigger = async () => {
     setIsTriggering(true)
     try {
@@ -100,21 +125,35 @@ export default function SnapshotSettings() {
     }
   }
 
-  const handleRestore = async (id: string) => {
-    setRestoringId(id)
+  const runRestore = async (start: () => Promise<void>) => {
     try {
-      await triggerRestore(id)
-      if (useRestoreStore.getState().needsIntervention) {
+      await start()
+      const result = useRestoreStore.getState()
+      if (result.requiresLogin) {
+        signInAfterRestore({
+          outcome: 'completed',
+          indexingIncomplete: !result.resyncConfirmed,
+        })
         return
       }
-      if (useRestoreStore.getState().resyncConfirmed) {
+      if (result.needsIntervention) return
+      if (result.resyncConfirmed) {
         toast.success(tRestore('toast.restoreSucceeded'))
       } else {
         toast.warning(tRestore('toast.restoreSucceededResyncUnconfirmed'))
       }
       window.location.reload()
     } catch (err) {
-      if (
+      const { requiresLogin } = useRestoreStore.getState()
+      if (err instanceof RestoreStatusUnconfirmedError) {
+        if (requiresLogin) signInAfterRestore({ outcome: 'unconfirmed' })
+        else toast.warning(tRestore('toast.statusUnconfirmed'))
+      } else if (requiresLogin) {
+        signInAfterRestore({
+          outcome: 'failed',
+          detail: mapApiError(err, tRestore('toast.restoreFailed')).message,
+        })
+      } else if (
         err instanceof ApiLocalizedError &&
         err.code === 'restore_already_running'
       ) {
@@ -122,6 +161,13 @@ export default function SnapshotSettings() {
       } else {
         toast.error(mapApiError(err, tRestore('toast.restoreFailed')).message)
       }
+    }
+  }
+
+  const handleRestore = async (id: string) => {
+    setRestoringId(id)
+    try {
+      await runRestore(() => triggerRestore(id))
     } finally {
       setRestoringId(null)
     }
@@ -131,25 +177,7 @@ export default function SnapshotSettings() {
     if (!uploadFile) return
     setIsRestoringUpload(true)
     try {
-      await triggerUpload(uploadFile)
-      if (useRestoreStore.getState().needsIntervention) {
-        return
-      }
-      if (useRestoreStore.getState().resyncConfirmed) {
-        toast.success(tRestore('toast.restoreSucceeded'))
-      } else {
-        toast.warning(tRestore('toast.restoreSucceededResyncUnconfirmed'))
-      }
-      window.location.reload()
-    } catch (err) {
-      if (
-        err instanceof ApiLocalizedError &&
-        err.code === 'restore_already_running'
-      ) {
-        toast.info(tRestore('toast.restoreAlreadyRunning'))
-      } else {
-        toast.error(mapApiError(err, tRestore('toast.restoreFailed')).message)
-      }
+      await runRestore(() => triggerUpload(uploadFile))
     } finally {
       setIsRestoringUpload(false)
     }

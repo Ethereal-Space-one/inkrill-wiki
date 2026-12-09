@@ -27,6 +27,13 @@ type LiveStore struct {
 	Store SwappableStore
 }
 
+// ResyncProgress describes the index rebuild started after the restore commits.
+type ResyncProgress struct {
+	Running bool
+	Phase   string
+	Failed  bool
+}
+
 // Config holds everything the restore Manager needs to validate, stage, and
 // swap a snapshot back into a live instance.
 type Config struct {
@@ -46,7 +53,7 @@ type Config struct {
 	// requests don't land in a directory that's about to be renamed away.
 	WriteGate *WriteGate
 	// AuthService's user store (users.db) is hot-swapped in place; its
-	// session store is untouched (sessions.db isn't part of the snapshot).
+	// auth sessions are invalidated before the swap. sessions.db is never restored.
 	AuthService *auth.AuthService
 	// Stores are the live state stores (api_keys.db, favorites.db,
 	// usersettings.db, …) that are hot-swapped in place, mirroring
@@ -72,6 +79,9 @@ type Config struct {
 	// TriggerResync rebuilds the derived tree/search/links/tags/properties
 	// indexes from the restored root/assets. Typically wiki.Wiki.TriggerResyncAsync.
 	TriggerResync func()
+	// ReadResyncProgress lets the progress receipt follow the rebuild after the
+	// files are restored, without requiring the browser's invalidated session.
+	ReadResyncProgress func() ResyncProgress
 	// MaxUploadSizeBytes bounds how large an uploaded backup ZIP
 	// (TriggerRestoreFromUpload, via POST /restore/upload) may be. <= 0 falls
 	// back to DefaultMaxUploadSizeBytes.

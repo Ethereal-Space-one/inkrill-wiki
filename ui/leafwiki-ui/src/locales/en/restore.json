@@ -32,7 +32,14 @@
   "needsInterventionDescription": "The restore could not finish cleanly and this instance may be left in a partially-restored state. Writes remain disabled until this is resolved. Restarting the server now re-loads whatever is actually on disk, which is the supported way back to a consistent state.",
   "selfRestartButton": "Restart server now",
   "selfRestarting": "Restarting server… this page will reload automatically in a few seconds.",
+  "signIn": {
+    "completed": "Restore complete. Sign in with an account from the restored backup.",
+    "indexingIncomplete": "Search index rebuilding could not be confirmed. Refresh the navigation if search results look stale.",
+    "failed": "The restore failed and the prior session ended. Sign in again to check the Wiki.",
+    "unconfirmed": "Your session ended before we could confirm the restore result. Sign in again to check the Wiki."
+  },
   "toast": {
+    "statusUnconfirmed": "The restore result could not be confirmed. Check the Wiki before trying again.",
     "restoreAlreadyRunning": "A restore is already in progress",
     "restoreFailed": "Restore failed",
     "restoreSucceeded": "Restore completed. Reloading…",

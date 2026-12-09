@@ -109,6 +109,7 @@ var undocumentedAPIRouteLiteral = map[string]string{
 
 	// restore (internal/wiki/restore)
 	"POST /api/admin/restore/self-restart": "restore: pending package documentation",
+	"GET /api/admin/restore/progress":      "restore: receipt-authenticated progress endpoint",
 	"GET /api/admin/restore/status":        "restore: pending package documentation",
 	"POST /api/admin/restore/upload":       "restore: pending package documentation",
 	"POST /api/admin/restore/{id}":         "restore: pending package documentation",

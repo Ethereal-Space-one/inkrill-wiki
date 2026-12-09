@@ -1,10 +1,15 @@
 package restore
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/perber/wiki/internal/core/auth"
+	snapshotSvc "github.com/perber/wiki/internal/snapshot"
 	"github.com/perber/wiki/internal/test_utils"
 )
 
@@ -84,5 +89,71 @@ func TestRestoreOffline_InvalidZip_LeavesDataDirUntouched(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dataDir, "root", "live-page.md")); err != nil {
 		t.Errorf("expected live content to be untouched after a failed validation: %v", err)
+	}
+}
+
+func TestRestoreOfflineRevokesSessionsAcrossRestartForTheSameAccount(t *testing.T) {
+	dataDir := t.TempDir()
+	root := filepath.Join(dataDir, "root")
+	test_utils.WriteFile(t, root, "welcome.md", "# Snapshot content\n")
+	userID := createRealUsersDB(t, dataDir, "same-user", "same-user@example.com", "same-user-password")
+	snapshots := snapshotSvc.NewManager(snapshotSvc.Config{
+		BackupsDir: filepath.Join(dataDir, "backups"), RootDir: root,
+		UsersDBPath: filepath.Join(dataDir, "users.db"), WikiVersion: "v0.1.0",
+	})
+	if err := snapshots.RunOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := snapshots.List()
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("snapshot list: %v %v", entries, err)
+	}
+	zipPath, err := snapshots.SnapshotZipPath(entries[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	openAuth := func() *auth.AuthService {
+		t.Helper()
+		users, err := auth.NewUserStore(dataDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessions, err := auth.NewSessionStore(dataDir)
+		if err != nil {
+			_ = users.Close()
+			t.Fatal(err)
+		}
+		manager := auth.NewSessionManager(sessions, "test-secret-key-for-offline-restore", time.Hour, time.Hour)
+		return auth.NewAuthService(auth.NewUserService(users), manager, nil)
+	}
+	before := openAuth()
+	issued, err := before.IssueSessionForUser(userID)
+	if closeErr := before.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := RestoreOffline(dataDir, zipPath); err != nil {
+		t.Fatal(err)
+	}
+	after := openAuth()
+	defer after.Close()
+	if _, err := after.ValidateToken(issued.Token); !errors.Is(err, auth.ErrInvalidToken) {
+		t.Fatalf("old access session returned %v", err)
+	}
+	if _, err := after.RefreshToken(issued.RefreshToken); !errors.Is(err, auth.ErrInvalidToken) {
+		t.Fatalf("old refresh session returned %v", err)
+	}
+	user, err := after.UserService().GetUserByID(userID)
+	if err != nil || user.Username != "same-user" {
+		t.Fatalf("same account was not restored: %+v %v", user, err)
+	}
+	fresh, err := after.Login("same-user", "same-user-password", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user, err := after.ValidateToken(fresh.Token); err != nil || user.ID != userID {
+		t.Fatalf("new session could not access restored account: %+v %v", user, err)
 	}
 }

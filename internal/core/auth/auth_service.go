@@ -19,9 +19,7 @@ const loginChallengeLifetime = 5 * time.Minute
 const loginChallengeTokenType = "login_challenge"
 
 type AuthService struct {
-	// mu guards only userService — it's the one field ReplaceUserStore swaps
-	// after a restore (users.db is part of the snapshot ZIP). sessions'
-	// underlying session store is never swapped, so it needs no lock.
+	// mu guards the user store pointer that live restore swaps.
 	mu           sync.RWMutex
 	userService  *UserService
 	sessions     *SessionManager
@@ -30,6 +28,11 @@ type AuthService struct {
 	totpAttempts *totpAttemptTracker  // code step, per user
 	dummyHash    []byte
 	log          *slog.Logger
+
+	// sessionGate keeps password/TOTP verification and token issuance on
+	// the same side of a restore as the user store they authenticate.
+	sessionGate    sync.RWMutex
+	sessionsPaused bool
 }
 
 // users returns the current *UserService under a read lock. Callers use the
@@ -96,12 +99,41 @@ func (a *AuthService) PauseUserStoreForSwap() error {
 	return a.users().suspendStore()
 }
 
-// InvalidateAllSessions revokes every active session on this instance —
-// every logged-in user (including whoever triggered this) must log back in.
-// Used after a restore: the restored users.db may have entirely different
-// user IDs/passwords than the sessions currently trusting this process.
+// InvalidateAllSessions revokes every access and refresh token and all TOTP
+// login challenges issued by this instance.
 func (a *AuthService) InvalidateAllSessions() error {
-	return a.sessions.sessionStore.DeleteAllSessions()
+	a.sessionGate.Lock()
+	defer a.sessionGate.Unlock()
+	return a.sessions.sessionStore.InvalidateAllSessions()
+}
+
+// PauseSessionsForRestore revokes old browser sessions before any files are
+// swapped and suspends session validation and issuance until resume is called.
+// A failed rotation leaves existing sessions alone and must abort the swap.
+func (a *AuthService) PauseSessionsForRestore() (resume func(), err error) {
+	a.sessionGate.Lock()
+	defer a.sessionGate.Unlock()
+	if a.sessionsPaused {
+		return nil, errUserStoreUnavailable()
+	}
+	if err := a.sessions.sessionStore.InvalidateAllSessions(); err != nil {
+		return nil, err
+	}
+	a.sessionsPaused = true
+	return sync.OnceFunc(func() {
+		a.sessionGate.Lock()
+		a.sessionsPaused = false
+		a.sessionGate.Unlock()
+	}), nil
+}
+
+func (a *AuthService) beginSessionAccess() (func(), error) {
+	a.sessionGate.RLock()
+	if a.sessionsPaused {
+		a.sessionGate.RUnlock()
+		return nil, errUserStoreUnavailable()
+	}
+	return a.sessionGate.RUnlock, nil
 }
 
 func NewAuthService(userService *UserService, sessions *SessionManager, totpService *TOTPService) *AuthService {
@@ -171,6 +203,12 @@ type AuthToken struct {
 // unknown. The password step waits per (account, client), so one client's wrong
 // passwords never keep another client from logging in.
 func (a *AuthService) Login(identifier, password string, client Client) (*AuthToken, error) {
+	done, err := a.beginSessionAccess()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+
 	user, err := a.users().GetUserByIdentifier(identifier)
 	if err != nil {
 		_ = bcrypt.CompareHashAndPassword(a.dummyHash, []byte(password))
@@ -227,6 +265,12 @@ func (a *AuthService) Login(identifier, password string, client Client) (*AuthTo
 // skipping credential verification and any TOTP challenge (an invited user
 // has neither TOTP nor a failed-attempt history yet).
 func (a *AuthService) IssueSessionForUser(userID string) (*AuthToken, error) {
+	done, err := a.beginSessionAccess()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+
 	user, err := a.users().GetUserByID(userID)
 	if err != nil {
 		return nil, err
@@ -241,6 +285,12 @@ func (a *AuthService) IssueSessionForUser(userID string) (*AuthToken, error) {
 // success are the same access/refresh tokens issued that a password-only
 // login would have produced.
 func (a *AuthService) CompleteTOTPLogin(challengeToken, code string) (*AuthToken, error) {
+	done, err := a.beginSessionAccess()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+
 	if a.totp == nil {
 		return nil, errTOTPNotConfigured()
 	}
@@ -263,12 +313,7 @@ func (a *AuthService) CompleteTOTPLogin(challengeToken, code string) (*AuthToken
 		return nil, ErrLoginThrottled
 	}
 
-	// Captured once and threaded through to verifyTOTPOrRecoveryCode below,
-	// so the whole handshake (fetch + verify + consume-recovery-code) reads
-	// and writes against the same underlying user store even if a live
-	// restore hot-swaps AuthService.userService partway through — instead of
-	// each call independently re-reading whatever store is current at that
-	// instant.
+	// Use one store for verification and consuming the recovery code.
 	users := a.users()
 	user, err := users.GetUserByID(userID)
 	if err != nil {
@@ -661,6 +706,11 @@ func (a *AuthService) beginTOTPChallenge(user *User) (*AuthToken, error) {
 // internal/http/middleware/auth call them here, not on SessionManager directly.
 
 func (a *AuthService) RefreshToken(refreshToken string) (*AuthToken, error) {
+	done, err := a.beginSessionAccess()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	return a.sessions.RefreshToken(refreshToken)
 }
 
@@ -677,5 +727,10 @@ func (a *AuthService) RevokeAllUserSessionsExceptCurrent(userID, currentRefreshT
 }
 
 func (a *AuthService) ValidateToken(tokenString string) (*User, error) {
+	done, err := a.beginSessionAccess()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	return a.sessions.ValidateToken(tokenString)
 }

@@ -3,9 +3,12 @@ import LoginPage from '../pages/LoginPage';
 import SnapshotSettingsPage from '../pages/SnapshotSettingsPage';
 import UserManagementPage from '../pages/UserManagementPage';
 import ViewPage from '../pages/ViewPage';
+import { toAppPath } from '../pages/appPath';
 
 const user = process.env.E2E_ADMIN_USER || 'admin';
 const password = process.env.E2E_ADMIN_PASSWORD || 'admin';
+
+test.describe.configure({ mode: 'serial' });
 
 // This test triggers a real full-backup live restore against the shared e2e
 // instance every other spec file also runs against. A restore invalidates
@@ -19,13 +22,23 @@ const password = process.env.E2E_ADMIN_PASSWORD || 'admin';
 // added to this file, keep them serial: two restores racing each other
 // against the same instance is not something the backend guards against
 // gracefully (ErrRestoreAlreadyRunning aside).
-test('user management reflects a live restore without a server restart', async ({ page }) => {
+test('user management reflects a live restore without a server restart', async ({
+  page,
+  browser,
+}) => {
   const throwawayUsername = `e2e-restore-check-${Date.now()}`;
 
   const loginPage = new LoginPage(page);
   const viewPage = new ViewPage(page);
   await loginPage.loginViaApi(user, password);
   await viewPage.expectUserLoggedIn();
+
+  // This second context has independent cookies and an existing session.
+  const other = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  const otherPage = await other.newPage();
+  await new LoginPage(otherPage).loginViaApi(user, password);
+  const usersURL = toAppPath('/api/users');
+  expect((await otherPage.request.get(usersURL)).status()).toBe(200);
 
   const snapshots = new SnapshotSettingsPage(page);
   await snapshots.goto();
@@ -48,8 +61,13 @@ test('user management reflects a live restore without a server restart', async (
   await snapshots.goto();
   await snapshots.restoreLatest();
 
+  expect((await otherPage.request.get(usersURL)).status()).toBe(401);
+  await otherPage.reload();
+  await expect(otherPage.getByTestId('login-identifier')).toBeVisible();
+  await other.close();
+
   // The restore just revoked every session, including this one.
-  await loginPage.loginViaApi(user, password);
+  await loginPage.login(user, password);
   await viewPage.expectUserLoggedIn();
 
   await users.goto();
@@ -58,7 +76,7 @@ test('user management reflects a live restore without a server restart', async (
 
 // Instance settings (site name, public access, always-show-TOC) are part of a
 // full backup and are live again right after a restore, without a restart.
-test('a live restore brings back branding, public access and TOC settings', async ({ page }) => {
+test('restoring a ZIP brings back branding, public access and TOC settings', async ({ page }) => {
   const csrf = async () => {
     const cookies = await page.context().cookies();
     const c = cookies.find((x) => x.name.endsWith('leafwiki_csrf'));
@@ -99,11 +117,12 @@ test('a live restore brings back branding, public access and TOC settings', asyn
     const snapshots = new SnapshotSettingsPage(page);
     await snapshots.goto();
     await snapshots.createBackup();
+    const backup = await snapshots.downloadLatest();
 
     await setSettings('Changed After Backup', false);
 
     await snapshots.goto();
-    await snapshots.restoreLatest();
+    await snapshots.restoreFromUpload(backup);
 
     await loginPage.loginViaApi(user, password);
     await viewPage.expectUserLoggedIn();

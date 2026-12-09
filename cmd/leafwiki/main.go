@@ -354,15 +354,19 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 
 		writeGate = restore.NewWriteGate()
 		restoreManager := restore.NewManager(restore.Config{
-			SnapshotManager:    snapshotManager,
-			DataDir:            cfg.server.dataDir,
-			WikiVersion:        Version,
-			WriteGate:          writeGate,
-			AuthService:        w.AuthService(),
-			Stores:             w.StateStores(),
-			Reloadables:        []settings.Reloadable{w.BrandingService(), publicAccessService, pageDisplayService},
-			UserResolver:       w.UserResolver(),
-			TriggerResync:      w.TriggerResyncAsync,
+			SnapshotManager: snapshotManager,
+			DataDir:         cfg.server.dataDir,
+			WikiVersion:     Version,
+			WriteGate:       writeGate,
+			AuthService:     w.AuthService(),
+			Stores:          w.StateStores(),
+			Reloadables:     []settings.Reloadable{w.BrandingService(), publicAccessService, pageDisplayService},
+			UserResolver:    w.UserResolver(),
+			TriggerResync:   w.TriggerResyncAsync,
+			ReadResyncProgress: func() restore.ResyncProgress {
+				status := w.ResyncStatus()
+				return restore.ResyncProgress{Running: status.Running, Phase: status.Phase, Failed: status.Error != ""}
+			},
 			MaxUploadSizeBytes: restoreUploadMaxSize,
 		})
 		// Registered after (so it runs before, defers are LIFO) the w.Close()

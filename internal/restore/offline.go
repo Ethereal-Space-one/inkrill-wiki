@@ -1,10 +1,12 @@
 package restore
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
+	"github.com/perber/wiki/internal/core/auth"
 	coreshared "github.com/perber/wiki/internal/core/shared"
 )
 
@@ -42,12 +44,21 @@ func RestoreOffline(dataDir, zipPath string) error {
 		}
 	}
 
+	sessions, err := auth.NewSessionStore(dataDir)
+	if err != nil {
+		return fmt.Errorf("failed to open session store before swap: %w", err)
+	}
+	rotationErr := sessions.InvalidateAllSessions()
+	if err := errors.Join(rotationErr, sessions.Close()); err != nil {
+		return fmt.Errorf("failed to invalidate sessions before swap: %w", err)
+	}
+
 	sw := newSwapper(dataDir, stagingDir)
 	if err := sw.SwapAll(); err != nil {
 		if rbErr := sw.RollbackAll(); rbErr != nil {
 			return fmt.Errorf("%w (rollback also failed: %v; data directory may need manual repair)", err, rbErr)
 		}
-		return fmt.Errorf("failed to swap restored files (rolled back, data directory untouched): %w", err)
+		return fmt.Errorf("failed to swap restored files (files rolled back, sessions invalidated): %w", err)
 	}
 
 	sw.CommitAll()
