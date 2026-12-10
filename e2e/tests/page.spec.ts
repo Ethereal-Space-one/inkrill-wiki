@@ -27,6 +27,15 @@ const welcomePage = {
 const currentDir = __dirname;
 const markdownItSamplePath = join(currentDir, '..', 'assets', 'markdown-it-sample.md');
 
+async function prepareTocLayoutTest(page: import('@playwright/test').Page) {
+  await page.route('**/api/config', async (route) => {
+    const response = await route.fetch();
+    const config = await response.json();
+    await route.fulfill({ response, json: { ...config, enableRevision: false } });
+  });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+}
+
 async function dispatchLayoutShortcut(
   page: import('@playwright/test').Page,
   eventInit: {
@@ -1951,7 +1960,7 @@ Content.`;
     // width clears sidebar + max-w-5xl + the 16rem toc-reserved padding —
     // the default viewport sits right at the min-width: 1280px media query
     // boundary and isn't wide enough for the mx-auto slack to show it.
-    await page.setViewportSize({ width: 1920, height: 1080 });
+    await prepareTocLayoutTest(page);
 
     const timestamp = Date.now();
     const tocSlug = `toc-exit-desync-${timestamp}`;
@@ -2014,6 +2023,7 @@ Content.`;
     }, windowMs);
 
     await treeView.clickPageByTitle(plainTitle);
+    await expect(subheader).not.toHaveClass(/toc-reserved/);
 
     await page.waitForTimeout(windowMs + 100);
     const samples = await page.evaluate(
@@ -2036,7 +2046,7 @@ Content.`;
   test('subheader stays in lockstep with toc pane width when entering a toc page', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1920, height: 1080 });
+    await prepareTocLayoutTest(page);
 
     const timestamp = Date.now();
     const tocSlug = `toc-enter-sync-${timestamp}`;
@@ -2085,6 +2095,7 @@ Content.`;
     }, windowMs);
 
     await treeView.clickPageByTitle(tocTitle);
+    await expect(subheader).toHaveClass(/toc-reserved/);
 
     await page.waitForTimeout(windowMs + 100);
     const samples = await page.evaluate(
@@ -2357,6 +2368,8 @@ This paragraph creates a footnote reference.[^leafwiki]
 
     const viewPage = new ViewPage(page);
     await viewPage.goto(`/${sourceSlug}`);
+    // Keep browser scroll anchoring out of the saved-position assertion.
+    await page.addStyleTag({ content: '#scroll-container { overflow-anchor: none; }' });
 
     const scrollContainer = page.locator('#scroll-container');
     await scrollContainer.evaluate((element) => {

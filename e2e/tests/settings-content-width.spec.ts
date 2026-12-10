@@ -74,7 +74,8 @@ test('"wide" lifts the 680px reading column in the page view, header rows stay a
   page,
 }) => {
   const slug = await createLongPage();
-  await page.setViewportSize({ width: 1280, height: 900 });
+  // Leave room for the tree, the history pane and the wide reading column.
+  await page.setViewportSize({ width: 1600, height: 900 });
   const loginPage = new LoginPage(page);
   const viewPage = new ViewPage(page);
   await loginPage.loginViaApi(user, password);
