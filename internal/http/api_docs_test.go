@@ -30,6 +30,7 @@ import (
 	wikibackup "github.com/perber/wiki/internal/wiki/backup"
 	"github.com/perber/wiki/internal/wiki/health"
 	wikiinstancesettings "github.com/perber/wiki/internal/wiki/instancesettings"
+	"github.com/perber/wiki/internal/wiki/pages"
 	wikirestore "github.com/perber/wiki/internal/wiki/restore"
 	"github.com/perber/wiki/internal/wiki/revisions"
 	wikisnapshot "github.com/perber/wiki/internal/wiki/snapshot"
@@ -789,6 +790,11 @@ var documentedModels = map[string]reflect.Type{
 	"dto.BrokenLinks":                      reflect.TypeFor[dto.BrokenLinks](),
 	"dto.ErrorDetail":                      reflect.TypeFor[dto.ErrorDetail](),
 	"dto.ErrorResponse":                    reflect.TypeFor[dto.ErrorResponse](),
+	"dto.FrontmatterChange":                reflect.TypeFor[dto.FrontmatterChange](),
+	"dto.FrontmatterField":                 reflect.TypeFor[dto.FrontmatterField](),
+	"dto.Node":                             reflect.TypeFor[dto.Node](),
+	"dto.NodeMetadata":                     reflect.TypeFor[dto.NodeMetadata](),
+	"dto.Page":                             reflect.TypeFor[dto.Page](),
 	"dto.IndexingStatus":                   reflect.TypeFor[dto.IndexingStatus](),
 	"dto.LegacyError":                      reflect.TypeFor[dto.LegacyError](),
 	"dto.LinkStatus":                       reflect.TypeFor[dto.LinkStatus](),
@@ -804,6 +810,9 @@ var documentedModels = map[string]reflect.Type{
 	"dto.TaggedPage":                       reflect.TypeFor[dto.TaggedPage](),
 	"dto.UserLabel":                        reflect.TypeFor[dto.UserLabel](),
 	"health.HealthResponse":                reflect.TypeFor[health.HealthResponse](),
+	"pages.PageErrorDetail":                reflect.TypeFor[pages.PageErrorDetail](),
+	"pages.PageErrorResponse":              reflect.TypeFor[pages.PageErrorResponse](),
+	"pages.UpdatePageRequest":              reflect.TypeFor[pages.UpdatePageRequest](),
 	"revisions.RevisionAssetDeltaResponse": reflect.TypeFor[revisions.RevisionAssetDeltaResponse](),
 	"revisions.RevisionAssetResponse":      reflect.TypeFor[revisions.RevisionAssetResponse](),
 	"revisions.RevisionComparisonResponse": reflect.TypeFor[revisions.RevisionComparisonResponse](),

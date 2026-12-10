@@ -113,6 +113,23 @@
     "invalidUrl": "请输入站内路径、网页地址或邮件链接。"
   },
   "frontmatterPanel": {
+    "valueLabel": "{{field}} 的属性值",
+    "typeLabel": "属性类型",
+    "readOnly": "只读",
+    "typedHint": "新键按原样保存。例如 <code>seo.title</code> 是一个键。已有嵌套字段用 › 分隔。",
+    "types": {
+      "text": "文本",
+      "number": "数字",
+      "boolean": "布尔值",
+      "list": "列表",
+      "object": "对象",
+      "null": "空值",
+      "other": "其他"
+    },
+    "boolean": {
+      "true": "真",
+      "false": "假"
+    },
     "metadataTitle": "元数据",
     "tagsHeading": "标签",
     "propertiesHeading": "属性",
@@ -144,6 +161,8 @@
     "errorFallback": "自动保存失败"
   },
   "frontmatterValidation": {
+    "numberValue": "请输入有限的十进制数字。",
+    "booleanValue": "请选择真或假。",
     "tagsWhitespace": "标签首尾不能含空格。",
     "tagsEmpty": "标签不能为空。",
     "tagsUnique": "标签不能重复。",

@@ -113,6 +113,23 @@
     "invalidUrl": "Gib einen Wiki-Pfad oder einen HTTP-, HTTPS- oder E-Mail-Link ein."
   },
   "frontmatterPanel": {
+    "valueLabel": "Wert für {{field}}",
+    "typeLabel": "Eigenschaftstyp",
+    "readOnly": "Schreibgeschützt",
+    "typedHint": "Neue Schlüssel werden wörtlich gespeichert. <code>seo.title</code> ist ein einzelner Schlüssel. › trennt vorhandene verschachtelte Felder.",
+    "types": {
+      "text": "Text",
+      "number": "Zahl",
+      "boolean": "Boolesch",
+      "list": "Liste",
+      "object": "Objekt",
+      "null": "Null",
+      "other": "Sonstiges"
+    },
+    "boolean": {
+      "true": "Wahr",
+      "false": "Falsch"
+    },
     "metadataTitle": "Metadaten",
     "tagsHeading": "Schlagwörter",
     "propertiesHeading": "Eigenschaften",
@@ -144,6 +161,8 @@
     "errorFallback": "Automatisches Speichern fehlgeschlagen"
   },
   "frontmatterValidation": {
+    "numberValue": "Gib eine endliche Dezimalzahl ein.",
+    "booleanValue": "Wähle wahr oder falsch.",
     "tagsWhitespace": "Schlagwörter dürfen keine führenden oder abschließenden Leerzeichen enthalten.",
     "tagsEmpty": "Schlagwörter dürfen nicht leer sein.",
     "tagsUnique": "Schlagwörter müssen eindeutig sein.",

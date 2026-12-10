@@ -17,17 +17,20 @@ import { useLinkStatusStore } from '../links/linkStatusStore'
 import { confirmPageRefactor } from '../page/pageRefactorDialogState'
 import { useProgressbarStore } from '../progressbar/progressbarStore'
 import { useViewerStore } from '../viewer/viewer'
+import { validateEditorFrontmatterMetadata } from './frontmatter'
 import {
-  EditorFrontmatterField,
-  validateEditorFrontmatterMetadata,
-} from './frontmatter'
+  buildFrontmatterChanges,
+  type EditorPropertyField,
+  reconcileSavedProperties,
+  toEditorPropertyFields,
+} from './typedFrontmatter'
 
 export interface PageEditorState {
   title: string // current title in the editor
   slug: string // current slug in the editor
   content: string // current markdown content in the editor
   tags: string[] // convenient tag editor state
-  frontmatterFields: EditorFrontmatterField[]
+  frontmatterFields: EditorPropertyField[]
   frontmatterUnsupported: string
   frontmatterErrors: Record<string, string>
   error: string | null // error message, if any
@@ -39,7 +42,7 @@ export interface PageEditorState {
   setSlug: (slug: string) => void // set the current slug
   setContent: (content: string) => void // set the current markdown content
   setTags: (tags: string[]) => void
-  setFrontmatterFields: (fields: EditorFrontmatterField[]) => void
+  setFrontmatterFields: (fields: EditorPropertyField[]) => void
   setFrontmatterErrors: (errors: Record<string, string>) => void
   setError: (error: string | null) => void // set the error message
   setPage: (page: Page | null) => void // set the current page
@@ -57,7 +60,7 @@ function tagsChanged(current: string[], original: string[]): boolean {
 }
 
 function propertiesChanged(
-  fields: EditorFrontmatterField[],
+  fields: EditorPropertyField[],
   original: Record<string, unknown>,
 ): boolean {
   const editable = fields.filter((f) => !f.internal && f.type === 'text')
@@ -67,7 +70,7 @@ function propertiesChanged(
 }
 
 function buildEditableProperties(
-  fields: EditorFrontmatterField[],
+  fields: EditorPropertyField[],
 ): Record<string, string> {
   const properties: Record<string, string> = {}
 
@@ -80,6 +83,16 @@ function buildEditableProperties(
   return properties
 }
 
+function fieldsForPage(page: Page): EditorPropertyField[] {
+  if (page.frontmatterFields)
+    return toEditorPropertyFields(page.frontmatterFields)
+  return Object.entries(page.properties ?? {}).map(([key, value]) => ({
+    key,
+    value: String(value ?? ''),
+    type: 'text',
+  }))
+}
+
 export const isDirtyState = (s: PageEditorState) => {
   const { page, title, slug, content, tags, frontmatterFields } = s
   if (!page) return false
@@ -88,13 +101,18 @@ export const isDirtyState = (s: PageEditorState) => {
     page.slug !== slug ||
     page.content !== content ||
     tagsChanged(tags, page.tags ?? []) ||
-    propertiesChanged(frontmatterFields, page.properties ?? {})
+    (page.frontmatterFields
+      ? buildFrontmatterChanges(frontmatterFields, page.frontmatterFields)
+          .length > 0
+      : propertiesChanged(frontmatterFields, page.properties ?? {}))
   )
 }
 
 // Module-level mutex: prevents concurrent auto-saves from stacking.
 // Manual saves (silent=false) bypass this so Ctrl+S is never blocked by an in-flight auto-save.
 let isSavingMutex = false
+// A second save must not race the rename and its metadata update in this visit.
+let typedRefactorSession: number | undefined
 
 let loadController: AbortController | null = null
 
@@ -147,10 +165,12 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
     const { page, title, slug, content, tags, frontmatterFields } = get()
     if (!page || !isDirtyState(get())) return
     const session = editorSession
+    if (typedRefactorSession === session) return
 
     const frontmatterErrors = validateEditorFrontmatterMetadata(
       tags,
       frontmatterFields,
+      page.frontmatterFields,
     )
     if (Object.keys(frontmatterErrors).length > 0) {
       set({ frontmatterErrors })
@@ -162,8 +182,7 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
     // Only block concurrent auto-saves; manual saves always proceed
     if (isSavingMutex && options?.silent) return
     isSavingMutex = true
-
-    const properties = buildEditableProperties(frontmatterFields)
+    let renamedBaseline: Page | undefined
 
     try {
       if (!options?.silent) useProgressbarStore.getState().setLoading(true)
@@ -172,27 +191,39 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
       const slugChanged = page.slug !== slug
       const enableLinkRefactor = useConfigStore.getState().enableLinkRefactor
       const editedTags = tagsChanged(tags, page.tags ?? []) ? tags : undefined
-      const editedProperties = propertiesChanged(
-        frontmatterFields,
-        page.properties ?? {},
-      )
-        ? properties
+      const typedChanges = page.frontmatterFields
+        ? buildFrontmatterChanges(frontmatterFields, page.frontmatterFields)
         : undefined
+      const editedProperties = typedChanges
+        ? typedChanges.length
+          ? typedChanges
+          : undefined
+        : propertiesChanged(frontmatterFields, page.properties ?? {})
+          ? buildEditableProperties(frontmatterFields)
+          : undefined
 
       let updatedPage: Page | null = null
 
       if (slugChanged && enableLinkRefactor) {
+        const saveTypedProperties = Array.isArray(editedProperties)
+        if (saveTypedProperties) typedRefactorSession = session
+        const canApplyTypedRefactor = () =>
+          session === editorSession &&
+          get().page?.id === page.id &&
+          get().page?.version === page.version
         const preview = await previewPageRefactor(page.id, {
           kind: 'rename',
           title,
           slug,
         })
+        if (saveTypedProperties && !canApplyTypedRefactor()) return
         const rewriteLinks = await confirmPageRefactor(preview, {
           allowSkipRewrite: true,
         })
         if (rewriteLinks === null) {
           return null
         }
+        if (saveTypedProperties && !canApplyTypedRefactor()) return
 
         updatedPage = await applyPageRefactor(page.id, {
           kind: 'rename',
@@ -203,6 +234,30 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
           rewriteLinks,
         })
 
+        if (saveTypedProperties && updatedPage) {
+          // The rename is already committed. Keep its version and path even
+          // if the follow-up metadata save fails, without clearing the draft.
+          const renamed = {
+            ...updatedPage,
+            tags: updatedPage.tags ?? page.tags,
+            properties: updatedPage.properties ?? page.properties,
+            frontmatterFields:
+              updatedPage.frontmatterFields ?? page.frontmatterFields,
+          }
+          renamedBaseline = renamed
+          set((state) =>
+            session === editorSession &&
+            state.page?.id === page.id &&
+            state.page.version === page.version
+              ? {
+                  page: renamed,
+                  content:
+                    state.content === content ? renamed.content : state.content,
+                }
+              : {},
+          )
+        }
+
         if (
           updatedPage &&
           (editedTags !== undefined || editedProperties !== undefined)
@@ -212,7 +267,7 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
             updatedPage.version,
             title,
             slug,
-            content,
+            saveTypedProperties ? updatedPage.content : content,
             editedTags,
             editedProperties,
           )
@@ -229,47 +284,41 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
         )
       }
 
-      const nextTags = updatedPage?.tags ?? tags
-      const nextProperties =
-        updatedPage && updatedPage.properties
-          ? updatedPage.properties
-          : properties
+      if (updatedPage?.content == null) {
+        throw new Error(
+          i18next.t('pageEditor.contentNullFallback', { ns: 'editor' }),
+        )
+      }
+      const nextPage: Page = {
+        ...updatedPage,
+        tags: updatedPage.tags ?? tags,
+        frontmatterFields:
+          updatedPage.frontmatterFields ?? page.frontmatterFields,
+        properties:
+          updatedPage.properties ??
+          (page.frontmatterFields
+            ? undefined
+            : buildEditableProperties(frontmatterFields)),
+      }
+      const savedFields = fieldsForPage(nextPage)
 
       // Keep the local page snapshot canonical after save so metadata-only
       // updates do not remain dirty when the API omits empty collections.
       set((state) => {
         if (!state.page || session !== editorSession) return {}
-
-        if (
-          updatedPage?.content === null ||
-          updatedPage?.content === undefined
-        ) {
-          throw new Error(
-            i18next.t('pageEditor.contentNullFallback', { ns: 'editor' }),
-          )
-        }
+        if (renamedBaseline && state.page !== renamedBaseline) return {}
         return {
-          page: {
-            ...state.page,
-            title: updatedPage.title,
-            slug: updatedPage.slug,
-            content: updatedPage.content,
-            path: updatedPage.path,
-            version: updatedPage.version,
-            tags: nextTags,
-            properties: nextProperties,
-          },
-          tags: nextTags,
-          frontmatterFields: state.frontmatterFields.map((field) => {
-            if (field.internal || field.type !== 'text') {
-              return field
-            }
-
-            return {
-              ...field,
-              value: nextProperties[field.key] ?? field.value,
-            }
-          }),
+          page: nextPage,
+          tags: state.tags === tags ? nextPage.tags : state.tags,
+          frontmatterFields: nextPage.frontmatterFields
+            ? reconcileSavedProperties(
+                savedFields,
+                frontmatterFields,
+                state.frontmatterFields,
+              )
+            : state.frontmatterFields === frontmatterFields
+              ? savedFields
+              : state.frontmatterFields,
         }
       })
 
@@ -300,7 +349,17 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
       }
 
       return updatedPage
+    } catch (err) {
+      if (
+        renamedBaseline &&
+        session === editorSession &&
+        get().page === renamedBaseline
+      ) {
+        await useTreeStore.getState().reloadTree()
+      }
+      throw err
     } finally {
+      if (typedRefactorSession === session) typedRefactorSession = undefined
       isSavingMutex = false
       if (!options?.silent) useProgressbarStore.getState().setLoading(false)
     }
@@ -309,11 +368,17 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
     const { page } = get()
     if (!page?.path) return
 
+    const session = editorSession
     const fresh = await getPageByPath(page.path)
+    if (session !== editorSession || get().page?.id !== page.id) return
+    if (fresh.id !== page.id) {
+      throw new Error(
+        i18next.t('pageEditor.conflictAgainMessage', { ns: 'editor' }),
+      )
+    }
     set((state) => {
       if (!state.page) return {}
-      state.page.version = fresh.version
-      return { page: state.page }
+      return { page: { ...state.page, version: fresh.version } }
     })
     return get().savePage()
   },
@@ -334,13 +399,6 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
     })
     try {
       const page = await getPageByPath(path, signal)
-      const fields: EditorFrontmatterField[] = Object.entries(
-        page.properties ?? {},
-      ).map(([key, value]) => ({
-        key,
-        value: String(value ?? ''),
-        type: 'text' as const,
-      }))
       set({
         page,
         initialPage: { ...page },
@@ -349,7 +407,7 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
         slug: page.slug,
         content: page.content,
         tags: page.tags ?? [],
-        frontmatterFields: fields,
+        frontmatterFields: fieldsForPage(page),
         frontmatterUnsupported: '',
       })
     } catch (err) {

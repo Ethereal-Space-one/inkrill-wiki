@@ -1,4 +1,9 @@
 import i18next from '@/lib/i18n'
+import type { FrontmatterField } from '@/lib/api/pages'
+import {
+  type EditorPropertyField,
+  validateTypedFrontmatter,
+} from './typedFrontmatter'
 
 const TAGS_KEY_PATTERN = /^tags\s*:\s*(.*)$/
 const FRONTMATTER_KEY_PATTERN = /^([^:\n][^:\n]*?)\s*:\s*(.*)$/
@@ -109,7 +114,8 @@ export function normalizeEditorFrontmatterFields(
 
 export function validateEditorFrontmatterMetadata(
   tags: string[],
-  fields: EditorFrontmatterField[],
+  fields: EditorPropertyField[],
+  typedBaseline?: FrontmatterField[],
 ): EditorFrontmatterValidationErrors {
   const errors: EditorFrontmatterValidationErrors = {}
   const seenTags = new Set<string>()
@@ -139,6 +145,9 @@ export function validateEditorFrontmatterMetadata(
     }
     seenTags.add(key)
   }
+
+  if (typedBaseline)
+    return { ...errors, ...validateTypedFrontmatter(fields, typedBaseline) }
 
   fields.forEach((field, index) => {
     if (field.internal) return

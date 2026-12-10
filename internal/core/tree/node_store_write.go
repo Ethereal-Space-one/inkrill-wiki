@@ -2,6 +2,7 @@ package tree
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -268,6 +269,13 @@ func (f *NodeStore) UpsertContentAndMetadata(
 	}
 
 	mdFile.SetContent(body)
+	if properties == nil {
+		if err := mdFile.UpdateFrontmatter(tags, nil); err != nil {
+			return err
+		}
+		f.syncManagedFrontmatter(mdFile, entry)
+		return mdFile.WriteToFile()
+	}
 
 	existing := mdFile.GetFrontmatter().ExtraFields
 	extra := make(map[string]interface{}, len(properties)+len(existing)+1)
@@ -278,10 +286,6 @@ func (f *NodeStore) UpsertContentAndMetadata(
 	for k, v := range existing {
 		if k == "tags" {
 			continue // handled separately below
-		}
-		if properties == nil {
-			extra[k] = v
-			continue
 		}
 		switch v.(type) {
 		case string, map[string]interface{}:
@@ -315,6 +319,48 @@ func (f *NodeStore) UpsertContentAndMetadata(
 		return fmt.Errorf(errWriteMarkdownFailed, err)
 	}
 
+	return nil
+}
+
+// updateTypedFrontmatter validates the complete edit before changing the disk.
+// Rename first when needed so a collision cannot leave changed content behind;
+// undo the rename if the atomic replacement fails.
+func (f *NodeStore) updateTypedFrontmatter(entry, updated *PageNode, content *string, tags []string, changes []markdown.FrontmatterChange) error {
+	originalPath, err := f.contentPathForNodeWrite(entry)
+	if err != nil {
+		return err
+	}
+	mdFile := markdown.NewMarkdownFile(originalPath, "", markdown.Frontmatter{})
+	if fileExists(originalPath) {
+		mdFile, err = markdown.LoadMarkdownFile(originalPath)
+		if errors.Is(err, markdown.ErrFrontmatterParse) {
+			return fmt.Errorf("%w: the existing YAML requires repair", markdown.ErrInvalidFrontmatterChange)
+		}
+		if err != nil {
+			return fmt.Errorf(errLoadMarkdownFailed, err)
+		}
+	}
+	if content != nil {
+		mdFile.SetContent(*content)
+	}
+	if err := mdFile.UpdateFrontmatter(tags, changes); err != nil {
+		return err
+	}
+	f.syncManagedFrontmatter(mdFile, updated)
+
+	if entry.Slug == updated.Slug {
+		return mdFile.WriteToFile()
+	}
+	if err := f.RenameNode(entry, updated.Slug); err != nil {
+		return err
+	}
+	newPath := filepath.Join(filepath.Dir(originalPath), updated.Slug+".md")
+	if entry.Kind == NodeKindSection {
+		newPath = filepath.Join(filepath.Dir(filepath.Dir(originalPath)), updated.Slug, indexFilename)
+	}
+	if err := mdFile.WriteToPath(newPath); err != nil {
+		return errors.Join(err, f.RenameNode(updated, entry.Slug))
+	}
 	return nil
 }
 

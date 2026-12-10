@@ -113,6 +113,23 @@
     "invalidUrl": "Saisissez un chemin du wiki ou un lien HTTP, HTTPS ou de courriel."
   },
   "frontmatterPanel": {
+    "valueLabel": "Valeur de {{field}}",
+    "typeLabel": "Type de propriété",
+    "readOnly": "Lecture seule",
+    "typedHint": "Les nouvelles clés sont enregistrées telles quelles. Par exemple, <code>seo.title</code> forme une seule clé. › sépare les champs imbriqués existants.",
+    "types": {
+      "text": "Texte",
+      "number": "Nombre",
+      "boolean": "Booléen",
+      "list": "Liste",
+      "object": "Objet",
+      "null": "Nul",
+      "other": "Autre"
+    },
+    "boolean": {
+      "true": "Vrai",
+      "false": "Faux"
+    },
     "metadataTitle": "Métadonnées",
     "tagsHeading": "Tags",
     "propertiesHeading": "Propriétés",
@@ -144,6 +161,8 @@
     "errorFallback": "Échec de l'enregistrement automatique"
   },
   "frontmatterValidation": {
+    "numberValue": "Saisissez un nombre décimal fini.",
+    "booleanValue": "Sélectionnez vrai ou faux.",
     "tagsWhitespace": "Les tags ne doivent pas contenir d'espaces en début ou en fin.",
     "tagsEmpty": "Les tags ne doivent pas être vides.",
     "tagsUnique": "Les tags doivent être uniques.",

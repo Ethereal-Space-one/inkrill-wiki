@@ -124,6 +124,55 @@ definitions:
     required:
     - error
     type: object
+  dto.FrontmatterChange:
+    properties:
+      op:
+        enum:
+        - set
+        - delete
+        type: string
+      path:
+        items:
+          type: string
+        type: array
+      type:
+        enum:
+        - text
+        - number
+        - boolean
+        type: string
+      value:
+        type: string
+    required:
+    - op
+    - path
+    type: object
+  dto.FrontmatterField:
+    properties:
+      editable:
+        type: boolean
+      path:
+        items:
+          type: string
+        type: array
+      type:
+        enum:
+        - text
+        - number
+        - boolean
+        - list
+        - object
+        - "null"
+        - other
+        type: string
+      value:
+        type: string
+    required:
+    - editable
+    - path
+    - type
+    - value
+    type: object
   dto.IndexingStatus:
     properties:
       active:
@@ -191,6 +240,64 @@ definitions:
     - broken_outgoings
     - outgoings
     type: object
+  dto.Node:
+    properties:
+      children:
+        items:
+          $ref: '#/definitions/dto.Node'
+        type: array
+      id:
+        type: string
+      kind:
+        enum:
+        - page
+        - section
+        type: string
+      metadata:
+        $ref: '#/definitions/dto.NodeMetadata'
+      path:
+        type: string
+      pinned:
+        type: boolean
+      position:
+        type: integer
+      slug:
+        type: string
+      title:
+        type: string
+      version:
+        type: string
+    required:
+    - children
+    - id
+    - kind
+    - metadata
+    - path
+    - position
+    - slug
+    - title
+    - version
+    type: object
+  dto.NodeMetadata:
+    properties:
+      createdAt:
+        type: string
+      creator:
+        $ref: '#/definitions/dto.UserLabel'
+      creatorId:
+        type: string
+      lastAuthor:
+        $ref: '#/definitions/dto.UserLabel'
+      lastAuthorId:
+        type: string
+      updatedAt:
+        type: string
+    required:
+    - createdAt
+    - creatorId
+    - lastAuthorId
+    - updatedAt
+    type: object
   dto.OutgoingLink:
     properties:
       broken:
@@ -209,6 +316,62 @@ definitions:
     - to_page_id
     - to_page_title
     - to_path
+    type: object
+  dto.Page:
+    properties:
+      children:
+        items:
+          $ref: '#/definitions/dto.Node'
+        type: array
+      content:
+        type: string
+      frontmatterFields:
+        items:
+          $ref: '#/definitions/dto.FrontmatterField'
+        type: array
+      id:
+        type: string
+      kind:
+        enum:
+        - page
+        - section
+        type: string
+      metadata:
+        $ref: '#/definitions/dto.NodeMetadata'
+      path:
+        type: string
+      pinned:
+        type: boolean
+      position:
+        type: integer
+      properties:
+        additionalProperties:
+          type: string
+        type: object
+      slug:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      version:
+        type: string
+    required:
+    - children
+    - content
+    - frontmatterFields
+    - id
+    - kind
+    - metadata
+    - path
+    - position
+    - properties
+    - slug
+    - tags
+    - title
+    - version
     type: object
   dto.PropertyEntry:
     properties:
@@ -383,6 +546,57 @@ definitions:
     required:
     - checks
     - status
+    type: object
+  pages.PageErrorDetail:
+    properties:
+      args:
+        items:
+          type: string
+        type: array
+      code:
+        type: string
+      message:
+        type: string
+      template:
+        type: string
+    required:
+    - code
+    - message
+    - template
+    type: object
+  pages.PageErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/pages.PageErrorDetail'
+    required:
+    - error
+    type: object
+  pages.UpdatePageRequest:
+    properties:
+      content:
+        type: string
+      frontmatterChanges:
+        items:
+          $ref: '#/definitions/dto.FrontmatterChange'
+        type: array
+      properties:
+        additionalProperties:
+          type: string
+        type: object
+      slug:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      version:
+        type: string
+    required:
+    - slug
+    - title
+    - version
     type: object
   revisions.RevisionAssetDeltaResponse:
     properties:
@@ -670,6 +884,81 @@ paths:
       summary: List broken links
       tags:
       - links
+  /pages/{id}:
+    get:
+      description: Returns legacy string properties. Editors and administrators also
+        receive structured YAML property descriptors.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.Page'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+      summary: Get a page by ID
+      tags:
+      - pages
+    put:
+      consumes:
+      - application/json
+      description: An editor or administrator may submit sparse scalar changes using
+        segmented YAML keys, or use the legacy string property map. Supply the page's
+        current version. Changes, body, and tags can be submitted together. Complex
+        YAML nodes are read-only.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Versioned page update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/pages.UpdatePageRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.Page'
+        "400":
+          description: Invalid request or field validation errors
+          schema:
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "409":
+          description: Page version conflict
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Save a page
+      tags:
+      - pages
   /pages/{id}/assets:
     get:
       description: |-
@@ -1296,6 +1585,34 @@ paths:
       summary: Get the latest revision of a page
       tags:
       - revisions
+  /pages/by-path:
+    get:
+      description: Returns legacy string properties. Editors and administrators also
+        receive structured YAML property descriptors.
+      parameters:
+      - description: Wiki path
+        in: query
+        name: path
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.Page'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+      summary: Get a page by path
+      tags:
+      - pages
   /properties:
     get:
       description: |-

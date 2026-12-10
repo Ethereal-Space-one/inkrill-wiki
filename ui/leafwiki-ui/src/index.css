@@ -1246,12 +1246,32 @@
     @apply grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_30px] items-center gap-1.5 md:grid-cols-[8.5rem_15rem_30px];
   }
 
+  .page-frontmatter-panel__field-row--typed {
+    @apply grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(4.5rem,auto)_30px] md:grid-cols-[8.5rem_15rem_5.5rem_30px];
+  }
+
   .page-frontmatter-panel__field-key {
     @apply border-input bg-background h-[30px] rounded-md border pt-0.5 pr-2 pb-0 pl-2.5 text-sm leading-normal shadow-none focus:ring-0 focus-visible:ring-0 md:w-[8.5rem];
   }
 
   .page-frontmatter-panel__field-value {
     @apply border-input bg-background h-[30px] rounded-md border pt-0.5 pr-2 pb-0 pl-2.5 text-sm leading-normal shadow-none focus:ring-0 focus-visible:ring-0 md:w-[15rem];
+  }
+
+  textarea.page-frontmatter-panel__field-value {
+    @apply h-auto min-h-8 resize-y;
+  }
+
+  .page-frontmatter-panel__field-type {
+    @apply text-muted-foreground min-w-0 text-xs;
+  }
+
+  select.page-frontmatter-panel__field-type {
+    @apply w-full px-1 md:w-full;
+  }
+
+  .page-frontmatter-panel__field-type small {
+    @apply block text-[0.7rem];
   }
 
   .page-frontmatter-panel__field-key:focus,

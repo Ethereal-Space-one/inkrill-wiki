@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/perber/wiki/internal/core/markdown"
 	sharederrors "github.com/perber/wiki/internal/core/shared/errors"
 	"github.com/perber/wiki/internal/core/tree"
 	httpmetrics "github.com/perber/wiki/internal/http/metrics"
@@ -22,6 +23,7 @@ type UpdatePageInput struct {
 	Kind                *tree.NodeKind
 	Tags                []string
 	Properties          map[string]string
+	FrontmatterChanges  []markdown.FrontmatterChange
 	PreserveFrontmatter bool
 }
 
@@ -83,7 +85,7 @@ func (uc *UpdatePageUseCase) Execute(_ context.Context, in UpdatePageInput) (out
 	// Snapshot mutable fields before UpdateNode mutates the live tree node.
 	oldTitle := before.Title
 	oldContent := before.Content
-	frontmatterSubmitted := in.Tags != nil || in.Properties != nil || in.PreserveFrontmatter && in.Content != nil
+	frontmatterSubmitted := in.Tags != nil || in.Properties != nil || len(in.FrontmatterChanges) > 0 || in.PreserveFrontmatter && in.Content != nil
 	if in.Content == nil && (in.Tags != nil || in.Properties != nil) {
 		in.Content = &oldContent
 	}
@@ -105,6 +107,7 @@ func (uc *UpdatePageUseCase) Execute(_ context.Context, in UpdatePageInput) (out
 		ExpectedVersion:     in.Version,
 		Tags:                in.Tags,
 		Properties:          in.Properties,
+		FrontmatterChanges:  in.FrontmatterChanges,
 		PreserveFrontmatter: in.PreserveFrontmatter,
 	}); err != nil {
 		return nil, err

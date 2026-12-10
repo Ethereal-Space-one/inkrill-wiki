@@ -7,31 +7,29 @@ import {
 } from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import type { FrontmatterScalarType } from '@/lib/api/pages'
 import { ChevronDown, ChevronRight, Plus, Tag, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { EditorFrontmatterField } from './frontmatter'
+import {
+  type EditorPropertyField,
+  isEditableProperty,
+} from './typedFrontmatter'
 
 const METADATA_ALLOWED_HOTKEYS = 'Mod+KeyS Escape'
 
 type PageFrontmatterPanelProps = {
   tags: string[]
-  fields: EditorFrontmatterField[]
+  fields: EditorPropertyField[]
   errors: Record<string, string>
+  typed: boolean
   hasUnsupportedFields: boolean
   onTagsChange: (tags: string[]) => void
-  onFieldsChange: (fields: EditorFrontmatterField[]) => void
+  onFieldsChange: (fields: EditorPropertyField[]) => void
 }
 
-function buildEmptyField(): EditorFrontmatterField {
-  return {
-    key: '',
-    type: 'text',
-    value: '',
-  }
-}
-
-function getFieldValue(field: EditorFrontmatterField) {
+function getFieldValue(field: EditorPropertyField) {
   if (field.type === 'list') {
     return field.value
       .split('\n')
@@ -47,12 +45,21 @@ export function PageFrontmatterPanel({
   tags,
   fields,
   errors,
+  typed,
   hasUnsupportedFields,
   onTagsChange,
   onFieldsChange,
 }: PageFrontmatterPanelProps) {
   const { t } = useTranslation('editor')
   const [showInternalFields, setShowInternalFields] = useState(false)
+  const [focusFieldId, setFocusFieldId] = useState<string>()
+  const formId = useId()
+  const nextFieldId = useRef(0)
+  const newKeyInput = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    newKeyInput.current?.focus()
+  }, [focusFieldId])
 
   const normalizedTags = useMemo(() => {
     const seen = new Set<string>()
@@ -65,8 +72,11 @@ export function PageFrontmatterPanel({
     })
   }, [tags])
 
-  const editableFields = useMemo(
-    () => fields.filter((field) => !field.internal),
+  const visibleFields = useMemo(
+    () =>
+      fields.flatMap((field, index) =>
+        field.internal ? [] : [{ field, index }],
+      ),
     [fields],
   )
 
@@ -75,59 +85,31 @@ export function PageFrontmatterPanel({
     [fields],
   )
 
-  const mergeEditableFields = (
-    nextEditableFields: EditorFrontmatterField[],
-  ) => {
-    const merged: EditorFrontmatterField[] = []
-    let editableIndex = 0
-
-    for (const field of fields) {
-      if (field.internal) {
-        merged.push(field)
-        continue
-      }
-
-      if (editableIndex < nextEditableFields.length) {
-        merged.push(nextEditableFields[editableIndex])
-        editableIndex += 1
-      }
-    }
-
-    while (editableIndex < nextEditableFields.length) {
-      merged.push(nextEditableFields[editableIndex])
-      editableIndex += 1
-    }
-
-    onFieldsChange(merged)
-  }
-
-  const updateField = (
-    index: number,
-    patch: Partial<EditorFrontmatterField>,
-  ) => {
-    const next = editableFields.map((field, currentIndex) =>
-      currentIndex === index ? { ...field, ...patch } : field,
+  const updateField = (index: number, patch: Partial<EditorPropertyField>) => {
+    onFieldsChange(
+      fields.map((field, currentIndex) =>
+        currentIndex === index ? { ...field, ...patch } : field,
+      ),
     )
-    mergeEditableFields(next)
   }
 
   const removeField = (index: number) => {
-    mergeEditableFields(
-      editableFields.filter((_, currentIndex) => currentIndex !== index),
-    )
+    onFieldsChange(fields.filter((_, currentIndex) => currentIndex !== index))
   }
 
   const addField = () => {
-    mergeEditableFields([...editableFields, buildEmptyField()])
+    const id = `${formId}-property-${nextFieldId.current++}`
+    onFieldsChange([...fields, { id, key: '', type: 'text', value: '' }])
+    setFocusFieldId(id)
   }
 
   const hasErrors = Object.keys(errors).length > 0
 
   const summaryParts = [
     normalizedTags.length === 1 ? '1 tag' : `${normalizedTags.length} tags`,
-    editableFields.length === 1
+    visibleFields.length === 1
       ? '1 property'
-      : `${editableFields.length} properties`,
+      : `${visibleFields.length} properties`,
   ]
 
   return (
@@ -195,73 +177,199 @@ export function PageFrontmatterPanel({
                 </div>
                 <div className="page-frontmatter-panel__properties">
                   <div className="page-frontmatter-panel__properties-scroll custom-scrollbar">
-                    {editableFields.length > 0 ? (
+                    {visibleFields.length > 0 && (
                       <div className="page-frontmatter-panel__fields">
-                        {editableFields.map((field, index) => (
-                          <div key={`editable-field-${index}`}>
-                            <div className="page-frontmatter-panel__field-row">
-                              <Input
-                                value={field.key}
-                                onChange={(event) =>
-                                  updateField(index, {
-                                    key: event.target.value,
-                                  })
-                                }
-                                placeholder={t(
-                                  'frontmatterPanel.keyPlaceholder',
-                                )}
-                                className={`page-frontmatter-panel__field-key${errors[`properties.${index}.key`] ? 'page-frontmatter-panel__input--error' : ''}`}
-                                data-testid={`page-frontmatter-field-key-${index}`}
-                                data-allow-hotkeys={METADATA_ALLOWED_HOTKEYS}
-                              />
-                              <Input
-                                type="text"
-                                value={getFieldValue(field)}
-                                onChange={(event) =>
-                                  updateField(index, {
-                                    type: 'text',
-                                    value: event.target.value,
-                                  })
-                                }
-                                placeholder={t(
-                                  'frontmatterPanel.valuePlaceholder',
-                                )}
-                                className={`page-frontmatter-panel__field-value${errors[`properties.${index}.value`] ? 'page-frontmatter-panel__input--error' : ''}`}
-                                data-testid={`page-frontmatter-field-value-${index}`}
-                                data-allow-hotkeys={METADATA_ALLOWED_HOTKEYS}
-                              />
-                              <button
-                                type="button"
-                                className="page-frontmatter-panel__field-remove"
-                                onClick={() => removeField(index)}
-                                aria-label={t(
-                                  'frontmatterPanel.removeFieldAriaLabel',
-                                  { field: field.key || index + 1 },
-                                )}
+                        {visibleFields.map(({ field, index }) => {
+                          const editable = typed
+                            ? isEditableProperty(field)
+                            : true
+                          const keyReadOnly =
+                            !editable || (field.path?.length ?? 0) > 1
+                          const keyError = errors[`properties.${index}.key`]
+                          const valueError = errors[`properties.${index}.value`]
+                          const ValueInput = field.multiline ? Textarea : Input
+                          const valueProps = {
+                            'aria-label': t('frontmatterPanel.valueLabel', {
+                              field: field.key || index + 1,
+                            }),
+                            'aria-invalid': Boolean(valueError),
+                            'aria-describedby': valueError
+                              ? `${formId}-value-error-${index}`
+                              : undefined,
+                            className: `page-frontmatter-panel__field-value${!editable ? ' page-frontmatter-panel__field-value--readonly' : ''}${valueError ? ' page-frontmatter-panel__input--error' : ''}`,
+                            'data-testid': `page-frontmatter-field-value-${index}`,
+                            'data-allow-hotkeys': METADATA_ALLOWED_HOTKEYS,
+                          }
+                          return (
+                            <div key={field.id ?? index}>
+                              <div
+                                className={`page-frontmatter-panel__field-row${typed ? 'page-frontmatter-panel__field-row--typed' : ''}`}
                               >
-                                <Trash2 size={14} />
-                              </button>
+                                <Input
+                                  ref={
+                                    focusFieldId === field.id && field.id
+                                      ? newKeyInput
+                                      : undefined
+                                  }
+                                  value={field.key}
+                                  readOnly={keyReadOnly}
+                                  onChange={(event) =>
+                                    updateField(index, {
+                                      key: event.target.value,
+                                    })
+                                  }
+                                  placeholder={t(
+                                    'frontmatterPanel.keyPlaceholder',
+                                  )}
+                                  aria-label={t(
+                                    'frontmatterPanel.keyPlaceholder',
+                                  )}
+                                  aria-invalid={Boolean(keyError)}
+                                  aria-describedby={
+                                    keyError
+                                      ? `${formId}-key-error-${index}`
+                                      : undefined
+                                  }
+                                  title={keyReadOnly ? field.key : undefined}
+                                  className={`page-frontmatter-panel__field-key${keyReadOnly ? 'page-frontmatter-panel__field-key--readonly' : ''}${keyError ? 'page-frontmatter-panel__input--error' : ''}`}
+                                  data-testid={`page-frontmatter-field-key-${index}`}
+                                  data-allow-hotkeys={METADATA_ALLOWED_HOTKEYS}
+                                />
+                                {typed &&
+                                editable &&
+                                field.type === 'boolean' ? (
+                                  <select
+                                    {...valueProps}
+                                    value={field.value}
+                                    onChange={(event) =>
+                                      updateField(index, {
+                                        value: event.target.value,
+                                      })
+                                    }
+                                  >
+                                    <option value="true">
+                                      {t('frontmatterPanel.boolean.true')}
+                                    </option>
+                                    <option value="false">
+                                      {t('frontmatterPanel.boolean.false')}
+                                    </option>
+                                  </select>
+                                ) : (
+                                  <ValueInput
+                                    {...valueProps}
+                                    value={
+                                      typed ? field.value : getFieldValue(field)
+                                    }
+                                    onChange={(event) =>
+                                      updateField(index, {
+                                        value: event.target.value,
+                                        ...(typed ? {} : { type: 'text' }),
+                                      })
+                                    }
+                                    readOnly={!editable}
+                                    inputMode={
+                                      field.type === 'number'
+                                        ? 'decimal'
+                                        : undefined
+                                    }
+                                    rows={field.multiline ? 2 : undefined}
+                                    placeholder={t(
+                                      'frontmatterPanel.valuePlaceholder',
+                                    )}
+                                  />
+                                )}
+                                {typed &&
+                                  (editable && !field.path ? (
+                                    <select
+                                      aria-label={t(
+                                        'frontmatterPanel.typeLabel',
+                                      )}
+                                      className="page-frontmatter-panel__field-type page-frontmatter-panel__field-key"
+                                      data-testid={`page-frontmatter-field-type-${index}`}
+                                      data-allow-hotkeys={
+                                        METADATA_ALLOWED_HOTKEYS
+                                      }
+                                      value={field.type}
+                                      onChange={(event) => {
+                                        const type = event.target
+                                          .value as FrontmatterScalarType
+                                        updateField(index, {
+                                          type,
+                                          value:
+                                            type === 'boolean' &&
+                                            field.value !== 'true' &&
+                                            field.value !== 'false'
+                                              ? 'false'
+                                              : field.value,
+                                        })
+                                      }}
+                                    >
+                                      <option value="text">
+                                        {t('frontmatterPanel.types.text')}
+                                      </option>
+                                      <option value="number">
+                                        {t('frontmatterPanel.types.number')}
+                                      </option>
+                                      <option value="boolean">
+                                        {t('frontmatterPanel.types.boolean')}
+                                      </option>
+                                    </select>
+                                  ) : (
+                                    <span
+                                      className="page-frontmatter-panel__field-type"
+                                      data-testid={`page-frontmatter-field-type-${index}`}
+                                    >
+                                      {t(
+                                        `frontmatterPanel.types.${field.type}`,
+                                      )}
+                                      {!editable && (
+                                        <small>
+                                          {t('frontmatterPanel.readOnly')}
+                                        </small>
+                                      )}
+                                    </span>
+                                  ))}
+                                {editable ? (
+                                  <button
+                                    type="button"
+                                    className="page-frontmatter-panel__field-remove"
+                                    onClick={() => removeField(index)}
+                                    aria-label={t(
+                                      'frontmatterPanel.removeFieldAriaLabel',
+                                      {
+                                        field: field.key || index + 1,
+                                      },
+                                    )}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                ) : (
+                                  <span className="page-frontmatter-panel__field-spacer" />
+                                )}
+                              </div>
+                              {keyError && (
+                                <p
+                                  id={`${formId}-key-error-${index}`}
+                                  className="page-frontmatter-panel__error"
+                                  data-testid={`page-frontmatter-field-key-error-${index}`}
+                                >
+                                  {keyError}
+                                </p>
+                              )}
+                              {valueError && (
+                                <p
+                                  id={`${formId}-value-error-${index}`}
+                                  className="page-frontmatter-panel__error"
+                                  data-testid={`page-frontmatter-field-value-error-${index}`}
+                                >
+                                  {valueError}
+                                </p>
+                              )}
                             </div>
-                            {errors[`properties.${index}.key`] ? (
-                              <p
-                                className="page-frontmatter-panel__error"
-                                data-testid={`page-frontmatter-field-key-error-${index}`}
-                              >
-                                {errors[`properties.${index}.key`]}
-                              </p>
-                            ) : null}
-                            {errors[`properties.${index}.value`] ? (
-                              <p
-                                className="page-frontmatter-panel__error"
-                                data-testid={`page-frontmatter-field-value-error-${index}`}
-                              >
-                                {errors[`properties.${index}.value`]}
-                              </p>
-                            ) : null}
-                          </div>
-                        ))}
+                          )
+                        })}
                       </div>
-                    ) : null}
+                    )}
 
                     {internalFields.length > 0 ? (
                       <div className="page-frontmatter-panel__internal">
@@ -324,7 +432,11 @@ export function PageFrontmatterPanel({
 
                   <p className="page-frontmatter-panel__hint">
                     <Trans
-                      i18nKey="frontmatterPanel.flatHint"
+                      i18nKey={
+                        typed
+                          ? 'frontmatterPanel.typedHint'
+                          : 'frontmatterPanel.flatHint'
+                      }
                       ns="editor"
                       components={{ code: <code /> }}
                     />

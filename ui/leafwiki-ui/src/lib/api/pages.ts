@@ -31,6 +31,19 @@ export type PageNode = {
   metadata?: PageMetadata // optional metadata, because older API responses may not have it
 }
 
+export type FrontmatterScalarType = 'text' | 'number' | 'boolean'
+
+export type FrontmatterField = {
+  path: string[]
+  type: FrontmatterScalarType | 'list' | 'object' | 'null' | 'other'
+  value: string
+  editable: boolean
+}
+
+export type FrontmatterChange =
+  | { op: 'set'; path: string[]; type: FrontmatterScalarType; value: string }
+  | { op: 'delete'; path: string[] }
+
 export interface Page {
   id: string
   slug: string
@@ -39,6 +52,7 @@ export interface Page {
   content: string
   tags?: string[]
   properties?: Record<string, string>
+  frontmatterFields?: FrontmatterField[]
   version: string
   kind: 'page' | 'section'
   metadata?: PageMetadata // optional metadata, because older API responses may not have it
@@ -149,11 +163,14 @@ export async function updatePage(
   slug: string,
   content: string,
   tags?: string[],
-  properties?: Record<string, string>,
+  propertiesUpdate?: Record<string, string> | FrontmatterChange[],
 ): Promise<Page | null> {
+  const fields = Array.isArray(propertiesUpdate)
+    ? { frontmatterChanges: propertiesUpdate }
+    : { properties: propertiesUpdate }
   return await fetchWithAuth<Page | null>(`/api/pages/${id}`, {
     method: 'PUT',
-    body: JSON.stringify({ version, title, slug, content, tags, properties }),
+    body: JSON.stringify({ version, title, slug, content, tags, ...fields }),
   })
 }
 

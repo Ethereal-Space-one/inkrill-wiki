@@ -1,5 +1,6 @@
 import path from 'path';
 import test, { expect } from '@playwright/test';
+import { browserFetch, expectOk, pageByPathUrl } from '../helpers/api';
 import EditPage from '../pages/EditPage';
 import ImporterPage from '../pages/ImporterPage';
 import LoginPage from '../pages/LoginPage';
@@ -32,20 +33,10 @@ async function expectViewerPropertyRow(
   await expect(row).toBeVisible();
 }
 
-async function getEditorProperties(page: import('@playwright/test').Page) {
-  const rows = page.locator('.page-frontmatter-panel__field-row');
-  const count = await rows.count();
-  const properties: Record<string, string> = {};
-
-  for (let index = 0; index < count; index += 1) {
-    const row = rows.nth(index);
-    const key = await row.locator('[data-testid^="page-frontmatter-field-key-"]').inputValue();
-    const value = await row.locator('[data-testid^="page-frontmatter-field-value-"]').inputValue();
-    properties[key] = value;
-  }
-
-  return properties;
-}
+type ImportedPage = {
+  content: string;
+  frontmatterFields: { path: string[]; type: string; value: string; editable: boolean }[];
+};
 
 test.describe('Importer', () => {
   test.beforeEach(async ({ page }) => {
@@ -99,7 +90,7 @@ test.describe('Importer', () => {
     await importerPage.expectNoStoredPlan();
   });
 
-  test('import-shows-tags-and-properties-in-viewer-and-editor', async ({ page }) => {
+  test('editing an imported property preserves typed and nested YAML', async ({ page }) => {
     const importerPage = new ImporterPage(page);
     await importerPage.goto();
     await importerPage.clearImportPlanIfPresent();
@@ -125,6 +116,26 @@ test.describe('Importer', () => {
     await expectViewerPropertyRow(page, 'status', 'published');
     await expectViewerPropertyRow(page, 'owner', 'importer-e2e');
 
+    const url = pageByPathUrl(importedMetadataPagePath.slice(1));
+    const before = expectOk(await browserFetch<ImportedPage>(page, url), 'load imported page');
+    expect(before.frontmatterFields).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: ['workflow', 'policy', 'owner'], value: 'nested-owner' }),
+        expect.objectContaining({ path: ['workflow.policy.owner'], value: 'literal-owner' }),
+        expect.objectContaining({ path: ['workflow', 'policy', 'approved'], type: 'boolean' }),
+        expect.objectContaining({
+          path: ['workflow', 'policy', 'sequence'],
+          type: 'number',
+          value: '9007199254740993',
+        }),
+        expect.objectContaining({
+          path: ['workflow', 'policy', 'review_days'],
+          type: 'list',
+          editable: false,
+        }),
+      ]),
+    );
+
     await viewPage.clickEditPageButton();
     const editPage = new EditPage(page);
     await editPage.openFrontmatterPanel();
@@ -136,15 +147,19 @@ test.describe('Importer', () => {
       page.locator('.page-frontmatter-panel__chip').filter({ hasText: 'docs-import' }),
     ).toBeVisible();
 
-    const keyInputs = page.locator('[data-testid^="page-frontmatter-field-key-"]');
-    await expect(keyInputs).toHaveCount(2);
-
-    const properties = await getEditorProperties(page);
-    expect(properties).toEqual({
-      owner: 'importer-e2e',
-      status: 'published',
-    });
-
+    const owner = page.locator(
+      'input[data-testid^="page-frontmatter-field-value-"][value="importer-e2e"]',
+    );
+    await owner.fill('Chen');
+    await editPage.savePage();
     await editPage.closeEditor();
+
+    const after = expectOk(await browserFetch<ImportedPage>(page, url), 'reload edited page');
+    expect(after.content).toBe(before.content);
+    expect(after.frontmatterFields).toEqual(
+      before.frontmatterFields.map((field) =>
+        field.path.length === 1 && field.path[0] === 'owner' ? { ...field, value: 'Chen' } : field,
+      ),
+    );
   });
 });

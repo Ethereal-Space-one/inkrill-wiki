@@ -113,6 +113,23 @@
     "invalidUrl": "Enter a wiki path or an HTTP, HTTPS or email link."
   },
   "frontmatterPanel": {
+    "valueLabel": "Value for {{field}}",
+    "typeLabel": "Property type",
+    "readOnly": "Read only",
+    "typedHint": "A new key is literal. For example, <code>seo.title</code> is one key. The › separator indicates existing nested fields.",
+    "types": {
+      "text": "Text",
+      "number": "Number",
+      "boolean": "Boolean",
+      "list": "List",
+      "object": "Object",
+      "null": "Null",
+      "other": "Other"
+    },
+    "boolean": {
+      "true": "True",
+      "false": "False"
+    },
     "metadataTitle": "Metadata",
     "tagsHeading": "Tags",
     "propertiesHeading": "Properties",
@@ -144,6 +161,8 @@
     "errorFallback": "Auto-save failed"
   },
   "frontmatterValidation": {
+    "numberValue": "Enter a finite decimal number.",
+    "booleanValue": "Select true or false.",
     "tagsWhitespace": "Tags must not contain leading or trailing whitespace.",
     "tagsEmpty": "Tags must not be empty.",
     "tagsUnique": "Tags must be unique.",
