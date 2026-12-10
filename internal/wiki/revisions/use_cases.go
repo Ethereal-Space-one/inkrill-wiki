@@ -3,6 +3,7 @@ package revisions
 import (
 	"context"
 	"log/slog"
+	"os"
 	"time"
 
 	"github.com/perber/wiki/internal/core/revision"
@@ -115,6 +116,7 @@ type GetRevisionAssetInput struct {
 
 type GetRevisionAssetOutput struct {
 	Asset *revision.RevisionAssetContent
+	File  *os.File
 }
 
 type GetRevisionAssetUseCase struct {
@@ -129,11 +131,11 @@ func (uc *GetRevisionAssetUseCase) Execute(_ context.Context, in GetRevisionAsse
 	if uc.revision == nil {
 		return &GetRevisionAssetOutput{}, nil
 	}
-	asset, err := uc.revision.GetRevisionAsset(in.PageID, in.RevisionID, in.AssetName)
+	asset, file, err := uc.revision.OpenRevisionAsset(in.PageID, in.RevisionID, in.AssetName)
 	if err != nil {
 		return nil, err
 	}
-	return &GetRevisionAssetOutput{Asset: asset}, nil
+	return &GetRevisionAssetOutput{Asset: asset, File: file}, nil
 }
 
 // ─── GetLatestRevisionUseCase ────────────────────────────────────────────────

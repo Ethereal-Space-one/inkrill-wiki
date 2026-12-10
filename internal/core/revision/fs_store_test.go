@@ -1,14 +1,24 @@
 package revision
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/perber/wiki/internal/core/shared"
 	sharederrors "github.com/perber/wiki/internal/core/shared/errors"
 )
+
+func writeJSONAtomic(path string, value any) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return shared.WriteFileAtomic(path, raw, 0o644)
+}
 
 func TestFSStoreRevisionReadPaths(t *testing.T) {
 	store := NewFSStore(t.TempDir(), nil)
@@ -189,7 +199,7 @@ func TestFSStoreGetRevision_BackwardCompatibleWithoutExtraFrontmatterFields(t *t
 		"slug":            "legacy",
 		"kind":            "page",
 		"path":            "/legacy",
-		"content_hash":    "abc123",
+		"content_hash":    sha256HexBytes([]byte("legacy")),
 		"page_created_at": createdAt.Format(time.RFC3339),
 		"page_updated_at": createdAt.Format(time.RFC3339),
 		"creator_id":      "creator",
@@ -387,24 +397,25 @@ func TestFSStoreSaveRevisionPrefersPageIDValidationError(t *testing.T) {
 }
 
 func TestFSStoreJSONHelpersAndLocalizedNil(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "value.json")
+	store := NewFSStore(t.TempDir(), nil)
+	path := filepath.Join(store.storageDir, "value.json")
 	payload := map[string]string{"a": "b"}
-	if err := writeJSONAtomic(path, payload); err != nil {
+	if err := store.writeJSONAtomic(path, payload); err != nil {
 		t.Fatalf("writeJSONAtomic failed: %v", err)
 	}
 	var got map[string]string
-	if err := readJSON(path, &got); err != nil {
+	if err := store.readJSON(path, &got); err != nil {
 		t.Fatalf("readJSON failed: %v", err)
 	}
 	if got["a"] != "b" {
 		t.Fatalf("unexpected json payload: %#v", got)
 	}
 
-	badPath := filepath.Join(t.TempDir(), "bad.json")
+	badPath := filepath.Join(store.storageDir, "bad.json")
 	if err := os.WriteFile(badPath, []byte("{"), 0o644); err != nil {
 		t.Fatalf("WriteFile bad json failed: %v", err)
 	}
-	if err := readJSON(badPath, &got); err == nil {
+	if err := store.readJSON(badPath, &got); err == nil {
 		t.Fatalf("expected invalid json to fail")
 	}
 
@@ -500,7 +511,7 @@ func TestFSStoreFailuresOnInvalidBasePath(t *testing.T) {
 	if _, _, err := store.SaveAssetBlobFromPath(src); err == nil {
 		t.Fatalf("expected SaveAssetBlobFromPath to fail")
 	}
-	if _, err := store.SaveAssetManifest([]AssetRef{{Name: "asset.txt", SHA256: "abc", SizeBytes: 5}}); err == nil {
+	if _, err := store.SaveAssetManifest([]AssetRef{{Name: "asset.txt", SHA256: sha256HexBytes([]byte("asset")), SizeBytes: 5}}); err == nil {
 		t.Fatalf("expected SaveAssetManifest to fail")
 	}
 

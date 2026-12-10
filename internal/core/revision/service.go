@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"os"
@@ -357,9 +358,20 @@ func (s *Service) CompareRevisionSnapshots(pageID, baseRevisionID, targetRevisio
 }
 
 func (s *Service) GetRevisionAsset(pageID, revisionID, assetName string) (*RevisionAssetContent, error) {
+	asset, file, err := s.OpenRevisionAsset(pageID, revisionID, assetName)
+	if err != nil {
+		return nil, err
+	}
+	_ = file.Close()
+	return asset, nil
+}
+
+// OpenRevisionAsset opens the blob while resolving the revision and asset.
+// The caller is responsible for closing the returned file.
+func (s *Service) OpenRevisionAsset(pageID, revisionID, assetName string) (*RevisionAssetContent, *os.File, error) {
 	assetName = strings.TrimSpace(strings.TrimPrefix(assetName, "/"))
 	if assetName == "" {
-		return nil, sharederrors.NewLocalizedError(
+		return nil, nil, sharederrors.NewLocalizedError(
 			"revision_preview_asset_invalid_name",
 			"Revision asset name is invalid",
 			"revision asset name for page %s revision %s is invalid",
@@ -371,12 +383,12 @@ func (s *Service) GetRevisionAsset(pageID, revisionID, assetName string) (*Revis
 
 	rev, err := s.store.GetRevision(pageID, revisionID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	assets, err := s.store.LoadAssetManifest(rev.AssetManifestHash)
 	if err != nil {
-		return nil, sharederrors.NewLocalizedError(
+		return nil, nil, sharederrors.NewLocalizedError(
 			"revision_preview_assets_unavailable",
 			"Revision assets are unavailable",
 			"revision assets for page %s revision %s are unavailable",
@@ -391,9 +403,9 @@ func (s *Service) GetRevisionAsset(pageID, revisionID, assetName string) (*Revis
 			continue
 		}
 
-		blobPath := s.store.AssetBlobPath(asset.SHA256)
-		if _, err := os.Stat(blobPath); err != nil {
-			return nil, sharederrors.NewLocalizedError(
+		file, err := s.store.OpenAssetBlob(asset.SHA256)
+		if err != nil {
+			return nil, nil, sharederrors.NewLocalizedError(
 				"revision_preview_asset_blob_unavailable",
 				"Revision asset is unavailable",
 				"revision asset %s for page %s revision %s is unavailable",
@@ -406,11 +418,11 @@ func (s *Service) GetRevisionAsset(pageID, revisionID, assetName string) (*Revis
 
 		return &RevisionAssetContent{
 			Asset: asset,
-			Path:  blobPath,
-		}, nil
+			Path:  s.store.AssetBlobPath(asset.SHA256),
+		}, file, nil
 	}
 
-	return nil, sharederrors.NewLocalizedError(
+	return nil, nil, sharederrors.NewLocalizedError(
 		"revision_preview_asset_not_found",
 		"Revision asset not found",
 		"revision asset %s for page %s revision %s not found",
@@ -964,10 +976,22 @@ func (s *Service) persistLiveAssets(pageID string, refs []AssetRef) error {
 	if len(refs) == 0 {
 		return nil
 	}
+	if err := validateAssetRefs(refs); err != nil {
+		return err
+	}
+	dir, err := s.openLiveAssetDir(pageID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
 
 	for _, ref := range refs {
-		srcPath := filepath.Join(s.liveAssetDir(pageID), ref.Name)
-		hash, size, err := s.store.SaveAssetBlobFromPath(srcPath)
+		file, err := openRegular(dir, ref.Name)
+		if err != nil {
+			return fmt.Errorf("open live asset %q: %w", ref.Name, err)
+		}
+		hash, size, err := s.store.saveAssetBlob(file)
+		_ = file.Close()
 		if err != nil {
 			return err
 		}
@@ -982,25 +1006,26 @@ func (s *Service) persistLiveAssets(pageID string, refs []AssetRef) error {
 }
 
 func (s *Service) scanLiveAssets(pageID string) ([]AssetRef, error) {
-	dir := s.liveAssetDir(pageID)
-	entries, err := os.ReadDir(dir)
+	dir, err := s.openLiveAssetDir(pageID)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []AssetRef{}, nil
 		}
-		return nil, fmt.Errorf("read live asset dir %s: %w", dir, err)
+		return nil, fmt.Errorf("open live asset directory: %w", err)
+	}
+	defer func() { _ = dir.Close() }()
+	entries, err := fs.ReadDir(dir.FS(), ".")
+	if err != nil {
+		return nil, fmt.Errorf("read live asset directory: %w", err)
 	}
 
 	refs := make([]AssetRef, 0, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if !entry.Type().IsRegular() || validateStorageID(entry.Name()) != nil {
 			continue
 		}
 
-		name := entry.Name()
-		absPath := filepath.Join(dir, name)
-
-		ref, err := buildAssetRef(absPath, name)
+		ref, err := buildAssetRef(dir, entry.Name())
 		if err != nil {
 			return nil, err
 		}
@@ -1024,17 +1049,24 @@ func (s *Service) liveAssetDir(pageID string) string {
 	return filepath.Join(s.storageDir, "assets", pageID)
 }
 
-func buildAssetRef(absPath, name string) (AssetRef, error) {
-	file, err := os.Open(absPath)
+func (s *Service) openLiveAssetDir(pageID string) (*os.Root, error) {
+	if err := validateStorageID(pageID); err != nil {
+		return nil, fmt.Errorf(errInvalidPageID, err)
+	}
+	return openConfinedDir(s.storageDir, s.liveAssetDir(pageID), false)
+}
+
+func buildAssetRef(dir *os.Root, name string) (AssetRef, error) {
+	file, err := openRegular(dir, name)
 	if err != nil {
-		return AssetRef{}, fmt.Errorf("open asset %s: %w", absPath, err)
+		return AssetRef{}, fmt.Errorf("open asset %q: %w", name, err)
 	}
 	defer func() { _ = file.Close() }()
 
 	hasher := sha256.New()
 	size, err := io.Copy(hasher, file)
 	if err != nil {
-		return AssetRef{}, fmt.Errorf("hash asset %s: %w", absPath, err)
+		return AssetRef{}, fmt.Errorf("hash asset %q: %w", name, err)
 	}
 
 	mimeType := mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
@@ -1063,30 +1095,42 @@ func computeAssetManifestHash(items []AssetRef) (string, error) {
 }
 
 func (s *Service) restoreAssets(pageID string, refs []AssetRef) error {
-	dir := s.liveAssetDir(pageID)
-	if err := os.RemoveAll(dir); err != nil && !os.IsNotExist(err) {
+	if err := validateStorageID(pageID); err != nil {
+		return fmt.Errorf(errInvalidPageID, err)
+	}
+	if err := validateAssetRefs(refs); err != nil {
+		return err
+	}
+	assets, err := openConfinedDir(s.storageDir, filepath.Join(s.storageDir, "assets"), len(refs) > 0)
+	if os.IsNotExist(err) && len(refs) == 0 {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = assets.Close() }()
+	info, err := assets.Lstat(pageID)
+	if err == nil && info.Mode().Type() != os.ModeDir {
+		return fmt.Errorf("live asset page directory is not a directory")
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := assets.RemoveAll(pageID); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("reset live asset dir: %w", err)
 	}
 	if len(refs) == 0 {
 		return nil
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	dir, err := openConfinedChildDir(assets, pageID, true)
+	if err != nil {
 		return fmt.Errorf("ensure live asset dir: %w", err)
 	}
+	defer func() { _ = dir.Close() }()
 
-	seen := make(map[string]struct{}, len(refs))
 	for _, ref := range refs {
-		name := strings.TrimSpace(ref.Name)
-		if name == "" || filepath.Base(name) != name || strings.Contains(name, string(os.PathSeparator)) {
-			return fmt.Errorf("invalid asset name: %s", ref.Name)
-		}
-		if _, exists := seen[name]; exists {
-			return fmt.Errorf("duplicate asset name in manifest: %s", name)
-		}
-		seen[name] = struct{}{}
-
-		if err := s.store.CopyAssetBlobToPath(ref.SHA256, ref.SizeBytes, filepath.Join(dir, name)); err != nil {
-			return fmt.Errorf("restore asset %s: %w", name, err)
+		if err := s.store.copyAssetBlob(ref.SHA256, ref.SizeBytes, dir, ref.Name); err != nil {
+			return fmt.Errorf("restore asset %s: %w", ref.Name, err)
 		}
 	}
 
