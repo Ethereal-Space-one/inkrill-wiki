@@ -651,7 +651,7 @@ func TestAPIDocs_Revisions_DescribeReadOperations(t *testing.T) {
 	get := read("/pages/{id}/revisions/{revisionId}")
 	get.pathParams = revisionPath
 	get.okRef = "revisions.RevisionSnapshotResponse"
-	get.okProps = map[string]string{"revision": "", "content": "string", "assets": "array"}
+	get.okProps = map[string]string{"revision": "", "content": "string", "assets": "array", "frontmatter": "object"}
 	// An empty revision ID is redirected by the router before the handler runs
 	// (TestRevisionRoutes_EmptyPathSegments); the description has to say so.
 	get.descriptionMentions = append(get.descriptionMentions, "301")

@@ -204,7 +204,7 @@ test('the highlights follow in-app navigation between pages', async ({ page }) =
   await page.goBack();
   await expect(highlightLabels(page)).toHaveText(['source one', 'source two']);
 
-  // A page without highlights (and too few headings) has no panel at all.
+  // The sidebar keeps the history action available on an empty outline.
   await page.evaluate(
     (path) => {
       window.history.pushState({}, '', path);
@@ -213,7 +213,8 @@ test('the highlights follow in-app navigation between pages', async ({ page }) =
     toAppPath(`/${plain}`),
   );
   await expect(page.locator('article')).toContainText('No highlights.');
-  await expect(page.getByTestId('toc-side-panel')).toHaveCount(0);
+  await expect(page.getByTestId('toc-side-panel-list').locator('li')).toHaveCount(0);
+  await expect(page.getByTestId('toc-version-history')).toBeVisible();
 });
 
 test('a highlight added in the editor shows up after saving', async ({ page }) => {

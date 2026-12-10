@@ -88,7 +88,7 @@ type RevisionSnapshot struct {
 
 type RevisionAssetContent struct {
 	Asset AssetRef
-	Path  string // filesystem path to the blob; caller streams from it
+	Path  string // local location of the blob for callers that need its path
 }
 
 type RevisionAssetDelta struct {

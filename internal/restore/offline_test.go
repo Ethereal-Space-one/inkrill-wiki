@@ -138,7 +138,7 @@ func TestRestoreOfflineRevokesSessionsAcrossRestartForTheSameAccount(t *testing.
 		t.Fatal(err)
 	}
 	after := openAuth()
-	defer after.Close()
+	defer func() { _ = after.Close() }()
 	if _, err := after.ValidateToken(issued.Token); !errors.Is(err, auth.ErrInvalidToken) {
 		t.Fatalf("old access session returned %v", err)
 	}

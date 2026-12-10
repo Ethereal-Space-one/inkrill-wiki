@@ -349,25 +349,30 @@ func TestRestoreAssetsHelpers(t *testing.T) {
 	service, treeService, storageDir := newRevisionTestService(t)
 	pageID := createRevisionTestPage(t, treeService, "Page", "page", "hello")
 
-	if err := service.restoreAssets(pageID, []AssetRef{{Name: "dup.txt", SHA256: "abc", SizeBytes: 1}, {Name: "dup.txt", SHA256: "def", SizeBytes: 1}}); err == nil {
+	if err := service.restoreAssets(pageID, []AssetRef{{Name: "dup.txt", SHA256: sha256HexBytes([]byte("a")), SizeBytes: 1}, {Name: "dup.txt", SHA256: sha256HexBytes([]byte("b")), SizeBytes: 1}}); err == nil {
 		t.Fatalf("expected duplicate asset names to fail")
 	}
-	if err := service.restoreAssets(pageID, []AssetRef{{Name: "missing.txt", SHA256: "abc", SizeBytes: 3}}); err == nil {
+	if err := service.restoreAssets(pageID, []AssetRef{{Name: "missing.txt", SHA256: sha256HexBytes([]byte("xyz")), SizeBytes: 3}}); err == nil {
 		t.Fatalf("expected missing asset blob to fail")
 	}
 
-	assetPath := filepath.Join(storageDir, "standalone.txt")
+	assetPath := filepath.Join(storageDir, "style.css")
 	if err := os.WriteFile(assetPath, []byte("css"), 0o644); err != nil {
 		t.Fatalf("WriteFile standalone asset failed: %v", err)
 	}
-	ref, err := buildAssetRef(assetPath, "style.css")
+	dir, err := os.OpenRoot(storageDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	ref, err := buildAssetRef(dir, "style.css")
 	if err != nil {
 		t.Fatalf("buildAssetRef failed: %v", err)
 	}
 	if ref.MIMEType == "application/octet-stream" {
 		t.Fatalf("expected extension-based mime type, got %#v", ref)
 	}
-	if _, err := buildAssetRef(filepath.Join(storageDir, "missing.txt"), "missing.txt"); err == nil {
+	if _, err := buildAssetRef(dir, "missing.txt"); err == nil {
 		t.Fatalf("expected buildAssetRef on missing file to fail")
 	}
 }
@@ -417,13 +422,10 @@ func TestPersistAndScanAssetHelperBranches(t *testing.T) {
 		t.Fatalf("unexpected refs: %#v", refs)
 	}
 
-	if err := service.persistLiveAssets(pageID, []AssetRef{{Name: "a.txt", SHA256: "wrong", SizeBytes: int64(len("asset"))}}); err == nil {
+	if err := service.persistLiveAssets(pageID, []AssetRef{{Name: "a.txt", SHA256: sha256HexBytes([]byte("wrong")), SizeBytes: int64(len("asset"))}}); err == nil {
 		t.Fatalf("expected hash mismatch")
 	}
-	goodRef, err := buildAssetRef(filepath.Join(storageDir, "assets", pageID, "a.txt"), "a.txt")
-	if err != nil {
-		t.Fatalf("buildAssetRef failed: %v", err)
-	}
+	goodRef := refs[0]
 	goodRef.SizeBytes++
 	if err := service.persistLiveAssets(pageID, []AssetRef{goodRef}); err == nil {
 		t.Fatalf("expected size mismatch")

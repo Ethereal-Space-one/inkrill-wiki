@@ -3,7 +3,6 @@ package revisions
 import (
 	"mime"
 	"net/http"
-	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -298,16 +297,12 @@ func (r *Routes) handleGetRevisionAsset(c *gin.Context) {
 		respondWithRevisionError(c, err)
 		return
 	}
-	if out.Asset == nil {
+	if out.Asset == nil || out.File == nil {
 		respondWithRevisionStatusError(c, http.StatusNotFound, ErrCodeRevisionPreviewAssetNotFound, "Revision asset not found", "revision asset %s for page %s revision %s not found", assetName, pageID, revisionID)
 		return
 	}
 
-	f, err := os.Open(out.Asset.Path)
-	if err != nil {
-		respondWithRevisionStatusError(c, http.StatusInternalServerError, ErrCodeRevisionPreviewAssetBlobUnavailable, "Revision asset blob is unavailable", "revision asset blob %s for page %s revision %s is unavailable", assetName, pageID, revisionID)
-		return
-	}
+	f := out.File
 	defer func() { _ = f.Close() }()
 
 	stat, err := f.Stat()
@@ -316,10 +311,8 @@ func (r *Routes) handleGetRevisionAsset(c *gin.Context) {
 		return
 	}
 
-	contentType := out.Asset.Asset.MIMEType
-	if contentType == "" {
-		contentType = mime.TypeByExtension(strings.ToLower(path.Ext(assetName)))
-	}
+	// A restored manifest carries metadata, not authority over MIME handling.
+	contentType := mime.TypeByExtension(strings.ToLower(path.Ext(assetName)))
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}

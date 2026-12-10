@@ -238,7 +238,7 @@ func (s *SessionStore) InvalidateAllSessions() error {
 		if err != nil {
 			return err
 		}
-		defer tx.Rollback()
+		defer func() { _ = tx.Rollback() }()
 		if _, err := tx.Exec(`
 			INSERT INTO session_signing_state (id, generation) VALUES (1, ?)
 			ON CONFLICT(id) DO UPDATE SET generation = excluded.generation

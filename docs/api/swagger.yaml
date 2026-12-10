@@ -500,6 +500,9 @@ definitions:
         type: array
       content:
         type: string
+      frontmatter:
+        additionalProperties: true
+        type: object
       revision:
         $ref: '#/definitions/revisions.RevisionResponse'
     required:
