@@ -25,7 +25,7 @@ import {
 } from 'lucide-react'
 import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
 import { useEffect, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useSnapshotStore } from '@/stores/snapshot'
 import {
@@ -199,6 +199,7 @@ export default function SnapshotSettings() {
     <div className="settings">
       <h1 className="settings__title">{t('pageTitle')}</h1>
       <p className="settings__section-description">{t('pageDescription')}</p>
+      <p className="settings__section-description">{t('restoreImpact')}</p>
 
       {statusError && (
         <div className="settings__section">
@@ -366,7 +367,10 @@ export default function SnapshotSettings() {
           <div className="settings__section">
             <h2 className="settings__section-title">{t('listSectionTitle')}</h2>
             <p className="settings__section-description">
-              {t('listSectionDescription')}
+              {t('listSectionDescription', {
+                restoreButton: tRestore('restoreButton'),
+                uploadSectionTitle: tRestore('uploadSectionTitle'),
+              })}
             </p>
 
             {isListLoading ? (
@@ -558,6 +562,24 @@ export default function SnapshotSettings() {
           </div>
         </>
       )}
+
+      <div className="settings__section">
+        <h2 className="settings__section-title">{t('offlineRestoreTitle')}</h2>
+        <p className="settings__section-description">
+          {t('offlineRestoreDescription')}
+        </p>
+        <code className="text-interface-text block overflow-x-auto text-sm">
+          ./inkrill --data-dir ./data restore-snapshot backup.zip
+        </code>
+        <p className="settings__hint mt-2">
+          <Trans
+            t={t}
+            i18nKey="offlineRestoreHint"
+            components={{ executable: <code /> }}
+            values={{ windowsExecutable: '.\\inkrill.exe' }}
+          />
+        </p>
+      </div>
     </div>
   )
 }

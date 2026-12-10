@@ -94,7 +94,7 @@ sudo bash install.sh --non-interactive --env-file .env --version v0.1.0
 
 管理员可在「设置 → 完整备份」创建、下载或恢复快照，也可上传备份 ZIP。恢复会用备份中的内容、账号和站点设置替换当前数据，并让原有浏览器会话失效。用户须用备份中的账号重新登录。
 
-无法访问管理页时，先停止服务并保留当前数据目录的副本。运行 `./inkrill --data-dir ./data restore-snapshot backup.zip` 后重启服务。Windows 使用 `.\inkrill.exe`，路径按实际部署替换。
+无法访问管理页时，先停止服务并保留当前数据目录的副本。在新实例上恢复时，先创建目标数据目录。运行 `./inkrill --data-dir ./data restore-snapshot backup.zip`，命令成功后再启动服务。Windows 使用 `.\inkrill.exe`，路径按实际部署替换。
 
 ## 从源码构建
 

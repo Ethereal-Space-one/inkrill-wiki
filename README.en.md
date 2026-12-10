@@ -94,7 +94,7 @@ Download a full-site backup from Settings first. Keep the existing data director
 
 Administrators can create, download, or restore a snapshot in **Settings → Full backup**, or upload a backup ZIP. A restore replaces current content, accounts, and site settings with the snapshot and revokes existing browser sessions. Users sign in again with their restored accounts.
 
-If Settings is unavailable, stop the service and keep a copy of the current data directory. Run `./inkrill --data-dir ./data restore-snapshot backup.zip`, adjusting paths as needed, and restart the service. On Windows use `.\inkrill.exe`.
+If Settings is unavailable, stop the service and keep a copy of the current data directory. For a new instance, create the target data directory first. Run `./inkrill --data-dir ./data restore-snapshot backup.zip`, adjusting paths as needed. Start the service after the command succeeds. On Windows use `.\inkrill.exe`.
 
 ## Build from source
 
