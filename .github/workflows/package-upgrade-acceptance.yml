@@ -1,0 +1,65 @@
+name: One-time package upgrade acceptance
+
+on:
+  push:
+    branches: [ci/package-upgrade-acceptance]
+
+permissions:
+  contents: read
+
+jobs:
+  package-upgrade:
+    name: ${{ matrix.goos }}-${{ matrix.goarch }} upgrade
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {goos: darwin, goarch: amd64, runner: macos-15-intel}
+          - {goos: linux, goarch: amd64, runner: ubuntu-24.04}
+          - {goos: linux, goarch: '386', runner: ubuntu-24.04}
+          - {goos: windows, goarch: amd64, runner: windows-2025}
+    steps:
+      - name: Check out the candidate and acceptance scripts
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Build the candidate and exercise the published package upgrade
+        shell: bash
+        env:
+          TARGET_OS: ${{ matrix.goos }}
+          TARGET_ARCH: ${{ matrix.goarch }}
+        run: |
+          version="acceptance-$(git rev-parse --short=12 HEAD)"
+          (
+            cd ui/leafwiki-ui
+            npm ci --ignore-scripts
+            MSYS2_ENV_CONV_EXCL=VITE_API_URL VITE_API_URL=/ APP_VERSION="$version" npm run build
+          )
+          mkdir -p internal/http/dist
+          cp -R ui/leafwiki-ui/dist/. internal/http/dist/
+          test -f internal/http/dist/index.html
+
+          binary=inkrill-candidate
+          python=python3
+          if [ "$TARGET_OS" = windows ]; then
+            binary=inkrill-candidate.exe
+            python=python
+          fi
+          ldflags="-X main.Version=$version -X github.com/perber/wiki/internal/http.EmbedFrontend=true -X github.com/perber/wiki/internal/http.Environment=production"
+          GOOS="$TARGET_OS" GOARCH="$TARGET_ARCH" CGO_ENABLED=0 \
+            go build -mod=readonly -trimpath -tags nomsgpack -ldflags "$ldflags" -o "$binary" ./cmd/leafwiki
+          go version -m "$binary" | awk '/GOOS=|GOARCH=/'
+          "$python" .github/scripts/package-upgrade-smoke.py \
+            --target "$TARGET_OS-$TARGET_ARCH" --candidate "$binary" --candidate-version "$version"
