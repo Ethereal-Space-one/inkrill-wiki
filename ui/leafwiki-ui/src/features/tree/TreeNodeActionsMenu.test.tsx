@@ -113,7 +113,7 @@ describe('TreeNodeActionsMenu', () => {
     expect(dialogState.dialogProps?.onChange).toEqual(expect.any(Function))
   })
 
-  it('renames via plain page update instead of the refactor endpoints when link refactor is disabled', async () => {
+  it('renames through the plain update without replacing page metadata', async () => {
     useConfigStore.setState({ enableLinkRefactor: false })
 
     const fetchedPage: Page = {
@@ -122,8 +122,8 @@ describe('TreeNodeActionsMenu', () => {
       path: node.path,
       title: node.title,
       content: 'some content',
-      tags: [],
-      properties: {},
+      tags: ['guide'],
+      properties: { 'project.name': 'Camellia' },
       version: node.version,
       kind: node.kind,
     }
@@ -155,8 +155,6 @@ describe('TreeNodeActionsMenu', () => {
         'Renamed',
         'renamed',
         'some content',
-        [],
-        {},
       )
     })
     expect(previewPageRefactor).not.toHaveBeenCalled()
