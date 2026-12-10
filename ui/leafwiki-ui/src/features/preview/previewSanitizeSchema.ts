@@ -16,7 +16,21 @@ export const previewSanitizeSchema = {
     ],
     src: [...(defaultSchema.protocols?.src ?? []), 'http', 'https'],
   },
-  tagNames: [...(defaultSchema.tagNames || []), 'audio', 'video', 'mark'],
+  tagNames: [
+    ...(defaultSchema.tagNames || []),
+    'audio',
+    'video',
+    'mark',
+    'colgroup',
+    'col',
+    'figure',
+    'figcaption',
+  ],
+  ancestors: {
+    ...defaultSchema.ancestors,
+    colgroup: ['table'],
+    col: ['table'],
+  },
   attributes: {
     ...defaultSchema.attributes,
     // class is free on every element so pages can be styled with custom.css
@@ -53,6 +67,7 @@ export const previewSanitizeSchema = {
     ],
     details: [...(defaultSchema.attributes?.details || []), 'name'],
     audio: [...(defaultSchema.attributes?.audio || []), 'controls', 'src'],
+    source: [...(defaultSchema.attributes?.source || []), 'src', 'type'],
     video: [
       ...(defaultSchema.attributes?.video || []),
       'controls',

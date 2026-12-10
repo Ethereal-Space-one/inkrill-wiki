@@ -204,8 +204,6 @@ export default function TreeNodeActionsMenu({
             title,
             slug,
             page.content,
-            page.tags ?? [],
-            page.properties ?? {},
           )
         }
 

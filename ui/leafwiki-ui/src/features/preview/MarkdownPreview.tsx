@@ -14,6 +14,7 @@ import {
   ClassAttributes,
   HTMLAttributes,
   ImgHTMLAttributes,
+  SourceHTMLAttributes,
   VideoHTMLAttributes,
   isValidElement,
   useCallback,
@@ -172,6 +173,20 @@ export default function MarkdownPreview({
         const resolvedSrc = resolveAssetUrl?.(props.src ?? '') ?? props.src
         return (
           <video
+            {...props}
+            src={resolvedSrc ? normalizeAssetSrc(resolvedSrc) : resolvedSrc}
+          />
+        )
+      },
+      source: ({
+        node,
+        src,
+        ...props
+      }: MarkdownNodeProp & SourceHTMLAttributes<HTMLSourceElement>) => {
+        void node
+        const resolvedSrc = src ? (resolveAssetUrl?.(src) ?? src) : src
+        return (
+          <source
             {...props}
             src={resolvedSrc ? normalizeAssetSrc(resolvedSrc) : resolvedSrc}
           />
