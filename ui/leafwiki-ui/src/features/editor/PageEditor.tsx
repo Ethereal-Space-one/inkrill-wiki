@@ -153,6 +153,7 @@ export default function PageEditor() {
   // callbacks to save / close
   const handleSave = useCallback(() => {
     if (editorRef.current?.isComposing?.()) return
+    const beforeSave = usePageEditorStore.getState()
     savePage()
       .then(async (page) => {
         if (page) {
@@ -165,6 +166,19 @@ export default function PageEditor() {
         }
       })
       .catch((err) => {
+        const current = usePageEditorStore.getState()
+        if (
+          beforeSave.page?.frontmatterFields &&
+          current.initialPage === beforeSave.initialPage &&
+          current.page?.id === beforeSave.page.id &&
+          current.page.path !== beforeSave.page.path
+        ) {
+          window.history.replaceState(
+            null,
+            '',
+            buildBrowserEditUrl(`/${current.page.path}`),
+          )
+        }
         const localized = asApiLocalizedError(err)
         if (localized?.code === 'page_version_conflict') {
           const mapped = mapApiError(err, t('pageEditor.saveErrorFallback'))
@@ -381,6 +395,7 @@ export default function PageEditor() {
               tags={tags}
               fields={frontmatterFields}
               errors={frontmatterErrors}
+              typed={initialPage.frontmatterFields !== undefined}
               hasUnsupportedFields={Boolean(frontmatterUnsupported)}
               onTagsChange={setTags}
               onFieldsChange={setFrontmatterFields}

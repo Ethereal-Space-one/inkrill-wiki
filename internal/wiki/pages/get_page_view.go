@@ -3,30 +3,33 @@ package pages
 import (
 	"context"
 
+	"github.com/perber/wiki/internal/core/markdown"
 	"github.com/perber/wiki/internal/core/tree"
 )
 
 // PageView is a page together with the metadata read from its frontmatter.
 // Tags and Properties are never nil.
 type PageView struct {
-	Page       *tree.Page
-	Tags       []string
-	Properties map[string]string
+	Page              *tree.Page
+	Tags              []string
+	Properties        map[string]string
+	FrontmatterFields []markdown.FrontmatterField
 }
 
 // newPageView completes a page looked up in the tree with its metadata. The
 // single-page reads of the API and SEO share it so both return the same view.
 // It is not a visibility layer: other readers still use the tree directly.
-func newPageView(t *tree.TreeService, page *tree.Page) *PageView {
-	tags, properties := readPageMetadata(t, page.ID)
-	return &PageView{Page: page, Tags: tags, Properties: properties}
+func newPageView(t *tree.TreeService, page *tree.Page, includeFrontmatter bool) *PageView {
+	tags, properties, fields := readPageMetadata(t, page.ID, includeFrontmatter)
+	return &PageView{Page: page, Tags: tags, Properties: properties, FrontmatterFields: fields}
 }
 
 // ─── GetPageViewByID ────────────────────────────────────────────────────────
 
 // GetPageViewByIDInput is the input for GetPageViewByIDUseCase.
 type GetPageViewByIDInput struct {
-	ID string
+	ID                 string
+	IncludeFrontmatter bool
 }
 
 // GetPageViewByIDUseCase reads a page and its metadata by stable page ID.
@@ -48,7 +51,7 @@ func (uc *GetPageViewByIDUseCase) Execute(_ context.Context, in GetPageViewByIDI
 	if err != nil {
 		return nil, err
 	}
-	return newPageView(uc.tree, page), nil
+	return newPageView(uc.tree, page, in.IncludeFrontmatter), nil
 }
 
 // ─── GetPageViewByPath ──────────────────────────────────────────────────────
@@ -56,7 +59,8 @@ func (uc *GetPageViewByIDUseCase) Execute(_ context.Context, in GetPageViewByIDI
 // GetPageViewByPathInput is the input for GetPageViewByPathUseCase.
 type GetPageViewByPathInput struct {
 	// RoutePath is the URL route path of the page (e.g. "docs/api/intro").
-	RoutePath string
+	RoutePath          string
+	IncludeFrontmatter bool
 }
 
 // GetPageViewByPathUseCase reads a page and its metadata by route path.
@@ -78,5 +82,5 @@ func (uc *GetPageViewByPathUseCase) Execute(_ context.Context, in GetPageViewByP
 	if err != nil {
 		return nil, err
 	}
-	return newPageView(uc.tree, page), nil
+	return newPageView(uc.tree, page, in.IncludeFrontmatter), nil
 }

@@ -8,24 +8,26 @@ import (
 )
 
 // readPageMetadata reads the page's frontmatter and returns its tags and
-// custom string properties. Both are always non-nil so the API serializes
-// them as [] and {} for pages without frontmatter; read or parse failures
-// yield the empty values as well.
-func readPageMetadata(t *tree.TreeService, pageID string) ([]string, map[string]string) {
-	tags := []string{}
-	properties := map[string]string{}
+// custom string properties, and optionally the richer editor fields. Empty
+// frontmatter and read failures return non-nil empty collections.
+func readPageMetadata(t *tree.TreeService, pageID string, includeFrontmatter bool) ([]string, map[string]string, []markdown.FrontmatterField) {
+	fields := []markdown.FrontmatterField{}
 
 	raw, err := t.ReadPageRaw(pageID)
 	if err != nil {
-		return tags, properties
+		return []string{}, map[string]string{}, fields
 	}
 
 	fm, _, has, err := markdown.ParseFrontmatter(raw)
 	if err != nil || !has || len(fm.ExtraFields) == 0 {
-		return tags, properties
+		return []string{}, map[string]string{}, fields
 	}
 
-	return extractPageMetadata(fm.ExtraFields)
+	if includeFrontmatter {
+		fields = markdown.ReadFrontmatterFields(raw)
+	}
+	tags, properties := extractPageMetadata(fm.ExtraFields)
+	return tags, properties, fields
 }
 
 func extractPageMetadata(fields map[string]interface{}) ([]string, map[string]string) {

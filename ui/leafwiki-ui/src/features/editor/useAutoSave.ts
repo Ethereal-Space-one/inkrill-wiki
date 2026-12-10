@@ -159,6 +159,7 @@ export function useAutoSave(): { status: AutoSaveStatus } {
       const validationErrors = validateEditorFrontmatterMetadata(
         state.tags,
         state.frontmatterFields,
+        state.page?.frontmatterFields,
       )
       if (Object.keys(validationErrors).length > 0) return
 
@@ -275,6 +276,7 @@ export function useAutoSave(): { status: AutoSaveStatus } {
         const validationErrors = validateEditorFrontmatterMetadata(
           pageEditorState.tags,
           pageEditorState.frontmatterFields,
+          pageEditorState.page?.frontmatterFields,
         )
         if (
           useUserSettingsStore.getState().autoSave &&

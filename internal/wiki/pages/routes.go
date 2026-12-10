@@ -153,9 +153,20 @@ func (r *Routes) handleGetTree(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.ToAPINodeWithDepth(root, "", r.userResolver, depth))
 }
 
+// handleGetPage reads a page by stable ID.
+//
+//	@Summary	Get a page by ID
+//	@Description	Returns legacy string properties. Editors and administrators also receive structured YAML property descriptors.
+//	@Tags		pages
+//	@Produce	json
+//	@Param		id path string true "Page ID"
+//	@Success	200 {object} dto.Page
+//	@Failure	404 {object} pages.PageErrorResponse
+//	@Router		/pages/{id} [get]
 func (r *Routes) handleGetPage(c *gin.Context) {
 	view, err := r.pageViewByID.Execute(c.Request.Context(), GetPageViewByIDInput{
-		ID: strings.TrimSpace(c.Param("id")),
+		ID:                 strings.TrimSpace(c.Param("id")),
+		IncludeFrontmatter: canEditPageMetadata(c),
 	})
 	if err != nil {
 		respondWithPageError(c, err)
@@ -164,9 +175,21 @@ func (r *Routes) handleGetPage(c *gin.Context) {
 	r.respondPageView(c, view, -1)
 }
 
+// handleGetByPath reads a page by its wiki path.
+//
+//	@Summary	Get a page by path
+//	@Description	Returns legacy string properties. Editors and administrators also receive structured YAML property descriptors.
+//	@Tags		pages
+//	@Produce	json
+//	@Param		path query string true "Wiki path"
+//	@Success	200 {object} dto.Page
+//	@Failure	400 {object} pages.PageErrorResponse
+//	@Failure	404 {object} pages.PageErrorResponse
+//	@Router		/pages/by-path [get]
 func (r *Routes) handleGetByPath(c *gin.Context) {
 	view, err := r.pageViewByPath.Execute(c.Request.Context(), GetPageViewByPathInput{
-		RoutePath: strings.TrimSpace(c.Query("path")),
+		RoutePath:          strings.TrimSpace(c.Query("path")),
+		IncludeFrontmatter: canEditPageMetadata(c),
 	})
 	if err != nil {
 		respondWithPageError(c, err)
@@ -257,18 +280,46 @@ func (r *Routes) handleCreate(c *gin.Context) {
 	r.respondPage(c, http.StatusCreated, out.Page)
 }
 
+// UpdatePageRequest is the versioned request for saving a page. Use either
+// Properties for a legacy string-property replacement, or FrontmatterChanges
+// to change individual typed properties without replacing other YAML fields.
+type UpdatePageRequest struct {
+	Version            string                  `json:"version" binding:"required"`
+	Title              string                  `json:"title" binding:"required"`
+	Slug               string                  `json:"slug" binding:"required"`
+	Content            *string                 `json:"content,omitempty"`
+	Tags               []string                `json:"tags,omitempty"`
+	Properties         map[string]string       `json:"properties,omitempty"`
+	FrontmatterChanges []dto.FrontmatterChange `json:"frontmatterChanges,omitempty"`
+}
+
+// handleUpdate saves metadata and optionally page content using optimistic concurrency.
+//
+//	@Summary	Save a page
+//	@Description	An editor or administrator may submit sparse scalar changes using segmented YAML keys, or use the legacy string property map. Supply the page's current version. Changes, body, and tags can be submitted together. Complex YAML nodes are read-only.
+//	@Tags		pages
+//	@Accept		json
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id path string true "Page ID"
+//	@Param		request body pages.UpdatePageRequest true "Versioned page update"
+//	@Success	200 {object} dto.Page
+//	@Failure	400 {object} object "Invalid request or field validation errors"
+//	@Failure	401 {object} dto.LegacyError
+//	@Failure	403 {object} dto.LegacyError
+//	@Failure	404 {object} pages.PageErrorResponse
+//	@Failure	409 {object} pages.PageErrorResponse "Page version conflict"
+//	@Router		/pages/{id} [put]
 func (r *Routes) handleUpdate(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
-	var req struct {
-		Version    string            `json:"version" binding:"required"`
-		Title      string            `json:"title" binding:"required"`
-		Slug       string            `json:"slug" binding:"required"`
-		Content    *string           `json:"content"`
-		Tags       []string          `json:"tags"`
-		Properties map[string]string `json:"properties"`
-	}
+	var req UpdatePageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondWithPageStatusError(c, http.StatusBadRequest, ErrCodePageInvalidRequest, errInvalidRequestUserMsg, errInvalidRequestLogMsg)
+		return
+	}
+	if req.Properties != nil && req.FrontmatterChanges != nil {
+		respondWithPageStatusError(c, http.StatusBadRequest, ErrCodePageInvalidRequest,
+			"Use either properties or frontmatterChanges", "use either properties or frontmatterChanges")
 		return
 	}
 	if err := validatePageMetadataInput(req.Tags, req.Properties); err != nil {
@@ -288,11 +339,15 @@ func (r *Routes) handleUpdate(c *gin.Context) {
 		normalizedTags = normalizeTagInputs(req.Tags)
 	}
 
+	changes := make([]markdown.FrontmatterChange, len(req.FrontmatterChanges))
+	for i, change := range req.FrontmatterChanges {
+		changes[i] = markdown.FrontmatterChange(change)
+	}
 	kind := tree.NodeKindPage
 	out, err := r.updatePage.Execute(c.Request.Context(), UpdatePageInput{
 		UserID: user.ID, ID: id, Version: req.Version, Title: req.Title, Slug: req.Slug,
 		Content: req.Content, Kind: &kind,
-		Tags: normalizedTags, Properties: req.Properties,
+		Tags: normalizedTags, Properties: req.Properties, FrontmatterChanges: changes,
 	})
 	if err != nil {
 		respondWithPageError(c, err)
@@ -425,7 +480,7 @@ func (r *Routes) handleListFavorites(c *gin.Context) {
 	apiPages := make([]*dto.Page, 0, len(out.Pages))
 	for _, p := range out.Pages {
 		apiPage := dto.ToAPIPage(p, r.userResolver)
-		r.enrichPageMetadata(apiPage)
+		r.enrichPageMetadata(c, apiPage)
 		apiPages = append(apiPages, apiPage)
 	}
 	c.JSON(http.StatusOK, gin.H{"pages": apiPages})
@@ -572,7 +627,7 @@ func (r *Routes) handleRefactorApply(c *gin.Context) {
 
 func (r *Routes) respondPage(c *gin.Context, status int, page *tree.Page) {
 	apiPage := dto.ToAPIPage(page, r.userResolver)
-	r.enrichPageMetadata(apiPage)
+	r.enrichPageMetadata(c, apiPage)
 	c.JSON(status, apiPage)
 }
 
@@ -582,14 +637,22 @@ func (r *Routes) respondPageView(c *gin.Context, view *PageView, depth int) {
 	apiPage := dto.ToAPIPageWithDepth(view.Page, r.userResolver, depth)
 	apiPage.Tags = view.Tags
 	apiPage.Properties = view.Properties
+	apiPage.FrontmatterFields = dto.ToAPIFrontmatterFields(view.FrontmatterFields)
 	c.JSON(http.StatusOK, apiPage)
 }
 
-func (r *Routes) enrichPageMetadata(page *dto.Page) {
+func (r *Routes) enrichPageMetadata(c *gin.Context, page *dto.Page) {
 	if page == nil {
 		return
 	}
-	page.Tags, page.Properties = readPageMetadata(r.treeService, page.ID)
+	tags, properties, fields := readPageMetadata(r.treeService, page.ID, canEditPageMetadata(c))
+	page.Tags, page.Properties = tags, properties
+	page.FrontmatterFields = dto.ToAPIFrontmatterFields(fields)
+}
+
+func canEditPageMetadata(c *gin.Context) bool {
+	user := authmw.TryGetUser(c)
+	return user != nil && (user.HasRole(coreauth.RoleAdmin) || user.HasRole(coreauth.RoleEditor))
 }
 
 func normalizeTagInputs(tags []string) []string {

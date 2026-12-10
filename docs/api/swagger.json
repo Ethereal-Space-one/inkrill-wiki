@@ -105,6 +105,156 @@
                 }
             }
         },
+        "/pages/by-path": {
+            "get": {
+                "description": "Returns legacy string properties. Editors and administrators also receive structured YAML property descriptors.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Get a page by path",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Wiki path",
+                        "name": "path",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/{id}": {
+            "get": {
+                "description": "Returns legacy string properties. Editors and administrators also receive structured YAML property descriptors.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Get a page by ID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Page"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "An editor or administrator may submit sparse scalar changes using segmented YAML keys, or use the legacy string property map. Supply the page's current version. Changes, body, and tags can be submitted together. Complex YAML nodes are read-only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Save a page",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Versioned page update",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.UpdatePageRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request or field validation errors",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Page version conflict",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/pages/{id}/assets": {
             "get": {
                 "security": [
@@ -1743,6 +1893,74 @@
                 }
             }
         },
+        "dto.FrontmatterChange": {
+            "type": "object",
+            "required": [
+                "op",
+                "path"
+            ],
+            "properties": {
+                "op": {
+                    "type": "string",
+                    "enum": [
+                        "set",
+                        "delete"
+                    ]
+                },
+                "path": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "text",
+                        "number",
+                        "boolean"
+                    ]
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.FrontmatterField": {
+            "type": "object",
+            "required": [
+                "editable",
+                "path",
+                "type",
+                "value"
+            ],
+            "properties": {
+                "editable": {
+                    "type": "boolean"
+                },
+                "path": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "text",
+                        "number",
+                        "boolean",
+                        "list",
+                        "object",
+                        "null",
+                        "other"
+                    ]
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.IndexingStatus": {
             "type": "object",
             "required": [
@@ -1840,6 +2058,88 @@
                 }
             }
         },
+        "dto.Node": {
+            "type": "object",
+            "required": [
+                "children",
+                "id",
+                "kind",
+                "metadata",
+                "path",
+                "position",
+                "slug",
+                "title",
+                "version"
+            ],
+            "properties": {
+                "children": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.Node"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "page",
+                        "section"
+                    ]
+                },
+                "metadata": {
+                    "$ref": "#/definitions/dto.NodeMetadata"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "pinned": {
+                    "type": "boolean"
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.NodeMetadata": {
+            "type": "object",
+            "required": [
+                "createdAt",
+                "creatorId",
+                "lastAuthorId",
+                "updatedAt"
+            ],
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "creator": {
+                    "$ref": "#/definitions/dto.UserLabel"
+                },
+                "creatorId": {
+                    "type": "string"
+                },
+                "lastAuthor": {
+                    "$ref": "#/definitions/dto.UserLabel"
+                },
+                "lastAuthorId": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.OutgoingLink": {
             "type": "object",
             "required": [
@@ -1863,6 +2163,84 @@
                     "type": "string"
                 },
                 "to_path": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.Page": {
+            "type": "object",
+            "required": [
+                "children",
+                "content",
+                "frontmatterFields",
+                "id",
+                "kind",
+                "metadata",
+                "path",
+                "position",
+                "properties",
+                "slug",
+                "tags",
+                "title",
+                "version"
+            ],
+            "properties": {
+                "children": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.Node"
+                    }
+                },
+                "content": {
+                    "type": "string"
+                },
+                "frontmatterFields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.FrontmatterField"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "page",
+                        "section"
+                    ]
+                },
+                "metadata": {
+                    "$ref": "#/definitions/dto.NodeMetadata"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "pinned": {
+                    "type": "boolean"
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "properties": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
                     "type": "string"
                 }
             }
@@ -2114,6 +2492,82 @@
                 },
                 "status": {
                     "description": "Status is \"ok\" when every check passes, otherwise \"degraded\".",
+                    "type": "string"
+                }
+            }
+        },
+        "pages.PageErrorDetail": {
+            "type": "object",
+            "required": [
+                "code",
+                "message",
+                "template"
+            ],
+            "properties": {
+                "args": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "code": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "template": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.PageErrorResponse": {
+            "type": "object",
+            "required": [
+                "error"
+            ],
+            "properties": {
+                "error": {
+                    "$ref": "#/definitions/pages.PageErrorDetail"
+                }
+            }
+        },
+        "pages.UpdatePageRequest": {
+            "type": "object",
+            "required": [
+                "slug",
+                "title",
+                "version"
+            ],
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "frontmatterChanges": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.FrontmatterChange"
+                    }
+                },
+                "properties": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
                     "type": "string"
                 }
             }

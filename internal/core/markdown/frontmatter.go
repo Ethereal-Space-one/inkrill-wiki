@@ -16,7 +16,7 @@ import (
 
 func invalidYAMLKeyRune(r rune) bool {
 	//nolint:staticcheck
-	return !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '-')
+	return !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '-' || r == '.')
 }
 
 type Frontmatter struct {
@@ -302,7 +302,9 @@ func splitFrontmatter(md string) (yamlPart string, body string, has bool) {
 		}
 
 		trim := strings.TrimSpace(line)
-		if trim == "---" {
+		// YAML block scalar values may contain an indented line of dashes.
+		// A frontmatter fence starts in column zero.
+		if strings.TrimRightFunc(line, unicode.IsSpace) == "---" {
 			endDelimLineStart = pos
 			endDelimLineEnd = lineEnd
 			break
@@ -396,7 +398,12 @@ func buildMarkdownFromMapping(mapping *yaml.Node, body string) (string, error) {
 		return body, nil
 	}
 
-	b, err := yaml.Marshal(mapping)
+	// A flow-style root can marshal as a single line that no longer resembles
+	// a frontmatter block to the Markdown separator heuristic. Only normalize
+	// the root; nested flow collections keep their authored style.
+	root := *mapping
+	root.Style &^= yaml.FlowStyle
+	b, err := yaml.Marshal(&root)
 	if err != nil {
 		return "", err
 	}
@@ -435,6 +442,15 @@ func BuildMarkdownWithFrontmatter(fm Frontmatter, body string) (string, error) {
 		return "", err
 	}
 
+	mapping.Content = append(mapping.Content, managedFrontmatterNodes(fm)...)
+	return buildMarkdownFromMapping(mapping, body)
+}
+
+func managedFrontmatterNodes(fm Frontmatter) []*yaml.Node {
+	if strings.TrimSpace(fm.LeafWikiID) == "" {
+		return nil
+	}
+	mapping := &yaml.Node{Kind: yaml.MappingNode}
 	mapping.Content = append(mapping.Content,
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "leafwiki_id"},
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: strings.TrimSpace(fm.LeafWikiID)},
@@ -476,5 +492,5 @@ func BuildMarkdownWithFrontmatter(fm Frontmatter, body string) (string, error) {
 		)
 	}
 
-	return buildMarkdownFromMapping(mapping, body)
+	return mapping.Content
 }

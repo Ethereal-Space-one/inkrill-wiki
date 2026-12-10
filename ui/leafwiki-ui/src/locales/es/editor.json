@@ -113,6 +113,23 @@
     "invalidUrl": "Introduce una ruta del wiki o un enlace HTTP, HTTPS o de correo."
   },
   "frontmatterPanel": {
+    "valueLabel": "Valor de {{field}}",
+    "typeLabel": "Tipo de propiedad",
+    "readOnly": "Solo lectura",
+    "typedHint": "Las claves nuevas se guardan literalmente. Por ejemplo, <code>seo.title</code> es una clave. › separa los campos anidados existentes.",
+    "types": {
+      "text": "Texto",
+      "number": "Número",
+      "boolean": "Booleano",
+      "list": "Lista",
+      "object": "Objeto",
+      "null": "Nulo",
+      "other": "Otro"
+    },
+    "boolean": {
+      "true": "Verdadero",
+      "false": "Falso"
+    },
     "metadataTitle": "Metadatos",
     "tagsHeading": "Etiquetas",
     "propertiesHeading": "Propiedades",
@@ -144,6 +161,8 @@
     "errorFallback": "El autoguardado ha fallado"
   },
   "frontmatterValidation": {
+    "numberValue": "Introduce un número decimal finito.",
+    "booleanValue": "Selecciona verdadero o falso.",
     "tagsWhitespace": "Las etiquetas no deben contener espacios al principio ni al final.",
     "tagsEmpty": "Las etiquetas no pueden estar vacías.",
     "tagsUnique": "Las etiquetas deben ser únicas.",

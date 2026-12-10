@@ -35,7 +35,6 @@ var undocumentedAPIRouteLiteral = map[string]string{
 	// pages (internal/wiki/pages)
 	"GET /api/favorites":                    "pages: pending package documentation",
 	"POST /api/pages":                       "pages: pending package documentation",
-	"GET /api/pages/by-path":                "pages: pending package documentation",
 	"GET /api/pages/by-title":               "pages: pending package documentation",
 	"POST /api/pages/convert/{id}":          "pages: pending package documentation",
 	"POST /api/pages/copy/{id}":             "pages: pending package documentation",
@@ -43,8 +42,6 @@ var undocumentedAPIRouteLiteral = map[string]string{
 	"GET /api/pages/lookup":                 "pages: pending package documentation",
 	"GET /api/pages/permalink/{id}":         "pages: pending package documentation",
 	"GET /api/pages/slug-suggestion":        "pages: pending package documentation",
-	"GET /api/pages/{id}":                   "pages: pending package documentation",
-	"PUT /api/pages/{id}":                   "pages: pending package documentation",
 	"DELETE /api/pages/{id}":                "pages: pending package documentation",
 	"PUT /api/pages/{id}/favorite":          "pages: pending package documentation",
 	"DELETE /api/pages/{id}/favorite":       "pages: pending package documentation",
