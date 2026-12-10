@@ -485,11 +485,17 @@ describe('MarkdownPreview sanitizes raw HTML', () => {
     }))
   })
 
-  function renderRouted(content: string) {
+  function renderRouted(
+    content: string,
+    resolveAssetUrl?: (src: string) => string,
+  ) {
     return render(
       <MemoryRouter>
         <TooltipProvider>
-          <MarkdownPreview content={content} />
+          <MarkdownPreview
+            content={content}
+            resolveAssetUrl={resolveAssetUrl}
+          />
         </TooltipProvider>
       </MemoryRouter>,
     )
@@ -975,6 +981,65 @@ const a = 1
 
     expect(container.querySelector('.fixed, .inset-0')).toBeNull()
     expect(container.querySelector('a[href^="https://e.example"]')).toBeNull()
+  })
+
+  it('preserves column widths of an embedded HTML table', () => {
+    const { container } = renderRouted(
+      '<table><colgroup><col style="width: 120px"><col style="width: 240px"></colgroup>' +
+        '<tbody><tr><td>Route</td><td>Distance</td></tr></tbody></table>',
+    )
+
+    const columns = container.querySelectorAll<HTMLTableColElement>(
+      'table > colgroup > col',
+    )
+    expect(Array.from(columns, (column) => column.style.width)).toEqual([
+      '120px',
+      '240px',
+    ])
+    expect(container.querySelector('table')).toHaveTextContent('RouteDistance')
+  })
+
+  it('preserves embedded HTML captions and paragraph indentation', () => {
+    const { container } = renderRouted(
+      '<p style="text-indent: 2em">The route starts by the river.</p>\n\n' +
+        '<figure><img src="https://example.com/map.png" alt="Route map">' +
+        '<figcaption>River route overview</figcaption></figure>',
+    )
+
+    expect(container.querySelector('p')?.style.textIndent).toBe('2em')
+    expect(container.querySelector('figure img')).toHaveAttribute(
+      'alt',
+      'Route map',
+    )
+    expect(container.querySelector('figure > figcaption')).toHaveTextContent(
+      'River route overview',
+    )
+  })
+
+  it('preserves embedded HTML media sources and responsive image sources', () => {
+    const audio = '/assets/route/guidance.ogg'
+    const historicalAudio =
+      '/api/pages/route/revisions/earlier/assets/guidance.ogg'
+    const video = 'https://example.com/trail.webm'
+    const srcSet =
+      'https://example.com/map.webp 1x, https://example.com/map-2x.webp 2x'
+    const { container } = renderRouted(
+      `<audio controls><source src="${audio}" type="audio/ogg"></audio>\n\n` +
+        `<video controls><source src="${video}" type="video/webm"></video>\n\n` +
+        `<picture><source srcset="${srcSet}"><img src="https://example.com/map.png" alt="Route map"></picture>`,
+      (src) => (src === audio ? historicalAudio : src),
+    )
+
+    const audioSource = container.querySelector('audio > source')
+    expect(audioSource).toHaveAttribute('src', historicalAudio)
+    expect(audioSource).toHaveAttribute('type', 'audio/ogg')
+    const videoSource = container.querySelector('video > source')
+    expect(videoSource).toHaveAttribute('src', video)
+    expect(videoSource).toHaveAttribute('type', 'video/webm')
+    expect(container.querySelector('picture > source')).toHaveAttribute(
+      'srcset',
+      srcSet,
+    )
   })
 
   it('keeps whitelisted inline style and allowed media/mark tags', () => {
