@@ -31,6 +31,27 @@ afterEach(() => {
   useRestoreStore.setState(useRestoreStore.getInitialState(), true)
 })
 
+it('shows the offline restore command even when there are no saved backups', () => {
+  vi.mocked(getRestoreStatus).mockResolvedValue({
+    running: false,
+    phase: null,
+    done: false,
+  })
+  useSnapshotStore.setState({ enabled: true, snapshots: [] })
+  render(<SnapshotSettings />)
+
+  expect(screen.getByText('No backups yet.')).toBeVisible()
+  expect(
+    screen.getByText(
+      /stop the service and keep a copy of the current data directory/,
+    ),
+  ).toBeVisible()
+  expect(
+    screen.getByText('./inkrill --data-dir ./data restore-snapshot backup.zip'),
+  ).toBeVisible()
+  expect(screen.getByText('.\\inkrill.exe')).toBeVisible()
+})
+
 it('offers the restart action after the administrator signs back in', async () => {
   vi.mocked(getRestoreStatus).mockResolvedValue(needsIntervention)
   render(<SnapshotSettings />)
