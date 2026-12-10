@@ -2289,6 +2289,10 @@
                 "content": {
                     "type": "string"
                 },
+                "frontmatter": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
                 "revision": {
                     "$ref": "#/definitions/revisions.RevisionResponse"
                 }
