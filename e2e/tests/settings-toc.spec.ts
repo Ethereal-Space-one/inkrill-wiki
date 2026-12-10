@@ -27,19 +27,24 @@ test('"always show TOC" shows the TOC for a page with only a few headings', asyn
   await loginPage.loginViaApi(user, password);
   await viewPage.expectUserLoggedIn();
 
+  const outlineEntries = page.getByTestId('toc-side-panel-list').locator('li');
+  const history = page.getByTestId('toc-version-history');
   await page.goto(toAppPath(`/${slug}`));
   await expect(page.locator('article>h1')).toHaveText('Short Page');
-  await expect(page.getByTestId('toc-side-panel')).toHaveCount(0);
+  await expect(outlineEntries).toHaveCount(0);
+  await expect(history).toBeVisible();
 
   await setAlwaysShowToc(true);
   await page.reload();
   await expect(page.locator('article>h1')).toHaveText('Short Page');
-  await expect(page.getByTestId('toc-side-panel')).toBeVisible();
+  await expect(outlineEntries).toHaveText(['Short Page', 'Only Section']);
+  await expect(history).toBeVisible();
 
   await setAlwaysShowToc(false);
   await page.reload();
   await expect(page.locator('article>h1')).toHaveText('Short Page');
-  await expect(page.getByTestId('toc-side-panel')).toHaveCount(0);
+  await expect(outlineEntries).toHaveCount(0);
+  await expect(history).toBeVisible();
 });
 
 test('only admins can change the TOC setting', async () => {

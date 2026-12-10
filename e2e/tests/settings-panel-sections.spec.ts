@@ -120,7 +120,7 @@ test('hidden attachments leave the panel and the dropdown, and come back when sh
   await expect(panelDownloads(page)).toHaveText([fileName]);
 });
 
-test('hiding every group a page has removes the panel and the dropdown', async ({ page }) => {
+test('hiding every group keeps the history action available', async ({ page }) => {
   const slug = await createPanelPage('panel-settings-none', { withHeading: false });
   await setPanelSections({ showPanelHighlights: false, showPanelAttachments: false });
   await login(page);
@@ -128,12 +128,14 @@ test('hiding every group a page has removes the panel and the dropdown', async (
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(toAppPath(`/${slug}`));
   await expect(page.locator('article mark', { hasText: 'marked text' })).toBeVisible();
-  await expect(page.getByTestId('toc-side-panel')).toHaveCount(0);
+  await expect(page.getByTestId('toc-side-panel-list').locator('li')).toHaveCount(0);
+  await expect(page.getByTestId('toc-version-history')).toBeVisible();
 
   await page.setViewportSize({ width: 1024, height: 800 });
   await expect(
     page.getByRole('button', { name: /^(On this page|Highlights|Attached Media)$/ }),
   ).toHaveCount(0);
+  await expect(page.getByTestId('toc-dropdown-version-history')).toBeVisible();
 });
 
 test('with both groups hidden the panel and dropdown keep only the headings', async ({ page }) => {
