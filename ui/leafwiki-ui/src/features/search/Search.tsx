@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { asApiLocalizedError, mapApiError } from '@/lib/api/errors'
 import { searchPages, SearchResultItem, SearchTagFacet } from '@/lib/api/search'
 import { deferStateUpdate } from '@/lib/deferState'
-import { normalizeWikiRoutePath } from '@/lib/wikiPath'
+import { MIN_SEARCH_QUERY_LENGTH as MIN_QUERY_LENGTH } from '@/lib/scrollToSearchQuery'
 import { fetchTags, TagCount } from '@/lib/api/tags'
 import { useDebounce } from '@/lib/useDebounce'
 import { getShortcutDefinition } from '@/lib/shortcuts/shortcutCatalog'
@@ -27,7 +27,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import SearchResultCard from './SearchResultCard'
 import {
   SearchSyntaxHelpButton,
@@ -53,7 +53,6 @@ const SEARCH_INPUT_ALLOWED_HOTKEYS = [
 // Shorter queries are not sent: a single character would prefix-match
 // almost every page, while two already cover common wiki words (Pi, HR,
 // IP, Go, C#).
-const MIN_QUERY_LENGTH = 2
 
 // The backend rejects longer queries (search_query_too_long); the term cap
 // it also enforces can only be checked there, after parsing.
@@ -63,8 +62,6 @@ const isSearchableQuery = (query: string) =>
   query.trim().length >= MIN_QUERY_LENGTH
 
 export default function Search({ active = false }: SearchProps) {
-  const location = useLocation()
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const urlQuery = searchParams.get('q') ?? ''
   const [inputQuery, setInputQuery] = useState(urlQuery)
@@ -344,10 +341,7 @@ export default function Search({ active = false }: SearchProps) {
     const activeResult = results[clampedActiveIndex]
     if (!activeResult) return
 
-    navigate({
-      pathname: normalizeWikiRoutePath(activeResult.path),
-      search: location.search,
-    })
+    resultRefs.current[clampedActiveIndex]?.click()
   }
 
   return (

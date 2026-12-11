@@ -178,7 +178,10 @@ export default function PageViewer() {
 
   useScrollRestoration(visit, loading)
   useScrollToHeadline({ content: page?.content || '', isLoading: loading })
-  useScrollToSearchQuery({ content: page?.content || '', isLoading: loading })
+  const searchLocationUnavailable = useScrollToSearchQuery({
+    content: page?.content,
+    isLoading: loading,
+  })
   useToolbarActions(actions)
   useSetPageTitle({ page, settled: notFound || !!error })
 
@@ -379,6 +382,15 @@ export default function PageViewer() {
       <div className="page-viewer" data-content-width={contentWidth}>
         {page && !error && (
           <div className="page-viewer__body">
+            {searchLocationUnavailable && (
+              <p
+                role="status"
+                data-testid="search-location-status"
+                className="text-muted-foreground mb-3 text-sm"
+              >
+                {t('searchLocationUnavailable')}
+              </p>
+            )}
             <article className="page-viewer__content">
               <MarkdownPreview content={page.content} path={page.path} />
               <EmptySectionChildrenList page={page} />

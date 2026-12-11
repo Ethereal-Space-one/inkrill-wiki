@@ -1,4 +1,5 @@
 {
+  "searchLocationUnavailable": "Se abrió la página, pero no se pudo localizar la coincidencia en el texto mostrado.",
   "layout": {
     "toggleSidebar": "Mostrar u ocultar barra lateral",
     "resizeSidebar": "Cambiar tamaño de la barra lateral",
