@@ -23,7 +23,7 @@ func (s *Service) SendPasswordResetEmail(ctx context.Context, to, link string) e
 	if err != nil {
 		return fmt.Errorf("render password reset email: %w", err)
 	}
-	return s.send(ctx, to, "Reset your LeafWiki password", html, text)
+	return s.send(ctx, to, "Reset your InkRill password", html, text)
 }
 
 func (s *Service) SendInviteEmail(ctx context.Context, to, link string) error {
@@ -31,7 +31,7 @@ func (s *Service) SendInviteEmail(ctx context.Context, to, link string) error {
 	if err != nil {
 		return fmt.Errorf("render invite email: %w", err)
 	}
-	return s.send(ctx, to, "You've been invited to LeafWiki", html, text)
+	return s.send(ctx, to, "You've been invited to InkRill", html, text)
 }
 
 // send is not the swallow point for delivery failures — callers (the

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/perber/wiki/internal/core/markdown"
 	"github.com/perber/wiki/internal/core/tree"
 )
 
@@ -82,8 +83,7 @@ func TestFlattenMetadataEntry_ValueShapes_FlattenToStrings(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := map[string]string{}
-			flattenMetadataEntry(tt.prefix, tt.value, result)
+			result := markdown.LegacyTextProperties(map[string]any{tt.prefix: tt.value})
 			if !reflect.DeepEqual(result, tt.want) {
 				t.Errorf("flattenMetadataEntry(%q) = %#v, want %#v", tt.prefix, result, tt.want)
 			}
@@ -92,14 +92,14 @@ func TestFlattenMetadataEntry_ValueShapes_FlattenToStrings(t *testing.T) {
 }
 
 func TestFlattenMetadataEntry_DepthLimitDoesNotPanic(t *testing.T) {
-	// Build a map nested maxFlattenDepth+5 levels deep
+	// Build a map nested 25 levels deep
 	inner := map[string]interface{}{"leaf": "value"}
-	for i := 0; i < maxFlattenDepth+5; i++ {
+	for i := 0; i < 25; i++ {
 		inner = map[string]interface{}{"child": inner}
 	}
-	result := map[string]string{}
-	// Must not panic; depth guard terminates recursion before stack overflow
-	flattenMetadataEntry("root", inner, result)
+	if result := markdown.LegacyTextProperties(map[string]any{"root": inner}); len(result) != 0 {
+		t.Fatalf("too-deep field projected: %#v", result)
+	}
 }
 
 func TestExtractPageMetadata_Fields_SplitIntoTagsAndProperties(t *testing.T) {

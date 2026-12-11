@@ -1,7 +1,12 @@
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
 import { useEffect } from 'react'
-import { ApiError, ensureRefresh, fetchMe } from './api/auth'
+import {
+  ApiError,
+  ensureRefresh,
+  fetchMe,
+  hasFreshAccessLifetime,
+} from './api/auth'
 
 export function useBootstrapAuth(enabled = true) {
   const setUser = useSessionStore((s) => s.setUser)
@@ -28,6 +33,21 @@ export function useBootstrapAuth(enabled = true) {
           const user = await fetchMe()
           if (!cancelled) setUser(user)
         } else {
+          // Reopening a page need not rotate a still-valid session cookie. A
+          // second navigation could discard the rotating response. Always ask
+          // the server who is signed in; the persisted expiry is only a hint.
+          const expiry = useSessionStore.getState().accessTokenExpiresAt
+          if (hasFreshAccessLifetime(expiry)) {
+            const user = await fetchMe()
+            if (cancelled) return
+            if (user) {
+              setUser(user)
+              return
+            }
+            // The server explicitly returned anonymous. A later transient
+            // refresh failure must not leave the cached identity active.
+            setUser(null)
+          }
           await ensureRefresh()
         }
       } catch (err) {

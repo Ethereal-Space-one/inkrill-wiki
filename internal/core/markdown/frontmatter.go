@@ -336,7 +336,8 @@ func splitFrontmatter(md string) (yamlPart string, body string, has bool) {
 	}
 
 	yamlPart = s[yamlStart:endDelimLineStart]
-	yamlPart = strings.TrimSuffix(yamlPart, "\n")
+	// Keep the line ending before the fence: YAML uses it to determine the
+	// content of a trailing literal or folded block scalar.
 
 	bodyStart := endDelimLineEnd
 	if bodyStart < len(s) && s[bodyStart:bodyStart+1] == "\n" {
