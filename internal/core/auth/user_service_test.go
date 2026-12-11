@@ -220,6 +220,48 @@ func TestUserService_InitDefaultAdmin_SkipsWhenAdminAlreadyExists(t *testing.T) 
 	}
 }
 
+func TestUserService_InitDefaultAdmin_EmptyPassword(t *testing.T) {
+	store, err := NewUserStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewUserStore failed: %v", err)
+	}
+	t.Cleanup(func() { test_utils.WrapCloseWithErrorCheck(store.Close, t) })
+	service := NewUserService(store)
+
+	err = service.InitDefaultAdmin("", "", "")
+	if !errors.Is(err, ErrAdminPasswordRequired) {
+		t.Fatalf("InitDefaultAdmin() error = %v, want ErrAdminPasswordRequired", err)
+	}
+
+	users, err := service.GetUsers()
+	if err != nil || len(users) != 0 {
+		t.Fatalf("Expected no admin user to be created, got: %+v (err=%v)", users, err)
+	}
+
+	if _, err := service.CreateUser("admin", "admin@localhost", "existingpass", RoleAdmin); err != nil {
+		t.Fatalf("CreateUser failed: %v", err)
+	}
+	if err := service.InitDefaultAdmin("", "", ""); err != nil {
+		t.Fatalf("InitDefaultAdmin with existing admin returned unexpected error: %v", err)
+	}
+}
+
+func TestUserService_InitDefaultAdmin_ViewerIsNotAnAdmin(t *testing.T) {
+	service := setupTestUserService(t)
+
+	viewer, err := service.CreateUser("reader", "reader@example.com", "test-password", RoleViewer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.InitDefaultAdmin("", "", ""); !errors.Is(err, ErrAdminPasswordRequired) {
+		t.Fatalf("viewer-only store: got %v, want ErrAdminPasswordRequired", err)
+	}
+	users, err := service.GetUsers()
+	if err != nil || len(users) != 1 || users[0].ID != viewer.ID || users[0].Role != RoleViewer {
+		t.Fatalf("viewer-only store changed (user count %d, err %v)", len(users), err)
+	}
+}
+
 func TestUserService_ResetAdminUserPassword(t *testing.T) {
 	service := setupTestUserService(t)
 	defer test_utils.WrapCloseWithErrorCheck(service.Close, t)

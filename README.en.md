@@ -69,6 +69,8 @@ Write-Host "Local test password $env:LEAFWIKI_ADMIN_PASSWORD"
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Sign in as `admin` with the displayed password. Create a page from the sidebar and type `/` in the visual editor to insert a heading or a table. Save, edit a sentence, and save again. Expand **Version history** alongside the page to see what changed. Keep the data directory and `LEAFWIKI_JWT_SECRET` when you restart the same instance.
 
+**When running a build from this source:** With sign-in enabled, a data directory without an administrator requires an initial password of at least 8 characters. Once an administrator exists, remove `LEAFWIKI_ADMIN_PASSWORD` from the service configuration if desired. Restart with the same data directory and JWT secret, and sign in with the existing credentials. The v0.1.0 package linked above still requires the startup password on restart; changing the startup variable does not reset account credentials.
+
 ## Server deployment
 
 For LAN access, bind InkRill to `127.0.0.1` and use an HTTPS reverse proxy on the same host to provide the LAN hostname. Have the proxy pass `X-Forwarded-Proto: https` and keep account sign-in enabled. Use `--allow-insecure` only for a loopback HTTP trial and omit it on the server. See [`.env.example`](.env.example) and `inkrill --help` for available settings.
