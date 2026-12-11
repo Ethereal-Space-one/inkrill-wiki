@@ -31,7 +31,7 @@ const (
 	catEmail     = "Email (SMTP)"
 )
 
-const rootUsageText = `inkrill --jwt-secret <SECRET> --admin-password <PASSWORD> [--host <HOST>] [--port <PORT>] [--unix-socket <PATH>] [--data-dir <DIR>]
+const rootUsageText = `inkrill --jwt-secret <SECRET> [--admin-password <PASSWORD>] [--host <HOST>] [--port <PORT>] [--unix-socket <PATH>] [--data-dir <DIR>]
 inkrill --disable-auth [--host <HOST>] [--port <PORT>] [--unix-socket <PATH>] [--data-dir <DIR>]
 inkrill reset-admin-password
 inkrill [--data-dir <DIR>] restore-snapshot <path-to-zip>

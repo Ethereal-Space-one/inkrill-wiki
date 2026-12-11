@@ -3,66 +3,87 @@ import { PAGE_CONTENT_SELECTOR } from './pageContentRoot'
 // Name of the CSS custom highlight (styled via ::highlight() in index.css).
 export const SEARCH_QUERY_HIGHLIGHT = 'leafwiki-search-query'
 const SCROLL_CONTAINER_ID = 'scroll-container'
+export const MIN_SEARCH_QUERY_LENGTH = 2
+const TEXT_BLOCK =
+  'p, li, h1, h2, h3, h4, h5, h6, div, pre, td, th, summary, blockquote, dt, dd'
 
 export type ScrollToSearchQueryOptions = {
   behavior?: ScrollBehavior
   waitForStableLayout?: boolean
   rootSelector?: string
+  onLocated?: (found: boolean) => void
 }
 
-// Matches case-insensitively on the original text, so the offsets are valid
-// for a Range on the text node. Lowercasing first shifts them: "İ" (U+0130)
-// lowercases to two UTF-16 units.
-function findFirstTextMatch(
-  root: HTMLElement,
-  query: string,
-): { node: Text; index: number; length: number } | null {
-  if (!query) return null
-  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu')
-
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      const parent = node.parentElement
-      if (!parent) return NodeFilter.FILTER_REJECT
-      if (parent.closest('script, style, noscript')) {
-        return NodeFilter.FILTER_REJECT
-      }
-      if (!node.textContent?.trim()) return NodeFilter.FILTER_REJECT
-      return NodeFilter.FILTER_ACCEPT
-    },
-  })
-
-  let current = walker.nextNode()
-  while (current) {
-    const match = pattern.exec(current.textContent ?? '')
-    if (match) {
-      return {
-        node: current as Text,
-        index: match.index,
-        length: match[0].length,
-      }
-    }
-    current = walker.nextNode()
-  }
-
-  return null
-}
-
-// Returns a Range over the first case-insensitive occurrence of `query` in
-// the text under `root`, or null.
+// Work on the original text, so Unicode case folding cannot shift Range offsets.
+// A single rendered line can have several text nodes (bold, links, inline code).
 export function findSearchQueryRange(
   root: HTMLElement,
   query: string,
 ): Range | null {
-  const match = findFirstTextMatch(root, query)
-  if (!match) return null
-  const end = match.index + match.length
-  // Range.setEnd throws IndexSizeError past the node's end.
-  if (match.length === 0 || end > match.node.length) return null
-  const range = document.createRange()
-  range.setStart(match.node, match.index)
-  range.setEnd(match.node, end)
-  return range
+  if (!query) return null
+  const pattern = new RegExp(
+    query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'),
+    'iu',
+  )
+  const walker = document.createTreeWalker(
+    root,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    {
+      acceptNode(node) {
+        if (node instanceof Element) {
+          if (
+            node.matches(
+              'script, style, noscript, [hidden], [aria-hidden="true"]',
+            )
+          ) {
+            return NodeFilter.FILTER_REJECT
+          }
+          return node.matches('br, hr')
+            ? NodeFilter.FILTER_ACCEPT
+            : NodeFilter.FILTER_SKIP
+        }
+        return node.textContent
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_SKIP
+      },
+    },
+  )
+
+  let block: Element | null = null
+  let chunks: { node: Text; offset: number }[] = []
+  let text = ''
+
+  function matchBlock(): Range | null {
+    const match = pattern.exec(text)
+    if (!match) return null
+    const start = match.index
+    const end = start + match[0].length
+    const first = chunks.find(
+      ({ node, offset }) => start < offset + node.length,
+    )
+    const last = chunks.find(({ node, offset }) => end <= offset + node.length)
+    if (!first || !last) return null
+    const range = document.createRange()
+    range.setStart(first.node, start - first.offset)
+    range.setEnd(last.node, end - last.offset)
+    return range
+  }
+
+  for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+    const nextBlock = current.parentElement?.closest(TEXT_BLOCK) ?? root
+    if (current instanceof Element || block !== nextBlock) {
+      const match = matchBlock()
+      if (match) return match
+      chunks = []
+      text = ''
+      block = nextBlock
+    }
+    if (!(current instanceof Text)) continue
+    chunks.push({ node: current, offset: text.length })
+    text += current.data
+  }
+
+  return matchBlock()
 }
 
 // The CSS Custom Highlight API (Chrome/Edge 105+, Safari 17.2+, Firefox 140+)
@@ -120,13 +141,14 @@ function waitUntilHeightStabilizes(
     }
     elapsedTime += interval
     if (elapsedTime < maxTotalTime) {
-      setTimeout(checkHeight, interval)
+      timeout = setTimeout(checkHeight, interval)
     } else {
       callback()
     }
   }
 
-  setTimeout(checkHeight, interval)
+  let timeout = setTimeout(checkHeight, interval)
+  return () => clearTimeout(timeout)
 }
 
 /**
@@ -137,13 +159,14 @@ function waitUntilHeightStabilizes(
 export function scrollToSearchQuery(
   query: string,
   {
-    behavior = 'smooth',
+    behavior = 'auto',
     waitForStableLayout = true,
     rootSelector = PAGE_CONTENT_SELECTOR,
+    onLocated,
   }: ScrollToSearchQueryOptions = {},
 ): () => void {
   const trimmed = query.trim()
-  if (trimmed.length < 3) return () => {}
+  if (trimmed.length < MIN_SEARCH_QUERY_LENGTH) return () => {}
 
   const scrollContainer = document.getElementById(
     SCROLL_CONTAINER_ID,
@@ -159,26 +182,28 @@ export function scrollToSearchQuery(
     const contentRoot = document.querySelector(
       rootSelector,
     ) as HTMLElement | null
-    if (!contentRoot) return
-
-    const range = findSearchQueryRange(contentRoot, trimmed)
-    if (!range) return
+    const range = contentRoot && findSearchQueryRange(contentRoot, trimmed)
+    if (!range) {
+      onLocated?.(false)
+      return
+    }
 
     if (canHighlight()) {
       highlight = new Highlight(range)
       CSS.highlights.set(SEARCH_QUERY_HIGHLIGHT, highlight)
     }
     scrollRangeIntoView(range, scrollContainer, behavior)
+    onLocated?.(true)
   }
 
-  if (waitForStableLayout) {
-    waitUntilHeightStabilizes(scrollContainer, run)
-  } else {
-    run()
-  }
+  const cancelWait = waitForStableLayout
+    ? waitUntilHeightStabilizes(scrollContainer, run)
+    : undefined
+  if (!cancelWait) run()
 
   return () => {
     cancelled = true
+    cancelWait?.()
     // Only remove our own entry; a newer call may have replaced it.
     if (highlight && CSS.highlights.get(SEARCH_QUERY_HIGHLIGHT) === highlight) {
       CSS.highlights.delete(SEARCH_QUERY_HIGHLIGHT)

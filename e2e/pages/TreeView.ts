@@ -26,9 +26,12 @@ export default class TreeView {
   }
 
   private async ensureSidebarVisible() {
-    if (!(await this.isSidebarVisible())) {
-      await this.page.getByTestId('sidebar-toggle-button').click();
+    const toggle = this.page.getByTestId('sidebar-toggle-button');
+    await expect(toggle).toBeVisible();
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+      await toggle.click();
     }
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   }
 
   private getNodeRowByTitle(title: string) {

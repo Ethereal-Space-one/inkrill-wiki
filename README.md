@@ -6,7 +6,7 @@
 
 墨溪是一款自托管 Wiki。团队可以在网页里写作、搜索和回看变更，正文以 Markdown 保存在磁盘上。服务端和网页界面随同一个可执行文件分发。
 
-**[下载 v0.1.0](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0)** · [快速开始](#快速开始) · [服务器部署](#服务器部署) · [备份与恢复](#备份与恢复)
+**[下载最新正式版](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest)** · [快速开始](#快速开始) · [服务器部署](#服务器部署) · [备份与恢复](#备份与恢复)
 
 ![墨溪中的野径地图示例，左侧为文档树，中央显示路线表格，右侧可打开版本历史](assets/readme/inkrill-preview.png)
 
@@ -23,18 +23,18 @@
 
 ### 1. 下载并核对安装包
 
-在 [v0.1.0 Release](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0) 下载与你的系统和处理器匹配的文件。
+在 [最新正式版](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest) 下载与你的系统和处理器匹配的文件。以下文件名里的 `vX.Y.Z` 是所选版本号。
 
 | 系统 | 安装包 |
 | --- | --- |
-| macOS Apple 芯片 | `inkrill-v0.1.0-darwin-arm64.tar.gz` |
-| macOS Intel | `inkrill-v0.1.0-darwin-amd64.tar.gz` |
-| Linux x86-64 | `inkrill-v0.1.0-linux-amd64.tar.gz` |
-| Linux ARM64 | `inkrill-v0.1.0-linux-arm64.tar.gz` |
-| Linux 32 位 x86 | `inkrill-v0.1.0-linux-386.tar.gz` |
-| Windows x86-64 | `inkrill-v0.1.0-windows-amd64.zip` |
+| macOS Apple 芯片 | `inkrill-vX.Y.Z-darwin-arm64.tar.gz` |
+| macOS Intel | `inkrill-vX.Y.Z-darwin-amd64.tar.gz` |
+| Linux x86-64 | `inkrill-vX.Y.Z-linux-amd64.tar.gz` |
+| Linux ARM64 | `inkrill-vX.Y.Z-linux-arm64.tar.gz` |
+| Linux 32 位 x86 | `inkrill-vX.Y.Z-linux-386.tar.gz` |
+| Windows x86-64 | `inkrill-vX.Y.Z-windows-amd64.zip` |
 
-解压前，用 macOS 的 `shasum -a 256 <文件名>`、Linux 的 `sha256sum <文件名>` 或 PowerShell 的 `Get-FileHash <文件名> -Algorithm SHA256` 计算校验值，再与 [SHA256SUMS](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/download/v0.1.0/SHA256SUMS) 中同名文件的值比对。
+解压前，用 macOS 的 `shasum -a 256 <文件名>`、Linux 的 `sha256sum <文件名>` 或 PowerShell 的 `Get-FileHash <文件名> -Algorithm SHA256` 计算校验值，再与同一版本的 `SHA256SUMS` 中同名文件的值比对。
 
 ### 2. 用空数据目录启动
 
@@ -69,16 +69,19 @@ Write-Host "本机测试密码 $env:LEAFWIKI_ADMIN_PASSWORD"
 
 打开 [http://127.0.0.1:8080](http://127.0.0.1:8080)，用 `admin` 和终端显示的密码登录。在侧栏新建页面，进入可视化编辑，输入 `/` 插入标题或表格。保存后再改一处文字并保存，展开页面右侧的「版本历史」查看这次修改。继续使用此实例时，保留数据目录和 `LEAFWIKI_JWT_SECRET`。
 
+**从 v0.2.0 起：** 首次启用登录且数据目录还没有管理员时，必须提供至少 8 位的初始密码。已有管理员后，可从启动配置中移除 `LEAFWIKI_ADMIN_PASSWORD`，用原数据目录和原 `LEAFWIKI_JWT_SECRET` 重启；登录仍用原账号密码。如果仍在用 v0.1.0，请保留重启所需的初始密码变量。修改该变量不会重置已有账号密码。
+
 ## 服务器部署
 
 用于局域网时，将墨溪监听在 `127.0.0.1`，通过同一台服务器上的反向代理提供局域网域名和 HTTPS。让代理转发 `X-Forwarded-Proto: https`，保留账号登录。`--allow-insecure` 只用于本机回环 HTTP 试用，服务器启动命令请省略该参数。配置示例见 [`.env.example`](.env.example)，全部启动参数可运行 `inkrill --help` 查看。
 
 ### Linux systemd
 
-Linux 压缩包包含 `install.sh`。复制 `.env.example` 为仅服务用户可读的 `.env`，设置独立的 `LEAFWIKI_JWT_SECRET`、`LEAFWIKI_ADMIN_PASSWORD` 和数据目录。用普通账号执行以下命令，systemd 服务以该账号运行。直接使用 root 安装时，追加 `--user` 指定现有的非 root 服务账号。
+Linux 压缩包包含 `install.sh`。复制 `.env.example` 为仅服务用户可读的 `.env`，设置独立的 `LEAFWIKI_JWT_SECRET`、`LEAFWIKI_ADMIN_PASSWORD` 和数据目录。在目标版本的解压目录中用普通账号执行以下命令，systemd 服务以该账号运行。直接使用 root 安装时，追加 `--user` 指定现有的非 root 服务账号。
 
 ```sh
-sudo bash install.sh --non-interactive --env-file .env --version v0.1.0
+target_version="$(sed -n 's/^version=//p' BUILD.txt)"
+test -n "$target_version" && sudo bash install.sh --non-interactive --env-file .env --version "$target_version"
 ```
 
 安装器下载匹配架构的二进制并校验 SHA-256。离线安装时，把 Release 中同版本的 Linux 裸二进制和对应 `.sha256` 放在同一目录，追加 `--release-dir /path/to/release`。
@@ -87,8 +90,13 @@ sudo bash install.sh --non-interactive --env-file .env --version v0.1.0
 
 先在管理页创建并下载整站备份，保留现有数据目录、环境配置和 JWT 密钥。
 
-- **Linux systemd** 使用目标版本附带的 `update.sh`，执行 `sudo bash update.sh --version v0.1.0`，版本号按需替换。离线升级同样支持 `--release-dir`。新服务启动失败时，脚本会尝试恢复旧二进制。
+- **Linux systemd** 使用目标版本附带的 `update.sh`，在该版本的解压目录读取 `BUILD.txt`，执行下方命令。离线升级同样支持 `--release-dir`。新服务启动失败时，脚本会尝试恢复旧二进制。
 - **手动部署** 校验并解压新版本，停止旧进程，替换二进制后用原配置和数据目录启动。用 `inkrill --version` 或 `inkrill.exe --version` 确认版本。
+
+```bash
+target_version="$(sed -n 's/^version=//p' BUILD.txt)"
+test -n "$target_version" && sudo bash update.sh --version "$target_version"
+```
 
 ## 备份与恢复
 
@@ -100,7 +108,7 @@ sudo bash install.sh --non-interactive --env-file .env --version v0.1.0
 
 按 `go.mod` 和 `.nvmrc` 准备 Go、Node.js 和 npm。在仓库根目录运行 `make build`，生成带内嵌前端的本机可执行文件。
 
-[版本发布说明](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.1.0) · [反馈问题和建议](https://github.com/Ethereal-Space-one/inkrill-wiki/issues)
+[版本发布说明](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest) · [反馈问题和建议](https://github.com/Ethereal-Space-one/inkrill-wiki/issues)
 
 ## 源码出处与许可
 

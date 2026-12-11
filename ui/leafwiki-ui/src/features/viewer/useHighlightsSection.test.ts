@@ -131,7 +131,7 @@ describe('useHighlightsSection', () => {
 
     expect(openWhenScrolled).toEqual([true, true])
     expect(mark.scrollIntoView).toHaveBeenCalledWith({
-      behavior: 'smooth',
+      behavior: 'auto',
       block: 'center',
     })
     expect(other.open).toBe(false)

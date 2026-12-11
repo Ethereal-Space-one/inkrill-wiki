@@ -35,7 +35,8 @@ function scrollToHighlight(index: number) {
   const element = collectHighlights(root)[index]?.element
   if (!element) return
   openEnclosingDetails(element, root)
-  element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  // Jump immediately so asynchronous layout changes do not cancel a smooth scroll.
+  element.scrollIntoView({ behavior: 'auto', block: 'center' })
 }
 
 // Builds the "Highlights" section from the rendered page (`==text==`). The

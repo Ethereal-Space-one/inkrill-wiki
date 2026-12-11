@@ -235,16 +235,8 @@ func (f *NodeStore) UpsertContentPreservingFrontmatter(entry *PageNode, content 
 // system-managed frontmatter (leafwiki_*) and non-string pass-through fields
 // (booleans, numbers, non-tag lists) intact.
 //
-// Ownership rules for ExtraFields:
-//   - String-valued keys are editor-owned: only keys present in properties
-//     survive; keys absent from properties are removed.
-//   - Non-string, non-map values (bool, int, float64, []interface{}) are
-//     always preserved — the editor cannot represent them, so it cannot
-//     intentionally delete them.
-//   - Nested maps (map[string]interface{}) are not preserved; their string
-//     leaves round-trip through the editor as dot-notation property keys.
-//   - Tags: when tags is non-nil the existing tags are replaced; when tags is
-//     nil the existing tags in the file are left unchanged.
+// A supplied legacy properties object replaces the representable text view
+// only. A nil properties object means leave every custom property alone.
 func (f *NodeStore) UpsertContentAndMetadata(
 	entry *PageNode,
 	body string,
@@ -270,50 +262,13 @@ func (f *NodeStore) UpsertContentAndMetadata(
 
 	mdFile.SetContent(body)
 	if properties == nil {
-		if err := mdFile.UpdateFrontmatter(tags, nil); err != nil {
-			return err
-		}
-		f.syncManagedFrontmatter(mdFile, entry)
-		return mdFile.WriteToFile()
+		err = mdFile.UpdateFrontmatter(tags, nil)
+	} else {
+		err = mdFile.UpdateLegacyProperties(tags, properties)
 	}
-
-	existing := mdFile.GetFrontmatter().ExtraFields
-	extra := make(map[string]interface{}, len(properties)+len(existing)+1)
-
-	// Preserve non-string, non-map ExtraFields (bool, int, float64, non-tag
-	// lists). The editor cannot represent these types and never sends them back,
-	// so they must survive an edit unchanged.
-	for k, v := range existing {
-		if k == "tags" {
-			continue // handled separately below
-		}
-		switch v.(type) {
-		case string, map[string]interface{}:
-			// string: editor-owned, replaced by incoming properties
-			// map: nested YAML — string leaves round-trip via dot-notation keys
-		default:
-			extra[k] = v
-		}
+	if err != nil {
+		return err
 	}
-
-	// String properties from the editor replace every editor-owned string key.
-	for k, v := range properties {
-		extra[k] = v
-	}
-
-	// Tags: replace when the caller sends an explicit list; preserve otherwise.
-	if tags != nil {
-		tagList := make([]interface{}, len(tags))
-		for i, t := range tags {
-			tagList[i] = t
-		}
-		extra["tags"] = tagList
-	} else if existingTags, ok := existing["tags"]; ok {
-		extra["tags"] = existingTags
-	}
-
-	mdFile.SetExtraFields(extra)
-
 	f.syncManagedFrontmatter(mdFile, entry)
 	if err := mdFile.WriteToFile(); err != nil {
 		return fmt.Errorf(errWriteMarkdownFailed, err)

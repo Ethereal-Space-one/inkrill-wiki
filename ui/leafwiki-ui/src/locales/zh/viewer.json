@@ -1,4 +1,5 @@
 {
+  "searchLocationUnavailable": "已打开页面，但未能在显示的正文中定位命中内容。",
   "layout": {
     "toggleSidebar": "切换侧栏",
     "resizeSidebar": "调整侧栏宽度",

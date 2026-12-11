@@ -18,6 +18,7 @@ import (
 // integration test is a separate, TEST_SMTP_HOST-gated layer on top of this.
 type fakeSMTPServer struct {
 	addr string
+	done chan struct{}
 
 	mailFrom string
 	rcptTo   string
@@ -33,9 +34,10 @@ func startFakeSMTPServer(t *testing.T) *fakeSMTPServer {
 	}
 	t.Cleanup(func() { _ = ln.Close() })
 
-	srv := &fakeSMTPServer{addr: ln.Addr().String()}
+	srv := &fakeSMTPServer{addr: ln.Addr().String(), done: make(chan struct{})}
 
 	go func() {
+		defer close(srv.done)
 		conn, err := ln.Accept()
 		if err != nil {
 			return
@@ -124,10 +126,7 @@ func TestClient_Send_PlaintextRoundTrip_DeliversMessage(t *testing.T) {
 		t.Fatalf("Send returned error: %v", err)
 	}
 
-	// The server sees a short settling window between accepting DATA and this
-	// assertion running; give it a moment since the send goroutine and the
-	// server goroutine are only loosely synchronized by the protocol itself.
-	time.Sleep(50 * time.Millisecond)
+	<-srv.done
 
 	if !strings.Contains(srv.mailFrom, "wiki@example.com") {
 		t.Errorf("expected MAIL FROM to contain sender, got %q", srv.mailFrom)

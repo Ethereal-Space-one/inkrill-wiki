@@ -390,6 +390,14 @@ if (typeof globalThis.__leafwikiRefreshPromise === 'undefined') {
   globalThis.__leafwikiRefreshPromise = null
 }
 
+// A local expiry is only a hint about when to refresh, never proof of identity.
+export function hasFreshAccessLifetime(expiresAt: number | null): boolean {
+  return (
+    expiresAt !== null &&
+    expiresAt - Math.floor(Date.now() / 1000) > REFRESH_THRESHOLD_SECONDS
+  )
+}
+
 function shouldRefreshBeforeRequest(
   user: AuthResponse['user'] | null,
   accessTokenExpiresAt: number | null,
@@ -400,12 +408,7 @@ function shouldRefreshBeforeRequest(
     return false
   }
 
-  if (accessTokenExpiresAt === null) {
-    return true
-  }
-
-  const nowInSeconds = Math.floor(Date.now() / 1000)
-  return accessTokenExpiresAt - nowInSeconds <= REFRESH_THRESHOLD_SECONDS
+  return !hasFreshAccessLifetime(accessTokenExpiresAt)
 }
 
 async function clearSessionState(sessionLogout: () => Promise<void>) {

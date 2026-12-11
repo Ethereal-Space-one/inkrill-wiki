@@ -26,21 +26,21 @@ func TestSplitFrontmatter(t *testing.T) {
 		{
 			name:     "simple frontmatter",
 			input:    "---\nleafwiki_id: abc123\n---\n# Title\n",
-			wantFM:   "leafwiki_id: abc123",
+			wantFM:   "leafwiki_id: abc123\n",
 			wantBody: "# Title\n",
 			wantHas:  true,
 		},
 		{
 			name:     "frontmatter with blank line",
 			input:    "---\nleafwiki_id: abc123\n\n---\nBody\n",
-			wantFM:   "leafwiki_id: abc123\n",
+			wantFM:   "leafwiki_id: abc123\n\n",
 			wantBody: "Body\n",
 			wantHas:  true,
 		},
 		{
 			name:     "frontmatter with comments",
 			input:    "---\n# comment\nleafwiki_id: abc123\n---\nBody\n",
-			wantFM:   "# comment\nleafwiki_id: abc123",
+			wantFM:   "# comment\nleafwiki_id: abc123\n",
 			wantBody: "Body\n",
 			wantHas:  true,
 		},
@@ -75,14 +75,14 @@ func TestSplitFrontmatter(t *testing.T) {
 		{
 			name:     "frontmatter with windows line endings",
 			input:    "---\r\nleafwiki_id: abc123\r\n---\r\nBody\r\n",
-			wantFM:   "leafwiki_id: abc123",
+			wantFM:   "leafwiki_id: abc123\n",
 			wantBody: "Body\n",
 			wantHas:  true,
 		},
 		{
 			name:     "frontmatter with BOM",
 			input:    "\ufeff---\nleafwiki_id: abc123\n---\nBody\n",
-			wantFM:   "leafwiki_id: abc123",
+			wantFM:   "leafwiki_id: abc123\n",
 			wantBody: "Body\n",
 			wantHas:  true,
 		},
@@ -360,7 +360,7 @@ func TestParseFrontmatter(t *testing.T) {
 			wantFM: Frontmatter{
 				LeafWikiTitle: "ADR-0001: Filesystem as Source of Truth",
 				ExtraFields: map[string]interface{}{
-					"notes": "Meeting notes.\nleafwiki_title: v2: draft notes not real metadata",
+					"notes": "Meeting notes.\nleafwiki_title: v2: draft notes not real metadata\n",
 				},
 			},
 			wantBody: "Body",
