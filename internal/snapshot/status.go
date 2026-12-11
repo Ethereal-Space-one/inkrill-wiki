@@ -25,6 +25,16 @@ func (s *Status) TryStart() bool {
 	return true
 }
 
+// seedLastSnapshotAt restores the last known backup time on restart. Reading
+// persisted metadata is not a successful run: leave running and error state alone.
+func (s *Status) seedLastSnapshotAt(t time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.LastSnapshotAt.IsZero() {
+		s.LastSnapshotAt = t
+	}
+}
+
 // SetSuccess marks the run as finished successfully. pruneErr is the error
 // message from retention pruning (empty if pruning succeeded or was
 // skipped); the caller is expected to run pruning before calling this, while
