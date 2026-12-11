@@ -84,12 +84,11 @@ describe('findSearchQueryRange', () => {
   })
 
   it.each([
-    // A match only exists per text node; one split by inline markup is not found.
     [
       'across an element boundary',
       '<p>foo <strong>bar</strong></p>',
       'foo bar',
-      null,
+      'foo bar',
     ],
     [
       'inside a code block',
@@ -103,6 +102,9 @@ describe('findSearchQueryRange', () => {
       'needle',
       'needle',
     ],
+    ['across separate paragraphs', '<p>foo</p><p> bar</p>', 'foo bar', null],
+    ['across a hard line break', '<p>foo<br> bar</p>', 'foo bar', null],
+    ['with a two-character query', '<p>字段包含梅花内容</p>', '梅花', '梅花'],
     ['in a script', '<script>needle</script><p>x</p>', 'needle', null],
     ['with Unicode in the query', '<p>Grüße aus Köln</p>', 'KÖLN', 'Köln'],
     // Lowercasing İ (U+0130) yields two UTF-16 units; offsets must not shift.
@@ -130,7 +132,7 @@ describe('scrollToSearchQuery', () => {
     expect(highlightedTexts()).toEqual(['keyword'])
     // jsdom's container has no height, so centring puts the match's middle
     // (400 + 20 / 2) at the container's top.
-    expect(scrollTo).toHaveBeenCalledWith({ top: 410, behavior: 'smooth' })
+    expect(scrollTo).toHaveBeenCalledWith({ top: 410, behavior: 'auto' })
     expect(content().innerHTML).toBe(CONTENT_HTML)
   })
 
@@ -156,7 +158,7 @@ describe('scrollToSearchQuery', () => {
   })
 
   it.each([
-    ['a query shorter than 3 characters', 'ky'],
+    ['a query shorter than 2 characters', 'k'],
     ['a query without a match', 'missing'],
   ])('does nothing for %s', (_name, query) => {
     scrollToSearchQuery(query, { waitForStableLayout: false })

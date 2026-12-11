@@ -3,6 +3,7 @@ import { createPageViaApi, loggedIn } from '../helpers/apiContext';
 import EditPage from '../pages/EditPage';
 import LoginPage from '../pages/LoginPage';
 import ViewPage from '../pages/ViewPage';
+import SearchView from '../pages/SearchView';
 import { toAppPath } from '../pages/appPath';
 
 const user = process.env.E2E_ADMIN_USER || 'admin';
@@ -250,4 +251,96 @@ test('a ?q= match inside a ==marker== keeps the highlights panel working', async
   await page.goBack();
   await expect(labels).toHaveText([`the ${needle} text`, 'second']);
   expect(errors).toEqual([]);
+});
+
+// Enter the same way a reader does: search from another page, then open
+// the specific result, not a hand-assembled viewer URL.
+test('search opens the right same-title page and reveals a two-character body hit', async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const title = `Shared manual ${stamp}`;
+  const firstSlug = `search-same-first-${stamp}`;
+  const secondSlug = `search-same-second-${stamp}`;
+  const filler = Array.from({ length: 180 }, (_, i) => `Unrelated paragraph ${i}.`).join('\n\n');
+  const needle = '墨舟';
+  const bodyHit = `Second manual has **${needle}** after the filler.`;
+  const api = await loggedIn();
+  try {
+    await createPageViaApi(api, {
+      title,
+      slug: firstSlug,
+      content: `# ${title}
+
+First manual has ${needle} near the top.`,
+    });
+    await createPageViaApi(api, {
+      title,
+      slug: secondSlug,
+      content: `# ${title}
+
+${filler}
+
+${bodyHit}`,
+    });
+  } finally {
+    await api.dispose();
+  }
+
+  await login(page);
+  const view = new ViewPage(page);
+  await view.goto('/');
+  await view.switchToSearchTab();
+  const search = new SearchView(page);
+  await search.enterSearchQuery(needle);
+  const first = search
+    .getResultCards()
+    .and(page.locator(`a[href^="/${firstSlug}?"], a[href*="/${firstSlug}?"]`));
+  const second = search
+    .getResultCards()
+    .and(page.locator(`a[href^="/${secondSlug}?"], a[href*="/${secondSlug}?"]`));
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+  await second.click();
+
+  const paragraph = page.locator('article p', { hasText: 'Second manual has' });
+  await expect(paragraph).toBeInViewport();
+  await expect.poll(() => searchHighlightTexts(page)).toEqual([needle]);
+  await expect(first).not.toHaveAttribute('aria-current', 'page');
+  await expect(second).toHaveAttribute('aria-current', 'page');
+
+  await page.evaluate(() => document.getElementById('scroll-container')?.scrollTo(0, 0));
+  await expect(paragraph).not.toBeInViewport();
+  await second.focus();
+  await second.press('Enter');
+  await expect(paragraph).toBeInViewport();
+  await expect.poll(() => searchHighlightTexts(page)).toEqual([needle]);
+});
+
+test('a result with no matching displayed body explains the fallback', async ({ page }) => {
+  const stamp = Date.now();
+  const title = `titleonly${stamp}`;
+  const slug = `search-title-only-${stamp}`;
+  const api = await loggedIn();
+  try {
+    await createPageViaApi(api, {
+      title,
+      slug,
+      content: 'This body contains only unrelated text.',
+    });
+  } finally {
+    await api.dispose();
+  }
+
+  await login(page);
+  const view = new ViewPage(page);
+  await view.goto('/');
+  await view.switchToSearchTab();
+  const search = new SearchView(page);
+  await search.enterSearchQuery(title);
+  await search.getResultCards().filter({ hasText: title }).click();
+
+  await expect(page.locator('article')).toContainText('This body contains only unrelated text.');
+  await expect(page.getByTestId('search-location-status')).toBeVisible();
+  await expect.poll(() => searchHighlightTexts(page)).toEqual([]);
 });

@@ -1,4 +1,5 @@
 {
+  "searchLocationUnavailable": "Die Seite wurde geöffnet, aber der Treffer konnte im angezeigten Text nicht gefunden werden.",
   "layout": {
     "toggleSidebar": "Seitenleiste umschalten",
     "resizeSidebar": "Seitenleiste anpassen",

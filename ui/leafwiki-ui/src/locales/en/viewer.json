@@ -1,4 +1,5 @@
 {
+  "searchLocationUnavailable": "Page opened, but the match could not be located in the displayed text.",
   "layout": {
     "toggleSidebar": "Toggle sidebar",
     "resizeSidebar": "Resize sidebar",

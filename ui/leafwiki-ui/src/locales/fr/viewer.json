@@ -1,4 +1,5 @@
 {
+  "searchLocationUnavailable": "La page a été ouverte, mais le résultat n’a pas pu être localisé dans le texte affiché.",
   "layout": {
     "toggleSidebar": "Afficher/masquer la barre latérale",
     "resizeSidebar": "Redimensionner la barre latérale",
