@@ -9,6 +9,7 @@ export interface SnapshotEntry {
   id: string
   createdAt: string
   sizeBytes: number
+  archiveIssue?: 'missing' | 'size_mismatch' | 'unavailable' | 'metadata'
 }
 
 export interface SnapshotStatusResponse {

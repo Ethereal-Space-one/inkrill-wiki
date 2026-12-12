@@ -56,7 +56,7 @@ func NewScheduler(manager *Manager) *Scheduler {
 
 	delay := time.Duration(0)
 	if interval > 0 {
-		entries, err := manager.List()
+		entries, err := manager.presentSnapshots()
 		if err != nil {
 			slog.Warn("snapshot scheduler could not list snapshots, running one now", "error", err)
 		} else if len(entries) > 0 {
@@ -159,7 +159,7 @@ func (s *Scheduler) Stop() {
 }
 
 // firstRunDelay returns how long the scheduler waits before its first run,
-// given the snapshots newest first as List returns them: zero when there is
+// given the snapshots newest first as presentSnapshots returns them: zero when there is
 // no snapshot yet or the newest is at least one interval old, otherwise the
 // rest of the interval since the newest snapshot. A newest snapshot dated in
 // the future (clock moved back) waits one full interval.

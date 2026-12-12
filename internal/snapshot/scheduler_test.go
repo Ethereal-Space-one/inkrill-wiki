@@ -180,8 +180,8 @@ func TestScheduler_NewestWithinInterval_RunsWhenIntervalElapses(t *testing.T) {
 	cfg := newTestConfig(t)
 	cfg.Interval = minSnapshotInterval
 	seeded := time.Now().UTC().Add(-minSnapshotInterval + 2*time.Second)
-	writeSidecarFixture(t, cfg.BackupsDir, SnapshotEntry{
-		ID: "seeded", CreatedAt: seeded,
+	writePairFixture(t, cfg.BackupsDir, SnapshotEntry{
+		ID: "snapshot-seeded", SizeBytes: 1, CreatedAt: seeded,
 	})
 	m := NewManager(cfg)
 
@@ -214,7 +214,7 @@ func TestScheduler_OverdueSnapshotRunsOnStart(t *testing.T) {
 	cfg := newTestConfig(t)
 	cfg.Interval = 24 * time.Hour
 	seeded := time.Now().UTC().Add(-48 * time.Hour)
-	writeSidecarFixture(t, cfg.BackupsDir, SnapshotEntry{ID: "seeded", CreatedAt: seeded})
+	writePairFixture(t, cfg.BackupsDir, SnapshotEntry{ID: "snapshot-seeded", SizeBytes: 1, CreatedAt: seeded})
 	m := NewManager(cfg)
 	s := NewScheduler(m)
 	defer s.Stop()
@@ -228,7 +228,7 @@ func TestScheduler_RecentSnapshotAllowsManualBackup(t *testing.T) {
 	cfg := newTestConfig(t)
 	cfg.Interval = 72 * time.Hour
 	seeded := time.Now().UTC().Add(-time.Hour)
-	writeSidecarFixture(t, cfg.BackupsDir, SnapshotEntry{ID: "seeded", CreatedAt: seeded})
+	writePairFixture(t, cfg.BackupsDir, SnapshotEntry{ID: "snapshot-seeded", SizeBytes: 1, CreatedAt: seeded})
 	m := NewManager(cfg)
 	s := NewScheduler(m)
 	defer s.Stop()

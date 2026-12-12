@@ -50,6 +50,7 @@ export default function SnapshotSettings() {
     isLoading,
     isListLoading,
     statusError,
+    listFailed,
     loadStatus,
     loadList,
     triggerNow,
@@ -373,29 +374,63 @@ export default function SnapshotSettings() {
               })}
             </p>
 
+            <p className="settings__hint">{t('checkScope')}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isListLoading}
+              onClick={() => void loadList()}
+            >
+              {t('refreshList')}
+            </Button>
             {isListLoading ? (
               <Loader2 className="text-muted h-4 w-4 animate-spin" />
+            ) : listFailed ? (
+              <p role="alert" className="text-error text-sm">
+                {t('listError')}
+              </p>
             ) : snapshots.length === 0 ? (
               <p className="settings__hint">{t('listEmpty')}</p>
             ) : (
               <div className="flex flex-col gap-2">
                 {snapshots.map((snap) => (
-                  <div key={snap.id} className="settings__preview">
-                    <div className="flex flex-col">
-                      <span className="text-interface-text text-sm font-medium">
-                        {formatDateTime(snap.createdAt) || snap.id}
-                      </span>
-                      <span className="text-muted text-xs">
-                        {formatBytes(snap.sizeBytes)}
-                      </span>
+                  <div key={snap.id} className="settings__preview flex-wrap">
+                    <div className="flex min-w-0 flex-col">
+                      {snap.archiveIssue ? (
+                        <>
+                          <span className="text-sm font-medium break-all">
+                            {snap.id}
+                          </span>
+                          <span className="text-warning text-sm">
+                            {t(`issue.${snap.archiveIssue}`, {
+                              defaultValue: t('issue.unavailable'),
+                            })}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-interface-text text-sm font-medium">
+                            {formatDateTime(snap.createdAt) || snap.id}
+                          </span>
+                          <span className="text-muted text-xs">
+                            {formatBytes(snap.sizeBytes)}
+                          </span>
+                        </>
+                      )}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Button variant="outline" size="sm" asChild>
-                        <a href={snapshotDownloadUrl(snap.id)} download>
-                          <Download className="mr-2 h-3.5 w-3.5" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      {snap.archiveIssue ? (
+                        <Button variant="outline" size="sm" disabled>
                           {t('download')}
-                        </a>
-                      </Button>
+                        </Button>
+                      ) : (
+                        <Button variant="outline" size="sm" asChild>
+                          <a href={snapshotDownloadUrl(snap.id)} download>
+                            <Download className="mr-2 h-3.5 w-3.5" />
+                            {t('download')}
+                          </a>
+                        </Button>
+                      )}
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <Button
@@ -403,6 +438,7 @@ export default function SnapshotSettings() {
                             size="sm"
                             disabled={
                               isRestoring ||
+                              Boolean(snap.archiveIssue) ||
                               restoringId === snap.id ||
                               needsIntervention
                             }
@@ -441,7 +477,12 @@ export default function SnapshotSettings() {
                           <Button
                             variant="outline"
                             size="sm"
-                            disabled={deletingId === snap.id}
+                            disabled={
+                              deletingId === snap.id ||
+                              (Boolean(snap.archiveIssue) &&
+                                snap.archiveIssue !== 'missing' &&
+                                snap.archiveIssue !== 'size_mismatch')
+                            }
                             className="text-error hover:bg-error/10"
                           >
                             {deletingId === snap.id ? (

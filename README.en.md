@@ -102,6 +102,8 @@ test -n "$target_version" && sudo bash update.sh --version "$target_version"
 
 Administrators can create, download, or restore a snapshot in **Settings → Full backup**, or upload a backup ZIP. A restore replaces current content, accounts, and site settings with the snapshot and revokes existing browser sessions. Users sign in again with their restored accounts.
 
+The server checks that the matching ZIP is a regular file it can open and that its size matches the record. Flagged records neither defer startup backups nor count toward retention and are not auto-deleted. Inspect them on the server. A ZIP without its JSON sidecar cannot be restored by ID. Preserve the original and use the offline command below on a copy in an isolated directory. A size check cannot detect same-length corruption. Test recovery regularly.
+
 If Settings is unavailable, stop the service and keep a copy of the current data directory. For a new instance, create the target data directory first. Run `./inkrill --data-dir ./data restore-snapshot backup.zip`, adjusting paths as needed. Start the service after the command succeeds. On Windows use `.\inkrill.exe`.
 
 ## Build from source

@@ -144,3 +144,35 @@ describe('useSnapshotStore', () => {
     expect(useSnapshotStore.getState().isRunning).toBe(true)
   }, 10000)
 })
+
+it('does not revive stale actions when an older list finishes after a failed refresh', async () => {
+  useSnapshotStore.setState(initialState, true)
+  const records = [
+    { id: 'snapshot-old', createdAt: '2026-12-10T12:00:00Z', sizeBytes: 120 },
+  ]
+  let finish: (value: typeof records) => void = () => {}
+  const fetchList = vi.mocked(snapshotAPI.fetchSnapshots)
+  fetchList
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    .mockRejectedValueOnce(new Error('list unavailable'))
+    .mockResolvedValueOnce([])
+  const stale = useSnapshotStore.getState().loadList()
+  await useSnapshotStore.getState().loadList()
+  finish(records)
+  await stale
+  expect(useSnapshotStore.getState()).toMatchObject({
+    snapshots: [],
+    listFailed: true,
+    isListLoading: false,
+  })
+  await useSnapshotStore.getState().loadList()
+  expect(useSnapshotStore.getState()).toMatchObject({
+    snapshots: [],
+    listFailed: false,
+  })
+})

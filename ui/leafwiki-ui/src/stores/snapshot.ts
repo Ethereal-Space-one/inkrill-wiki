@@ -22,6 +22,7 @@ interface SnapshotState {
   snapshots: SnapshotEntry[]
   isLoading: boolean
   isListLoading: boolean
+  listFailed: boolean
   statusError: string
   loadStatus: () => Promise<void>
   loadList: () => Promise<void>
@@ -30,6 +31,10 @@ interface SnapshotState {
 }
 
 export const useSnapshotStore = create<SnapshotState>((set, get) => {
+  // A slower response from before a manual backup/delete must not replace
+  // the more recent list (or bring stale actions back after a read error).
+  let listRequest = 0
+
   // The trigger POST only starts the job (202 Accepted); the snapshot itself
   // finishes asynchronously on the server. Poll status until it's done
   // before reloading the list — otherwise a slow snapshot (large wiki, busy
@@ -69,6 +74,7 @@ export const useSnapshotStore = create<SnapshotState>((set, get) => {
     isLoading: false,
     isListLoading: false,
     statusError: '',
+    listFailed: false,
 
     loadStatus: async () => {
       set({ isLoading: true })
@@ -94,13 +100,16 @@ export const useSnapshotStore = create<SnapshotState>((set, get) => {
     },
 
     loadList: async () => {
+      const request = ++listRequest
       set({ isListLoading: true })
       try {
         const snapshots = await fetchSnapshots()
-        set({ snapshots, isListLoading: false })
+        if (request !== listRequest) return
+        set({ snapshots, isListLoading: false, listFailed: false })
       } catch (error) {
+        if (request !== listRequest) return
         console.error('Failed to load snapshots', error)
-        set({ isListLoading: false })
+        set({ snapshots: [], isListLoading: false, listFailed: true })
       }
     },
 

@@ -48,6 +48,8 @@ func snapshotErrorStatus(code string) int {
 	switch code {
 	case "snapshot_already_running":
 		return http.StatusConflict
+	case "snapshot_unavailable":
+		return http.StatusConflict
 	case "snapshot_not_found":
 		return http.StatusNotFound
 	case "snapshot_invalid_id":
