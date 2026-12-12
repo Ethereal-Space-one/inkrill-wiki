@@ -49,7 +49,8 @@
     "compareLabel": "Périmètre de comparaison",
     "comparePrevious": "Comparer à la version précédente",
     "compareCurrent": "Comparer à la version actuelle",
-    "previousDiffNote": "par rapport à la version enregistrée précédente"
+    "previousDiffNote": "par rapport à la version enregistrée précédente",
+    "propertiesChanged": "Modifications des propriétés"
   },
   "rawText": {
     "heading": "Texte brut",
@@ -122,6 +123,20 @@
   "metadata": {
     "heading": "Étiquettes et propriétés",
     "tags": "Étiquettes",
-    "unavailable": "Certaines versions comparées ne conservent pas les étiquettes et les propriétés."
+    "unavailable": "Certaines versions comparées ne conservent pas les étiquettes et les propriétés.",
+    "noExactDiff": "Le serveur n’a pas fourni de comparaison exacte. Les modifications des propriétés sont inconnues.",
+    "truncated": "Certaines propriétés dépassent les limites de l’aperçu. La comparaison est incomplète. La restauration n’est pas affectée.",
+    "types": {
+      "missing": "Absent",
+      "null": "Nul",
+      "boolean": "Booléen",
+      "string": "Texte",
+      "integer": "Entier",
+      "number": "Nombre",
+      "array": "Tableau",
+      "object": "Objet"
+    },
+    "before": "Avant",
+    "after": "Après"
   }
 }

@@ -598,6 +598,57 @@ definitions:
     - title
     - version
     type: object
+  revisions.FrontmatterChange:
+    properties:
+      after:
+        $ref: '#/definitions/revisions.FrontmatterValue'
+      before:
+        $ref: '#/definitions/revisions.FrontmatterValue'
+      path:
+        description: RFC 6901 JSON Pointer into the captured frontmatter.
+        type: string
+    required:
+    - after
+    - before
+    - path
+    type: object
+  revisions.FrontmatterDiff:
+    properties:
+      changes:
+        items:
+          $ref: '#/definitions/revisions.FrontmatterChange'
+        type: array
+      truncated:
+        description: |-
+          Only an empty, non-truncated diff confirms equality. The whole diff is
+          omitted if either snapshot predates metadata capture.
+        type: boolean
+    required:
+    - changes
+    - truncated
+    type: object
+  revisions.FrontmatterValue:
+    properties:
+      type:
+        enum:
+        - missing
+        - "null"
+        - boolean
+        - string
+        - integer
+        - number
+        - array
+        - object
+        type: string
+      value:
+        description: |-
+          JSON literal as display text (empty for missing). Do not parse it as
+          a JavaScript number or send it back as a restore payload.
+        type: string
+    required:
+    - type
+    - value
+    type: object
   revisions.RevisionAssetDeltaResponse:
     properties:
       name:
@@ -633,6 +684,8 @@ definitions:
         $ref: '#/definitions/revisions.RevisionSnapshotResponse'
       contentChanged:
         type: boolean
+      frontmatterDiff:
+        $ref: '#/definitions/revisions.FrontmatterDiff'
       target:
         $ref: '#/definitions/revisions.RevisionSnapshotResponse'
     required:

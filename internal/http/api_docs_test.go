@@ -647,7 +647,7 @@ func TestAPIDocs_Revisions_DescribeReadOperations(t *testing.T) {
 	compare.pathParams = pageID
 	compare.query = map[string]queryParam{"base": {"string", true}, "target": {"string", true}}
 	compare.okRef = "revisions.RevisionComparisonResponse"
-	compare.okProps = map[string]string{"base": "", "target": "", "contentChanged": "boolean", "assetChanges": "array"}
+	compare.okProps = map[string]string{"base": "", "target": "", "contentChanged": "boolean", "assetChanges": "array", "frontmatterDiff": ""}
 
 	get := read("/pages/{id}/revisions/{revisionId}")
 	get.pathParams = revisionPath
@@ -682,6 +682,10 @@ func TestAPIDocs_Revisions_DescribeNestedModels(t *testing.T) {
 	}{
 		{model: "revisions.RevisionResponse", prop: "author", want: "dto.UserLabel"},
 		{model: "revisions.RevisionSnapshotResponse", prop: "revision", want: "revisions.RevisionResponse"},
+		{model: "revisions.RevisionComparisonResponse", prop: "frontmatterDiff", want: "revisions.FrontmatterDiff"},
+		{model: "revisions.FrontmatterDiff", prop: "changes", items: true, want: "revisions.FrontmatterChange"},
+		{model: "revisions.FrontmatterChange", prop: "before", want: "revisions.FrontmatterValue"},
+		{model: "revisions.FrontmatterChange", prop: "after", want: "revisions.FrontmatterValue"},
 		{model: "revisions.RevisionComparisonResponse", prop: "base", want: "revisions.RevisionSnapshotResponse"},
 		{model: "revisions.RevisionComparisonResponse", prop: "target", want: "revisions.RevisionSnapshotResponse"},
 		{model: "revisions.RevisionListResponse", prop: "revisions", items: true, want: "revisions.RevisionResponse"},
@@ -813,6 +817,9 @@ var documentedModels = map[string]reflect.Type{
 	"pages.PageErrorDetail":                reflect.TypeFor[pages.PageErrorDetail](),
 	"pages.PageErrorResponse":              reflect.TypeFor[pages.PageErrorResponse](),
 	"pages.UpdatePageRequest":              reflect.TypeFor[pages.UpdatePageRequest](),
+	"revisions.FrontmatterChange":          reflect.TypeFor[revisions.FrontmatterChange](),
+	"revisions.FrontmatterDiff":            reflect.TypeFor[revisions.FrontmatterDiff](),
+	"revisions.FrontmatterValue":           reflect.TypeFor[revisions.FrontmatterValue](),
 	"revisions.RevisionAssetDeltaResponse": reflect.TypeFor[revisions.RevisionAssetDeltaResponse](),
 	"revisions.RevisionAssetResponse":      reflect.TypeFor[revisions.RevisionAssetResponse](),
 	"revisions.RevisionComparisonResponse": reflect.TypeFor[revisions.RevisionComparisonResponse](),

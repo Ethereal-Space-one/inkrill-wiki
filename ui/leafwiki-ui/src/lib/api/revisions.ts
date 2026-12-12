@@ -45,11 +45,33 @@ export type RevisionAssetChange = {
   status: 'added' | 'removed' | 'modified'
 }
 
+export type FrontmatterValue = {
+  type:
+    | 'missing'
+    | 'null'
+    | 'boolean'
+    | 'string'
+    | 'integer'
+    | 'number'
+    | 'array'
+    | 'object'
+  // Literal text, including the quotes around strings. Do not parse it.
+  value: string
+}
+
 export type RevisionComparison = {
   base: RevisionSnapshot
   target: RevisionSnapshot
   contentChanged: boolean
   assetChanges: RevisionAssetChange[]
+  frontmatterDiff?: {
+    changes: {
+      path: string
+      before: FrontmatterValue
+      after: FrontmatterValue
+    }[]
+    truncated: boolean
+  }
 }
 
 export type RevisionListResponse = {

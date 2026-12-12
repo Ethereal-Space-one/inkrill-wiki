@@ -2572,6 +2572,71 @@
                 }
             }
         },
+        "revisions.FrontmatterChange": {
+            "type": "object",
+            "required": [
+                "after",
+                "before",
+                "path"
+            ],
+            "properties": {
+                "after": {
+                    "$ref": "#/definitions/revisions.FrontmatterValue"
+                },
+                "before": {
+                    "$ref": "#/definitions/revisions.FrontmatterValue"
+                },
+                "path": {
+                    "description": "RFC 6901 JSON Pointer into the captured frontmatter.",
+                    "type": "string"
+                }
+            }
+        },
+        "revisions.FrontmatterDiff": {
+            "type": "object",
+            "required": [
+                "changes",
+                "truncated"
+            ],
+            "properties": {
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/revisions.FrontmatterChange"
+                    }
+                },
+                "truncated": {
+                    "description": "Only an empty, non-truncated diff confirms equality. The whole diff is\nomitted if either snapshot predates metadata capture.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "revisions.FrontmatterValue": {
+            "type": "object",
+            "required": [
+                "type",
+                "value"
+            ],
+            "properties": {
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "missing",
+                        "null",
+                        "boolean",
+                        "string",
+                        "integer",
+                        "number",
+                        "array",
+                        "object"
+                    ]
+                },
+                "value": {
+                    "description": "JSON literal as display text (empty for missing). Do not parse it as\na JavaScript number or send it back as a restore payload.",
+                    "type": "string"
+                }
+            }
+        },
         "revisions.RevisionAssetDeltaResponse": {
             "type": "object",
             "required": [
@@ -2629,6 +2694,9 @@
                 },
                 "contentChanged": {
                     "type": "boolean"
+                },
+                "frontmatterDiff": {
+                    "$ref": "#/definitions/revisions.FrontmatterDiff"
                 },
                 "target": {
                     "$ref": "#/definitions/revisions.RevisionSnapshotResponse"

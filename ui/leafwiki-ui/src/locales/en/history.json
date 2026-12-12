@@ -49,7 +49,8 @@
     "compareLabel": "Comparison range",
     "comparePrevious": "Compare with previous",
     "compareCurrent": "Compare with current",
-    "previousDiffNote": "compared to the previous saved version"
+    "previousDiffNote": "compared to the previous saved version",
+    "propertiesChanged": "Property changes"
   },
   "rawText": {
     "heading": "Raw Text",
@@ -122,6 +123,20 @@
   "metadata": {
     "heading": "Tags and properties",
     "tags": "Tags",
-    "unavailable": "Some versions in this comparison did not store tags and properties."
+    "unavailable": "Some versions in this comparison did not store tags and properties.",
+    "noExactDiff": "This server did not provide an exact comparison. Property changes are unknown.",
+    "truncated": "Some properties exceed the preview limits. The comparison is incomplete. Restoring a version is unaffected.",
+    "types": {
+      "missing": "Missing",
+      "null": "Null",
+      "boolean": "Boolean",
+      "string": "Text",
+      "integer": "Integer",
+      "number": "Number",
+      "array": "Array",
+      "object": "Object"
+    },
+    "before": "Before",
+    "after": "After"
   }
 }

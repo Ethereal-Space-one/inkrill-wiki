@@ -48,6 +48,11 @@ type revisionsFixture struct {
 
 func newRevisionsRouter(t *testing.T, opts httpinternal.RouterOptions) *revisionsFixture {
 	t.Helper()
+	return newRevisionsRouterWithContent(t, opts, rev1Content, rev2Content)
+}
+
+func newRevisionsRouterWithContent(t *testing.T, opts httpinternal.RouterOptions, first, second string) *revisionsFixture {
+	t.Helper()
 	dir := t.TempDir()
 
 	ts := tree.NewTreeService(dir, tree.NewSlugService(nil))
@@ -71,14 +76,14 @@ func newRevisionsRouter(t *testing.T, opts httpinternal.RouterOptions) *revision
 	}
 	setContent := func(content string) {
 		t.Helper()
-		if err := ts.UpdateNode(tree.UpdateNodeInput{UserID: "system", ID: f.pageID, Title: "Page", Slug: "page", Content: &content, ExpectedVersion: tree.VersionUnchecked}); err != nil {
+		if err := ts.UpdateNode(tree.UpdateNodeInput{UserID: "system", ID: f.pageID, Title: "Page", Slug: "page", Content: &content, PreserveFrontmatter: true, ExpectedVersion: tree.VersionUnchecked}); err != nil {
 			t.Fatalf("UpdateNode: %v", err)
 		}
 	}
 
 	// No coalesce window, so the second save is a revision of its own.
 	revService := revision.NewService(dir, ts, nil, revision.ServiceOptions{})
-	setContent(rev1Content)
+	setContent(first)
 	rev1, created, err := revService.RecordContentUpdate(f.pageID, "system", "")
 	if err != nil || !created {
 		t.Fatalf("RecordContentUpdate: created=%v err=%v", created, err)
@@ -89,7 +94,7 @@ func newRevisionsRouter(t *testing.T, opts httpinternal.RouterOptions) *revision
 		time.Sleep(time.Millisecond)
 	}
 	// The asset is written after rev1, so rev1 has no assets and rev2 adds one.
-	setContent(rev2Content)
+	setContent(second)
 	assetDir := filepath.Join(dir, "assets", f.pageID)
 	if err := os.MkdirAll(assetDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
@@ -380,13 +385,16 @@ func TestRevisionRoutes_Compare(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status code = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
-	test_utils.AssertJSONObjectShape(t, rec.Body.Bytes(), map[string]string{"base": "object", "target": "object", "contentChanged": "bool", "assetChanges": "array"})
+	test_utils.AssertJSONObjectShape(t, rec.Body.Bytes(), map[string]string{"base": "object", "target": "object", "contentChanged": "bool", "assetChanges": "array", "frontmatterDiff": "object"})
 	var body map[string]json.RawMessage
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode %s: %v", rec.Body.String(), err)
 	}
 	if got := string(body["contentChanged"]); got != "true" {
 		t.Errorf("contentChanged = %s, want true", got)
+	}
+	if got := string(body["frontmatterDiff"]); got != `{"changes":[],"truncated":false}` {
+		t.Errorf("empty captured diff = %s", got)
 	}
 	if got, want := string(body["assetChanges"]), `[{"name":"diagram.png","status":"added"}]`; got != want {
 		t.Errorf("assetChanges = %s, want %s", got, want)

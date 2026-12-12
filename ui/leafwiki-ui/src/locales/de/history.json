@@ -49,7 +49,8 @@
     "compareLabel": "Vergleichsbereich",
     "comparePrevious": "Mit vorheriger Version vergleichen",
     "compareCurrent": "Mit aktueller Version vergleichen",
-    "previousDiffNote": "im Vergleich zur zuvor gespeicherten Version"
+    "previousDiffNote": "im Vergleich zur zuvor gespeicherten Version",
+    "propertiesChanged": "Eigenschaftsänderungen"
   },
   "rawText": {
     "heading": "Rohtext",
@@ -122,6 +123,20 @@
   "metadata": {
     "heading": "Schlagwörter und Eigenschaften",
     "tags": "Schlagwörter",
-    "unavailable": "Einige verglichene Versionen haben keine Schlagwörter und Eigenschaften gespeichert."
+    "unavailable": "Einige verglichene Versionen haben keine Schlagwörter und Eigenschaften gespeichert.",
+    "noExactDiff": "Der Server liefert keinen exakten Vergleich. Änderungen an den Eigenschaften sind unbekannt.",
+    "truncated": "Einige Eigenschaften überschreiten die Vorschaugrenzen. Der Vergleich ist unvollständig. Die Wiederherstellung bleibt davon unberührt.",
+    "types": {
+      "missing": "Fehlt",
+      "null": "Null",
+      "boolean": "Wahrheitswert",
+      "string": "Text",
+      "integer": "Ganzzahl",
+      "number": "Zahl",
+      "array": "Liste",
+      "object": "Objekt"
+    },
+    "before": "Vorher",
+    "after": "Nachher"
   }
 }

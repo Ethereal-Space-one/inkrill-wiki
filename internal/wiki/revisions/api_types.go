@@ -56,10 +56,11 @@ type RevisionAssetDeltaResponse struct {
 
 // RevisionComparisonResponse is the JSON representation of a revision comparison.
 type RevisionComparisonResponse struct {
-	Base           *RevisionSnapshotResponse    `json:"base"`
-	Target         *RevisionSnapshotResponse    `json:"target"`
-	ContentChanged bool                         `json:"contentChanged"`
-	AssetChanges   []RevisionAssetDeltaResponse `json:"assetChanges"`
+	Base            *RevisionSnapshotResponse    `json:"base"`
+	Target          *RevisionSnapshotResponse    `json:"target"`
+	ContentChanged  bool                         `json:"contentChanged"`
+	AssetChanges    []RevisionAssetDeltaResponse `json:"assetChanges"`
+	FrontmatterDiff *FrontmatterDiff             `json:"frontmatterDiff,omitempty"`
 }
 
 // RevisionListResponse is the body of GET /api/pages/{id}/revisions. The field
@@ -137,11 +138,14 @@ func toComparisonResponse(cmp *revision.RevisionComparison, userResolver *coreau
 	for _, c := range cmp.AssetChanges {
 		changes = append(changes, RevisionAssetDeltaResponse{Name: c.Name, Status: c.Status})
 	}
+	base := toSnapshotResponse(cmp.Base, userResolver)
+	target := toSnapshotResponse(cmp.Target, userResolver)
 	return &RevisionComparisonResponse{
-		Base:           toSnapshotResponse(cmp.Base, userResolver),
-		Target:         toSnapshotResponse(cmp.Target, userResolver),
-		ContentChanged: cmp.ContentChanged,
-		AssetChanges:   changes,
+		Base:            base,
+		Target:          target,
+		FrontmatterDiff: compareFrontmatter(base, target),
+		ContentChanged:  cmp.ContentChanged,
+		AssetChanges:    changes,
 	}
 }
 

@@ -49,7 +49,8 @@
     "compareLabel": "比较范围",
     "comparePrevious": "与上一版本比较",
     "compareCurrent": "与当前版本比较",
-    "previousDiffNote": "以上一保留版本为基准"
+    "previousDiffNote": "以上一保留版本为基准",
+    "propertiesChanged": "属性差异"
   },
   "rawText": {
     "heading": "原始文本",
@@ -122,6 +123,20 @@
   "metadata": {
     "heading": "标签和属性",
     "tags": "标签",
-    "unavailable": "这一组版本中有历史记录未保存标签和属性。"
+    "unavailable": "这一组版本中有历史记录未保存标签和属性。",
+    "noExactDiff": "服务器未提供精确的属性比较，无法判断这些属性是否变化。",
+    "truncated": "属性过多、过长或嵌套过深，未能显示全部差异。此限制不影响版本恢复。",
+    "types": {
+      "missing": "不存在",
+      "null": "空值",
+      "boolean": "布尔值",
+      "string": "文本",
+      "integer": "整数",
+      "number": "数值",
+      "array": "数组",
+      "object": "对象"
+    },
+    "before": "变更前",
+    "after": "变更后"
   }
 }

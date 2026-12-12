@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import {
   buildRevisionAssetUrl,
+  type FrontmatterValue,
   type RevisionAssetChange,
   type RevisionComparison,
   type RevisionSnapshot,
@@ -40,65 +41,66 @@ export function ChangeChip({
   )
 }
 
-// Object property order is not a change to the saved metadata.
-function formatMetadataValue(value: unknown): string | undefined {
-  return JSON.stringify(value, (_key, item) => {
-    if (item && typeof item === 'object' && !Array.isArray(item)) {
-      const entries = Object.entries(item)
-      entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      return Object.fromEntries(entries)
-    }
-    return item
-  })
+// Only the server sees both original numeric tokens. The legacy snapshot
+// fields can already be rounded by the time the browser parses the response.
+function MetadataValue({ item }: { item: FrontmatterValue }) {
+  const { t } = useTranslation('history')
+  return (
+    <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span className="text-muted-foreground text-xs">
+        {t(`metadata.types.${item.type}`)}
+      </span>
+      {item.type !== 'missing' && (
+        <code className="[overflow-wrap:anywhere] whitespace-pre-wrap">
+          {item.value}
+        </code>
+      )}
+    </span>
+  )
 }
 
 function MetadataChanges({ comparison }: { comparison: RevisionComparison }) {
   const { t } = useTranslation('history')
-  const before = comparison.base.frontmatter
-  const after = comparison.target.frontmatter
-  if (!before || !after) {
-    return (
-      <section className="page-history__section">
-        <div className="page-history__section-heading">
-          {t('metadata.heading')}
-        </div>
-        <div className="page-history__empty-message">
-          {t('metadata.unavailable')}
-        </div>
-      </section>
-    )
-  }
-
-  const changes = Array.from(
-    new Set([...Object.keys(before), ...Object.keys(after)]),
-  )
-    .sort()
-    .flatMap((key) => {
-      const oldValue = Object.hasOwn(before, key)
-        ? formatMetadataValue(before[key])
-        : undefined
-      const newValue = Object.hasOwn(after, key)
-        ? formatMetadataValue(after[key])
-        : undefined
-      return oldValue === newValue ? [] : [{ key, oldValue, newValue }]
-    })
-  if (!changes.length) return null
+  const diff = comparison.frontmatterDiff
+  if (diff && !diff.changes.length && !diff.truncated) return null
 
   return (
     <section className="page-history__section">
       <div className="page-history__section-heading">
         {t('metadata.heading')}
       </div>
-      <div className="page-history__change-chips">
-        {changes.map(({ key, oldValue, newValue }) => (
-          <ChangeChip
-            key={key}
-            label={key === 'tags' ? t('metadata.tags') : key}
-            from={oldValue ?? t('header.emptyValue')}
-            to={newValue ?? t('header.emptyValue')}
-          />
-        ))}
-      </div>
+      {!diff && (
+        <div className="page-history__empty-message">
+          {comparison.base.frontmatter && comparison.target.frontmatter
+            ? t('metadata.noExactDiff')
+            : t('metadata.unavailable')}
+        </div>
+      )}
+      {diff && diff.changes.length > 0 && (
+        <dl className="mt-3 space-y-2 text-sm">
+          {diff.changes.map(({ path, before, after }) => (
+            <div className="bg-surface-alt rounded-lg px-3 py-2" key={path}>
+              <dt className="mb-1 font-medium [overflow-wrap:anywhere] whitespace-pre-wrap">
+                {path === '/tags' || path.startsWith('/tags/')
+                  ? t('metadata.tags') + path.slice(5)
+                  : path}
+              </dt>
+              <dd className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="sr-only">{t('metadata.before')}</span>
+                <MetadataValue item={before} />
+                <span aria-hidden="true">→</span>
+                <span className="sr-only">{t('metadata.after')}</span>
+                <MetadataValue item={after} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {diff?.truncated && (
+        <p className="text-muted-foreground mt-2 text-sm">
+          {t('metadata.truncated')}
+        </p>
+      )}
     </section>
   )
 }
@@ -217,6 +219,14 @@ export function ChangesPanel({
     ],
   )
 
+  const properties = comparison.frontmatterDiff
+  const propertyCount =
+    properties && !properties.truncated
+      ? String(properties.changes.length)
+      : properties?.changes.length
+        ? `≥ ${properties.changes.length}`
+        : '—'
+
   const assetSummary = useMemo(() => {
     const counts = { added: 0, modified: 0, removed: 0 }
     comparison.assetChanges.forEach((change) => {
@@ -252,6 +262,11 @@ export function ChangesPanel({
             label={t('changes.assetsChanged')}
             value={String(comparison.assetChanges.length)}
             emphasized={comparison.assetChanges.length > 0}
+          />
+          <SummaryStat
+            label={t('changes.propertiesChanged')}
+            value={propertyCount}
+            emphasized={Boolean(properties?.changes.length)}
           />
         </div>
       </section>
