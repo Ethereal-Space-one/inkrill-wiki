@@ -160,6 +160,24 @@ func (t *TreeService) ChildRoutes(id string) ([]RouteEntry, error) {
 	return entries, nil
 }
 
+// RoutesByIDs snapshots live routes under one read lock. A search index may
+// still mention a deleted page, so unknown IDs and the root are skipped.
+func (t *TreeService) RoutesByIDs(ids []string) ([]RouteEntry, error) {
+	routes := make([]RouteEntry, 0, len(ids))
+	err := t.withRLockedTree(func() error {
+		if t.tree == nil {
+			return ErrTreeNotLoaded
+		}
+		for _, id := range ids {
+			if node := t.getNodeByIDLocked(id); node != nil && node != t.tree {
+				routes = append(routes, routeEntryLocked(node))
+			}
+		}
+		return nil
+	})
+	return routes, err
+}
+
 // RoutesByTitle returns the route of every node whose title matches title
 // (trimmed, case-insensitive, like FindPagesByTitle). Unlike the nodes
 // FindPagesByTitle returns, the route paths are computed under the read

@@ -37,7 +37,6 @@ var undocumentedAPIRouteLiteral = map[string]string{
 	"POST /api/pages":                       "pages: pending package documentation",
 	"GET /api/pages/by-title":               "pages: pending package documentation",
 	"POST /api/pages/convert/{id}":          "pages: pending package documentation",
-	"POST /api/pages/copy/{id}":             "pages: pending package documentation",
 	"POST /api/pages/ensure":                "pages: pending package documentation",
 	"GET /api/pages/lookup":                 "pages: pending package documentation",
 	"GET /api/pages/permalink/{id}":         "pages: pending package documentation",

@@ -50,6 +50,25 @@ func parseFrontmatterMapping(raw string) *yaml.Node {
 	return doc.Content[0]
 }
 
+// ReadPropertyMapping returns a validated YAML tree for indexing. Reading the
+// scalar nodes directly retains numeric spelling and precision. Parse the
+// complete document first to reject duplicate keys and unsafe alias graphs.
+// Older repaired documents have no raw mapping, so use their recovered data.
+func ReadPropertyMapping(raw string) *yaml.Node {
+	file, err := NewMarkdownFileFromRaw("", raw)
+	if err != nil || len(file.fm.ExtraFields) == 0 {
+		return nil
+	}
+	if file.mapping != nil {
+		return file.mapping
+	}
+	node, err := toYAMLNode(file.fm.ExtraFields)
+	if err != nil {
+		return nil
+	}
+	return node
+}
+
 // ReadFrontmatterFields exposes scalar leaves of normal mappings. Other YAML
 // nodes are shown as read-only so editing a sibling never replaces them.
 func ReadFrontmatterFields(raw string) []FrontmatterField {

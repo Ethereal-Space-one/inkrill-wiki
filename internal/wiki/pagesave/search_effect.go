@@ -2,6 +2,7 @@ package pagesave
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 
@@ -37,7 +38,9 @@ func (e *SearchIndexSideEffect) Apply(event PageSaveEvent) {
 	switch event.Operation {
 	case PageOperationCreate, PageOperationUpdate, PageOperationRestore:
 		if event.After != nil {
-			e.indexPage(event.After, event.Operation)
+			if err := e.writeToIndex(event.After); err != nil {
+				e.metrics.IncPageSaveSideEffectFailure(string(event.Operation), e.Name())
+			}
 		}
 
 	case PageOperationMove:
@@ -87,6 +90,20 @@ func (e *SearchIndexSideEffect) IndexAllPages() error {
 }
 
 func (e *SearchIndexSideEffect) IndexAllPagesContext(ctx context.Context) error {
+	return e.Rebuild(ctx, search.NewIndexingStatus(), FilterIndexFailures{})
+}
+
+// FilterIndexFailures carries problems from the preceding tag/property pass.
+// Count a page once even if both filters and full-text indexing failed.
+type FilterIndexFailures struct {
+	Pages   map[string]bool
+	Aborted bool
+}
+
+// Rebuild completes a status started before the filesystem scan. The caller
+// defers status.AbortIfActive under the content lock for interrupted runs.
+// A partial rebuild continues past bad pages and returns only counts.
+func (e *SearchIndexSideEffect) Rebuild(ctx context.Context, status *search.IndexingStatus, filters FilterIndexFailures) error {
 	if e.index == nil {
 		return nil
 	}
@@ -97,6 +114,9 @@ func (e *SearchIndexSideEffect) IndexAllPagesContext(ctx context.Context) error 
 		return err
 	}
 
+	for range e.tree.UnreadablePages() {
+		status.Fail()
+	}
 	var ids []string
 	if err := e.tree.WalkNodes(func(id string) error {
 		if err := ctx.Err(); err != nil {
@@ -115,30 +135,33 @@ func (e *SearchIndexSideEffect) IndexAllPagesContext(ctx context.Context) error 
 		}
 		if errs[i] != nil {
 			e.log.Warn("skipping page during search bootstrap", "pageID", ids[i], "error", errs[i])
+			status.Fail()
 			continue
 		}
-		e.writeToIndex(page, page.RawContent, "")
+		if err := e.writeToIndex(page); err != nil || filters.Pages[page.ID] {
+			status.Fail()
+		} else {
+			status.Success()
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if filters.Aborted {
+		return errors.New("search filter rebuild aborted")
+	}
+	status.Finish()
+	if result := status.Snapshot(); result.Failed > 0 {
+		return &search.PartialIndexError{Indexed: result.Indexed, Failed: result.Failed}
 	}
 	return nil
 }
 
-func (e *SearchIndexSideEffect) indexPage(page *tree.Page, operation PageOperationType) {
-	if page == nil {
-		return
-	}
-	e.writeToIndex(page, page.RawContent, operation)
-}
-
-func (e *SearchIndexSideEffect) writeToIndex(page *tree.Page, content string, operation PageOperationType) {
-	path := strings.TrimPrefix(page.CalculatePath(), "/")
-	filePath := path
-	if filePath != "" {
-		filePath += ".md"
-	}
-	if err := e.index.IndexPage(path, filePath, page.ID, page.Title, page.Kind, content); err != nil {
+func (e *SearchIndexSideEffect) writeToIndex(page *tree.Page) error {
+	input := buildIndexInput(page)
+	err := e.index.IndexPage(input.Path, input.FilePath, input.PageID, input.Title, input.Kind, input.Raw)
+	if err != nil {
 		e.log.Warn("failed to update search index for page", "pageID", page.ID, "error", err)
-		if operation != "" {
-			e.metrics.IncPageSaveSideEffectFailure(string(operation), e.Name())
-		}
 	}
+	return err
 }

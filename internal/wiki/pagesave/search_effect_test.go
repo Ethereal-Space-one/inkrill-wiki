@@ -3,6 +3,7 @@ package pagesave
 import (
 	"database/sql"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -495,5 +496,41 @@ func TestSearchIndexSideEffect_IndexAllPages_ConcurrentSearchesDuringResyncDoNot
 	res, err := index.Search(t.Context(), "resyncterm", nil, 0, 50)
 	if err != nil || res.Count != 10 {
 		t.Errorf("after resyncs: count=%v err=%v, want 10", res, err)
+	}
+}
+
+// The file disappears after the tree scan but before GetPages. Count the
+// missing document once even when both filter and full-text passes fail.
+func TestSearchIndexSideEffect_Rebuild_MissingFileAndFilterFailure(t *testing.T) {
+	dir := t.TempDir()
+	treeSvc := tree.NewTreeService(dir, tree.NewSlugService(nil))
+	if err := treeSvc.LoadTree(); err != nil {
+		t.Fatal(err)
+	}
+	_, _, effect := setupSearchTest(t)
+	effect.tree = treeSvc
+	createPageWithContent(t, treeSvc, "One", "one", "needle")
+	missing := createPageWithContent(t, treeSvc, "Two", "two", "needle")
+	filterOnly := createPageWithContent(t, treeSvc, "Three", "three", "needle")
+	if err := os.Rename(filepath.Join(dir, "root", "two.md"), filepath.Join(dir, "moved.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := effect.IndexAllPagesContext(t.Context()); err == nil || err.Error() != "search index incomplete: 2 indexed, 1 failed" {
+		t.Fatalf("expected a partial rebuild, got %v", err)
+	}
+
+	status := search.NewIndexingStatus()
+	status.Start()
+	filters := FilterIndexFailures{Pages: map[string]bool{missing.ID: true, filterOnly.ID: true}}
+	err := effect.Rebuild(t.Context(), status, filters)
+	if err == nil || err.Error() != "search index incomplete: 1 indexed, 2 failed" {
+		t.Fatalf("expected two distinct failed pages, got %v", err)
+	}
+	if s := status.Snapshot(); s.Active || s.Indexed != 1 || s.Failed != 2 || !s.IsFailed() {
+		t.Fatalf("unexpected partial index status: %+v", s)
+	}
+	result, err := effect.index.Search(t.Context(), "needle", nil, 0, 10)
+	if err != nil || result.Count != 2 {
+		t.Fatalf("wanted both readable pages in full text: %+v, %v", result, err)
 	}
 }

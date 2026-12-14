@@ -134,6 +134,14 @@ func (f *NodeStore) ReconstructTreeFromFS() (*PageNode, error) {
 }
 
 func (f *NodeStore) ReconstructTreeFromFSContext(ctx context.Context) (*PageNode, error) {
+	return f.reconstructTreeFromFS(ctx, new(int))
+}
+
+// Unreadable documents never enter the tree, so an indexer walking its nodes
+// alone cannot account for them. Count only skipped reads, not ignored files.
+// A section with an unreadable index.md stays in the tree and is counted by
+// the subsequent GetPages pass.
+func (f *NodeStore) reconstructTreeFromFS(ctx context.Context, unreadable *int) (*PageNode, error) {
 	reconstructNow := time.Now().UTC()
 	rootDir := filepath.Join(f.storageDir, "root")
 	root := &PageNode{
@@ -165,14 +173,14 @@ func (f *NodeStore) ReconstructTreeFromFSContext(ctx context.Context) (*PageNode
 		return nil, err
 	}
 
-	if err := f.reconstructTreeRecursive(ctx, rootDir, root, reconstructNow, seenIDs); err != nil {
+	if err := f.reconstructTreeRecursive(ctx, rootDir, root, reconstructNow, seenIDs, unreadable); err != nil {
 		return nil, fmt.Errorf("reconstruct tree from fs: %w", err)
 	}
 
 	return root, nil
 }
 
-func (f *NodeStore) reconstructTreeRecursive(ctx context.Context, currentPath string, parent *PageNode, reconstructNow time.Time, seenIDs map[string]string) error {
+func (f *NodeStore) reconstructTreeRecursive(ctx context.Context, currentPath string, parent *PageNode, reconstructNow time.Time, seenIDs map[string]string, unreadable *int) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -286,7 +294,7 @@ func (f *NodeStore) reconstructTreeRecursive(ctx context.Context, currentPath st
 				}
 			}
 
-			if err := f.reconstructTreeRecursive(ctx, filepath.Join(currentPath, name), child, reconstructNow, seenIDs); err != nil {
+			if err := f.reconstructTreeRecursive(ctx, filepath.Join(currentPath, name), child, reconstructNow, seenIDs, unreadable); err != nil {
 				return err
 			}
 			continue
@@ -313,6 +321,7 @@ func (f *NodeStore) reconstructTreeRecursive(ctx context.Context, currentPath st
 
 		mdFile, err := markdown.LoadMarkdownFile(filePath)
 		if err != nil {
+			(*unreadable)++
 			f.log.Error("could not load markdown file", "path", filePath, "error", err)
 			continue
 		}
@@ -323,6 +332,7 @@ func (f *NodeStore) reconstructTreeRecursive(ctx context.Context, currentPath st
 		metadata = f.metadataFromFrontmatter(fm, reconstructNow, filePath)
 		title, err = mdFile.GetTitle()
 		if err != nil {
+			(*unreadable)++
 			f.log.Error("could not extract title from file", "path", filePath, "error", err)
 			continue
 		}

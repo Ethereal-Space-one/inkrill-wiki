@@ -175,6 +175,8 @@ definitions:
     type: object
   dto.IndexingStatus:
     properties:
+      aborted:
+        type: boolean
       active:
         type: boolean
       failed:
@@ -376,7 +378,8 @@ definitions:
   dto.PropertyEntry:
     properties:
       type:
-        description: currently always "text"
+        description: text, number, boolean, date or list (value holds a JSON array
+          of scalar entries)
         type: string
       value:
         type: string
@@ -546,6 +549,39 @@ definitions:
     required:
     - checks
     - status
+    type: object
+  pages.CopyDraftRequest:
+    properties:
+      content:
+        type: string
+      frontmatterChanges:
+        items:
+          $ref: '#/definitions/dto.FrontmatterChange'
+        type: array
+      tags:
+        items:
+          type: string
+        type: array
+      version:
+        type: string
+    required:
+    - content
+    - version
+    type: object
+  pages.CopyPageRequest:
+    properties:
+      draft:
+        $ref: '#/definitions/pages.CopyDraftRequest'
+      slug:
+        type: string
+      targetParentId:
+        type: string
+      title:
+        type: string
+    required:
+    - slug
+    - targetParentId
+    - title
     type: object
   pages.DeletePageResponse:
     properties:
@@ -1968,10 +2004,61 @@ paths:
       summary: Get a page by path
       tags:
       - pages
+  /pages/copy/{id}:
+    post:
+      consumes:
+      - application/json
+      description: For a draft, supply the reviewed source version, the local body,
+        and optional tags and typed property changes. Only the new page is written.
+        Omitting draft keeps the ordinary copy behavior.
+      parameters:
+      - description: Source page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Destination and optional local edits
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/pages.CopyPageRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.Page'
+        "400":
+          description: Invalid request or field validation errors
+          schema:
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "409":
+          description: Source changed since review
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Copy a page or save a draft as a new page
+      tags:
+      - pages
   /properties:
     get:
       description: |-
-        Lists the frontmatter property keys with the number of pages carrying each, ordered by count (descending), then by key. Nested properties use dot-joined keys such as `a.b`.
+        Lists the frontmatter property keys with the number of pages carrying each, ordered by count (descending), then by key. Nested properties use dot-joined keys such as `a.b`. Escape literal dots and backslashes within each segment as `a\.b` and `\\`.
         Access: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.
       parameters:
       - description: Prefix filter on the key; trimmed and lowercased before matching
@@ -2026,7 +2113,7 @@ paths:
   /properties/pages:
     get:
       description: |-
-        Lists the pages whose property `key` has exactly the value `value`. Key and value are matched as given (not trimmed or lowercased); each must contain a non-space character.
+        Lists the pages whose property `key` has exactly the scalar value `value` or contains it as a list item. Use the escaped key returned by GET /properties. List values are JSON strings containing an array of typed scalar entries. Key and value are matched as given (not trimmed or lowercased); each must contain a non-space character.
         Access: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.
       parameters:
       - description: Property key, for example `status` or a dot-joined nested key
@@ -2083,10 +2170,10 @@ paths:
   /search:
     get:
       description: |-
-        Full-text search over page titles and content, or a tag-only listing when `tags` is given without `q`. With both, the text hits are filtered to pages carrying every given tag. Each hit carries a rank and an excerpt; the result also lists the tags of the matching pages as facets. A `limit` below 1 means 20 and a `limit` above 100 means 100; a negative `offset` means 0 and an `offset` above 10000 means 10000, for text and tag-only searches alike. The result echoes the values that were applied; a tag-only search also lowers an `offset` beyond the hit count to that count.
+        Search titles and content, optionally restricted to a section and its descendants, all given tags and exact frontmatter values. Adjacent Han pairs also match within words in literal searches. Without text, list pages matching every filter. Each hit carries a rank and an excerpt; the result also lists the tags of the matching pages as facets. A `limit` below 1 means 20 and a `limit` above 100 means 100; a negative `offset` means 0 and an `offset` above 10000 means 10000, for text and filter-only searches alike. The result echoes the values that were applied; a filter-only search also lowers an `offset` beyond the hit count to that count.
         Access: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.
       parameters:
-      - description: Search text; required unless `tags` is given. At most 256 characters
+      - description: Search text; required unless a filter is given. At most 256 characters
           (after trimming surrounding whitespace) and 12 search terms; AND, OR and
           NOT don't count as terms
         in: query
@@ -2100,6 +2187,22 @@ paths:
           type: string
         name: tags
         type: array
+      - description: Section ID, including the section itself and descendants
+        in: query
+        name: section
+        type: string
+      - description: Exact owner property or list member
+        in: query
+        name: owner
+        type: string
+      - description: Exact status property
+        in: query
+        name: status
+        type: string
+      - description: Exact review_date property (YYYY-MM-DD)
+        in: query
+        name: review_date
+        type: string
       - default: 0
         description: Number of hits to skip; negative values mean 0, values above
           10000 mean 10000
@@ -2120,7 +2223,7 @@ paths:
           schema:
             $ref: '#/definitions/dto.SearchResult'
         "400":
-          description: Neither `q` nor a tag given, a `q` of only whitespace counts
+          description: Neither `q` nor a filter given, a `q` of only whitespace counts
             as not given (code search_missing_query), `q` longer than 256 characters
             or 12 terms (code search_query_too_long), or `offset` or `limit` is not
             an integer (codes search_invalid_offset, search_invalid_limit)
@@ -2158,7 +2261,7 @@ paths:
   /search/status:
     get:
       description: |-
-        Reports whether the search index is being (re)built, how many pages were indexed and how many failed in the current or last run, and when the last run finished. `finished_at` is `0001-01-01T00:00:00Z` until the first run has finished.
+        Reports the current or last rebuild. During a run, `active` is true and `finished_at` is `0001-01-01T00:00:00Z`. `indexed` and `failed` count documents, with each failed document counted once across indexes. A nonzero `failed` count means results may be incomplete. `aborted` is present and true if rebuilding stopped early, even when `failed` is zero.
         Access: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.
       produces:
       - application/json

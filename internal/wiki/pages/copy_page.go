@@ -2,10 +2,12 @@ package pages
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 
 	"github.com/perber/wiki/internal/core/assets"
+	"github.com/perber/wiki/internal/core/markdown"
 	sharederrors "github.com/perber/wiki/internal/core/shared/errors"
 	"github.com/perber/wiki/internal/core/tree"
 	"github.com/perber/wiki/internal/wiki/pagesave"
@@ -18,6 +20,32 @@ type CopyPageInput struct {
 	TargetParentID *string
 	Title          string
 	Slug           string
+	Draft          *CopyDraft
+}
+
+// CopyDraft applies a local body and sparse edits to the reviewed server
+// version, retaining its read-only YAML and giving the copy its own identity.
+type CopyDraft struct {
+	Version            string
+	Content            string
+	Tags               []string
+	FrontmatterChanges []markdown.FrontmatterChange
+}
+
+func (d *CopyDraft) prepare(page *tree.Page) (*markdown.MarkdownFile, error) {
+	if d.Version == "" || d.Version != page.Version() {
+		return nil, tree.ErrVersionConflict
+	}
+	file, err := markdown.NewMarkdownFileFromRaw("", page.RawContent)
+	if err != nil {
+		return nil, err
+	}
+	file.SetLeafWikiFrontmatter(page.ID, page.Title)
+
+	if err := file.UpdateFrontmatter(d.Tags, d.FrontmatterChanges); err != nil {
+		return nil, err
+	}
+	return file, nil
 }
 
 // CopyPageOutput is the output of CopyPageUseCase.
@@ -70,44 +98,83 @@ func (uc *CopyPageUseCase) Execute(_ context.Context, in CopyPageInput) (*CopyPa
 		return nil, err
 	}
 
+	var draft *markdown.MarkdownFile
+	var links draftAssetLinks
+	if in.Draft != nil {
+		draft, err = in.Draft.prepare(page)
+		if err != nil {
+			return nil, err
+		}
+		links, err = findDraftAssets(in.Draft.Content, page.ID)
+		if err != nil {
+			return nil, draftCopyError(err)
+		}
+	}
+
 	kind := tree.NodeKindPage
 	copyID, err := uc.tree.CreateNode(in.UserID, in.TargetParentID, in.Title, in.Slug, &kind)
 	if err != nil {
 		return nil, err
 	}
-	cleanup := func() { _ = uc.tree.DeleteNode(in.UserID, *copyID, false, tree.VersionUnchecked) }
+	var createdAssets, complete bool
+	var copyPage *tree.Page
+	defer func() {
+		if complete {
+			return
+		}
+		if createdAssets {
+			if err := uc.assets.DeleteAllAssetsForPage(copyPage.PageNode); err != nil {
+				uc.log.Warn("failed to clean up copied assets", "id", *copyID, "error", err)
+			}
+		}
+		if err := uc.tree.DeleteNode(in.UserID, *copyID, false, tree.VersionUnchecked); err != nil {
+			uc.log.Warn("failed to clean up copied page", "id", *copyID, "error", err)
+		}
+	}()
 
-	copyPage, err := uc.tree.GetPage(*copyID)
+	copyPage, err = uc.tree.GetPage(*copyID)
 	if err != nil {
-		cleanup()
 		return nil, err
 	}
 
-	if err := uc.assets.CopyAllAssets(page.PageNode, copyPage.PageNode); err != nil {
-		cleanup()
-		return nil, err
+	var updatedContent string
+	if draft != nil {
+		draft.SetContent(links.rewrite(in.Draft.Content, page.ID, copyPage.ID))
+		updatedContent, err = draft.Render()
+		if err != nil {
+			return nil, err
+		}
+		createdAssets, err = uc.assets.CopyDraftAssets(page.PageNode, copyPage.PageNode, links.names)
+		if err != nil {
+			return nil, draftCopyError(err)
+		}
+	} else {
+		if err := uc.assets.CopyAllAssets(page.PageNode, copyPage.PageNode); err != nil {
+			return nil, err
+		}
+		createdAssets = true
+		updatedContent = strings.ReplaceAll(page.Content, "/assets/"+page.ID+"/", "/assets/"+copyPage.ID+"/")
 	}
-
-	updatedContent := strings.ReplaceAll(page.Content, "/assets/"+page.ID+"/", "/assets/"+copyPage.ID+"/")
 	if err := uc.tree.UpdateNode(tree.UpdateNodeInput{
-		UserID:          in.UserID,
-		ID:              copyPage.ID,
-		Title:           copyPage.Title,
-		Slug:            copyPage.Slug,
-		Content:         &updatedContent,
-		ExpectedVersion: tree.VersionUnchecked,
+		UserID:              in.UserID,
+		ID:                  copyPage.ID,
+		Title:               copyPage.Title,
+		Slug:                copyPage.Slug,
+		Content:             &updatedContent,
+		PreserveFrontmatter: in.Draft != nil,
+		ExpectedVersion:     tree.VersionUnchecked,
 	}); err != nil {
-		cleanup()
-		_ = uc.assets.DeleteAllAssetsForPage(copyPage.PageNode)
 		return nil, err
 	}
 
 	// Re-fetch after content update so After reflects the final state.
-	copyPage, err = uc.tree.GetPage(copyPage.ID)
+	fresh, err := uc.tree.GetPage(copyPage.ID)
 	if err != nil {
 		return nil, err
 	}
 
+	complete = true
+	copyPage = fresh
 	uc.orchestrator.Run(pagesave.PageSaveEvent{
 		Operation: pagesave.PageOperationCreate,
 		UserID:    in.UserID,
@@ -116,4 +183,11 @@ func (uc *CopyPageUseCase) Execute(_ context.Context, in CopyPageInput) (*CopyPa
 	})
 
 	return &CopyPageOutput{Page: copyPage}, nil
+}
+
+func draftCopyError(err error) error {
+	if errors.Is(err, assets.ErrAssetNotFound) {
+		return sharederrors.NewLocalizedError(ErrCodePageInvalidRequest, "A draft attachment is missing or unavailable", "a draft attachment is missing or unavailable", err)
+	}
+	return sharederrors.NewLocalizedError(ErrCodePageInternalError, "Failed to copy attachments", "failed to copy attachments", err)
 }

@@ -75,14 +75,7 @@ func (mf *MarkdownFile) WriteToFile() error {
 
 // WriteToPath serializes to a destination when a page has just been renamed.
 func (mf *MarkdownFile) WriteToPath(filePath string) error {
-	var fmContent string
-	var err error
-	if mf.mapping == nil {
-		fmContent, err = BuildMarkdownWithFrontmatter(mf.fm, mf.content)
-	} else {
-		mf.syncManagedMapping()
-		fmContent, err = buildMarkdownFromMapping(mf.mapping, mf.content)
-	}
+	fmContent, err := mf.Render()
 	if err != nil {
 		return err
 	}
@@ -93,6 +86,15 @@ func (mf *MarkdownFile) WriteToPath(filePath string) error {
 	}
 
 	return shared.WriteFileAtomic(filePath, []byte(fmContent), mode)
+}
+
+// Render serializes the same YAML and body as WriteToPath, without touching disk.
+func (mf *MarkdownFile) Render() (string, error) {
+	if mf.mapping == nil {
+		return BuildMarkdownWithFrontmatter(mf.fm, mf.content)
+	}
+	mf.syncManagedMapping()
+	return buildMarkdownFromMapping(mf.mapping, mf.content)
 }
 
 // GetTitle resolves the effective title from leafwiki_title first, then from

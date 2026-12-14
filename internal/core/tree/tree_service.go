@@ -17,6 +17,7 @@ import (
 // We use this service to create pages, delete pages, update pages, etc.
 type TreeService struct {
 	storageDir   string
+	unreadable   int // skipped Markdown files in the currently loaded tree
 	tree         *PageNode
 	store        *NodeStore
 	log          *slog.Logger
@@ -77,13 +78,15 @@ func (t *TreeService) LoadTree() error {
 	}
 
 	if schema.Version == CurrentSchemaVersion {
-		reconstructed, err := t.store.ReconstructTreeFromFS()
+		var unreadable int
+		reconstructed, err := t.store.reconstructTreeFromFS(context.Background(), &unreadable)
 		if err != nil {
 			return err
 		}
 		if reconstructed == nil {
 			return errors.New(errNilTreeReconstructed)
 		}
+		t.unreadable = unreadable
 		t.tree = reconstructed
 		t.rebuildIndexesLocked()
 		return nil
@@ -118,7 +121,8 @@ func (t *TreeService) LoadTree() error {
 		return err
 	}
 
-	reconstructed, err := t.store.ReconstructTreeFromFS()
+	var unreadable int
+	reconstructed, err := t.store.reconstructTreeFromFS(context.Background(), &unreadable)
 	if err != nil {
 		return err
 	}
@@ -126,6 +130,7 @@ func (t *TreeService) LoadTree() error {
 		return errors.New(errNilTreeReconstructed)
 	}
 
+	t.unreadable = unreadable
 	t.tree = reconstructed
 	t.rebuildIndexesLocked()
 
@@ -173,7 +178,8 @@ func (t *TreeService) ReconstructTreeFromFSContext(ctx context.Context) error {
 		return err
 	}
 
-	newTree, err := t.store.ReconstructTreeFromFSContext(ctx)
+	var unreadable int
+	newTree, err := t.store.reconstructTreeFromFS(ctx, &unreadable)
 	if err != nil {
 		t.log.Error("Error reconstructing tree from filesystem", "error", err)
 		return err
@@ -197,7 +203,16 @@ func (t *TreeService) ReconstructTreeFromFSContext(ctx context.Context) error {
 		t.rebuildIndexesLocked()
 		return err
 	}
+	t.unreadable = unreadable
 	return nil
+}
+
+// UnreadablePages returns the number of documents skipped on the most
+// recent successful filesystem scan. No document names or paths are exposed.
+func (t *TreeService) UnreadablePages() int {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return t.unreadable
 }
 
 // ContentLock coordinates whole document operations (including assets,

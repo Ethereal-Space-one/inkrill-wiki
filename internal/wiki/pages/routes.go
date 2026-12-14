@@ -612,13 +612,40 @@ func (r *Routes) handleConvert(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+type CopyDraftRequest struct {
+	Version            string                  `json:"version" binding:"required"`
+	Content            *string                 `json:"content" binding:"required"`
+	Tags               []string                `json:"tags,omitempty"`
+	FrontmatterChanges []dto.FrontmatterChange `json:"frontmatterChanges,omitempty"`
+}
+
+type CopyPageRequest struct {
+	ParentID *string           `json:"targetParentId"`
+	Title    string            `json:"title" binding:"required"`
+	Slug     string            `json:"slug" binding:"required"`
+	Draft    *CopyDraftRequest `json:"draft,omitempty"`
+}
+
+// handleCopy copies a page and its assets, optionally saving a local draft.
+//
+//	@Summary	Copy a page or save a draft as a new page
+//	@Description	For a draft, supply the reviewed source version, the local body, and optional tags and typed property changes. Only the new page is written. Omitting draft keeps the ordinary copy behavior.
+//	@Tags		pages
+//	@Accept		json
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id path string true "Source page ID"
+//	@Param		request body pages.CopyPageRequest true "Destination and optional local edits"
+//	@Success	201 {object} dto.Page
+//	@Failure	400 {object} object "Invalid request or field validation errors"
+//	@Failure	401 {object} dto.LegacyError
+//	@Failure	403 {object} dto.LegacyError
+//	@Failure	404 {object} pages.PageErrorResponse
+//	@Failure	409 {object} pages.PageErrorResponse "Source changed since review"
+//	@Router		/pages/copy/{id} [post]
 func (r *Routes) handleCopy(c *gin.Context) {
 	sourceID := strings.TrimSpace(c.Param("id"))
-	var req struct {
-		ParentID *string `json:"targetParentId"`
-		Title    string  `json:"title" binding:"required"`
-		Slug     string  `json:"slug" binding:"required"`
-	}
+	var req CopyPageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondWithPageStatusError(c, http.StatusBadRequest, ErrCodePageInvalidRequest, errInvalidRequestUserMsg, errInvalidRequestLogMsg)
 		return
@@ -627,7 +654,22 @@ func (r *Routes) handleCopy(c *gin.Context) {
 	if user == nil {
 		return
 	}
+	var draft *CopyDraft
+	if d := req.Draft; d != nil {
+		if err := validatePageMetadataInput(d.Tags, nil); err != nil {
+			respondWithPageError(c, err)
+			return
+		}
+		draft = &CopyDraft{Version: d.Version, Content: *d.Content}
+		if d.Tags != nil {
+			draft.Tags = normalizeTagInputs(d.Tags)
+		}
+		for _, change := range d.FrontmatterChanges {
+			draft.FrontmatterChanges = append(draft.FrontmatterChanges, markdown.FrontmatterChange(change))
+		}
+	}
 	out, err := r.copyPage.Execute(c.Request.Context(), CopyPageInput{
+		Draft:  draft,
 		UserID: user.ID, SourcePageID: sourceID, TargetParentID: req.ParentID,
 		Title: req.Title, Slug: req.Slug,
 	})
