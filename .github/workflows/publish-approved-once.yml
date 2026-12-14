@@ -1,0 +1,60 @@
+name: Publish one independently checked release
+on:
+  push:
+    branches: ["ops/publish-inkrill-021-9a794e1"]
+    paths: [".github/workflows/publish-approved-once.yml"]
+permissions: {}
+concurrency:
+  group: publish-vetted-release-479201125
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Ethereal-Space-one/inkrill-wiki' && github.ref == 'refs/heads/ops/publish-inkrill-021-9a794e1' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Check the staged payload and publish only the exact approved release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 -I -u - <<'PY'
+          import base64, json, subprocess, time, os
+          p = json.loads("{\"repo\":\"Ethereal-Space-one/inkrill-wiki\",\"sha\":\"9a794e13567786757d7792be832fabcbb9dfa8d1\",\"tree\":\"2e075637b4639c227bcf879a9bcb8e6de96a5111\",\"originalBranch\":\"draft/next-release-p1-20261212\",\"publishBranch\":\"ops/publish-inkrill-021-9a794e1\",\"releaseId\":479201125,\"version\":\"v0.2.1\",\"title\":\"InkRill v0.2.1 · 历史与备份恢复修复\",\"notesPath\":\"docs/release/v0.2.1.md\",\"pre\":false,\"stagingRun\":49193624315,\"files\":{\"BUILD.txt\":\"sha256:827acf8c5b3c1c8c27f24db5b2059a1c92890b30024ec800fdc5e908eb2763d3\",\"inkrill-v0.2.1-darwin-amd64.tar.gz\":\"sha256:e55d76724fafb18d51972dc583873355ac1379d3ef396eb15b0c47c863e18223\",\"inkrill-v0.2.1-darwin-arm64.tar.gz\":\"sha256:732b8d78496fee7395f893bff74690edd99eb2a2cc3db355a6781329571004a8\",\"inkrill-v0.2.1-linux-386\":\"sha256:3309e8f8a7b0ef5e99d79b8b843922fa5f48db6f2289a26984dc30ef9d2f0732\",\"inkrill-v0.2.1-linux-386.sha256\":\"sha256:0afa0748cb717b77d8f5ed3cca433f0bc1c131ee5bb9a95b685cf053ae4b1f19\",\"inkrill-v0.2.1-linux-386.tar.gz\":\"sha256:e39d292aaa4cfc4e29d7c97e5347f1a82db6eeac890761c8b3438d49b0f65537\",\"inkrill-v0.2.1-linux-amd64\":\"sha256:2990b2c5b31f1c9be416363861faee2151af93ab8537bc386c7e5c2357047679\",\"inkrill-v0.2.1-linux-amd64.sha256\":\"sha256:14275b18d116e895d09121492f4d10c9a0229011a8b2a7b012256676df7092c5\",\"inkrill-v0.2.1-linux-amd64.tar.gz\":\"sha256:5ee2e128944b87a031516b0f2aa586ae57fc59bd3ba3358dd896e7895f270fa2\",\"inkrill-v0.2.1-linux-arm64\":\"sha256:e59ce9d8476e7870a6a3ae43afaeecb6628cee3f1e3e900e69837a1fa3348176\",\"inkrill-v0.2.1-linux-arm64.sha256\":\"sha256:5bd6ab9e3952df52dcd490db703eb5b6811621df912690247d473411a2e81a4f\",\"inkrill-v0.2.1-linux-arm64.tar.gz\":\"sha256:723e332bc2060d2051372d44f402d6e8b8dba0c551fba3ef2d4ef2a19b004fc7\",\"inkrill-v0.2.1-windows-amd64.zip\":\"sha256:2664bf789592248d8befea9b774fa187d3572476bd95f5cc51e0229a8e8a42e4\",\"install.sh\":\"sha256:ff06c93e64d40612f0fb4bcd4f36f15cfd04b7981d52f87eefed414f3b5be3af\",\"LICENSE\":\"sha256:782ab724cb38d2c97997712aacaea6cddde915fd2a0c1893e9f2c2971250cabf\",\"NOTICE\":\"sha256:361705543f25d983d0e55ced5355c80d93e97794a1a28d90ed858e9fbe112f18\",\"SHA256SUMS\":\"sha256:c1f7f84302af1f0380e530a0169eeff02e576370ccae2f7ebe4dc80dc5056ab5\",\"THIRD_PARTY_NOTICES.txt\":\"sha256:1771c41eeb37b83dd6051dfdd469bb89a1aaa6ff02355a893c51f567f0e649c7\",\"update.sh\":\"sha256:24b88e20f76c595d88ad7aa84a063c7c1442dae2e2b1f74df5c76855f5e7521e\"}}")
+          def require(ok, reason):
+              if not ok: raise SystemExit("STOP: "+reason)
+          def api(path, payload=None):
+              cmd=['gh','api',path]
+              if payload is not None: cmd+=['--method','PATCH','--input','-']
+              return json.loads(subprocess.check_output(cmd,input=None if payload is None else json.dumps(payload).encode()))
+          repo='repos/'+p['repo']
+          ep=f"{repo}/releases/{p['releaseId']}"
+          require(os.environ.get('GITHUB_REPOSITORY')==p['repo'] and os.environ.get('GITHUB_REF')=='refs/heads/'+p['publishBranch'],'workflow scope')
+          source=api(repo+'/git/ref/heads/'+p['originalBranch'])
+          require(source['object']['sha']==p['sha'],'source branch moved')
+          run=api(f"{repo}/actions/runs/{p['stagingRun']}")
+          require(run['status']=='completed' and run['conclusion']=='success','asset staging did not pass')
+          draft=api(ep)
+          require(draft['id']==p['releaseId'] and draft['draft'] and draft['published_at'] is None and draft['tag_name']==p['version'] and draft['target_commitish']==p['originalBranch'] and draft['prerelease']==p['pre'],'different draft')
+          verified={a['name']:a['digest'] for a in draft['assets'] if a['state']=='uploaded' and a['size']>0}
+          require(verified==p['files'] and len(verified)==len(draft['assets']),'draft assets changed')
+          tag=repo+'/git/ref/tags/'+p['version']
+          old=subprocess.run(['gh','api',tag],capture_output=True,text=True)
+          require(old.returncode!=0 and 'HTTP 404' in old.stderr,'tag already exists or look-up failed')
+          note=api(repo+'/contents/'+p['notesPath']+'?ref='+p['sha'])
+          require(note['path']==p['notesPath'] and note['encoding']=='base64','pinned notes unavailable')
+          comments=base64.b64decode(note['content']).decode('utf-8').strip()
+          require(len(comments)>200 and p['version'].lstrip('v') in comments,'release notes mismatch')
+          comments += "\n\n[发布附件验收](https://github.com/"+p['repo']+"/actions/runs/"+str(p['stagingRun'])+")"
+          obj=api(ep,{'tag_name':p['version'],'target_commitish':p['sha'],'name':p['title'],'body':comments,'draft':False,'prerelease':p['pre'],'make_latest':'false' if p['pre'] else 'true'})
+          require(obj['id']==p['releaseId'] and obj['draft'] is False and obj['prerelease']==p['pre'] and obj['tag_name']==p['version'] and obj['published_at'] is not None,'published state not confirmed; read current state before doing anything else')
+          resolved=api(tag)['object']
+          if resolved['type']=='tag':
+              resolved=api(repo+'/git/tags/'+resolved['sha'])['object']
+          require(resolved['sha']==p['sha'],'tag readback mismatch')
+          require({a['name']:a['digest'] for a in obj['assets']}==p['files'],'post-publication inventory mismatch')
+          print('Published',obj['html_url'],p['sha'],len(verified),'verified assets')
+          PY
