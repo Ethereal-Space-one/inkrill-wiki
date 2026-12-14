@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"time"
 
 	"github.com/urfave/cli/v3"
@@ -20,6 +21,7 @@ type frontendOptions struct {
 	enableShareLinks        bool
 	maxRevisionHistory      int
 	revisionCoalesceWindow  time.Duration
+	trashRetentionDays      int
 }
 
 // Flags declares them. Adding an option here is the whole change: the flag,
@@ -121,6 +123,21 @@ func (o *frontendOptions) Flags() []cli.Flag {
 			Usage:       "coalesce rapid successive saves by the same author (e.g. 5m); 0 = disabled",
 			Sources:     envVars("LEAFWIKI_REVISION_COALESCE_WINDOW"),
 			DefaultText: "0",
+		},
+		&cli.IntFlag{
+			Name:        "trash-retention-days",
+			Destination: &o.trashRetentionDays,
+			Category:    catRevisions,
+			Usage:       "days to retain items in trash (1–36500, 0 disables automatic purging)",
+			Sources:     envVars("LEAFWIKI_TRASH_RETENTION_DAYS"),
+			Config:      cli.IntegerConfig{Base: 10},
+			Validator: func(days int) error {
+				if days < 0 || days > 36500 {
+					return errors.New("--trash-retention-days must be between 0 and 36500")
+				}
+				return nil
+			},
+			ValidateDefaults: true,
 		},
 	}
 }

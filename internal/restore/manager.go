@@ -396,10 +396,15 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 		return
 	}
 
-	sw.CommitAll()
-	if m.cfg.ResetRevisionCaches != nil {
-		m.cfg.ResetRevisionCaches()
+	// Rebuild the live tree before releasing either lock. Starting only an
+	// asynchronous resync leaves a window for edits against pre-swap IDs.
+	if m.cfg.ReloadContent != nil {
+		if err := m.cfg.ReloadContent(); err != nil {
+			m.rollbackOrIntervene(sw, fmt.Errorf("failed to reload restored content: %w", err), resumeSessions)
+			return
+		}
 	}
+	sw.CommitAll()
 	resumeSessions()
 	m.cfg.WriteGate.Disengage()
 	if m.cfg.TriggerResync != nil {

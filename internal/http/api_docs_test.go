@@ -611,6 +611,80 @@ func TestAPIDocs_Links_DescribeOperations(t *testing.T) {
 	})
 }
 
+func TestAPIDocs_DeletionAndRevisionRestoreRequireConfirmation(t *testing.T) {
+	doc := readAPIDocument(t, "swagger.json")
+	pageID := map[string]queryParam{"id": {"string", true}}
+
+	preview := apiAuthGroupGET("/pages/{id}/delete-preview", "pages")
+	preview.pathParams = pageID
+	preview.absent = nil
+	preview.refs["403"], preview.refs["404"] = "LegacyError", "PageErrorResponse"
+	preview.okRef = "pages.DeletePreviewResponse"
+	preview.okProps = map[string]string{"token": "string", "pages": "integer", "assets": "integer", "backlinks": "array"}
+
+	remove := apiAuthGroupWrite("delete", "/pages/{id}", "pages")
+	remove.pathParams = pageID
+	remove.query = map[string]queryParam{
+		"version": {"string", true}, "recursive": {"boolean", false}, "subtreeToken": {"string", false},
+	}
+	remove.okRef = "pages.DeletePageResponse"
+	remove.okProps = map[string]string{"message": "string"}
+	remove.refs["400"], remove.refs["404"], remove.refs["409"] = "PageErrorResponse", "PageErrorResponse", "PageErrorResponse"
+
+	restore := apiAuthGroupWrite("post", "/pages/{id}/revisions/{revisionId}/restore", "revisions")
+	restore.pathParams = map[string]queryParam{"id": {"string", true}, "revisionId": {"string", true}}
+	restore.bodyRef = "revisions.RestoreRevisionRequest"
+	restore.consumes = []string{"application/json"}
+	restore.okRef = "dto.Page"
+	restore.okProps = map[string]string{
+		"children": "array", "content": "string", "frontmatterFields": "array", "id": "string",
+		"kind": "string", "metadata": "", "path": "string", "pinned": "boolean", "position": "integer",
+		"properties": "object", "slug": "string", "tags": "array", "title": "string", "version": "string",
+	}
+	restore.refs["400"], restore.refs["404"], restore.refs["409"] = "ErrorResponse", "ErrorResponse", "ErrorResponse"
+	assertProperties(t, docObject(t, doc, "definitions", restore.bodyRef), map[string]string{
+		"version": "string", "latestRevisionId": "string", "assetManifestHash": "string",
+	})
+
+	for _, spec := range []opSpec{preview, remove, restore} {
+		t.Run(spec.path, func(t *testing.T) { assertOperation(t, doc, spec) })
+	}
+}
+
+func TestAPIDocs_TrashRequiresAdminSessionAndExplicitPurge(t *testing.T) {
+	doc := readAPIDocument(t, "swagger.json")
+	for _, route := range []struct{ path, method string }{
+		{"/trash", "get"},
+		{"/trash/{id}/restore", "post"},
+		{"/trash/{id}", "delete"},
+	} {
+		op := docObject(t, doc, "paths", route.path, route.method)
+		if op["security"] != nil || !strings.Contains(docString(op, "description"), "administrator session") {
+			t.Errorf("%s %s must describe administrator session access without BearerAuth", route.method, route.path)
+		}
+		if name, _ := resolveDefinition(t, doc, docObject(t, op, "responses", "403", "schema")); name != "dto.LegacyError" {
+			t.Errorf("unexpected %s 403 response model: %s", route.path, name)
+		}
+	}
+	purge := docObject(t, doc, "paths", "/trash/{id}", "delete")
+	if docObject(t, purge, "responses", "204")["schema"] != nil {
+		t.Error("successful trash purge must return no payload")
+	}
+	params, _ := purge["parameters"].([]any)
+	for _, raw := range params {
+		param := raw.(map[string]any)
+		if param["in"] == "body" && param["required"] == true {
+			name, model := resolveDefinition(t, doc, docObject(t, param, "schema"))
+			if name != "pages.TrashPurgeRequest" {
+				t.Fatalf("unexpected confirmation request: %s", name)
+			}
+			assertProperties(t, model, map[string]string{"confirmId": "string"})
+			return
+		}
+	}
+	t.Fatal("permanent deletion must require a confirmation body")
+}
+
 func TestAPIDocs_Revisions_DescribeReadOperations(t *testing.T) {
 	revisionProps := map[string]string{
 		"id": "string", "pageId": "string", "parentId": "string", "type": "string", "authorId": "string", "author": "",
@@ -814,12 +888,20 @@ var documentedModels = map[string]reflect.Type{
 	"dto.TaggedPage":                       reflect.TypeFor[dto.TaggedPage](),
 	"dto.UserLabel":                        reflect.TypeFor[dto.UserLabel](),
 	"health.HealthResponse":                reflect.TypeFor[health.HealthResponse](),
+	"pages.DeletePageResponse":             reflect.TypeFor[pages.DeletePageResponse](),
+	"pages.DeletePreviewResponse":          reflect.TypeFor[pages.DeletePreviewResponse](),
 	"pages.PageErrorDetail":                reflect.TypeFor[pages.PageErrorDetail](),
 	"pages.PageErrorResponse":              reflect.TypeFor[pages.PageErrorResponse](),
+	"pages.TrashItem":                      reflect.TypeFor[pages.TrashItem](),
+	"pages.TrashListResponse":              reflect.TypeFor[pages.TrashListResponse](),
+	"pages.TrashPurgeRequest":              reflect.TypeFor[pages.TrashPurgeRequest](),
+	"pages.TrashRestoreRequest":            reflect.TypeFor[pages.TrashRestoreRequest](),
+	"pages.TrashRestoreResponse":           reflect.TypeFor[pages.TrashRestoreResponse](),
 	"pages.UpdatePageRequest":              reflect.TypeFor[pages.UpdatePageRequest](),
 	"revisions.FrontmatterChange":          reflect.TypeFor[revisions.FrontmatterChange](),
 	"revisions.FrontmatterDiff":            reflect.TypeFor[revisions.FrontmatterDiff](),
 	"revisions.FrontmatterValue":           reflect.TypeFor[revisions.FrontmatterValue](),
+	"revisions.RestoreRevisionRequest":     reflect.TypeFor[revisions.RestoreRevisionRequest](),
 	"revisions.RevisionAssetDeltaResponse": reflect.TypeFor[revisions.RevisionAssetDeltaResponse](),
 	"revisions.RevisionAssetResponse":      reflect.TypeFor[revisions.RevisionAssetResponse](),
 	"revisions.RevisionComparisonResponse": reflect.TypeFor[revisions.RevisionComparisonResponse](),

@@ -1,6 +1,5 @@
 import BaseDialog from '@/components/BaseDialog'
 import { Checkbox } from '@/components/ui/checkbox'
-import { fetchLinkStatus, type Backlink } from '@/lib/api/links'
 import { asApiLocalizedError } from '@/lib/api/errors'
 import {
   deletePage,
@@ -30,7 +29,7 @@ export function DeletePageDialog({
   redirectTo,
 }: DeletePageDialogProps) {
   const { t } = useTranslation('page')
-  const enableLinkRefactor = useConfigStore((s) => s.enableLinkRefactor)
+  const authDisabled = useConfigStore((s) => s.authDisabled)
   const navigate = useNavigate()
   const reloadTree = useTreeStore((s) => s.reloadTree)
   const page = useTreeStore((s) => s.getPageById(pageId))
@@ -38,9 +37,6 @@ export function DeletePageDialog({
   const [loading, setLoading] = useState(false)
   const [deleteRecursive, setDeleteRecursive] = useState(false)
   const [pageModifiedWarning, setPageModifiedWarning] = useState(false)
-  const [backlinksLoading, setBacklinksLoading] = useState(false)
-  const [backlinksError, setBacklinksError] = useState<string | null>(null)
-  const [backlinks, setBacklinks] = useState<Backlink[]>([])
   const [, setFieldErrors] = useState<Record<string, string>>({})
 
   const [preview, setPreview] = useState<
@@ -67,45 +63,7 @@ export function DeletePageDialog({
     }
   }, [pageId, generation])
 
-  useEffect(() => {
-    if (!enableLinkRefactor) {
-      setBacklinksLoading(false)
-      setBacklinksError(null)
-      setBacklinks([])
-      return
-    }
-
-    let cancelled = false
-
-    const loadBacklinks = async () => {
-      setBacklinksLoading(true)
-      setBacklinksError(null)
-
-      try {
-        const status = await fetchLinkStatus(pageId)
-        if (cancelled) return
-        setBacklinks(status.backlinks ?? [])
-      } catch (err) {
-        if (cancelled) return
-        const message =
-          err instanceof Error
-            ? err.message
-            : t('deleteDialog.loadReferencesErrorFallback')
-        setBacklinksError(message)
-        setBacklinks([])
-      } finally {
-        if (!cancelled) {
-          setBacklinksLoading(false)
-        }
-      }
-    }
-
-    void loadBacklinks()
-
-    return () => {
-      cancelled = true
-    }
-  }, [enableLinkRefactor, pageId, t, generation])
+  const backlinks = ready ? preview.backlinks : []
 
   if (!page) return null
   const hasChildren = ready
@@ -192,6 +150,11 @@ export function DeletePageDialog({
       ]}
     >
       <div className="space-y-3">
+        {authDisabled && (
+          <p className="text-muted-foreground text-sm">
+            {t('deleteDialog.authRequired')}
+          </p>
+        )}
         {pageModifiedWarning && (
           <div
             className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
@@ -204,22 +167,8 @@ export function DeletePageDialog({
             <p className="mt-1">{t('deleteDialog.modifiedWarningBody')}</p>
           </div>
         )}
-        {enableLinkRefactor &&
-          (backlinksLoading ? (
-            <p
-              className="text-muted-foreground text-sm"
-              data-testid="delete-page-dialog-backlinks-loading"
-            >
-              {t('deleteDialog.backlinksLoading')}
-            </p>
-          ) : backlinksError ? (
-            <div
-              className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-              data-testid="delete-page-dialog-backlinks-error"
-            >
-              {t('deleteDialog.backlinksError')}
-            </div>
-          ) : backlinks.length > 0 ? (
+        {ready &&
+          (backlinks.length > 0 ? (
             <div
               className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
               data-testid="delete-page-dialog-backlinks-warning"

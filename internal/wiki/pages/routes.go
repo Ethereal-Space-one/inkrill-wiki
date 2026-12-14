@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,57 +24,62 @@ const (
 
 // Routes is the RouteRegistrar for the pages domain.
 type Routes struct {
-	treeService     *tree.TreeService
-	createPage      *CreatePageUseCase
-	updatePage      *UpdatePageUseCase
-	deletePage      *DeletePageUseCase
-	movePage        *MovePageUseCase
-	convertPage     *ConvertPageUseCase
-	copyPage        *CopyPageUseCase
-	queries         *PageQueries
-	pageViewByID    *GetPageViewByIDUseCase
-	pageViewByPath  *GetPageViewByPathUseCase
-	sortPages       *SortPagesUseCase
-	ensurePath      *EnsurePathUseCase
-	suggestSlug     *SuggestSlugUseCase
-	previewRefactor *PreviewPageRefactorUseCase
-	applyRefactor   *ApplyPageRefactorUseCase
-	pinPage         *PinPageUseCase
-	addFavorite     *AddFavoriteUseCase
-	removeFavorite  *RemoveFavoriteUseCase
-	listFavorites   *ListFavoritesUseCase
-	userResolver    *coreauth.UserResolver
-	authService     *coreauth.AuthService
+	trashRetentionDays int
+	revokeShares       func(context.Context, []string) error
+	treeService        *tree.TreeService
+	createPage         *CreatePageUseCase
+	updatePage         *UpdatePageUseCase
+	deletePage         *DeletePageUseCase
+	movePage           *MovePageUseCase
+	convertPage        *ConvertPageUseCase
+	copyPage           *CopyPageUseCase
+	queries            *PageQueries
+	pageViewByID       *GetPageViewByIDUseCase
+	pageViewByPath     *GetPageViewByPathUseCase
+	sortPages          *SortPagesUseCase
+	ensurePath         *EnsurePathUseCase
+	suggestSlug        *SuggestSlugUseCase
+	previewRefactor    *PreviewPageRefactorUseCase
+	applyRefactor      *ApplyPageRefactorUseCase
+	pinPage            *PinPageUseCase
+	addFavorite        *AddFavoriteUseCase
+	removeFavorite     *RemoveFavoriteUseCase
+	listFavorites      *ListFavoritesUseCase
+	userResolver       *coreauth.UserResolver
+	authService        *coreauth.AuthService
 }
 
 // RoutesConfig holds the dependencies required to build a Routes instance.
 type RoutesConfig struct {
-	TreeService     *tree.TreeService
-	CreatePage      *CreatePageUseCase
-	UpdatePage      *UpdatePageUseCase
-	DeletePage      *DeletePageUseCase
-	MovePage        *MovePageUseCase
-	ConvertPage     *ConvertPageUseCase
-	CopyPage        *CopyPageUseCase
-	Queries         *PageQueries
-	PageViewByID    *GetPageViewByIDUseCase
-	PageViewByPath  *GetPageViewByPathUseCase
-	SortPages       *SortPagesUseCase
-	EnsurePath      *EnsurePathUseCase
-	SuggestSlug     *SuggestSlugUseCase
-	PreviewRefactor *PreviewPageRefactorUseCase
-	ApplyRefactor   *ApplyPageRefactorUseCase
-	PinPage         *PinPageUseCase
-	AddFavorite     *AddFavoriteUseCase
-	RemoveFavorite  *RemoveFavoriteUseCase
-	ListFavorites   *ListFavoritesUseCase
-	UserResolver    *coreauth.UserResolver
-	AuthService     *coreauth.AuthService
+	TrashRetentionDays int
+	RevokeShares       func(context.Context, []string) error
+	TreeService        *tree.TreeService
+	CreatePage         *CreatePageUseCase
+	UpdatePage         *UpdatePageUseCase
+	DeletePage         *DeletePageUseCase
+	MovePage           *MovePageUseCase
+	ConvertPage        *ConvertPageUseCase
+	CopyPage           *CopyPageUseCase
+	Queries            *PageQueries
+	PageViewByID       *GetPageViewByIDUseCase
+	PageViewByPath     *GetPageViewByPathUseCase
+	SortPages          *SortPagesUseCase
+	EnsurePath         *EnsurePathUseCase
+	SuggestSlug        *SuggestSlugUseCase
+	PreviewRefactor    *PreviewPageRefactorUseCase
+	ApplyRefactor      *ApplyPageRefactorUseCase
+	PinPage            *PinPageUseCase
+	AddFavorite        *AddFavoriteUseCase
+	RemoveFavorite     *RemoveFavoriteUseCase
+	ListFavorites      *ListFavoritesUseCase
+	UserResolver       *coreauth.UserResolver
+	AuthService        *coreauth.AuthService
 }
 
 // NewRoutes constructs the pages RouteRegistrar.
 func NewRoutes(cfg RoutesConfig) *Routes {
 	return &Routes{
+		trashRetentionDays: cfg.TrashRetentionDays, revokeShares: cfg.RevokeShares,
 		treeService:     cfg.TreeService,
 		createPage:      cfg.CreatePage,
 		updatePage:      cfg.UpdatePage,
@@ -115,6 +121,10 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 	// Everything below needs a real authenticated user regardless of public
 	// mode (writes, editor-gated reads, per-user favorites).
 	authGroup := ctx.APIAuthGroup(r.authService)
+	trash := authGroup.Group("/trash", authmw.RequireAdmin(opts.AuthDisabled), authmw.RequireCookieSession())
+	trash.GET("", r.handleListTrash)
+	trash.POST("/:id/restore", r.handleRestoreTrash)
+	trash.DELETE("/:id", r.handlePurgeTrash)
 
 	authGroup.GET("/pages/slug-suggestion", authmw.RequireEditorOrAdmin(), r.handleSuggestSlug)
 	authGroup.POST("/pages", authmw.RequireEditorOrAdmin(), r.handleCreate)
@@ -357,6 +367,37 @@ func (r *Routes) handleUpdate(c *gin.Context) {
 	r.respondPage(c, http.StatusOK, out.Page)
 }
 
+// DeletePreviewResponse describes the pages and assets included in a deletion.
+type DeletePreviewResponse struct {
+	Token     string         `json:"token"`
+	Pages     int            `json:"pages"`
+	Assets    int            `json:"assets"`
+	Backlinks []dto.Backlink `json:"backlinks"`
+}
+
+// DeletePageResponse acknowledges a successful page deletion.
+type DeletePageResponse struct {
+	Message string `json:"message"`
+}
+
+// handleDeletePreview handles GET /api/pages/{id}/delete-preview.
+//
+//	@Summary	Preview a page or subtree deletion
+//	@Description	Returns the number of affected pages (including the selected page), attachment count and an opaque token covering the page tree, stored documents and attachments. Backlinks list each referring page outside the selection once, with one matching target ID. Show the counts and references when asking for confirmation. Use the token as subtreeToken in DELETE /pages/{id}. This response is never cached.
+//	@Description	Requires an editor or administrator with a session cookie, API key or trusted proxy identity. Public access does not open it.
+//	@Tags		pages
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id path string true "Page ID"
+//	@Success	200 {object} pages.DeletePreviewResponse
+//	@Failure	400 {object} pages.PageErrorResponse "Invalid deletion scope"
+//	@Failure	401 {object} dto.LegacyError "Authentication failed"
+//	@Failure	403 {object} dto.LegacyError "Editor or administrator role required"
+//	@Failure	404 {object} pages.PageErrorResponse "Unknown page or root page"
+//	@Failure	429 {object} dto.LegacyError "API-key attempts throttled"
+//	@Failure	500 {object} object "Preview failed (PageErrorResponse) or authentication middleware failed (LegacyError)"
+//	@Failure	503 {object} dto.LegacyError "API-key store unavailable during a live restore"
+//	@Router		/pages/{id}/delete-preview [get]
 func (r *Routes) handleDeletePreview(c *gin.Context) {
 	preview, err := r.deletePage.Preview(strings.TrimSpace(c.Param("id")))
 	if err != nil {
@@ -367,6 +408,28 @@ func (r *Routes) handleDeletePreview(c *gin.Context) {
 	c.JSON(http.StatusOK, preview)
 }
 
+// handleDelete handles DELETE /api/pages/{id}.
+//
+//	@Summary	Move a page or subtree to the trash
+//	@Description	Use the page version and the token from GET /pages/{id}/delete-preview that the user reviewed. A page with children requires recursive=true and a subtreeToken. A token supplied for a single page is also checked. After a conflict, reload the page and deletion preview and ask again before retrying.
+//	@Description	Requires an editor or administrator. Public access does not open it. Cookie sessions require a matching X-CSRF-Token header.
+//	@Tags		pages
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id path string true "Page ID"
+//	@Param		version query string true "Current page version"
+//	@Param		recursive query boolean false "Include descendants" default(false)
+//	@Param		subtreeToken query string false "Preview token, required for recursive deletion"
+//	@Success	200 {object} pages.DeletePageResponse
+//	@Failure	400 {object} pages.PageErrorResponse "Invalid scope, nonrecursive deletion with children, or missing version or required token"
+//	@Failure	401 {object} dto.LegacyError "Authentication failed"
+//	@Failure	403 {object} dto.LegacyError "Insufficient role or missing or invalid CSRF token"
+//	@Failure	404 {object} pages.PageErrorResponse "Unknown page"
+//	@Failure	409 {object} pages.PageErrorResponse "The page version or subtree token has changed (page_version_conflict)"
+//	@Failure	429 {object} dto.LegacyError "API-key attempts throttled"
+//	@Failure	500 {object} object "Deletion failed (PageErrorResponse) or authentication middleware failed (LegacyError)"
+//	@Failure	503 {object} object "Writes blocked during a live restore (ErrorResponse) or API-key store unavailable (LegacyError)"
+//	@Router		/pages/{id} [delete]
 func (r *Routes) handleDelete(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
 	recursive := c.DefaultQuery("recursive", "false") == "true"
@@ -381,7 +444,7 @@ func (r *Routes) handleDelete(c *gin.Context) {
 		respondWithPageError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "Page deleted"})
+	c.JSON(http.StatusOK, DeletePageResponse{Message: "Page deleted"})
 }
 
 func (r *Routes) handleMove(c *gin.Context) {

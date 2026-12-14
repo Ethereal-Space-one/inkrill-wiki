@@ -195,7 +195,7 @@ func TestHistorySnapshotLiveRestoreByIDAndUpload(t *testing.T) {
 			var lock sync.Mutex
 			gate := NewWriteGate()
 			calls := 0
-			mgr := NewManager(Config{SnapshotManager: snap, DataDir: live, WriteGate: gate, ContentLock: &lock, ResetRevisionCaches: func() {
+			mgr := NewManager(Config{SnapshotManager: snap, DataDir: live, WriteGate: gate, ContentLock: &lock, ReloadContent: func() error {
 				calls++
 				if !gate.Engaged() {
 					t.Error("write gate released before caches cleared")
@@ -204,6 +204,7 @@ func TestHistorySnapshotLiveRestoreByIDAndUpload(t *testing.T) {
 					lock.Unlock()
 					t.Error("content lock released before caches cleared")
 				}
+				return nil
 			}})
 			var triggerErr error
 			if mode == "saved" {
@@ -243,7 +244,7 @@ func TestHistorySnapshotRollbackRestoresExistingHistory(t *testing.T) {
 	for _, dir := range paths {
 		test_utils.WriteFile(t, f.dataDir, filepath.Join(dir, "live"), "original")
 	}
-	f.manager.cfg.ResetRevisionCaches = func() { t.Error("cache reset on rollback") }
+	f.manager.cfg.ReloadContent = func() error { t.Error("reload called after failed config swap"); return nil }
 	if err := f.manager.TriggerRestore(f.snapshotID); err != nil {
 		t.Fatal(err)
 	}
@@ -255,5 +256,25 @@ func TestHistorySnapshotRollbackRestoresExistingHistory(t *testing.T) {
 		if b, err := os.ReadFile(filepath.Join(f.dataDir, dir, "live")); err != nil || string(b) != "original" {
 			t.Errorf("lost %s: %v", dir, err)
 		}
+	}
+}
+
+func TestLiveRestoreTreeFailureRollsBackBeforeWritesResume(t *testing.T) {
+	f := newManagerFixture(t, "v1")
+	f.manager.cfg.ReloadContent = func() error {
+		if !f.manager.cfg.WriteGate.Engaged() {
+			t.Error("writes allowed during tree reload")
+		}
+		return os.ErrInvalid
+	}
+	if err := f.manager.TriggerRestore(f.snapshotID); err != nil {
+		t.Fatal(err)
+	}
+	f.manager.Wait()
+	if status := f.manager.Status(); !strings.Contains(status.Error, "reload restored content") || status.NeedsIntervention || f.manager.cfg.WriteGate.Engaged() || f.resyncCalls != 0 {
+		t.Fatalf("unexpected rollback status %+v", status)
+	}
+	if b, err := os.ReadFile(filepath.Join(f.dataDir, "root", "live-page.md")); err != nil || !strings.Contains(string(b), "Live content before restore") {
+		t.Fatalf("previous content missing: %q %v", b, err)
 	}
 }

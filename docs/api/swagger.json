@@ -253,6 +253,106 @@
                         }
                     }
                 }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Use the page version and the token from GET /pages/{id}/delete-preview that the user reviewed. A page with children requires recursive=true and a subtreeToken. A token supplied for a single page is also checked. After a conflict, reload the page and deletion preview and ask again before retrying.\nRequires an editor or administrator. Public access does not open it. Cookie sessions require a matching X-CSRF-Token header.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Move a page or subtree to the trash",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Current page version",
+                        "name": "version",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Include descendants",
+                        "name": "recursive",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Preview token, required for recursive deletion",
+                        "name": "subtreeToken",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.DeletePageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid scope, nonrecursive deletion with children, or missing version or required token",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient role or missing or invalid CSRF token",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown page",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "The page version or subtree token has changed (page_version_conflict)",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Deletion failed (PageErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Writes blocked during a live restore (ErrorResponse) or API-key store unavailable (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
             }
         },
         "/pages/{id}/assets": {
@@ -581,6 +681,82 @@
                         "description": "Writes are blocked while a live restore runs (an ErrorResponse), or the API-key store is unavailable during one (a LegacyError, when API-key management is enabled). Swagger 2.0 cannot express this alternative, so the schema is a broad object.",
                         "schema": {
                             "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/{id}/delete-preview": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the number of affected pages (including the selected page), attachment count and an opaque token covering the page tree, stored documents and attachments. Backlinks list each referring page outside the selection once, with one matching target ID. Show the counts and references when asking for confirmation. Use the token as subtreeToken in DELETE /pages/{id}. This response is never cached.\nRequires an editor or administrator with a session cookie, API key or trusted proxy identity. Public access does not open it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Preview a page or subtree deletion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.DeletePreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid deletion scope",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Editor or administrator role required",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown page or root page",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Preview failed (PageErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "API-key store unavailable during a live restore",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
                         }
                     }
                 }
@@ -1039,6 +1215,107 @@
                         "description": "API-key store unavailable during a live restore (when API-key management is enabled)",
                         "schema": {
                             "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/{id}/revisions/{revisionId}/restore": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Submit the live page version and the latest revision ID and asset manifest hash captured when reviewing the changes. All three fields are required, including explicit empty strings for a legacy version or manifest. The path identifies the historical revision to restore. On conflict, reload the page and compare again before requesting fresh confirmation.\nRequires --enable-revision and an editor or administrator. Public access does not open it. Cookie sessions require a matching X-CSRF-Token header.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "revisions"
+                ],
+                "summary": "Restore a historical page and its attachments",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Historical revision ID",
+                        "name": "revisionId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Current state observed during review",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/revisions.RestoreRevisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Restored page and its new version",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or revision ID, or invalid or missing preconditions (revision_restore_invalid_baseline)",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient role or missing or invalid CSRF token",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown page or revision",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Page or attachments changed (revision_restore_conflict)",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Restore failed (ErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Writes blocked during a live restore (ErrorResponse) or API-key store unavailable (LegacyError)",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }
@@ -1709,6 +1986,222 @@
                         "description": "API-key store unavailable during a live restore (when API-key management is enabled)",
                         "schema": {
                             "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    }
+                }
+            }
+        },
+        "/trash": {
+            "get": {
+                "description": "Returns deleted subtrees newest first, including page and attachment counts and the configured retention period. Requires an administrator session with authentication enabled. API keys cannot access the trash.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "trash"
+                ],
+                "summary": "List trash",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.TrashListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator session required",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Listing failed (PageErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "API-key store unavailable during a live restore",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    }
+                }
+            }
+        },
+        "/trash/{id}": {
+            "delete": {
+                "description": "Removes the entry and its subtree. Supply the trash entry ID in both the URL and the confirmId field. A successful deletion cannot be undone from trash.\nRequires an administrator session with authentication enabled. API keys cannot access the trash. Cookie sessions require a matching X-CSRF-Token header.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "trash"
+                ],
+                "summary": "Permanently delete one trash entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trash entry ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Confirm the same trash entry ID",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.TrashPurgeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deleted"
+                    },
+                    "400": {
+                        "description": "Missing or mismatched confirmation",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator session required or invalid CSRF token",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Trash entry not found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Removal failed (PageErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Writes blocked during a live restore (ErrorResponse) or API-key store unavailable (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/trash/{id}/restore": {
+            "post": {
+                "description": "Restore the entry in its original location or provide a new parent and slug. Existing pages are never replaced. This revokes old links issued directly for the restored pages. Links on ancestor pages can still include descendants.\nRequires an administrator session with authentication enabled. API keys cannot access the trash. Cookie sessions require a matching X-CSRF-Token header.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "trash"
+                ],
+                "summary": "Restore a deleted subtree",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trash entry ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Optional destination parent ID (root for top level) and slug. Empty object uses original location.",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.TrashRestoreRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.TrashRestoreResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid destination or request body",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator session required or invalid CSRF token",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Trash entry not found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Destination or page ID in use, or missing parent",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Restore failed (PageErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Writes blocked during a live restore (ErrorResponse) or API-key store unavailable (LegacyError)",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }
@@ -2496,6 +2989,43 @@
                 }
             }
         },
+        "pages.DeletePageResponse": {
+            "type": "object",
+            "required": [
+                "message"
+            ],
+            "properties": {
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.DeletePreviewResponse": {
+            "type": "object",
+            "required": [
+                "assets",
+                "backlinks",
+                "pages",
+                "token"
+            ],
+            "properties": {
+                "assets": {
+                    "type": "integer"
+                },
+                "backlinks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.Backlink"
+                    }
+                },
+                "pages": {
+                    "type": "integer"
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
         "pages.PageErrorDetail": {
             "type": "object",
             "required": [
@@ -2529,6 +3059,108 @@
             "properties": {
                 "error": {
                     "$ref": "#/definitions/pages.PageErrorDetail"
+                }
+            }
+        },
+        "pages.TrashItem": {
+            "type": "object",
+            "required": [
+                "assets",
+                "deletedAt",
+                "deletedBy",
+                "id",
+                "pageId",
+                "pages",
+                "parentId",
+                "path",
+                "slug",
+                "title"
+            ],
+            "properties": {
+                "assets": {
+                    "type": "integer"
+                },
+                "deletedAt": {
+                    "type": "string"
+                },
+                "deletedBy": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "pageId": {
+                    "type": "string"
+                },
+                "pages": {
+                    "type": "integer"
+                },
+                "parentId": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.TrashListResponse": {
+            "type": "object",
+            "required": [
+                "items",
+                "retentionDays"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pages.TrashItem"
+                    }
+                },
+                "retentionDays": {
+                    "type": "integer"
+                }
+            }
+        },
+        "pages.TrashPurgeRequest": {
+            "type": "object",
+            "required": [
+                "confirmId"
+            ],
+            "properties": {
+                "confirmId": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.TrashRestoreRequest": {
+            "type": "object",
+            "properties": {
+                "parentId": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.TrashRestoreResponse": {
+            "type": "object",
+            "required": [
+                "id",
+                "path"
+            ],
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
                 }
             }
         },
@@ -2633,6 +3265,25 @@
                 },
                 "value": {
                     "description": "JSON literal as display text (empty for missing). Do not parse it as\na JavaScript number or send it back as a restore payload.",
+                    "type": "string"
+                }
+            }
+        },
+        "revisions.RestoreRevisionRequest": {
+            "type": "object",
+            "required": [
+                "assetManifestHash",
+                "latestRevisionId",
+                "version"
+            ],
+            "properties": {
+                "assetManifestHash": {
+                    "type": "string"
+                },
+                "latestRevisionId": {
+                    "type": "string"
+                },
+                "version": {
                     "type": "string"
                 }
             }

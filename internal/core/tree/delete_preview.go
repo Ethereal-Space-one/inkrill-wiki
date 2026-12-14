@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"strings"
 )
 
 // DeletePreview binds a recursive confirmation to the exact files at risk,
@@ -37,7 +36,7 @@ func (t *TreeService) PreviewDeletion(id string) (DeletePreview, error) {
 	h := sha256.New()
 	writeString(h, node.Hash())
 	walk := func(rel string, assets bool) error {
-		if _, err := root.Lstat(rel); err != nil {
+		if _, err := trashStat(root, rel); err != nil {
 			if assets && errors.Is(err, fs.ErrNotExist) {
 				return nil
 			}
@@ -81,7 +80,7 @@ func (t *TreeService) PreviewDeletion(id string) (DeletePreview, error) {
 	}
 	var visit func(*PageNode) error
 	visit = func(n *PageNode) error {
-		if n.ID == "" || n.ID == "." || n.ID == ".." || strings.ContainsAny(n.ID, `/\`) {
+		if !safeTrashPart(n.ID) {
 			return ErrInvalidOperation
 		}
 		preview.Pages++

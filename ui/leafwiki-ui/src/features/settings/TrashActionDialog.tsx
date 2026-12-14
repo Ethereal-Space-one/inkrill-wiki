@@ -1,0 +1,175 @@
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { asApiLocalizedError } from '@/lib/api/errors'
+import { NODE_KIND_SECTION } from '@/lib/api/pages'
+import { purgeTrash, restoreTrash, type TrashItem } from '@/lib/api/trash'
+import { useTreeStore } from '@/stores/tree'
+import { Loader2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+export type TrashAction = 'restore' | 'purge'
+
+type Props = {
+  action: TrashAction
+  item: TrashItem
+  onCancel: () => void
+  onSuccess: (path?: string) => void
+}
+
+export default function TrashActionDialog({
+  action,
+  item,
+  onCancel,
+  onSuccess,
+}: Props) {
+  const { t } = useTranslation('trash')
+  const restoring = action === 'restore'
+  const [parentId, setParentId] = useState('')
+  const [slug, setSlug] = useState(item.slug)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const byId = useTreeStore((s) => s.byId)
+  const reloadTree = useTreeStore((s) => s.reloadTree)
+  const loadingTree = useTreeStore((s) => s.loading)
+  const treeError = useTreeStore((s) => s.error)
+
+  // Opening settings directly does not mount TreeView. Fetch fresh targets
+  // here so a removed or moved parent isn't silently replaced by the root.
+  useEffect(() => {
+    if (restoring) void reloadTree()
+  }, [reloadTree, restoring])
+
+  const sections = useMemo(
+    () =>
+      restoring
+        ? Object.values(byId)
+            .filter(
+              (node) => node.id !== 'root' && node.kind === NODE_KIND_SECTION,
+            )
+            .sort((a, b) => a.path.localeCompare(b.path))
+        : [],
+    [byId, restoring],
+  )
+  const submit = async () => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      if (restoring) {
+        const restored = await restoreTrash(item.id, {
+          parentId: parentId || undefined,
+          slug: slug.trim() === item.slug ? undefined : slug.trim(),
+        })
+        await reloadTree({ silent: true })
+        onSuccess(restored.path)
+      } else {
+        await purgeTrash(item.id)
+        onSuccess()
+      }
+    } catch (err) {
+      const code = asApiLocalizedError(err)?.code
+      setError(code?.startsWith('trash_') ? code : 'trash_failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onCancel()
+      }}
+    >
+      <AlertDialogContent className="max-h-[90dvh] overflow-auto wrap-anywhere">
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {t(restoring ? 'restoreTitle' : 'purgeTitle', { name: item.title })}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {restoring ? t('restoreHint') : t('purgeHint')}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="bg-surface-alt space-y-1 rounded-md p-3 text-sm">
+          <p className="font-mono">/{item.path}</p>
+          <p className="text-muted">
+            {t('scope', { pages: item.pages, assets: item.assets })}
+          </p>
+        </div>
+
+        {restoring && (
+          <div>
+            <label htmlFor="trash-parent" className="settings__field-label">
+              {t('parent')}
+            </label>
+            <select
+              id="trash-parent"
+              data-testid="trash-restore-parent"
+              value={parentId}
+              disabled={busy || loadingTree}
+              onChange={(event) => setParentId(event.target.value)}
+              className="border-input bg-background mb-4 h-9 w-full rounded-md border px-2 text-sm"
+            >
+              <option value="">{t('original')}</option>
+              <option value="root">{t('root')}</option>
+              {sections.map((node) => (
+                <option key={node.id} value={node.id}>
+                  {node.title} (/{node.path})
+                </option>
+              ))}
+            </select>
+            {treeError && (
+              <Button
+                variant="link"
+                disabled={busy || loadingTree}
+                onClick={() => void reloadTree()}
+              >
+                {t('retryTree')}
+              </Button>
+            )}
+            <label htmlFor="trash-slug" className="settings__field-label">
+              {t('slug')}
+            </label>
+            <Input
+              id="trash-slug"
+              data-testid="trash-restore-slug"
+              value={slug}
+              disabled={busy}
+              spellCheck={false}
+              onChange={(event) => setSlug(event.target.value)}
+            />
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-error text-sm">
+            {t(`error.${error}`, { defaultValue: t('error.trash_failed') })}
+          </p>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>
+            {t('common.cancel', { ns: 'page' })}
+          </AlertDialogCancel>
+          <Button
+            data-testid={`trash-confirm-${action}`}
+            variant={restoring ? 'default' : 'destructive'}
+            disabled={busy || (restoring && (loadingTree || !slug.trim()))}
+            onClick={() => void submit()}
+          >
+            {busy && <Loader2 aria-hidden className="animate-spin" />}
+            {t(action)}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}

@@ -19,7 +19,7 @@ func TestRecursiveDeleteRejectsStaleParentConfirmation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uc := pages.NewDeletePageUseCase(w.tree, w.revision, w.asset, w.favorites, w.newPageOrchestrator(), w.log, nil)
+	uc := pages.NewDeletePageUseCase(w.tree, w.revision, w.links, w.favorites, w.newPageOrchestrator(), w.log, nil)
 	in := pages.DeletePageInput{UserID: "alice", ID: par.ID, Version: parent.Version(), Recursive: true}
 	before, err := uc.Preview(par.ID)
 	if err != nil {

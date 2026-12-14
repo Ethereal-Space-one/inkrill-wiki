@@ -98,6 +98,24 @@ target_version="$(sed -n 's/^version=//p' BUILD.txt)"
 test -n "$target_version" && sudo bash update.sh --version "$target_version"
 ```
 
+## Import and confirmation checks
+
+ZIP entries such as `My Page.md` and `my-page.md` can map to the same path. Resolve these conflicts in the import plan by changing a page slug or skipping a file. To rename a whole folder, update the ZIP and upload it again. If someone creates the target page after the preview, the import will leave it intact.
+
+History restore checks the page version, latest revision and attachment manifest. A folder deletion preview shows affected page and attachment counts and links from outside the folder. If the content changes, review the latest differences or refresh the deletion preview before confirming again.
+
+Update [API clients](docs/api/swagger.yaml) to send `version`, `latestRevisionId` and `assetManifestHash` when restoring a revision. Before recursive deletion, call `GET /api/pages/{id}/delete-preview` and send the returned `token` as `subtreeToken` alongside the page version. Ask for confirmation again after an HTTP 409.
+
+## Trash
+
+Pages deleted after the upgrade go to Trash. Administrators can restore them to their original paths under **Settings → Trash**. If a path is taken or its parent no longer exists, choose an available path under an existing parent. Restoring preserves page IDs, attachments and history. Old direct share links expire. Sharing settings on the destination folder still apply. Manual permanent deletion requires confirmation.
+
+Only signed-in administrators can manage Trash. If authentication is disabled, deleted content still goes to Trash. Enable authentication to restore it in the UI.
+
+By default, items stay in Trash indefinitely. To keep items for 30 days from deletion, set `LEAFWIKI_TRASH_RETENTION_DAYS=30` in the service environment or pass `--trash-retention-days=30` and restart the service. Choose 1 to 36500 days, or `0` to disable automatic purging. When enabled, the service purges expired items at startup and every 24 hours thereafter.
+
+Purged items can no longer be restored from Trash. Existing backups remain unchanged, and history data shared by multiple revisions may remain on disk.
+
 ## Backup and restore
 
 Administrators can create, download, or restore a snapshot in **Settings → Full backup**, or upload a backup ZIP. A restore replaces current content, accounts, and site settings with the snapshot and revokes existing browser sessions. Users sign in again with their restored accounts.

@@ -47,6 +47,11 @@ export const UserManagement = lazy(() =>
     default: m.UserManagement,
   })),
 )
+export const TrashSettings = lazy(() =>
+  import('../settings/adminSections').then((m) => ({
+    default: m.TrashSettings,
+  })),
+)
 export const BrokenLinks = lazy(() =>
   import('../settings/adminSections').then((m) => ({
     default: m.BrokenLinks,

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/perber/wiki/internal/core/shared"
@@ -86,6 +87,13 @@ func (s *ShareLinkService) Create(ctx context.Context, in CreateShareLinkInput) 
 	}
 	if in.PageID == "" || in.PageID == treeRootID {
 		return nil, "", errShareLinkInvalidPage()
+	}
+	// Keep the existence check and insert together. Otherwise a delayed
+	// insert could re-enable a pre-deletion grant after a trash restore.
+	if owner, ok := s.pages.(interface{ ContentLock() sync.Locker }); ok {
+		lock := owner.ContentLock()
+		lock.Lock()
+		defer lock.Unlock()
 	}
 	if _, err := s.pages.FindPageByID(in.PageID); err != nil {
 		if errors.Is(err, tree.ErrPageNotFound) {

@@ -3666,7 +3666,7 @@ Paragraph outside the list.
     const deletePageDialog = new DeletePageDialog(page);
     await deletePageDialog.waitForVisible();
     await deletePageDialog.confirmDeletion();
-    await page.getByText('Page deleted successfully').waitFor({ state: 'visible' });
+    await page.getByText('Page moved to the trash').waitFor({ state: 'visible' });
     // After a successful delete the app performs a SPA navigation to the parent page.
     // We verify the delete worked by checking we are no longer on the deleted page URL.
     // Avoid a full page.goto() here: that triggers auth bootstrap again and the

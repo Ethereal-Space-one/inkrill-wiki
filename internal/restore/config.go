@@ -41,8 +41,10 @@ type ResyncProgress struct {
 type Config struct {
 	// ContentLock excludes snapshots and asynchronous document writes during the swap.
 	ContentLock sync.Locker
-	// ResetRevisionCaches forgets pre-restore attachment manifests before writes resume.
-	ResetRevisionCaches func()
+	// ReloadContent publishes the new directory tree and clears stale caches
+	// while writes remain blocked. It must leave the previous tree intact on
+	// error so the swap can roll back.
+	ReloadContent func() error
 	// SnapshotManager resolves a snapshot id to its ZIP path (SnapshotZipPath
 	// is also the security boundary against path traversal — see
 	// internal/snapshot.Manager).

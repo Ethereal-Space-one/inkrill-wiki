@@ -99,6 +99,7 @@ type Wiki struct {
 	ignoreCache            *ignore.Cache
 	reloadMu               sync.Mutex
 	reloadWG               sync.WaitGroup
+	trashWG                sync.WaitGroup
 	shutdownCtx            context.Context
 	shutdownCancel         context.CancelFunc
 	log                    *slog.Logger
@@ -108,6 +109,7 @@ type Wiki struct {
 const SYSTEM_USER_ID = "system"
 
 type WikiOptions struct {
+	TrashRetentionDays      int           // Zero disables automatic trash expiry.
 	StorageDir              string        // Path to storage directory
 	AdminUsername           string        // Initial admin username (optional; defaults to "admin")
 	AdminEmail              string        // Initial admin email (optional; defaults to "admin@localhost")
@@ -210,6 +212,7 @@ func (w *Wiki) boot(options *WikiOptions) error {
 	}
 	w.metrics.RegisterRuntimeStats(runtimeStatsSource{w: w})
 	w.buildRoutes(options)
+	w.startTrashCleanup(options.TrashRetentionDays)
 	return nil
 }
 
@@ -308,6 +311,7 @@ func (w *Wiki) EmailTokenService() *auth.EmailTokenService {
 func (w *Wiki) Close() error {
 	w.shutdownCancel() // signal in-flight reloads to abort
 	w.reloadWG.Wait()  // drain goroutines before closing stores
+	w.trashWG.Wait()
 	if w.status != nil {
 		w.status.Finish()
 	}
@@ -389,9 +393,14 @@ func (w *Wiki) Close() error {
 // ContentLock serializes snapshots and restores with document writes.
 func (w *Wiki) ContentLock() sync.Locker { return w.tree.ContentLock() }
 
-// ResetRevisionCaches drops state from before a successful snapshot swap.
-func (w *Wiki) ResetRevisionCaches() {
+// ReloadRestoredContent runs under ContentLock before a live restore commits.
+// ReconstructTreeFromFS preserves the previous in-memory tree on error.
+func (w *Wiki) ReloadRestoredContent() error {
+	if err := w.tree.ReconstructTreeFromFS(); err != nil {
+		return err
+	}
 	if w.revision != nil {
 		w.revision.ResetCaches()
 	}
+	return nil
 }

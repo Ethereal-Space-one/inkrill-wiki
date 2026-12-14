@@ -46,8 +46,8 @@ func ToLinkStatus(in *corelinks.LinkStatusResult) *LinkStatus {
 		return nil
 	}
 	return &LinkStatus{
-		Backlinks:       toBacklinks(in.Backlinks),
-		BrokenIncoming:  toBacklinks(in.BrokenIncoming),
+		Backlinks:       ToBacklinks(in.Backlinks),
+		BrokenIncoming:  ToBacklinks(in.BrokenIncoming),
 		Outgoings:       toOutgoingLinks(in.Outgoings),
 		BrokenOutgoings: toOutgoingLinks(in.BrokenOutgoings),
 		Counts: LinkStatusCounts{
@@ -59,7 +59,7 @@ func ToLinkStatus(in *corelinks.LinkStatusResult) *LinkStatus {
 	}
 }
 
-func toBacklinks(in []corelinks.BacklinkResultItem) []Backlink {
+func ToBacklinks(in []corelinks.BacklinkResultItem) []Backlink {
 	out := make([]Backlink, len(in))
 	for i, b := range in {
 		out[i] = Backlink{

@@ -1,3 +1,4 @@
+import type { Backlink } from './links'
 import { fetchWithAuth } from './auth'
 
 export const NODE_KIND_PAGE = 'page'
@@ -174,7 +175,12 @@ export async function updatePage(
   })
 }
 
-export type DeletePreview = { token: string; pages: number; assets: number }
+export type DeletePreview = {
+  token: string
+  pages: number
+  assets: number
+  backlinks: Backlink[]
+}
 
 export function previewDeletion(id: string) {
   return fetchWithAuth<DeletePreview>(`/api/pages/${id}/delete-preview`)
