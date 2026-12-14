@@ -8,7 +8,7 @@ import {
 import { FavoritesSection } from '@/features/favorites/FavoritesSection'
 import { SidebarAccordionSection } from '@/features/sidebar/SidebarAccordionSection'
 import { TreeViewActionButton } from '@/features/tree/TreeViewActionButton'
-import { ApiLocalizedError, mapApiError } from '@/lib/api/errors'
+import { mapApiError } from '@/lib/api/errors'
 import { triggerPull } from '@/lib/api/backup'
 import { NODE_KIND_PAGE, NODE_KIND_SECTION } from '@/lib/api/pages'
 import { DIALOG_ADD_PAGE, DIALOG_SORT_PAGES } from '@/lib/registries'
@@ -19,7 +19,6 @@ import { toWikiLookupPath } from '@/lib/wikiPath'
 import { useConfigStore } from '@/stores/config'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useFavoritesStore } from '@/stores/favorites'
-import { useResyncStore } from '@/stores/resync'
 import { useSessionStore } from '@/stores/session'
 import { useSidebarPanelsStore } from '@/stores/sidebarPanels'
 import { useTreeStore } from '@/stores/tree'
@@ -43,6 +42,7 @@ import { usePageEditorStore } from '../editor/pageEditorStore'
 import { PinnedSection } from './PinnedSection'
 import { TreeDndProvider } from './TreeDnd'
 import { TreeNode } from './TreeNode'
+import { useIndexRebuild } from './useIndexRebuild'
 
 export default function TreeView() {
   const { t } = useTranslation('viewer')
@@ -76,6 +76,7 @@ export default function TreeView() {
   const openSections = useSidebarPanelsStore((s) => s.openSections)
   const setOpenSections = useSidebarPanelsStore((s) => s.setOpenSections)
   const [refreshing, setRefreshing] = useState(false)
+  const { busy, rebuild } = useIndexRebuild()
 
   useEffect(() => {
     if (!tree || !currentPath) return
@@ -128,25 +129,7 @@ export default function TreeView() {
         }
       }
 
-      await useResyncStore.getState().trigger()
-      await reloadTree()
-      // reloadTree() catches its own fetch failures and only records them in
-      // useTreeStore's error state — it never rejects — so a failed final
-      // reload must be detected here rather than via this try's catch.
-      if (useTreeStore.getState().error) {
-        toast.error(t('toolbar.refreshError'))
-      } else {
-        toast.success(t('toolbar.refreshSuccess'))
-      }
-    } catch (err) {
-      if (
-        err instanceof ApiLocalizedError &&
-        err.code === 'resync_already_running'
-      ) {
-        toast.info(t('toolbar.refreshAlreadyRunning'))
-      } else {
-        toast.error(mapApiError(err, t('toolbar.refreshError')).message)
-      }
+      await rebuild(t('toolbar.refreshSuccess'))
     } finally {
       setRefreshing(false)
     }
@@ -207,7 +190,7 @@ export default function TreeView() {
       <TreeViewActionButton
         actionName="refresh"
         icon={
-          refreshing ? (
+          refreshing || busy ? (
             <Loader2
               className="tree-view__action-icon animate-spin"
               size={18}
@@ -218,7 +201,7 @@ export default function TreeView() {
         }
         tooltip={t('toolbar.refresh')}
         onClick={handleRefresh}
-        disabled={refreshing}
+        disabled={refreshing || busy}
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

@@ -64,7 +64,10 @@ async function reopenEditor(page: Page, slug: string) {
 }
 
 async function openHistory(page: Page) {
-  await page.getByTestId('toc-version-history').click();
+  await page
+    .getByTestId(/^toc-(dropdown-)?version-history$/)
+    .filter({ visible: true })
+    .click();
   const drawer = page.getByTestId('page-history-drawer');
   await expect(drawer).toBeVisible();
   return drawer;

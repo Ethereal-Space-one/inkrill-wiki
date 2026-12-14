@@ -28,7 +28,7 @@ test('"always show TOC" shows the TOC for a page with only a few headings', asyn
   await viewPage.expectUserLoggedIn();
 
   const outlineEntries = page.getByTestId('toc-side-panel-list').locator('li');
-  const history = page.getByTestId('toc-version-history');
+  const history = page.getByTestId('toc-dropdown-version-history');
   await page.goto(toAppPath(`/${slug}`));
   await expect(page.locator('article>h1')).toHaveText('Short Page');
   await expect(outlineEntries).toHaveCount(0);
@@ -38,7 +38,7 @@ test('"always show TOC" shows the TOC for a page with only a few headings', asyn
   await page.reload();
   await expect(page.locator('article>h1')).toHaveText('Short Page');
   await expect(outlineEntries).toHaveText(['Short Page', 'Only Section']);
-  await expect(history).toBeVisible();
+  await expect(page.getByTestId('toc-version-history')).toBeVisible();
 
   await setAlwaysShowToc(false);
   await page.reload();

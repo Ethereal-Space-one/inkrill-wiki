@@ -239,6 +239,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               className="app-layout__sidebar-toggle-button"
               onClick={() => setSidebarVisible(!sidebarVisible)}
               aria-label={t('layout.toggleSidebar')}
+              aria-controls="sidebar-container"
               aria-expanded={sidebarVisible}
               data-testid="sidebar-toggle-button"
             >
@@ -284,6 +285,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <div
           ref={sidebarContainerRef}
           id="sidebar-container"
+          inert={!sidebarVisible}
           className={
             'app-layout__sidebar-container ' +
             (resizing ? '' : ' transition-[width] duration-200')

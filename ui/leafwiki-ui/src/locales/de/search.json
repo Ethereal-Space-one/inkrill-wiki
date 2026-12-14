@@ -15,7 +15,26 @@
     "error": "Schlagwörter konnten nicht geladen werden.",
     "clearFilter": "Schlagwortfilter löschen"
   },
+  "filters": {
+    "title": "Filter",
+    "section": "Abschnitt",
+    "all": "Alle Abschnitte",
+    "missing": "Abschnitt nicht verfügbar",
+    "owner": "Verantwortlich",
+    "status": "Status",
+    "review_date": "Prüfdatum",
+    "reset": "Zurücksetzen",
+    "apply": "Anwenden"
+  },
+  "index": {
+    "building": "Indexierung läuft ({{indexed}} Seiten). Ergebnisse können unvollständig sein.",
+    "partial": "{{indexed}} Seiten indexiert, {{failed}} fehlgeschlagen. Ergebnisse können unvollständig sein.",
+    "aborted": "Indexierung abgebrochen. Ergebnisse können unvollständig sein.",
+    "unavailable": "Indexstatus nicht verfügbar."
+  },
   "results": {
+    "error": "Suche fehlgeschlagen.",
+    "retry": "Erneut versuchen",
     "loading": "Ergebnisse werden geladen...",
     "noResults": "Keine Ergebnisse gefunden.",
     "resultSummary_one": "<bold>{{count}}</bold> Ergebnis gefunden für",

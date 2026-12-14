@@ -1,10 +1,23 @@
 import { create } from 'zustand'
-import { getResyncStatus, triggerResync } from '@/lib/api/resync'
+import {
+  getResyncStatus,
+  triggerResync,
+  type ResyncStatus,
+} from '@/lib/api/resync'
 import i18next from '@/lib/i18n'
 import { sleep } from '@/lib/sleep'
 
 const POLL_INTERVAL_MS = 800
 const POLL_ERROR_LIMIT = 3
+
+export class ResyncFailure extends Error {
+  readonly status: ResyncStatus
+
+  constructor(status: ResyncStatus) {
+    super('Resync failed')
+    this.status = status
+  }
+}
 
 interface ResyncState {
   isLoading: boolean
@@ -53,7 +66,7 @@ export const useResyncStore = create<ResyncState>((set) => ({
         // Throw application error outside the try/catch so it is not
         // mistaken for a network error and does not increment consecutiveErrors.
         if (status.error) {
-          throw new Error(status.error)
+          throw new ResyncFailure(status)
         }
         return
       }

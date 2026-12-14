@@ -15,7 +15,26 @@
     "error": "Impossible de charger les tags.",
     "clearFilter": "Effacer le filtre de tags"
   },
+  "filters": {
+    "title": "Filtres",
+    "section": "Section",
+    "all": "Toutes les sections",
+    "missing": "Section indisponible",
+    "owner": "Responsable",
+    "status": "Statut",
+    "review_date": "Date de révision",
+    "reset": "Réinitialiser",
+    "apply": "Appliquer"
+  },
+  "index": {
+    "building": "Indexation en cours ({{indexed}} pages). Les résultats peuvent être incomplets.",
+    "partial": "{{indexed}} pages indexées, {{failed}} échecs. Les résultats peuvent être incomplets.",
+    "aborted": "Indexation interrompue. Les résultats peuvent être incomplets.",
+    "unavailable": "État de l’index indisponible."
+  },
   "results": {
+    "error": "Échec de la recherche.",
+    "retry": "Réessayer",
     "loading": "Chargement des résultats…",
     "noResults": "Aucun résultat.",
     "resultSummary_one": "<bold>{{count}}</bold> résultat trouvé pour",

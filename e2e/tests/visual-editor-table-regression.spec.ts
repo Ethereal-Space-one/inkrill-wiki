@@ -475,7 +475,10 @@ test.describe('Visual editor table regression', () => {
       'href',
       toAppPath(link),
     );
-    await page.getByTestId('toc-version-history').click();
+    await page
+      .getByTestId(/^toc-(dropdown-)?version-history$/)
+      .filter({ visible: true })
+      .click();
     const drawer = page.getByTestId('page-history-drawer');
     await expect(
       drawer.getByTestId(`history-sidebar-revision-current-badge-${timeline[0].id}`),

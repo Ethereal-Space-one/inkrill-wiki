@@ -7,6 +7,8 @@ export interface ResyncStatus {
   phase: string | null
   done: boolean
   error?: string
+  indexed?: number
+  failed?: number
 }
 
 export async function triggerResync(): Promise<void> {

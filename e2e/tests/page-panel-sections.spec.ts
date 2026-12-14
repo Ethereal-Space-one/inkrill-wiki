@@ -204,7 +204,7 @@ test('the highlights follow in-app navigation between pages', async ({ page }) =
   await page.goBack();
   await expect(highlightLabels(page)).toHaveText(['source one', 'source two']);
 
-  // The sidebar keeps the history action available on an empty outline.
+  // An empty outline releases the right pane but keeps history in the subheader.
   await page.evaluate(
     (path) => {
       window.history.pushState({}, '', path);
@@ -214,7 +214,8 @@ test('the highlights follow in-app navigation between pages', async ({ page }) =
   );
   await expect(page.locator('article')).toContainText('No highlights.');
   await expect(page.getByTestId('toc-side-panel-list').locator('li')).toHaveCount(0);
-  await expect(page.getByTestId('toc-version-history')).toBeVisible();
+  await expect(page.getByTestId('toc-side-panel')).toHaveCount(0);
+  await expect(page.getByTestId('toc-dropdown-version-history')).toBeVisible();
 });
 
 test('a highlight added in the editor shows up after saving', async ({ page }) => {
