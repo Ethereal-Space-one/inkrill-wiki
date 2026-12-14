@@ -82,6 +82,10 @@
     "planOnlyHint": "This only creates the review plan. No pages are imported until you click `Execute Import Plan`."
   },
   "plan": {
+    "targetConflict": "Target path conflict",
+    "resolveConflicts": "Keep at most one file per path. Enter a new page slug or skip files. To rename a section, edit the ZIP and start a new import.",
+    "slugFor": "Page slug for {{source}}",
+    "skipFor": "Skip {{source}}",
     "title": "Import Plan",
     "description": "Review what InkRill is about to create, update, or skip before you start the import.",
     "currentStatus": "Current Status",

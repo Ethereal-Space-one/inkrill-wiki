@@ -4,6 +4,7 @@
     "unknownTime": "Hora desconocida"
   },
   "errors": {
+    "restoreConflict": "La página o sus archivos adjuntos han cambiado. No se restauró nada. Compara con la versión actual antes de volver a confirmar.",
     "loadListFallback": "No se pudo cargar el historial de la página",
     "loadPreviewFallback": "No se pudo cargar la vista previa de la revisión",
     "compareFallback": "No se pudieron comparar las revisiones",

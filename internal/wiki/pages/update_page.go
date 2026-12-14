@@ -54,6 +54,13 @@ func NewUpdatePageUseCase(
 
 // Execute validates, updates the node, and fires post-save side effects.
 func (uc *UpdatePageUseCase) Execute(_ context.Context, in UpdatePageInput) (out *UpdatePageOutput, err error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
+	return uc.executeLocked(in)
+}
+
+func (uc *UpdatePageUseCase) executeLocked(in UpdatePageInput) (out *UpdatePageOutput, err error) {
 	started := time.Now()
 	defer func() {
 		uc.metrics.ObservePageSaveWorkflow(string(pagesave.PageOperationUpdate), err, started)

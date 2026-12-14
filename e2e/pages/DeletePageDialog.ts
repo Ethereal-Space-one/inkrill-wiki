@@ -4,9 +4,7 @@ export default class DeletePageDialog {
   constructor(private page: Page) {}
 
   dialogText() {
-    return this.page.getByText(
-      /Are you sure you want to delete the (page|section) ".*"\? This action cannot be undone\./,
-    );
+    return this.page.getByText(/Move the (page|section) ".*" to the trash\?/);
   }
 
   async dialogTextVisible() {

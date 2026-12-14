@@ -98,9 +98,14 @@ func deletePageForTest(t *testing.T, w *Wiki, userID, id string, recursive bool)
 		t.Fatalf("GetPage before delete failed: %v", err)
 	}
 
-	if err := wikipages.NewDeletePageUseCase(w.tree, w.revision, w.asset, w.favorites, w.newPageOrchestrator(), w.log, nil).Execute(
+	uc := wikipages.NewDeletePageUseCase(w.tree, w.revision, w.links, w.favorites, w.newPageOrchestrator(), w.log, nil)
+	preview, err := uc.Preview(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := uc.Execute(
 		context.Background(),
-		wikipages.DeletePageInput{UserID: userID, ID: id, Version: current.Version(), Recursive: recursive},
+		wikipages.DeletePageInput{UserID: userID, ID: id, Version: current.Version(), Recursive: recursive, SubtreeToken: preview.Token},
 	); err != nil {
 		t.Fatalf("DeletePage failed: %v", err)
 	}
@@ -122,7 +127,7 @@ func TestWiki_DeletePage_WithChildren(t *testing.T) {
 	parent := createPageForTest(t, w, "system", nil, "Parent", "parent", pageNodeKind())
 	createPageForTest(t, w, "system", &parent.ID, "Child", "child", pageNodeKind())
 
-	err := wikipages.NewDeletePageUseCase(w.tree, w.revision, w.asset, w.favorites, w.newPageOrchestrator(), w.log, nil).Execute(
+	err := wikipages.NewDeletePageUseCase(w.tree, w.revision, w.links, w.favorites, w.newPageOrchestrator(), w.log, nil).Execute(
 		context.Background(),
 		wikipages.DeletePageInput{UserID: "system", ID: parent.ID, Version: parent.Version(), Recursive: false},
 	)

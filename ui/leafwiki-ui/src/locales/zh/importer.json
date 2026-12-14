@@ -82,6 +82,10 @@
     "planOnlyHint": "这只会创建审阅计划。在你点击“执行导入计划”前不会导入任何页面。"
   },
   "plan": {
+    "targetConflict": "目标路径冲突",
+    "resolveConflicts": "每个路径最多保留一个文件。可修改页面路径末段或勾选跳过。重命名目录时请修改 ZIP 后重新导入。",
+    "slugFor": "{{source}} 的路径末段",
+    "skipFor": "跳过 {{source}}",
     "title": "导入计划",
     "description": "开始导入前，审阅 墨溪 将要创建、更新或跳过的内容。",
     "currentStatus": "当前状态",

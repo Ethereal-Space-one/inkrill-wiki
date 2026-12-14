@@ -13,6 +13,14 @@ import (
 
 const logCloseFailed = "close failed"
 
+// DuplicateZipEntryError names the archive entry that would have overwritten
+// a file during extraction, before the planner could inspect either version.
+type DuplicateZipEntryError struct{ Name string }
+
+func (e *DuplicateZipEntryError) Error() string {
+	return fmt.Sprintf("duplicate archive path %q", e.Name)
+}
+
 type ZipExtractor struct {
 	log *slog.Logger
 }
@@ -103,7 +111,10 @@ func (x *ZipExtractor) extractToDirWithLimits(zipPath string, baseDir string, li
 				}
 			}()
 
-			out, err := os.OpenFile(destPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+			out, err := os.OpenFile(destPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+			if os.IsExist(err) {
+				return &DuplicateZipEntryError{Name: name}
+			}
 			if err != nil {
 				return fmt.Errorf("create file: %w", err)
 			}

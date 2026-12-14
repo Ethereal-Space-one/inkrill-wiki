@@ -11,6 +11,8 @@ import (
 )
 
 const (
+	ErrCodeRevisionRestoreInvalidBaseline      = "revision_restore_invalid_baseline"
+	ErrCodeRevisionRestoreConflict             = "revision_restore_conflict"
 	ErrCodeRevisionNotFound                    = "revision_not_found"
 	ErrCodeRevisionInvalidPageID               = "revision_invalid_page_id"
 	ErrCodeRevisionInvalidRevisionID           = "revision_invalid_revision_id"
@@ -62,7 +64,9 @@ func revisionErrorStatus(code string) int {
 	switch code {
 	case ErrCodeRevisionRestoreRevisionNotFound, ErrCodeRevisionRestorePageNotFound, ErrCodeRevisionPreviewAssetNotFound:
 		return http.StatusNotFound
-	case ErrCodeRevisionRestoreInvalidPageID, ErrCodeRevisionRestoreInvalidRevision, ErrCodeRevisionPreviewAssetInvalidName:
+	case ErrCodeRevisionRestoreConflict:
+		return http.StatusConflict
+	case ErrCodeRevisionRestoreInvalidBaseline, ErrCodeRevisionRestoreInvalidPageID, ErrCodeRevisionRestoreInvalidRevision, ErrCodeRevisionPreviewAssetInvalidName:
 		return http.StatusBadRequest
 	default:
 		return http.StatusInternalServerError

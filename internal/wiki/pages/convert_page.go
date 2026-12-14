@@ -30,6 +30,9 @@ func NewConvertPageUseCase(t *tree.TreeService, r *revision.Service, log *slog.L
 
 // Execute converts the node kind and records a structure revision.
 func (uc *ConvertPageUseCase) Execute(_ context.Context, in ConvertPageInput) error {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	if in.ID == "root" || in.ID == "" {
 		return newPageRootOperationError("convert")
 	}

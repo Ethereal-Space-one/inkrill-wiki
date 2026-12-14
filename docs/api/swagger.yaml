@@ -547,6 +547,31 @@ definitions:
     - checks
     - status
     type: object
+  pages.DeletePageResponse:
+    properties:
+      message:
+        type: string
+    required:
+    - message
+    type: object
+  pages.DeletePreviewResponse:
+    properties:
+      assets:
+        type: integer
+      backlinks:
+        items:
+          $ref: '#/definitions/dto.Backlink'
+        type: array
+      pages:
+        type: integer
+      token:
+        type: string
+    required:
+    - assets
+    - backlinks
+    - pages
+    - token
+    type: object
   pages.PageErrorDetail:
     properties:
       args:
@@ -570,6 +595,76 @@ definitions:
         $ref: '#/definitions/pages.PageErrorDetail'
     required:
     - error
+    type: object
+  pages.TrashItem:
+    properties:
+      assets:
+        type: integer
+      deletedAt:
+        type: string
+      deletedBy:
+        type: string
+      id:
+        type: string
+      pageId:
+        type: string
+      pages:
+        type: integer
+      parentId:
+        type: string
+      path:
+        type: string
+      slug:
+        type: string
+      title:
+        type: string
+    required:
+    - assets
+    - deletedAt
+    - deletedBy
+    - id
+    - pageId
+    - pages
+    - parentId
+    - path
+    - slug
+    - title
+    type: object
+  pages.TrashListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/pages.TrashItem'
+        type: array
+      retentionDays:
+        type: integer
+    required:
+    - items
+    - retentionDays
+    type: object
+  pages.TrashPurgeRequest:
+    properties:
+      confirmId:
+        type: string
+    required:
+    - confirmId
+    type: object
+  pages.TrashRestoreRequest:
+    properties:
+      parentId:
+        type: string
+      slug:
+        type: string
+    type: object
+  pages.TrashRestoreResponse:
+    properties:
+      id:
+        type: string
+      path:
+        type: string
+    required:
+    - id
+    - path
     type: object
   pages.UpdatePageRequest:
     properties:
@@ -648,6 +743,19 @@ definitions:
     required:
     - type
     - value
+    type: object
+  revisions.RestoreRevisionRequest:
+    properties:
+      assetManifestHash:
+        type: string
+      latestRevisionId:
+        type: string
+      version:
+        type: string
+    required:
+    - assetManifestHash
+    - latestRevisionId
+    - version
     type: object
   revisions.RevisionAssetDeltaResponse:
     properties:
@@ -938,6 +1046,77 @@ paths:
       tags:
       - links
   /pages/{id}:
+    delete:
+      description: |-
+        Use the page version and the token from GET /pages/{id}/delete-preview that the user reviewed. A page with children requires recursive=true and a subtreeToken. A token supplied for a single page is also checked. After a conflict, reload the page and deletion preview and ask again before retrying.
+        Requires an editor or administrator. Public access does not open it. Cookie sessions require a matching X-CSRF-Token header.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Current page version
+        in: query
+        name: version
+        required: true
+        type: string
+      - default: false
+        description: Include descendants
+        in: query
+        name: recursive
+        type: boolean
+      - description: Preview token, required for recursive deletion
+        in: query
+        name: subtreeToken
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pages.DeletePageResponse'
+        "400":
+          description: Invalid scope, nonrecursive deletion with children, or missing
+            version or required token
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Insufficient role or missing or invalid CSRF token
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Unknown page
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "409":
+          description: The page version or subtree token has changed (page_version_conflict)
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Deletion failed (PageErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: Writes blocked during a live restore (ErrorResponse) or API-key
+            store unavailable (LegacyError)
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Move a page or subtree to the trash
+      tags:
+      - pages
     get:
       description: Returns legacy string properties. Editors and administrators also
         receive structured YAML property descriptors.
@@ -1278,6 +1457,58 @@ paths:
       summary: Rename an asset of a page
       tags:
       - assets
+  /pages/{id}/delete-preview:
+    get:
+      description: |-
+        Returns the number of affected pages (including the selected page), attachment count and an opaque token covering the page tree, stored documents and attachments. Backlinks list each referring page outside the selection once, with one matching target ID. Show the counts and references when asking for confirmation. Use the token as subtreeToken in DELETE /pages/{id}. This response is never cached.
+        Requires an editor or administrator with a session cookie, API key or trusted proxy identity. Public access does not open it.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pages.DeletePreviewResponse'
+        "400":
+          description: Invalid deletion scope
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Editor or administrator role required
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Unknown page or root page
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Preview failed (PageErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: API-key store unavailable during a live restore
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+      security:
+      - BearerAuth: []
+      summary: Preview a page or subtree deletion
+      tags:
+      - pages
   /pages/{id}/links:
     get:
       description: |-
@@ -1516,6 +1747,77 @@ paths:
       security:
       - BearerAuth: []
       summary: Read an asset of a revision
+      tags:
+      - revisions
+  /pages/{id}/revisions/{revisionId}/restore:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Submit the live page version and the latest revision ID and asset manifest hash captured when reviewing the changes. All three fields are required, including explicit empty strings for a legacy version or manifest. The path identifies the historical revision to restore. On conflict, reload the page and compare again before requesting fresh confirmation.
+        Requires --enable-revision and an editor or administrator. Public access does not open it. Cookie sessions require a matching X-CSRF-Token header.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Historical revision ID
+        in: path
+        name: revisionId
+        required: true
+        type: string
+      - description: Current state observed during review
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/revisions.RestoreRevisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Restored page and its new version
+          schema:
+            $ref: '#/definitions/dto.Page'
+        "400":
+          description: Invalid page or revision ID, or invalid or missing preconditions
+            (revision_restore_invalid_baseline)
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Insufficient role or missing or invalid CSRF token
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Unknown page or revision
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Page or attachments changed (revision_restore_conflict)
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Restore failed (ErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: Writes blocked during a live restore (ErrorResponse) or API-key
+            store unavailable (LegacyError)
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Restore a historical page and its attachments
       tags:
       - revisions
   /pages/{id}/revisions/compare:
@@ -2175,6 +2477,161 @@ paths:
       summary: List pages by tags
       tags:
       - tags
+  /trash:
+    get:
+      description: Returns deleted subtrees newest first, including page and attachment
+        counts and the configured retention period. Requires an administrator session
+        with authentication enabled. API keys cannot access the trash.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pages.TrashListResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Administrator session required
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Listing failed (PageErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: API-key store unavailable during a live restore
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+      summary: List trash
+      tags:
+      - trash
+  /trash/{id}:
+    delete:
+      consumes:
+      - application/json
+      description: |-
+        Removes the entry and its subtree. Supply the trash entry ID in both the URL and the confirmId field. A successful deletion cannot be undone from trash.
+        Requires an administrator session with authentication enabled. API keys cannot access the trash. Cookie sessions require a matching X-CSRF-Token header.
+      parameters:
+      - description: Trash entry ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Confirm the same trash entry ID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/pages.TrashPurgeRequest'
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: Missing or mismatched confirmation
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Administrator session required or invalid CSRF token
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Trash entry not found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Removal failed (PageErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: Writes blocked during a live restore (ErrorResponse) or API-key
+            store unavailable (LegacyError)
+          schema:
+            type: object
+      summary: Permanently delete one trash entry
+      tags:
+      - trash
+  /trash/{id}/restore:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Restore the entry in its original location or provide a new parent and slug. Existing pages are never replaced. This revokes old links issued directly for the restored pages. Links on ancestor pages can still include descendants.
+        Requires an administrator session with authentication enabled. API keys cannot access the trash. Cookie sessions require a matching X-CSRF-Token header.
+      parameters:
+      - description: Trash entry ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Optional destination parent ID (root for top level) and slug.
+          Empty object uses original location.
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/pages.TrashRestoreRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pages.TrashRestoreResponse'
+        "400":
+          description: Invalid destination or request body
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Administrator session required or invalid CSRF token
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Trash entry not found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "409":
+          description: Destination or page ID in use, or missing parent
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Restore failed (PageErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: Writes blocked during a live restore (ErrorResponse) or API-key
+            store unavailable (LegacyError)
+          schema:
+            type: object
+      summary: Restore a deleted subtree
+      tags:
+      - trash
 securityDefinitions:
   BearerAuth:
     description: API key sent as the entire header value `Bearer lw_<prefix>_<secret>`,

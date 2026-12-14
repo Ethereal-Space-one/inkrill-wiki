@@ -279,6 +279,7 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 		EnableAPIKeyManagement: cfg.frontend.enableAPIKeyManagement,
 		EnableShareLinks:       cfg.frontend.enableShareLinks,
 		MaxRevisionHistory:     cfg.frontend.maxRevisionHistory,
+		TrashRetentionDays:     cfg.frontend.trashRetentionDays,
 		EditorLimit:            cfg.auth.editorLimit,
 		RevisionCoalesceWindow: cfg.frontend.revisionCoalesceWindow,
 		SMTP: email.Config{
@@ -339,6 +340,7 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 			snapshotsDir = filepath.Join(cfg.server.dataDir, "snapshots")
 		}
 		snapshotManager := snapshot.NewManager(snapshot.Config{
+			ContentLock:        w.ContentLock(),
 			BackupsDir:         snapshotsDir,
 			RootDir:            filepath.Join(cfg.server.dataDir, "root"),
 			AssetsDir:          filepath.Join(cfg.server.dataDir, "assets"),
@@ -362,6 +364,8 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 
 		writeGate = restore.NewWriteGate()
 		restoreManager := restore.NewManager(restore.Config{
+			ContentLock:     w.ContentLock(),
+			ReloadContent:   w.ReloadRestoredContent,
 			SnapshotManager: snapshotManager,
 			DataDir:         cfg.server.dataDir,
 			WikiVersion:     Version,

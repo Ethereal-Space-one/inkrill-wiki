@@ -3666,7 +3666,7 @@ Paragraph outside the list.
     const deletePageDialog = new DeletePageDialog(page);
     await deletePageDialog.waitForVisible();
     await deletePageDialog.confirmDeletion();
-    await page.getByText('Page deleted successfully').waitFor({ state: 'visible' });
+    await page.getByText('Page moved to the trash').waitFor({ state: 'visible' });
     // After a successful delete the app performs a SPA navigation to the parent page.
     // We verify the delete worked by checking we are no longer on the deleted page URL.
     // Avoid a full page.goto() here: that triggers auth bootstrap again and the
@@ -3739,14 +3739,8 @@ Paragraph outside the list.
 
     const deletePageDialog = new DeletePageDialog(page);
     await deletePageDialog.waitForVisible();
-    // Attempt delete without the recursive flag — the API rejects this because
-    // the page has children. Use tryConfirmDeletion() so we wait for the API
-    // response without blocking on the dialog button to detach (it won't,
-    // because the dialog stays open on failure).
-    await deletePageDialog.tryConfirmDeletion();
-
-    // The dialog stays open, because we need to confirm nested deletion
-    await deletePageDialog.waitForVisible();
+    await expect(page.getByTestId('delete-page-dialog-scope')).toContainText('2 pages or sections');
+    await expect(page.getByTestId('delete-page-dialog-button-confirm')).toBeDisabled();
 
     await deletePageDialog.confirmNestedDeletion();
     await treeView.expectNumberOfTreeNodes(curNodeCount);

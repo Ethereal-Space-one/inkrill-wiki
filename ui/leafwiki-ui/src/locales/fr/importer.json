@@ -82,6 +82,10 @@
     "planOnlyHint": "Ceci crée uniquement le plan de révision. Aucune page n'est importée tant que vous ne cliquez pas sur `Exécuter le plan d'import`."
   },
   "plan": {
+    "targetConflict": "Conflit de chemin",
+    "resolveConflicts": "Gardez un seul fichier par chemin. Modifiez le slug de la page ou ignorez des fichiers. Pour renommer une section, modifiez le ZIP et relancez l’import.",
+    "slugFor": "Slug de {{source}}",
+    "skipFor": "Ignorer {{source}}",
     "title": "Plan d'import",
     "description": "Examinez ce que InkRill va créer, mettre à jour ou ignorer avant de lancer l'import.",
     "currentStatus": "Statut actuel",

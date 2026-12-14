@@ -170,6 +170,7 @@ func (uc *GetLatestRevisionUseCase) Execute(_ context.Context, in GetLatestRevis
 // ─── RestoreRevisionUseCase ──────────────────────────────────────────────────
 
 type RestoreRevisionInput struct {
+	Baseline   revision.RestoreBaseline
 	UserID     string
 	PageID     string
 	RevisionID string
@@ -205,7 +206,10 @@ func (uc *RestoreRevisionUseCase) Execute(_ context.Context, in RestoreRevisionI
 			nil,
 		)
 	}
-	if err := uc.revision.RestoreRevision(in.PageID, in.RevisionID, in.UserID); err != nil {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
+	if err := uc.revision.RestoreRevisionIfCurrent(in.PageID, in.RevisionID, in.UserID, in.Baseline); err != nil {
 		return nil, err
 	}
 	page, err := uc.tree.GetPage(in.PageID)

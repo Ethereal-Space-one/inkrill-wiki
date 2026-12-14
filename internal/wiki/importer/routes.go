@@ -1,6 +1,8 @@
 package importer
 
 import (
+	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -143,7 +145,17 @@ func (r *Routes) handleExecute(c *gin.Context) {
 		return
 	}
 
-	out, err := r.execute.Execute(c.Request.Context(), ExecuteImportInput{UserID: user.ID})
+	var choices *coreimporter.ExecutionChoices
+	if c.Request.ContentLength != 0 {
+		choices = &coreimporter.ExecutionChoices{}
+		decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 8<<20))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(choices) != nil || decoder.Decode(new(any)) != io.EOF || choices.PlanID == "" {
+			respondWithImporterStatusError(c, http.StatusBadRequest, ErrCodeImporterTargetConflict, "Invalid conflict resolution", "multiple files map to the same page")
+			return
+		}
+	}
+	out, err := r.execute.Execute(c.Request.Context(), ExecuteImportInput{UserID: user.ID, Choices: choices})
 	if err != nil {
 		respondWithImporterError(c, err)
 		return

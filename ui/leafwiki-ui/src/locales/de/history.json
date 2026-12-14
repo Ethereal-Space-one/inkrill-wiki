@@ -4,6 +4,7 @@
     "unknownTime": "Unbekannte Zeit"
   },
   "errors": {
+    "restoreConflict": "Die Seite oder ihre Anhänge wurden geändert. Es wurde nichts wiederhergestellt. Vergleichen Sie die aktuelle Version, bevor Sie erneut bestätigen.",
     "loadListFallback": "Seitenverlauf konnte nicht geladen werden",
     "loadPreviewFallback": "Revisionsvorschau konnte nicht geladen werden",
     "compareFallback": "Revisionen konnten nicht verglichen werden",

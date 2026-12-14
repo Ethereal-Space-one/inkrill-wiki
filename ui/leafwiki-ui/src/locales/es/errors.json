@@ -49,6 +49,8 @@
   "https required for auth cookies use allow insecure": "Se requiere HTTPS para las cookies de autenticación. Usa HTTPS o inicia InkRill con --allow-insecure en configuraciones HTTP sin cifrar de confianza.",
   "import is already running": "La importación ya está en curso",
   "import state is unavailable": "El estado de importación no está disponible",
+  "duplicate ZIP path %s": "La ruta %s aparece varias veces en el ZIP. Cambia el nombre del duplicado o elimínalo y vuelve a subir el archivo.",
+  "multiple files map to the same page": "Revisa el plan actual. Elige un slug disponible y único u omite los archivos en conflicto.",
   "importer request failed": "La solicitud del importador ha fallado",
   "internal error": "Error interno",
   "invalid asset name %s": "Nombre de recurso no válido: %s",

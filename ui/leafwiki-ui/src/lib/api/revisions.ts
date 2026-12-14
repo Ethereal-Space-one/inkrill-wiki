@@ -1,4 +1,5 @@
 import { fetchWithAuth } from './auth'
+import type { Page } from './pages'
 
 export type RevisionUserLabel = {
   id: string
@@ -120,11 +121,22 @@ export async function compareRevisions(
   )
 }
 
-export async function restoreRevision(pageId: string, revisionId: string) {
-  return await fetchWithAuth(
+export type RestoreBaseline = {
+  version: string
+  latestRevisionId: string
+  assetManifestHash: string
+}
+
+export async function restoreRevision(
+  pageId: string,
+  revisionId: string,
+  baseline: RestoreBaseline,
+) {
+  return await fetchWithAuth<Page>(
     `/api/pages/${pageId}/revisions/${revisionId}/restore`,
     {
       method: 'POST',
+      body: JSON.stringify(baseline),
     },
   )
 }

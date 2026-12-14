@@ -40,6 +40,13 @@ func NewMovePageUseCase(
 
 // Execute moves the page and fires post-save side effects for the whole subtree.
 func (uc *MovePageUseCase) Execute(_ context.Context, in MovePageInput) (err error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
+	return uc.executeLocked(in)
+}
+
+func (uc *MovePageUseCase) executeLocked(in MovePageInput) (err error) {
 	started := time.Now()
 	defer func() {
 		uc.metrics.ObservePageSaveWorkflow(string(pagesave.PageOperationMove), err, started)

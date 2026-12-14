@@ -82,6 +82,10 @@
     "planOnlyHint": "Esto solo crea el plan de revisión. No se importarán páginas hasta que hagas clic en `Ejecutar Plan de Importación`."
   },
   "plan": {
+    "targetConflict": "Conflicto de ruta",
+    "resolveConflicts": "Conserva como máximo un archivo por ruta. Cambia el slug de la página u omite archivos. Para cambiar el nombre de una sección, modifica el ZIP y vuelve a importar.",
+    "slugFor": "Slug de {{source}}",
+    "skipFor": "Omitir {{source}}",
     "title": "Plan de Importación",
     "description": "Revisa lo que InkRill está a punto de crear, actualizar u omitir antes de iniciar la importación.",
     "currentStatus": "Estado actual",

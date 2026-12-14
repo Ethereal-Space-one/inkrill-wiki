@@ -141,3 +141,27 @@ func assertMessageDoesNotLeakInternalDetail(t *testing.T, localized *sharederror
 		}
 	}
 }
+
+func TestImportConflictsReturnActionableErrors(t *testing.T) {
+	slugs := tree.NewSlugService(nil)
+	svc := newTestImporterService(t, newEmptyTreeWiki(t, slugs), slugs)
+	uc := NewCreateImportPlanUseCase(svc)
+	_, err := uc.Execute(t.Context(), CreateImportPlanInput{File: buildZipUpload(t, map[string]string{"media.png": "A", "./media.png": "B"})})
+	duplicate := assertLocalizedZipError(t, err, ErrCodeImporterDuplicateZipEntry)
+	if importerErrorStatus(duplicate.Code) != 400 || len(duplicate.Args) != 1 || !strings.Contains(duplicate.Args[0], "media.png") {
+		t.Fatalf("duplicate ZIP error: %+v", duplicate)
+	}
+	_, err = uc.Execute(t.Context(), CreateImportPlanInput{File: buildZipUpload(t, map[string]string{"My Page.md": "A", "my-page.md": "B"})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = NewExecuteImportUseCase(svc).Execute(t.Context(), ExecuteImportInput{UserID: "admin"})
+	conflict := assertLocalizedZipError(t, err, ErrCodeImporterTargetConflict)
+	if importerErrorStatus(conflict.Code) != 409 {
+		t.Fatalf("unexpected status for target conflict: %+v", conflict)
+	}
+	state, err := svc.GetCurrentPlan()
+	if err != nil || state.ExecutionStatus != coreimporter.ExecutionStatusPlanned {
+		t.Fatalf("blocked plan is not reviewable: %+v %v", state, err)
+	}
+}

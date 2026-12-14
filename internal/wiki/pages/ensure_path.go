@@ -17,6 +17,7 @@ type EnsurePathInput struct {
 	TargetPath  string
 	TargetTitle string
 	Kind        *tree.NodeKind
+	CreateOnly  bool // imports must never reuse the destination
 }
 
 // EnsurePathOutput is the output of EnsurePathUseCase.
@@ -44,6 +45,10 @@ func NewEnsurePathUseCase(
 
 // Execute ensures the path exists and returns the final node.
 func (uc *EnsurePathUseCase) Execute(_ context.Context, in EnsurePathInput) (*EnsurePathOutput, error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
+
 	ve := sharederrors.NewValidationErrors()
 
 	cleanPath := strings.Trim(strings.TrimSpace(in.TargetPath), "/")
@@ -66,6 +71,9 @@ func (uc *EnsurePathUseCase) Execute(_ context.Context, in EnsurePathInput) (*En
 	}
 
 	if lookup.Exists {
+		if in.CreateOnly {
+			return nil, tree.ErrPageAlreadyExists
+		}
 		page, err := uc.tree.GetPage(*lookup.Segments[len(lookup.Segments)-1].ID)
 		if err != nil {
 			return nil, err
@@ -92,6 +100,10 @@ func (uc *EnsurePathUseCase) Execute(_ context.Context, in EnsurePathInput) (*En
 	result, err := uc.tree.EnsurePagePath(in.UserID, cleanPath, cleanTitle, in.Kind)
 	if err != nil {
 		return nil, err
+	}
+
+	if in.CreateOnly && len(result.Created) == 0 {
+		return nil, tree.ErrPageAlreadyExists
 	}
 
 	ids := make([]string, 0, len(result.Created)+1)
@@ -141,5 +153,11 @@ func (uc *EnsurePathUseCase) Execute(_ context.Context, in EnsurePathInput) (*En
 		})
 	}
 
+	if in.CreateOnly {
+		// The importer writes content after transforming links/assets. Freeze
+		// the creation version while holding the content lock: PageNode is live.
+		node := *page.PageNode
+		page = &tree.Page{PageNode: &node, Content: page.Content, RawContent: page.RawContent}
+	}
 	return &EnsurePathOutput{Page: page}, nil
 }

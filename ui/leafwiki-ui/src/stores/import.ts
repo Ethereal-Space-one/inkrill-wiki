@@ -19,7 +19,7 @@ type ImportStore = {
   importResult: importAPI.ImportResult | null
   createImportPlan: (sourcePath: File) => Promise<boolean>
   loadImportPlan: () => Promise<void>
-  executeImportPlan: () => Promise<void>
+  executeImportPlan: (choices?: importAPI.ExecutionChoices) => Promise<void>
   cancelImportPlan: () => Promise<boolean>
 }
 
@@ -65,7 +65,11 @@ export const useImportStore = create<ImportStore>((set, get) => ({
     set({ creatingImportPlan: true })
     try {
       const importPlan = await importAPI.createImportPlanFromZip(sourcePath)
-      toast.success(t('toast.planCreatedSuccess'))
+      if (importPlan.items.some((item) => item.conflicts?.length)) {
+        toast.warning(t('plan.targetConflict'))
+      } else {
+        toast.success(t('toast.planCreatedSuccess'))
+      }
       set({ importPlan, importResult: null })
       return true
     } catch (err) {
@@ -107,7 +111,7 @@ export const useImportStore = create<ImportStore>((set, get) => ({
       set({ loadingImportPlan: false, executingImportPlan: false })
     }
   },
-  executeImportPlan: async () => {
+  executeImportPlan: async (choices) => {
     const importPlan = get().importPlan
     if (importPlan === null) {
       toast.error(t('toast.noPlanToExecute'))
@@ -115,7 +119,7 @@ export const useImportStore = create<ImportStore>((set, get) => ({
     }
     try {
       set({ executingImportPlan: true, importResult: null })
-      let currentPlan = await importAPI.executeImportPlan()
+      let currentPlan = await importAPI.executeImportPlan(choices)
       set({ importPlan: currentPlan, importResult: null })
 
       currentPlan = await pollImportPlanUntilSettled(currentPlan, set)

@@ -526,7 +526,16 @@ func (s *Service) CheckRevisionIntegrity(pageID string) ([]RevisionIntegrityIssu
 	return issues, nil
 }
 
+// RestoreRevision runs an immediate internal restore without a separate
+// preview. Interactive callers must use RestoreRevisionIfCurrent.
 func (s *Service) RestoreRevision(pageID, revisionID, authorID string) error {
+	lock := s.pages.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
+	return s.restoreRevision(pageID, revisionID, authorID, nil)
+}
+
+func (s *Service) restoreRevision(pageID, revisionID, authorID string, seen *RestoreBaseline) error {
 	pageID = strings.TrimSpace(pageID)
 	revisionID = strings.TrimSpace(revisionID)
 	if pageID == "" {
@@ -626,6 +635,12 @@ func (s *Service) RestoreRevision(pageID, revisionID, authorID string) error {
 		)
 	}
 
+	if seen != nil {
+		if err := s.checkRestoreBaseline(beforeState, *seen); err != nil {
+			return err
+		}
+	}
+
 	// The live set may contain files that have never been included in a revision.
 	// Keep their blobs available before replacing the assets on disk.
 	if err := s.persistLiveAssets(pageID, beforeState.Assets); err != nil {
@@ -654,38 +669,11 @@ func (s *Service) RestoreRevision(pageID, revisionID, authorID string) error {
 		Title:               rev.Title,
 		Slug:                beforeState.Slug,
 		Content:             &restoredContent,
-		ExpectedVersion:     tree.VersionUnchecked,
+		ExpectedVersion:     stateVersion(beforeState),
 		PreserveFrontmatter: restorePreserveFrontmatter,
 	}); err != nil {
-		return sharederrors.NewLocalizedError(
-			"revision_restore_failed",
-			errFailedToRestorePage,
-			errFailedToRestorePageFmt,
-			err,
-			pageID,
-		)
-	}
-
-	if err := s.restoreAssets(pageID, assets); err != nil {
-		restoreRollbackContent, rollbackPreserveFrontmatter, buildErr := buildRestoredRawContent(pageID, beforeState.ExtraFrontmatter, true, beforeState.Content)
-		if buildErr != nil {
-			s.log.Warn("failed to rebuild rollback content", "pageID", pageID, "error", buildErr)
-			restoreRollbackContent = beforeState.Content
-			rollbackPreserveFrontmatter = false
-		}
-		if rollbackErr := s.pages.UpdateNode(tree.UpdateNodeInput{
-			UserID:              authorID,
-			ID:                  pageID,
-			Title:               beforeState.Title,
-			Slug:                beforeState.Slug,
-			Content:             &restoreRollbackContent,
-			ExpectedVersion:     tree.VersionUnchecked,
-			PreserveFrontmatter: rollbackPreserveFrontmatter,
-		}); rollbackErr != nil {
-			s.log.Warn("failed to rollback restored content", "pageID", pageID, "error", rollbackErr)
-		}
-		if rollbackErr := s.restoreAssets(pageID, beforeState.Assets); rollbackErr != nil {
-			s.log.Warn("failed to rollback restored assets", "pageID", pageID, "error", rollbackErr)
+		if errors.Is(err, tree.ErrVersionConflict) {
+			return restoreConflict()
 		}
 		return sharederrors.NewLocalizedError(
 			"revision_restore_failed",
@@ -696,37 +684,39 @@ func (s *Service) RestoreRevision(pageID, revisionID, authorID string) error {
 		)
 	}
 
-	if err := s.recordRestoreRevision(pageID, authorID); err != nil {
-		restoreRollbackContent, rollbackPreserveFrontmatter, buildErr := buildRestoredRawContent(pageID, beforeState.ExtraFrontmatter, true, beforeState.Content)
-		if buildErr != nil {
-			s.log.Warn("failed to rebuild rollback content", "pageID", pageID, "error", buildErr)
-			restoreRollbackContent = beforeState.Content
-			rollbackPreserveFrontmatter = false
-		}
-		if rollbackErr := s.pages.UpdateNode(tree.UpdateNodeInput{
-			UserID:              authorID,
-			ID:                  pageID,
-			Title:               beforeState.Title,
-			Slug:                beforeState.Slug,
-			Content:             &restoreRollbackContent,
-			ExpectedVersion:     tree.VersionUnchecked,
-			PreserveFrontmatter: rollbackPreserveFrontmatter,
-		}); rollbackErr != nil {
-			s.log.Warn("failed to rollback restored content", "pageID", pageID, "error", rollbackErr)
-		}
-		if rollbackErr := s.restoreAssets(pageID, beforeState.Assets); rollbackErr != nil {
-			s.log.Warn("failed to rollback restored assets", "pageID", pageID, "error", rollbackErr)
-		}
-		return sharederrors.NewLocalizedError(
-			"revision_restore_failed",
-			errFailedToRestorePage,
-			errFailedToRestorePageFmt,
-			err,
-			pageID,
-		)
+	// ContentLock excludes concurrent API writes. Also pin compensation to
+	// our own write so a later tree update cannot be undone by a rollback.
+	written, err := s.pages.FindPageByID(pageID)
+	if err != nil {
+		return err
+	}
+	writtenVersion := written.Version()
+	if err = s.restoreAssets(pageID, assets); err == nil {
+		err = s.recordRestoreRevision(pageID, authorID)
+	}
+	if err == nil {
+		return nil
 	}
 
-	return nil
+	rollbackContent, preserve, buildErr := buildRestoredRawContent(pageID, beforeState.ExtraFrontmatter, true, beforeState.Content)
+	if buildErr != nil {
+		s.log.Warn("failed to rebuild rollback content", "pageID", pageID, "error", buildErr)
+		rollbackContent = beforeState.Content
+		preserve = false
+	}
+	rollbackErr := s.pages.UpdateNode(tree.UpdateNodeInput{
+		UserID: authorID, ID: pageID, Title: beforeState.Title, Slug: beforeState.Slug,
+		Content: &rollbackContent, ExpectedVersion: writtenVersion, PreserveFrontmatter: preserve,
+	})
+	if rollbackErr != nil {
+		s.log.Warn("failed to rollback restored content", "pageID", pageID, "error", rollbackErr)
+	}
+	if !errors.Is(rollbackErr, tree.ErrVersionConflict) && !errors.Is(rollbackErr, tree.ErrPageNotFound) {
+		if assetErr := s.restoreAssets(pageID, beforeState.Assets); assetErr != nil {
+			s.log.Warn("failed to rollback restored assets", "pageID", pageID, "error", assetErr)
+		}
+	}
+	return sharederrors.NewLocalizedError("revision_restore_failed", errFailedToRestorePage, errFailedToRestorePageFmt, err, pageID)
 }
 
 func (s *Service) capturePageState(pageID string, withAssets bool) (*RevisionState, error) {

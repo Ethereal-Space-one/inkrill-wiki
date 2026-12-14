@@ -14,6 +14,7 @@ import {
   Importer,
   PublicAccessSettings,
   SnapshotSettings,
+  TrashSettings,
   UserManagement,
   BrokenLinks,
 } from '@/features/router/lazy-routes'
@@ -26,6 +27,7 @@ import {
   KeyRound,
   Monitor,
   Palette,
+  Trash2,
   Upload,
   User,
   Users,
@@ -175,6 +177,16 @@ export const settingsSections: SettingsSection[] = [
     roles: ['admin'],
     isEnabled: (ctx) => !ctx.authDisabled,
     Component: Importer,
+  },
+  {
+    id: 'trash',
+    path: 'trash',
+    labelKey: 'title',
+    ns: 'trash',
+    icon: Trash2,
+    roles: ['admin'],
+    isEnabled: (ctx) => !ctx.authDisabled,
+    Component: TrashSettings,
   },
   {
     id: 'brokenLinks',

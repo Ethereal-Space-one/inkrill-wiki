@@ -1,11 +1,13 @@
 package wiki
 
 import (
+	"context"
 	"path/filepath"
 
 	httpinternal "github.com/perber/wiki/internal/http"
 	coreimporter "github.com/perber/wiki/internal/importer"
 	"github.com/perber/wiki/internal/scopedread"
+	"github.com/perber/wiki/internal/sharing"
 	wikiapikeys "github.com/perber/wiki/internal/wiki/apikeys"
 	wikiassets "github.com/perber/wiki/internal/wiki/assets"
 	wikiauth "github.com/perber/wiki/internal/wiki/auth"
@@ -30,7 +32,7 @@ import (
 )
 
 func (w *Wiki) buildRoutes(options *WikiOptions) {
-	w.pagesRoutes = w.buildPagesRoutes()
+	w.pagesRoutes = w.buildPagesRoutes(options.TrashRetentionDays)
 	w.authRoutes = w.buildAuthRoutes()
 	w.assetsRoutes = w.buildAssetsRoutes()
 	w.revisionsRoutes = w.buildRevisionsRoutes()
@@ -76,13 +78,20 @@ func (w *Wiki) newPageOrchestrator() *pagesave.PageSaveOrchestrator {
 	)
 }
 
-func (w *Wiki) buildPagesRoutes() *wikipages.Routes {
+func (w *Wiki) buildPagesRoutes(retentionDays int) *wikipages.Routes {
 	o := w.newPageOrchestrator()
 	return wikipages.NewRoutes(wikipages.RoutesConfig{
+		TrashRetentionDays: retentionDays,
+		RevokeShares: func(ctx context.Context, ids []string) error {
+			if w.shareLinks != nil {
+				return w.shareLinks.RevokePages(ctx, ids)
+			}
+			return sharing.RevokeStoredPages(ctx, w.storageDir, ids)
+		},
 		TreeService:     w.tree,
 		CreatePage:      wikipages.NewCreatePageUseCase(w.tree, w.slug, o, w.log, w.metrics),
 		UpdatePage:      wikipages.NewUpdatePageUseCase(w.tree, w.slug, o, w.log, w.metrics),
-		DeletePage:      wikipages.NewDeletePageUseCase(w.tree, w.revision, w.asset, w.favorites, o, w.log, w.metrics),
+		DeletePage:      wikipages.NewDeletePageUseCase(w.tree, w.revision, w.links, w.favorites, o, w.log, w.metrics),
 		MovePage:        wikipages.NewMovePageUseCase(w.tree, o, w.log, w.metrics),
 		ConvertPage:     wikipages.NewConvertPageUseCase(w.tree, w.revision, w.log),
 		CopyPage:        wikipages.NewCopyPageUseCase(w.tree, w.slug, o, w.asset, w.log),

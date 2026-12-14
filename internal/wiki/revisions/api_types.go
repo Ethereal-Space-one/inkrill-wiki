@@ -10,6 +10,13 @@ import (
 
 // ─── DTO types ───────────────────────────────────────────────────────────────
 
+// RestoreRevisionRequest identifies the live page state seen before the restore.
+type RestoreRevisionRequest struct {
+	Version           *string `json:"version"`
+	LatestRevisionID  string  `json:"latestRevisionId"`
+	AssetManifestHash *string `json:"assetManifestHash"`
+}
+
 // RevisionResponse is the JSON representation of a revision.
 type RevisionResponse struct {
 	ID                string         `json:"id"`

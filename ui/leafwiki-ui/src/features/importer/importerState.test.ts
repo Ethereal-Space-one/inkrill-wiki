@@ -8,6 +8,8 @@ import {
   getNextActionKey,
   getStatusLabelKey,
   getStatusPillClass,
+  getTargetConflicts,
+  reviewConflicts,
   type ResultFilter,
 } from './importerState'
 
@@ -69,6 +71,49 @@ function lookup(locale: unknown, key: string): unknown {
 }
 
 describe('importer view state', () => {
+  it('groups every colliding source even for old plans without annotations', () => {
+    const entry: ImportPlan['items'][number] = {
+      source_path: 'Guides.md',
+      target_path: 'guides',
+      title: 'Guides',
+      desired_slug: 'guides',
+      kind: 'page',
+      exists: false,
+      existing_id: null,
+      action: 'create',
+      conflicts: null,
+      notes: null,
+    }
+    const items = [
+      entry,
+      { ...entry, source_path: 'Guides/index.md' },
+      { ...entry, source_path: 'other.md', target_path: 'other' },
+    ]
+    expect([...getTargetConflicts(items)]).toEqual([
+      ['guides', ['Guides.md', 'Guides/index.md']],
+    ])
+    expect(getTargetConflicts([entry]).size).toBe(0)
+    const edit = (value: string | null) =>
+      reviewConflicts(items, new Map([['Guides.md', value]]))
+    expect(edit('other').blocked).toBe(true)
+    expect(edit('../evil').blocked).toBe(true)
+    expect(edit('Guides').blocked).toBe(true)
+    expect(edit('Guides2').blocked).toBe(false)
+    expect(edit('Guides2').preview[0].target_path).toBe('guides2')
+    expect(edit('Guides2').resolutions).toEqual([
+      { source_path: 'Guides.md', slug: 'guides2' },
+    ])
+    expect(edit(null).blocked).toBe(false)
+    expect(edit(null).preview.map((item) => item.action)).toEqual([
+      'skip',
+      'create',
+      'create',
+    ])
+    expect(edit(null).resolutions).toEqual([
+      { source_path: 'Guides.md', skip: true },
+    ])
+  })
+
   it('derives the current step from plan status and result', () => {
     expect(getImportStep(null, null)).toBe(1)
     expect(getImportStep(plan(), null)).toBe(2)
@@ -137,6 +182,8 @@ describe('importer view state', () => {
 
   it('returns only keys that exist in every shipped locale', () => {
     const keys = new Set<string>([
+      'plan.targetConflict',
+      'plan.resolveConflicts',
       ...statuses.map(getStatusLabelKey),
       getStatusLabelKey(null),
       getClearButtonLabelKey(null),

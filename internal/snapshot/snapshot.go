@@ -10,12 +10,16 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite" // Import SQLite driver
 )
 
 type Config struct {
+	// ContentLock serializes snapshots with page, asset, trash and restore writes.
+	ContentLock        sync.Locker
 	BackupsDir         string
 	RootDir            string
 	AssetsDir          string
@@ -25,7 +29,7 @@ type Config struct {
 	// (public-access.json, toc-display.json). Each is stored at the ZIP root
 	// under its base name; a file that doesn't exist yet is skipped.
 	SettingsFiles []string
-	AvatarsDir    string // storageDir/avatars — one <userID>.png per user with a self-service avatar; may not exist on a data dir predating this feature, addDirToZip's os.Stat guard makes an absent dir a safe no-op
+	AvatarsDir    string // storageDir/avatars — one <userID>.png per user with a self-service avatar; may not exist on a data dir predating this feature, an absent folder is captured as empty
 	SchemaFile    string
 	UsersDBPath   string
 	// StateDBPaths are the state databases other than users.db (api_keys.db,
@@ -44,14 +48,12 @@ type Config struct {
 	RetentionCount int
 }
 
-type backupMeta struct {
-	ID        string    `json:"id"`
-	CreatedAt time.Time `json:"createdAt"`
-	Version   string    `json:"version"`
-}
-
 // createSnapshot builds the ZIP and sidecar JSON, returns the snapshot ID.
 func createSnapshot(ctx context.Context, cfg Config) (string, error) {
+	if cfg.ContentLock != nil {
+		cfg.ContentLock.Lock()
+		defer cfg.ContentLock.Unlock()
+	}
 	if err := os.MkdirAll(cfg.BackupsDir, 0o755); err != nil {
 		return "", fmt.Errorf("failed to create backups directory: %w", err)
 	}
@@ -175,40 +177,59 @@ func writeSnapshotZip(zipPath string, cfg Config, id string, createdAt time.Time
 	defer func() { _ = f.Close() }()
 
 	w := zip.NewWriter(f)
+	archive := &archiveWriter{zip: w, members: make(map[string]string)}
+	dataDir := filepath.Dir(cfg.UsersDBPath)
+	if err := checkHistoryRoot(filepath.Join(dataDir, ".leafwiki")); err != nil {
+		return err
+	}
+	for _, name := range HistoryPaths() {
+		if err := archive.addDirToZip(filepath.Join(dataDir, name), name+"/"); err != nil {
+			return err
+		}
+	}
+	if err := CheckHistory(dataDir); err != nil {
+		return err
+	}
 
-	if err := addDirToZip(w, cfg.RootDir, "root/"); err != nil {
+	if cfg.RootDir == "" {
+		cfg.RootDir = filepath.Join(dataDir, "root")
+	}
+	if cfg.AssetsDir == "" {
+		cfg.AssetsDir = filepath.Join(dataDir, "assets")
+	}
+	if err := archive.addDirToZip(cfg.RootDir, "root/"); err != nil {
 		return err
 	}
-	if err := addDirToZip(w, cfg.AssetsDir, "assets/"); err != nil {
+	if err := archive.addDirToZip(cfg.AssetsDir, "assets/"); err != nil {
 		return err
 	}
-	if err := addDirToZip(w, cfg.BrandingDir, "branding/"); err != nil {
+	if err := archive.addDirToZip(cfg.BrandingDir, "branding/"); err != nil {
 		return err
 	}
-	if err := addDirToZip(w, cfg.AvatarsDir, "avatars/"); err != nil {
+	if err := archive.addDirToZip(cfg.AvatarsDir, "avatars/"); err != nil {
 		return err
 	}
-	if err := addFileToZip(w, cfg.BrandingConfigFile, "branding.json"); err != nil {
+	if err := archive.addFileToZip(cfg.BrandingConfigFile, "branding.json", true); err != nil {
 		return err
 	}
 	for _, p := range cfg.SettingsFiles {
-		if err := addFileToZip(w, p, filepath.Base(p)); err != nil {
+		if err := archive.addFileToZip(p, filepath.Base(p), true); err != nil {
 			return err
 		}
 	}
-	if err := addFileToZip(w, cfg.SchemaFile, "schema.json"); err != nil {
+	if err := archive.addFileToZip(cfg.SchemaFile, "schema.json", true); err != nil {
 		return err
 	}
-	if err := addFileToZip(w, usersDBPath, "users.db"); err != nil {
+	if err := archive.addFileToZip(usersDBPath, "users.db", false); err != nil {
 		return err
 	}
 	for _, p := range stateDBPaths {
-		if err := addFileToZip(w, p, filepath.Base(p)); err != nil {
+		if err := archive.addFileToZip(p, filepath.Base(p), false); err != nil {
 			return err
 		}
 	}
 
-	metaBytes, err := json.Marshal(backupMeta{ID: id, CreatedAt: createdAt, Version: cfg.WikiVersion})
+	metaBytes, err := json.Marshal(ArchiveMeta{ID: id, CreatedAt: createdAt, Version: cfg.WikiVersion, Format: ArchiveFormat, Members: archive.members})
 	if err != nil {
 		return fmt.Errorf("failed to marshal backup metadata: %w", err)
 	}
@@ -222,57 +243,100 @@ func writeSnapshotZip(zipPath string, cfg Config, id string, createdAt time.Time
 	return nil
 }
 
-// addDirToZip walks srcDir and adds every file under it to the zip, prefixed
-// with prefix. A missing srcDir (e.g. optional BrandingDir) is not an error.
-func addDirToZip(w *zip.Writer, srcDir, prefix string) error {
+type archiveWriter struct {
+	zip     *zip.Writer
+	members map[string]string
+}
+
+func checkHistoryRoot(dir string) error {
+	info, err := os.Lstat(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("expected local history directory %s", dir)
+	}
+	return nil
+}
+
+func (a *archiveWriter) addDirectory(name string) error {
+	if _, err := a.zip.Create(name); err != nil {
+		return err
+	}
+	a.members[name] = ""
+	return nil
+}
+
+// A configured but empty (or not yet created) directory is authoritative.
+// In particular the first attachment uploaded after an empty snapshot must
+// not survive restoring that snapshot.
+func (a *archiveWriter) addDirToZip(srcDir, prefix string) error {
 	if srcDir == "" {
 		return nil
 	}
-	if _, err := os.Stat(srcDir); err != nil {
-		if os.IsNotExist(err) {
+	if err := a.addDirectory(prefix); err != nil {
+		return err
+	}
+	return filepath.WalkDir(srcDir, func(file string, d fs.DirEntry, err error) error {
+		if file == srcDir && os.IsNotExist(err) {
 			return nil
 		}
-		return fmt.Errorf("failed to stat %s: %w", srcDir, err)
-	}
-
-	return filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
+		if file == srcDir {
+			if !d.IsDir() {
+				return fmt.Errorf("expected directory %s", srcDir)
+			}
 			return nil
 		}
-		rel, err := filepath.Rel(srcDir, path)
+		rel, err := filepath.Rel(srcDir, file)
 		if err != nil {
-			return fmt.Errorf("failed to compute relative path for %s: %w", path, err)
+			return err
 		}
-		return addFileToZip(w, path, prefix+filepath.ToSlash(rel))
+		name := prefix + filepath.ToSlash(rel)
+		if !fs.ValidPath(name) || strings.Contains(name, `\`) {
+			return fmt.Errorf("invalid snapshot path %q", name)
+		}
+		if d.IsDir() {
+			return a.addDirectory(name + "/")
+		}
+		return a.addFileToZip(file, name, false)
 	})
 }
 
-// addFileToZip adds a single file to the zip under name. A missing srcFile
-// (e.g. optional SchemaFile) is not an error.
-func addFileToZip(w *zip.Writer, srcFile, name string) error {
-	if srcFile == "" {
+// Only unset optional instance settings may be absent. Never silently
+// omit a page, revision or attachment which disappeared during the walk.
+func (a *archiveWriter) addFileToZip(srcFile, name string, optional bool) error {
+	if optional && srcFile == "" {
 		return nil
+	}
+	info, err := os.Lstat(srcFile)
+	if optional && os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("expected regular file for %s", name)
 	}
 	f, err := os.Open(srcFile)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
 		return fmt.Errorf("failed to open %s: %w", srcFile, err)
 	}
 	defer func() { _ = f.Close() }()
-
-	zw, err := w.Create(name)
+	zw, err := a.zip.Create(name)
 	if err != nil {
 		return fmt.Errorf("failed to create zip entry %s: %w", name, err)
 	}
-	if _, err := io.Copy(zw, f); err != nil {
-		return fmt.Errorf("failed to write zip entry %s: %w", name, err)
-	}
-	return nil
+	return CopyMember(a.members, name, zw, func(dst io.Writer) error {
+		_, err := io.Copy(dst, f)
+		return err
+	})
 }
 
 func addBytesToZip(w *zip.Writer, name string, data []byte) error {

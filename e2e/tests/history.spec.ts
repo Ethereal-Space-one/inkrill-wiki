@@ -1,4 +1,5 @@
 import test, { expect } from '@playwright/test';
+import { csrfHeader, loggedIn, uploadAttachmentViaApi } from '../helpers/apiContext';
 import EditPage from '../pages/EditPage';
 import EditPageMetadataDialog from '../pages/EditPageMetadataDialog';
 import LoginPage from '../pages/LoginPage';
@@ -384,6 +385,56 @@ test.describe('History', () => {
     await settingsNav.waitFor({ state: 'visible' });
     await expect(settingsNav).toBeVisible();
     await expect(page.locator('[data-testid="settings-nav-item-branding"]')).toBeVisible();
+  });
+
+  test('restore requires a fresh comparison after another session changes text or attachments', async ({
+    page,
+  }) => {
+    const title = `history-guard-${Date.now()}`;
+    const viewPage = await createPageWithRevisions(page, title, [
+      'first revision',
+      'second revision',
+    ]);
+    await viewPage.openCurrentPageHistory();
+    await openPreviousRevision(page);
+    const restore = page.getByTestId('page-history-page-restore');
+    const confirm = page.getByTestId('restore-revision-dialog-button-confirm');
+    const confirmRestore = async (status: number) => {
+      const request = page.waitForResponse(
+        (response) => response.url().endsWith('/restore') && response.request().method() === 'POST',
+      );
+      await confirm.click();
+      expect((await request).status()).toBe(status);
+    };
+    const other = await loggedIn(user, password);
+    try {
+      const current = await (await other.get(`/api/pages/by-path?path=${title}`)).json();
+      const path = `/api/pages/${current.id}`;
+      await restore.click();
+      await expect(confirm).toBeVisible();
+      const save = await other.put(path, {
+        headers: await csrfHeader(other),
+        data: { version: current.version, title, slug: title, content: 'third revision' },
+      });
+      expect(save.ok()).toBeTruthy();
+      await confirmRestore(409);
+      await expect(page.getByTestId('page-history-page-restore-conflict')).toBeVisible();
+      const details = page.locator('.page-history__detail-content');
+      await expect(details).toContainText('third revision');
+      await expect(details).toContainText('first revision');
+      await restore.click();
+      await expect(confirm).toBeVisible();
+      await uploadAttachmentViaApi(other, current.id, 'later.txt');
+      await confirmRestore(409);
+      await expect(details.locator('.page-history__asset-name')).toHaveText('later.txt');
+      expect((await (await other.get(path)).json()).content).toBe('third revision');
+      await restore.click();
+      await confirmRestore(200);
+      await expect(page.getByTestId('page-history-page-restore-conflict')).toHaveCount(0);
+      expect((await (await other.get(path)).json()).content).toBe('first revision');
+    } finally {
+      await other.dispose();
+    }
   });
 
   test('restore-revision', async ({ page }) => {

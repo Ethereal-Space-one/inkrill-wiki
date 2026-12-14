@@ -1,3 +1,4 @@
+import type { Backlink } from './links'
 import { fetchWithAuth } from './auth'
 
 export const NODE_KIND_PAGE = 'page'
@@ -174,10 +175,22 @@ export async function updatePage(
   })
 }
 
+export type DeletePreview = {
+  token: string
+  pages: number
+  assets: number
+  backlinks: Backlink[]
+}
+
+export function previewDeletion(id: string) {
+  return fetchWithAuth<DeletePreview>(`/api/pages/${id}/delete-preview`)
+}
+
 export async function deletePage(
   id: string,
   recursive: boolean,
   version: string,
+  subtreeToken?: string,
 ) {
   if (recursive === undefined) recursive = false
 
@@ -185,6 +198,7 @@ export async function deletePage(
     recursive: recursive ? 'true' : 'false',
   })
   if (version) params.set('version', version)
+  if (subtreeToken) params.set('subtreeToken', subtreeToken)
 
   return await fetchWithAuth(`/api/pages/${id}?${params.toString()}`, {
     method: 'DELETE',

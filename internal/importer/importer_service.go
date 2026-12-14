@@ -185,7 +185,11 @@ func (is *ImporterService) ExecuteCurrentPlan(userID string) (*ExecutionResult, 
 }
 
 func (is *ImporterService) StartCurrentPlanExecution(userID string) (*CurrentPlanState, bool, error) {
-	sp, started, err := is.planStore.TryStartExecution(userID)
+	return is.StartWithChoices(userID, nil)
+}
+
+func (is *ImporterService) StartWithChoices(userID string, choices *ExecutionChoices) (*CurrentPlanState, bool, error) {
+	sp, started, err := is.planStore.tryStartExecution(userID, is.planner, choices)
 	if err != nil {
 		return nil, false, err
 	}
@@ -231,36 +235,22 @@ func FindMarkdownEntries(sourceBasePath string) ([]ImportMDFile, error) {
 		return nil
 	})
 
-	// Order entries by depth (shallow first)
-	if err == nil {
-		sort.SliceStable(out, func(i, j int) bool {
-			depthI := strings.Count(out[i].SourcePath, "/")
-			depthJ := strings.Count(out[j].SourcePath, "/")
-			if depthI == depthJ {
-				return out[i].SourcePath < out[j].SourcePath
-			}
-			return depthI < depthJ
-		})
-	}
-
-	// index.md should always come first if present
-	if err == nil {
-		sort.SliceStable(out, func(i, j int) bool {
-			nameI := strings.ToLower(filepath.Base(out[i].SourcePath))
-			nameJ := strings.ToLower(filepath.Base(out[j].SourcePath))
-			if nameI == indexFilename && nameJ != indexFilename {
-				return true
-			}
-			if nameJ == indexFilename && nameI != indexFilename {
-				return false
-			}
-			return false
-		})
-	}
-
 	if err != nil {
 		return nil, err
 	}
+
+	// Import each parent before any descendant can implicitly create it.
+	// A nested index.md names its folder, not another level beneath it.
+	depth := func(source string) int {
+		d := strings.Count(source, "/")
+		if strings.EqualFold(filepath.Base(source), indexFilename) {
+			d--
+		}
+		return d
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return depth(out[i].SourcePath) < depth(out[j].SourcePath)
+	})
 	return out, nil
 }
 

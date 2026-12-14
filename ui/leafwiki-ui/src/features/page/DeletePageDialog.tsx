@@ -1,8 +1,12 @@
 import BaseDialog from '@/components/BaseDialog'
 import { Checkbox } from '@/components/ui/checkbox'
-import { fetchLinkStatus, type Backlink } from '@/lib/api/links'
 import { asApiLocalizedError } from '@/lib/api/errors'
-import { deletePage, NODE_KIND_PAGE } from '@/lib/api/pages'
+import {
+  deletePage,
+  type DeletePreview,
+  previewDeletion,
+  NODE_KIND_PAGE,
+} from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { useViewerStore } from '../viewer/viewer'
@@ -25,7 +29,7 @@ export function DeletePageDialog({
   redirectTo,
 }: DeletePageDialogProps) {
   const { t } = useTranslation('page')
-  const enableLinkRefactor = useConfigStore((s) => s.enableLinkRefactor)
+  const authDisabled = useConfigStore((s) => s.authDisabled)
   const navigate = useNavigate()
   const reloadTree = useTreeStore((s) => s.reloadTree)
   const page = useTreeStore((s) => s.getPageById(pageId))
@@ -33,53 +37,38 @@ export function DeletePageDialog({
   const [loading, setLoading] = useState(false)
   const [deleteRecursive, setDeleteRecursive] = useState(false)
   const [pageModifiedWarning, setPageModifiedWarning] = useState(false)
-  const [backlinksLoading, setBacklinksLoading] = useState(false)
-  const [backlinksError, setBacklinksError] = useState<string | null>(null)
-  const [backlinks, setBacklinks] = useState<Backlink[]>([])
   const [, setFieldErrors] = useState<Record<string, string>>({})
 
+  const [preview, setPreview] = useState<
+    (DeletePreview & { id: string }) | null
+  >(null)
+  const [previewFailed, setPreviewFailed] = useState(false)
+  const [generation, refresh] = useState(0)
+  const ready = preview?.id === pageId && !!preview.token
+
   useEffect(() => {
-    if (!enableLinkRefactor) {
-      setBacklinksLoading(false)
-      setBacklinksError(null)
-      setBacklinks([])
-      return
-    }
-
     let cancelled = false
-
-    const loadBacklinks = async () => {
-      setBacklinksLoading(true)
-      setBacklinksError(null)
-
-      try {
-        const status = await fetchLinkStatus(pageId)
-        if (cancelled) return
-        setBacklinks(status.backlinks ?? [])
-      } catch (err) {
-        if (cancelled) return
-        const message =
-          err instanceof Error
-            ? err.message
-            : t('deleteDialog.loadReferencesErrorFallback')
-        setBacklinksError(message)
-        setBacklinks([])
-      } finally {
-        if (!cancelled) {
-          setBacklinksLoading(false)
-        }
-      }
-    }
-
-    void loadBacklinks()
-
+    setPreview(null)
+    setPreviewFailed(false)
+    setDeleteRecursive(false)
+    previewDeletion(pageId)
+      .then((data) => {
+        if (!cancelled) setPreview({ ...data, id: pageId })
+      })
+      .catch(() => {
+        if (!cancelled) setPreviewFailed(true)
+      })
     return () => {
       cancelled = true
     }
-  }, [enableLinkRefactor, pageId, t])
+  }, [pageId, generation])
+
+  const backlinks = ready ? preview.backlinks : []
 
   if (!page) return null
-  const hasChildren = (page.children?.length ?? 0) > 0
+  const hasChildren = ready
+    ? preview.pages > 1
+    : (page.children?.length ?? 0) > 0
   const itemLabel =
     page.kind === NODE_KIND_PAGE ? t('common.page') : t('common.section')
   const itemLabelCapitalized =
@@ -88,9 +77,10 @@ export function DeletePageDialog({
       : t('common.sectionCapitalized')
 
   const handleDelete = async (): Promise<boolean> => {
+    if (!ready || loading || (hasChildren && !deleteRecursive)) return false
     setLoading(true)
     try {
-      await deletePage(pageId, deleteRecursive, page?.version ?? '')
+      await deletePage(pageId, deleteRecursive, page.version, preview.token)
       toast.success(
         t('deleteDialog.deletedToast', { item: itemLabelCapitalized }),
       )
@@ -110,6 +100,9 @@ export function DeletePageDialog({
             .catch(console.error)
         }
         setPageModifiedWarning(true)
+        setPreview(null)
+        setDeleteRecursive(false)
+        refresh((n) => n + 1)
       } else {
         handleFieldErrors(
           err,
@@ -151,12 +144,17 @@ export function DeletePageDialog({
           actionType: 'confirm',
           autoFocus: false,
           loading,
-          disabled: loading,
+          disabled: loading || !ready || (hasChildren && !deleteRecursive),
           variant: 'destructive',
         },
       ]}
     >
       <div className="space-y-3">
+        {authDisabled && (
+          <p className="text-muted-foreground text-sm">
+            {t('deleteDialog.authRequired')}
+          </p>
+        )}
         {pageModifiedWarning && (
           <div
             className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
@@ -169,22 +167,8 @@ export function DeletePageDialog({
             <p className="mt-1">{t('deleteDialog.modifiedWarningBody')}</p>
           </div>
         )}
-        {enableLinkRefactor &&
-          (backlinksLoading ? (
-            <p
-              className="text-muted-foreground text-sm"
-              data-testid="delete-page-dialog-backlinks-loading"
-            >
-              {t('deleteDialog.backlinksLoading')}
-            </p>
-          ) : backlinksError ? (
-            <div
-              className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-              data-testid="delete-page-dialog-backlinks-error"
-            >
-              {t('deleteDialog.backlinksError')}
-            </div>
-          ) : backlinks.length > 0 ? (
+        {ready &&
+          (backlinks.length > 0 ? (
             <div
               className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
               data-testid="delete-page-dialog-backlinks-warning"
@@ -226,11 +210,30 @@ export function DeletePageDialog({
             </p>
           ))}
 
+        <div role="status" data-testid="delete-page-dialog-scope">
+          {ready ? (
+            t('deleteDialog.scope', {
+              pages: preview.pages,
+              assets: preview.assets,
+            })
+          ) : previewFailed ? (
+            <button
+              type="button"
+              className="underline"
+              onClick={() => refresh((n) => n + 1)}
+            >
+              {t('deleteDialog.retryPreview')}
+            </button>
+          ) : (
+            t('deleteDialog.checking')
+          )}
+        </div>
         {hasChildren && (
           <div className="delete-page-dialog__recursive">
             <label className="delete-page-dialog__recursive-label">
               <Checkbox
                 data-testid="delete-page-dialog-recursive-delete-checkbox"
+                disabled={!ready || loading}
                 checked={deleteRecursive}
                 onCheckedChange={(val) => setDeleteRecursive(!!val)}
               />

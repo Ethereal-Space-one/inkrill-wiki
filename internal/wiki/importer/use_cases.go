@@ -62,6 +62,13 @@ func (uc *CreateImportPlanUseCase) Execute(_ context.Context, in CreateImportPla
 				"zip entry's decompression ratio exceeds the allowed maximum", err,
 			)
 		}
+		var duplicate *coreimporter.DuplicateZipEntryError
+		if errors.As(err, &duplicate) {
+			return nil, sharederrors.NewLocalizedError(
+				ErrCodeImporterDuplicateZipEntry, fmt.Sprintf("Duplicate ZIP path %q. Rename or remove the duplicate and upload again.", duplicate.Name),
+				"duplicate ZIP path %s", err, duplicate.Name,
+			)
+		}
 		var baseErr *coreimporter.TargetBasePathError
 		if errors.As(err, &baseErr) {
 			return nil, sharederrors.NewLocalizedError(
@@ -106,7 +113,8 @@ func (uc *GetImportPlanUseCase) Execute(_ context.Context) (*GetImportPlanOutput
 // ─── ExecuteImportUseCase ────────────────────────────────────────────────────
 
 type ExecuteImportInput struct {
-	UserID string
+	Choices *coreimporter.ExecutionChoices
+	UserID  string
 }
 
 type ExecuteImportOutput struct {
@@ -123,8 +131,14 @@ func NewExecuteImportUseCase(svc *coreimporter.ImporterService) *ExecuteImportUs
 }
 
 func (uc *ExecuteImportUseCase) Execute(_ context.Context, in ExecuteImportInput) (*ExecuteImportOutput, error) {
-	state, started, err := uc.svc.StartCurrentPlanExecution(in.UserID)
+	state, started, err := uc.svc.StartWithChoices(in.UserID, in.Choices)
 	if err != nil {
+		if errors.Is(err, coreimporter.ErrTargetConflict) {
+			return nil, sharederrors.NewLocalizedError(
+				ErrCodeImporterTargetConflict, "Check the plan and choose a unique, available slug or skip the conflicting files.",
+				"multiple files map to the same page", err,
+			)
+		}
 		if errors.Is(err, coreimporter.ErrImportExecutionRunning) {
 			return nil, sharederrors.NewLocalizedError("importer_execution_running", "Import is already running", "import is already running", err)
 		}

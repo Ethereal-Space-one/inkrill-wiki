@@ -1,7 +1,7 @@
 {
   "pageTitle": "Full Backup",
-  "pageDescription": "Download full backups that include the database (accounts and TOTP secrets), pages, attachments, and site settings. The separate Git Content Backup covers pages and attachments.",
-  "restoreImpact": "A restore replaces the current pages, attachments, accounts, and site settings with the backup’s data. Existing sign-in sessions end. Sign in again with an account from the restored backup.",
+  "pageDescription": "Full backups include accounts and TOTP secrets, pages, attachments, revision history, past attachments, the trash, and site settings. The separate Git Content Backup covers pages and attachments.",
+  "restoreImpact": "A restore replaces current data, including history and trash. Legacy backups omit history and trash. Restoring in place preserves items omitted from those backups. Existing sign-in sessions end. Sign in again with an account from the restored backup.",
   "sectionTitle": "Full Backup",
   "sectionDescription": "Automatically creates a full backup on the configured interval. Only the most recent backups are kept — configure the schedule and retention count in your server environment settings.",
   "statusLabel": "Status",
