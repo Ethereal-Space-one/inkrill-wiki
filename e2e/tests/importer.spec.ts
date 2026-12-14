@@ -83,6 +83,33 @@ test.describe('Importer', () => {
     await expect(page.getByRole('button', { name: 'Import from Zip' })).toBeDisabled();
   });
 
+  test('a reviewed plan can rename a page and skip the other colliding file', async ({ page }) => {
+    const importerPage = new ImporterPage(page);
+    await importerPage.goto();
+    await importerPage.clearImportPlanIfPresent();
+    const zip = path.resolve(__dirname, '../../internal/importer/fixtures/import-conflict.zip');
+    await importerPage.uploadZip(zip, 'import-conflict.zip');
+    await page.getByRole('button', { name: 'Import from Zip' }).click();
+    const slug = page.getByRole('textbox', { name: 'Page slug for Review Page.md', exact: true });
+    await slug.fill('../invalid');
+    await expect(page.getByRole('button', { name: 'Execute Import Plan' })).toBeDisabled();
+    const renamed = 'review-renamed-' + Date.now();
+    await slug.fill(renamed);
+    await page.getByRole('checkbox', { name: 'Skip review-page.md', exact: true }).check();
+    await importerPage.executeImportPlan();
+    expect((await browserFetch(page, pageByPathUrl(renamed))).status).toBe(200);
+    expect((await browserFetch(page, pageByPathUrl('review-page'))).status).toBe(404);
+    const current = expectOk(
+      await browserFetch<{ execution_result: { imported_count: number; skipped_count: number } }>(
+        page,
+        '/api/import/plan',
+      ),
+      'read completed import',
+    );
+    expect(current.execution_result).toMatchObject({ imported_count: 1, skipped_count: 1 });
+    await importerPage.startNewImport();
+  });
+
   test('can-start-a-new-import-after-successful-import', async ({ page }) => {
     const importerPage = new ImporterPage(page);
     await importerPage.goto();

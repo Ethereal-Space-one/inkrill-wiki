@@ -50,7 +50,7 @@
   "import is already running": "Import is already running",
   "import state is unavailable": "Import state is unavailable",
   "duplicate ZIP path %s": "Duplicate ZIP path %s. Rename or remove the duplicate and upload again.",
-  "multiple files map to the same page": "Multiple files map to the same page. Rename or remove conflicting files in the ZIP, then select “Start New Import” to upload it again.",
+  "multiple files map to the same page": "Check the current plan. Choose an available, unique slug or skip the conflicting files.",
   "importer request failed": "Importer request failed",
   "internal error": "Internal error",
   "invalid asset name %s": "Invalid asset name %s",

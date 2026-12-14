@@ -185,7 +185,11 @@ func (is *ImporterService) ExecuteCurrentPlan(userID string) (*ExecutionResult, 
 }
 
 func (is *ImporterService) StartCurrentPlanExecution(userID string) (*CurrentPlanState, bool, error) {
-	sp, started, err := is.planStore.TryStartExecution(userID)
+	return is.StartWithChoices(userID, nil)
+}
+
+func (is *ImporterService) StartWithChoices(userID string, choices *ExecutionChoices) (*CurrentPlanState, bool, error) {
+	sp, started, err := is.planStore.tryStartExecution(userID, is.planner, choices)
 	if err != nil {
 		return nil, false, err
 	}

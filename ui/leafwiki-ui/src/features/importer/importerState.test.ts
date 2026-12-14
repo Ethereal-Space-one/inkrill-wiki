@@ -9,6 +9,7 @@ import {
   getStatusLabelKey,
   getStatusPillClass,
   getTargetConflicts,
+  reviewConflicts,
   type ResultFilter,
 } from './importerState'
 
@@ -92,6 +93,25 @@ describe('importer view state', () => {
       ['guides', ['Guides.md', 'Guides/index.md']],
     ])
     expect(getTargetConflicts([entry]).size).toBe(0)
+    const edit = (value: string | null) =>
+      reviewConflicts(items, new Map([['Guides.md', value]]))
+    expect(edit('other').blocked).toBe(true)
+    expect(edit('../evil').blocked).toBe(true)
+    expect(edit('Guides').blocked).toBe(true)
+    expect(edit('Guides2').blocked).toBe(false)
+    expect(edit('Guides2').preview[0].target_path).toBe('guides2')
+    expect(edit('Guides2').resolutions).toEqual([
+      { source_path: 'Guides.md', slug: 'guides2' },
+    ])
+    expect(edit(null).blocked).toBe(false)
+    expect(edit(null).preview.map((item) => item.action)).toEqual([
+      'skip',
+      'create',
+      'create',
+    ])
+    expect(edit(null).resolutions).toEqual([
+      { source_path: 'Guides.md', skip: true },
+    ])
   })
 
   it('derives the current step from plan status and result', () => {

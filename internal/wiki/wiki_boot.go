@@ -233,6 +233,11 @@ func (w *Wiki) initSearch() error {
 	w.reloadWG.Add(1)
 	go func() {
 		defer w.reloadWG.Done()
+		// GetPages returns live tree nodes. Serialize the full rebuild with
+		// page writes so the bootstrap cannot race or overwrite a newer edit.
+		lock := w.ContentLock()
+		lock.Lock()
+		defer lock.Unlock()
 		w.status.Start()
 		defer w.status.Finish()
 		if err := searchEffect.IndexAllPagesContext(w.shutdownCtx); err != nil {

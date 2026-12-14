@@ -38,6 +38,8 @@ type PlanItem struct {
 	Exists      bool          `json:"exists"`
 	ExistingID  *string       `json:"existing_id"`
 
+	Renamed   bool       `json:"renamed,omitempty"`
+	Omitted   bool       `json:"omitted,omitempty"` // explicitly skipped by the user, including on resume
 	Action    PlanAction `json:"action"`
 	Conflicts []string   `json:"conflicts"`
 	Notes     []string   `json:"notes"`
@@ -163,6 +165,9 @@ func conflictingTargets(items []PlanItem) map[string]bool {
 	seen := make(map[string]bool, len(items))
 	conflicts := make(map[string]bool)
 	for _, item := range items {
+		if item.Omitted && item.Action == PlanActionSkip {
+			continue
+		}
 		if seen[item.TargetPath] {
 			conflicts[item.TargetPath] = true
 		}

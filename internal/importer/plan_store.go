@@ -100,6 +100,10 @@ func (ps *PlanStore) Clear() (*StoredPlan, error) {
 }
 
 func (ps *PlanStore) TryStartExecution(userID string) (*StoredPlan, bool, error) {
+	return ps.tryStartExecution(userID, nil, nil)
+}
+
+func (ps *PlanStore) tryStartExecution(userID string, planner *Planner, choices *ExecutionChoices) (*StoredPlan, bool, error) {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	if ps.stateErr != nil {
@@ -113,12 +117,21 @@ func (ps *PlanStore) TryStartExecution(userID string) (*StoredPlan, bool, error)
 		return nil, false, ErrImportStateUnavailable
 	}
 
+	if choices != nil && choices.PlanID != ps.plan.Plan.ID {
+		return nil, false, ErrTargetConflict
+	}
 	switch ps.plan.ExecutionStatus {
 	case ExecutionStatusRunning, ExecutionStatusCompleted:
 		return cloneStoredPlan(ps.plan), false, nil
 	}
 
-	if len(conflictingTargets(ps.plan.Plan.Items)) > 0 {
+	if choices != nil {
+		resolved, err := planner.resolveConflicts(ps.plan.Plan, *choices)
+		if err != nil {
+			return nil, false, err
+		}
+		ps.plan.Plan = resolved
+	} else if len(conflictingTargets(ps.plan.Plan.Items)) > 0 {
 		return nil, false, ErrTargetConflict
 	}
 	ps.plan.ExecutionStatus = ExecutionStatusRunning

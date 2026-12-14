@@ -113,7 +113,8 @@ func (uc *GetImportPlanUseCase) Execute(_ context.Context) (*GetImportPlanOutput
 // ─── ExecuteImportUseCase ────────────────────────────────────────────────────
 
 type ExecuteImportInput struct {
-	UserID string
+	Choices *coreimporter.ExecutionChoices
+	UserID  string
 }
 
 type ExecuteImportOutput struct {
@@ -130,11 +131,11 @@ func NewExecuteImportUseCase(svc *coreimporter.ImporterService) *ExecuteImportUs
 }
 
 func (uc *ExecuteImportUseCase) Execute(_ context.Context, in ExecuteImportInput) (*ExecuteImportOutput, error) {
-	state, started, err := uc.svc.StartCurrentPlanExecution(in.UserID)
+	state, started, err := uc.svc.StartWithChoices(in.UserID, in.Choices)
 	if err != nil {
 		if errors.Is(err, coreimporter.ErrTargetConflict) {
 			return nil, sharederrors.NewLocalizedError(
-				ErrCodeImporterTargetConflict, "Multiple files map to the same page. Rename or remove conflicting files and upload again.",
+				ErrCodeImporterTargetConflict, "Check the plan and choose a unique, available slug or skip the conflicting files.",
 				"multiple files map to the same page", err,
 			)
 		}

@@ -83,7 +83,9 @@
   },
   "plan": {
     "targetConflict": "Conflicto de ruta",
-    "resolveConflicts": "Varios archivos corresponden a la misma página. Cambia el nombre de los archivos en conflicto o elimínalos del ZIP e inicia una nueva importación.",
+    "resolveConflicts": "Conserva como máximo un archivo por ruta. Cambia el slug de la página u omite archivos. Para cambiar el nombre de una sección, modifica el ZIP y vuelve a importar.",
+    "slugFor": "Slug de {{source}}",
+    "skipFor": "Omitir {{source}}",
     "title": "Plan de Importación",
     "description": "Revisa lo que InkRill está a punto de crear, actualizar u omitir antes de iniciar la importación.",
     "currentStatus": "Estado actual",

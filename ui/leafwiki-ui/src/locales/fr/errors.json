@@ -50,7 +50,7 @@
   "import is already running": "Un import est déjà en cours",
   "import state is unavailable": "L'état de l'import est indisponible",
   "duplicate ZIP path %s": "Le chemin %s apparaît plusieurs fois dans le ZIP. Renommez ou supprimez le doublon et réessayez.",
-  "multiple files map to the same page": "Plusieurs fichiers correspondent à la même page. Renommez ou retirez les fichiers en conflit du ZIP, puis lancez un nouvel import.",
+  "multiple files map to the same page": "Vérifiez le plan actuel. Choisissez un slug disponible et unique ou ignorez les fichiers en conflit.",
   "importer request failed": "Échec de la requête d'import",
   "internal error": "Erreur interne",
   "invalid asset name %s": "Nom de ressource invalide %s",

@@ -50,7 +50,7 @@
   "import is already running": "导入已在进行中",
   "import state is unavailable": "导入状态不可用",
   "duplicate ZIP path %s": "ZIP 中的路径 %s 重复。请重命名或移除重复文件后重新上传。",
-  "multiple files map to the same page": "多个文件指向同一页面。请在 ZIP 中重命名或移除冲突文件，再选择“开始新的导入”重新上传。",
+  "multiple files map to the same page": "请确认当前计划，改用可用且不重复的路径名称，或跳过冲突文件。",
   "importer request failed": "导入器请求失败",
   "internal error": "内部错误",
   "invalid asset name %s": "无效的附件名称 %s",

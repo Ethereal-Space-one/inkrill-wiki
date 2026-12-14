@@ -29,6 +29,7 @@ export type ImportPlanItem = {
   exists: boolean
   existing_id: string | null
   action: 'create' | 'update' | 'skip'
+  omitted?: boolean
   conflicts: string[] | null
   notes: string[] | null
 }
@@ -64,8 +65,21 @@ export async function getImportPlan(): Promise<ImportPlan> {
   })
 }
 
-export async function executeImportPlan(): Promise<ImportPlan> {
+export type ConflictResolution = {
+  source_path: string
+  skip?: true
+  slug?: string
+}
+export type ExecutionChoices = {
+  plan_id: string
+  resolutions: ConflictResolution[]
+}
+
+export async function executeImportPlan(
+  choices?: ExecutionChoices,
+): Promise<ImportPlan> {
   return await fetchWithAuth<ImportPlan>('/api/import/execute', {
+    body: choices && JSON.stringify(choices),
     method: 'POST',
   })
 }

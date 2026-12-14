@@ -50,7 +50,7 @@
   "import is already running": "Es läuft bereits ein Import",
   "import state is unavailable": "Der Importstatus ist nicht verfügbar",
   "duplicate ZIP path %s": "Der ZIP-Pfad %s kommt mehrfach vor. Benenne die Datei um oder entferne das Duplikat und lade das Archiv erneut hoch.",
-  "multiple files map to the same page": "Mehrere Dateien verweisen auf dieselbe Seite. Benenne die betroffenen Dateien in der ZIP-Datei um oder entferne sie und starte einen neuen Import.",
+  "multiple files map to the same page": "Prüfe den aktuellen Plan. Wähle einen freien, eindeutigen Slug oder überspringe die betroffenen Dateien.",
   "importer request failed": "Import-Anfrage fehlgeschlagen",
   "internal error": "Interner Fehler",
   "invalid asset name %s": "Ungültiger Dateiname %s",

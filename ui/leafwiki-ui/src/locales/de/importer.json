@@ -83,7 +83,9 @@
   },
   "plan": {
     "targetConflict": "Pfadkonflikt",
-    "resolveConflicts": "Mehrere Dateien verweisen auf dieselbe Seite. Benenne die betroffenen Dateien in der ZIP-Datei um oder entferne sie und starte einen neuen Import.",
+    "resolveConflicts": "Pro Pfad darf nur eine Datei verbleiben. Ändere den Seiten-Slug oder überspringe Dateien. Zum Umbenennen von Bereichen ändere die ZIP-Datei und starte einen neuen Import.",
+    "slugFor": "Seiten-Slug für {{source}}",
+    "skipFor": "{{source}} überspringen",
     "title": "Importplan",
     "description": "Überprüfen Sie, was InkRill vor dem Start des Imports erstellen, aktualisieren oder überspringen wird.",
     "currentStatus": "Aktueller Status",

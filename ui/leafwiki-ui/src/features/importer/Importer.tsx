@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import i18next from '@/lib/i18n'
 import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
@@ -15,7 +16,7 @@ import {
   getNextActionKey,
   getStatusLabelKey,
   getStatusPillClass,
-  getTargetConflicts,
+  reviewConflicts,
   type ResultFilter,
 } from './importerState'
 
@@ -143,9 +144,27 @@ export default function Importer() {
   const importStatus = importPlan?.execution_status ?? null
   const { label: progressLabel, percent: progressPercent } =
     getImportProgress(importPlan)
-  const planItems = importPlan?.items ?? []
-  const conflicts = getTargetConflicts(planItems)
-  const blocked = importStatus === 'planned' && conflicts.size > 0
+  const [decisions, setDecisions] = useState<{
+    id: string
+    edits: Map<string, string | null>
+  }>()
+  const edits =
+    decisions && decisions.id === importPlan?.id
+      ? decisions.edits
+      : new Map<string, string | null>()
+  const editSource = (source: string, value: string | null) => {
+    if (importPlan)
+      setDecisions({
+        id: importPlan.id,
+        edits: new Map(edits).set(source, value),
+      })
+  }
+  const original = importPlan?.items ?? []
+  const review = reviewConflicts(original, edits)
+  const conflicts = review.conflicts
+  const planItems = importStatus === 'planned' ? review.preview : original
+  const blocked = importStatus === 'planned' && review.blocked
+  const bySource = new Map(original.map((item) => [item.source_path, item]))
   const statusPillClass = blocked
     ? 'settings__pill settings__pill-error'
     : getStatusPillClass(importStatus)
@@ -401,20 +420,66 @@ export default function Importer() {
                 </div>
               ) : null}
             </div>
-            {blocked ? (
-              <div role="alert" className="importer__callout break-words">
-                <strong className="text-error">
+            {importStatus === 'planned' && conflicts.size > 0 && (
+              <div
+                role={blocked ? 'alert' : 'group'}
+                className="importer__callout break-words"
+              >
+                <strong className={blocked ? 'text-error' : ''}>
                   {t('plan.resolveConflicts')}
                 </strong>
                 <ul>
                   {[...conflicts].map(([target, sources]) => (
                     <li key={target}>
-                      <code>{target}</code> ← {sources.join(', ')}
+                      <code>{target}</code>
+                      {sources.map((source) => {
+                        const item = bySource.get(source)!
+                        const value = edits.get(source)
+                        return (
+                          <div
+                            key={source}
+                            className="my-2 flex flex-wrap items-center gap-3 text-sm"
+                          >
+                            <span className="min-w-32 flex-1 wrap-anywhere">
+                              {source}
+                            </span>
+                            {item.kind === 'page' && (
+                              <Input
+                                aria-label={t('plan.slugFor', { source })}
+                                className="max-w-48"
+                                value={value ?? item.desired_slug}
+                                disabled={value === null || executingImportPlan}
+                                onChange={(event) =>
+                                  editSource(source, event.target.value)
+                                }
+                              />
+                            )}
+                            <label className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                aria-label={t('plan.skipFor', { source })}
+                                disabled={executingImportPlan}
+                                checked={value === null}
+                                onChange={(event) =>
+                                  editSource(
+                                    source,
+                                    event.target.checked
+                                      ? null
+                                      : item.desired_slug,
+                                  )
+                                }
+                              />
+                              {t('planActions.skip')}
+                            </label>
+                          </div>
+                        )
+                      })}
                     </li>
                   ))}
                 </ul>
               </div>
-            ) : (
+            )}
+            {!blocked && (
               <div className="importer__summary-grid importer__summary-grid--three">
                 <div className="importer__summary-card">
                   <div className="importer__summary-label">
@@ -575,7 +640,7 @@ export default function Importer() {
                         </tr>
                       </thead>
                       <tbody>
-                        {importPlan.items.map((item) => (
+                        {planItems.map((item) => (
                           <tr key={`${item.source_path}::${item.target_path}`}>
                             <td className="settings__table-cell">
                               {item.source_path}
@@ -593,7 +658,9 @@ export default function Importer() {
                             </td>
                             <td className="settings__table-cell">
                               <span className={getPlanActionClass(item.action)}>
-                                {conflicts.has(item.target_path)
+                                {blocked &&
+                                !item.omitted &&
+                                conflicts.has(item.target_path)
                                   ? t('plan.targetConflict')
                                   : getPlanActionLabel(item.action)}
                               </span>
@@ -681,7 +748,10 @@ export default function Importer() {
               <Button
                 variant="default"
                 onClick={() => {
-                  executeImportPlan()
+                  void executeImportPlan({
+                    plan_id: importPlan.id,
+                    resolutions: review.resolutions,
+                  })
                 }}
                 disabled={
                   blocked ||

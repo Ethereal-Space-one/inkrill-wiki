@@ -83,7 +83,9 @@
   },
   "plan": {
     "targetConflict": "Target path conflict",
-    "resolveConflicts": "Multiple files map to the same page. Rename or remove conflicting files in the ZIP, then select “Start New Import” to upload it again.",
+    "resolveConflicts": "Keep at most one file per path. Enter a new page slug or skip files. To rename a section, edit the ZIP and start a new import.",
+    "slugFor": "Page slug for {{source}}",
+    "skipFor": "Skip {{source}}",
     "title": "Import Plan",
     "description": "Review what InkRill is about to create, update, or skip before you start the import.",
     "currentStatus": "Current Status",

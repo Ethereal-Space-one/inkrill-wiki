@@ -1,4 +1,8 @@
-import type { ImportPlan, ImportResult } from '@/lib/api/import'
+import type {
+  ConflictResolution,
+  ImportPlan,
+  ImportResult,
+} from '@/lib/api/import'
 
 // Pure view-state derivation for the importer page. Labels are returned as
 // i18n keys in the "importer" namespace so they can be tested without i18n.
@@ -12,6 +16,7 @@ type ResultItem = ImportResult['items'][number]
 export function getTargetConflicts(items: ImportPlan['items']) {
   const groups = new Map<string, string[]>()
   for (const item of items) {
+    if (item.omitted) continue
     const sources = groups.get(item.target_path)
     if (sources) sources.push(item.source_path)
     else groups.set(item.target_path, [item.source_path])
@@ -20,6 +25,49 @@ export function getTargetConflicts(items: ImportPlan['items']) {
     if (sources.length === 1) groups.delete(target)
   }
   return groups
+}
+
+// null explicitly skips a file. Untouched entries retain their original path.
+export function reviewConflicts(
+  items: ImportPlan['items'],
+  edits: Map<string, string | null>,
+) {
+  const conflicts = getTargetConflicts(items)
+  const resolutions: ConflictResolution[] = []
+  let invalid = false
+  const preview = items.map((item) => {
+    if (!conflicts.has(item.target_path)) return item
+    const source_path = item.source_path
+    const value = edits.get(source_path)
+    if (value === null) {
+      resolutions.push({ source_path, skip: true })
+      return { ...item, omitted: true, action: 'skip' as const }
+    }
+    const slug = value?.trim().toLowerCase() ?? item.desired_slug
+    const changed = slug !== item.desired_slug
+    if (changed) {
+      if (
+        item.kind !== 'page' ||
+        !/^[a-z0-9_]+(-[a-z0-9_]+)*$/.test(slug) ||
+        ['assets', 'index'].includes(slug)
+      )
+        invalid = true
+      resolutions.push({ source_path, slug })
+    }
+    return {
+      ...item,
+      target_path: changed
+        ? item.target_path.replace(/[^/]+$/, () => slug)
+        : item.target_path,
+      action: !changed && item.exists ? ('skip' as const) : ('create' as const),
+    }
+  })
+  return {
+    preview,
+    conflicts,
+    resolutions,
+    blocked: invalid || getTargetConflicts(preview).size > 0,
+  }
 }
 
 export function getImportStep(
