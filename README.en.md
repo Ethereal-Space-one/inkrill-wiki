@@ -16,7 +16,7 @@ InkRill is a self-hosted wiki for writing, searching, and revisiting team docume
 | --- | --- |
 | Organize project documentation | Use the page tree and full-text search. Assign site-wide administrator, editor, and viewer roles. |
 | Edit and attach files | Switch between Markdown and visual editing. Use the `/` menu or the control at the start of a block to apply formatting. Resize table columns, set text colors, and undo or redo edits. Preview images and videos and download Word, Excel, and PowerPoint attachments. |
-| Review a change | Open revision history alongside a page to compare changes or restore a version. |
+| Review a change | Open version history to compare changes or restore a version. |
 | Bring over existing documentation | Administrators can preview a Markdown ZIP import before importing pages and attachments. |
 
 ## Quick start
@@ -67,7 +67,7 @@ Write-Host "Local test password $env:LEAFWIKI_ADMIN_PASSWORD"
 
 ### 3. Write a page and review a change
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Sign in as `admin` with the displayed password. Create a page from the sidebar and type `/` in the visual editor to insert a heading or a table. Save, edit a sentence, and save again. Expand **Version history** alongside the page to see what changed. Keep the data directory and `LEAFWIKI_JWT_SECRET` when you restart the same instance.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Sign in as `admin` with the displayed password. Create a page from the sidebar and type `/` in the visual editor to insert a heading or a table. Save, edit a sentence, and save again. Open **Version history** to see what changed. Keep the data directory and `LEAFWIKI_JWT_SECRET` when you restart the same instance.
 
 **Starting with v0.2.0:** With sign-in enabled, a data directory without an administrator requires an initial password of at least 8 characters. Once an administrator exists, remove `LEAFWIKI_ADMIN_PASSWORD` from the service configuration if desired. Restart with the same data directory and JWT secret, and sign in with the existing credentials. If you still run v0.1.0, keep the initial password configured for restarts. Changing the startup variable does not reset account credentials.
 
@@ -97,6 +97,22 @@ Download a full-site backup from Settings first. Keep the existing data director
 target_version="$(sed -n 's/^version=//p' BUILD.txt)"
 test -n "$target_version" && sudo bash update.sh --version "$target_version"
 ```
+
+## Search and draft recovery
+
+A two-character search such as `报销` also finds `申请报销流程` in the body. Use **Filters** to restrict results to a section and its descendants. Pages must match the query, all selected tags and each property filter. For example, either Alice or Bob matches the owner of a page with this YAML frontmatter.
+
+```yaml
+---
+owner: [Alice, Bob]
+status: approved
+review_date: 2026-12-14
+---
+```
+
+Property values match exactly and are case-sensitive. Results may be incomplete during indexing. If pages failed, an administrator can retry after fixing the files. On pages without a visible outline, highlights or attachments, **Version history** appears above the article.
+
+The browser keeps unsaved edits in local storage by site, account and page. Open the editor again to recover a draft, review it and save manually. If someone else has saved changes, compare the versions and use **Save as copy** to keep their document intact. Local drafts do not sync across devices and are excluded from server backups. Clearing site data removes drafts. On shared devices, save or discard drafts before leaving.
 
 ## Import and confirmation checks
 
