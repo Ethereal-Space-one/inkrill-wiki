@@ -118,6 +118,9 @@ func (ps *PlanStore) TryStartExecution(userID string) (*StoredPlan, bool, error)
 		return cloneStoredPlan(ps.plan), false, nil
 	}
 
+	if len(conflictingTargets(ps.plan.Plan.Items)) > 0 {
+		return nil, false, ErrTargetConflict
+	}
 	ps.plan.ExecutionStatus = ExecutionStatusRunning
 	ps.plan.ExecutionUserID = userID
 	ps.plan.CancelRequested = false

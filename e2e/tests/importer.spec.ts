@@ -64,6 +64,25 @@ test.describe('Importer', () => {
     await importerPage.clearImportPlan();
   });
 
+  test('conflicting destinations block import before the first write', async ({ page }) => {
+    const importerPage = new ImporterPage(page);
+    await importerPage.goto();
+    await importerPage.clearImportPlanIfPresent();
+    const zip = path.resolve(__dirname, '../../internal/importer/fixtures/import-conflict.zip');
+    await importerPage.uploadZip(zip, 'import-conflict.zip');
+    await page.getByRole('button', { name: 'Import from Zip' }).click();
+    const warning = page.locator('.importer [role="alert"]');
+    await expect(warning).toContainText('Review Page.md');
+    await expect(warning).toContainText('review-page.md');
+    await expect(warning.locator('code')).toHaveText('review-page');
+    await expect(page.getByRole('button', { name: 'Execute Import Plan' })).toBeDisabled();
+    const execution = await browserFetch(page, '/api/import/execute', { method: 'POST' });
+    expect(execution.status).toBe(409);
+    expect((await browserFetch(page, pageByPathUrl('review-page'))).status).toBe(404);
+    await importerPage.clearImportPlan();
+    await expect(page.getByRole('button', { name: 'Import from Zip' })).toBeDisabled();
+  });
+
   test('can-start-a-new-import-after-successful-import', async ({ page }) => {
     const importerPage = new ImporterPage(page);
     await importerPage.goto();

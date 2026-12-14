@@ -78,6 +78,19 @@ func sectionKind() *tree.NodeKind {
 	return &k
 }
 
+func currentRestoreBaseline(t *testing.T, d *testDeps, id string) revision.RestoreBaseline {
+	t.Helper()
+	page, err := d.tree.GetPage(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := d.revision.GetLatestRevision(id)
+	if err != nil || latest == nil {
+		t.Fatalf("missing latest revision: %v", err)
+	}
+	return revision.RestoreBaseline{Version: page.Version(), LatestRevisionID: latest.ID, AssetManifestHash: latest.AssetManifestHash}
+}
+
 func TestRestoreRevisionUseCase_RestoresAssetsAndStructure(t *testing.T) {
 	deps := newTestDeps(t)
 	createUC := wikipages.NewCreatePageUseCase(deps.tree, deps.slug, newTestOrchestrator(deps), nil, nil)
@@ -151,7 +164,7 @@ func TestRestoreRevisionUseCase_RestoresAssetsAndStructure(t *testing.T) {
 	}
 
 	restored, err := restoreUC.Execute(context.Background(), wikirevisions.RestoreRevisionInput{
-		UserID: "system", PageID: pageOut.Page.ID, RevisionID: originalRevision.ID,
+		UserID: "system", PageID: pageOut.Page.ID, RevisionID: originalRevision.ID, Baseline: currentRestoreBaseline(t, deps, pageOut.Page.ID),
 	})
 	if err != nil {
 		t.Fatalf("RestoreRevision failed: %v", err)
@@ -250,7 +263,7 @@ func TestMetadataOnlySaveCreatesRestorableRevision(t *testing.T) {
 	testRestore := func(revisionID string) *tree.Page {
 		t.Helper()
 		out, err := restore.Execute(ctx, wikirevisions.RestoreRevisionInput{
-			UserID: "restorer", PageID: page.ID, RevisionID: revisionID,
+			UserID: "restorer", PageID: page.ID, RevisionID: revisionID, Baseline: currentRestoreBaseline(t, deps, page.ID),
 		})
 		if err != nil {
 			t.Fatal(err)

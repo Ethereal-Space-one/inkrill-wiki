@@ -156,6 +156,8 @@ export function PageHistoryContent({
   const nextCursor = usePageHistoryStore((state) => state.nextCursor)
   const loadingMore = usePageHistoryStore((state) => state.loadingMore)
   const selectRevision = usePageHistoryStore((state) => state.selectRevision)
+  const restoreBaseline = usePageHistoryStore((state) => state.restoreBaseline)
+  const restoreConflict = usePageHistoryStore((state) => state.restoreConflict)
   const [restoreLoading, setRestoreLoading] = useState(false)
   const mounted = useRef(false)
   useEffect(() => {
@@ -352,13 +354,19 @@ export function PageHistoryContent({
     [],
   )
 
+  const readyToRestore =
+    !restoreLoading &&
+    !listLoading &&
+    !detailLoading &&
+    !previewError &&
+    !isSelectedRevisionLatest &&
+    (!restoreConflict ||
+      (comparisonMode === 'current' &&
+        comparison?.base.revision.id === selectedRevisionId &&
+        comparison?.target.revision.id === latestRevisionId))
+
   const handleRestore = async () => {
-    if (
-      !canRestore ||
-      !selectedRevision ||
-      isSelectedRevisionLatest ||
-      restoreLoading
-    )
+    if (!canRestore || !selectedRevision || !restoreBaseline || !readyToRestore)
       return
 
     const isViewingPage = () =>
@@ -372,12 +380,20 @@ export function PageHistoryContent({
         selectedRevision,
         pageSlug || '',
       )
-      if (confirmed !== true || !isViewingPage()) return
+      const history = usePageHistoryStore.getState()
+      if (
+        confirmed !== true ||
+        !isViewingPage() ||
+        history.restoreBaseline !== restoreBaseline ||
+        history.selectedRevisionId !== selectedRevision.id
+      )
+        return
 
-      const restoredPage = (await restoreRevision(
+      const restoredPage = await restoreRevision(
         pageId,
         selectedRevision.id,
-      )) as Page
+        restoreBaseline,
+      )
 
       await useTreeStore.getState().reloadTree()
       if (isViewingPage()) {
@@ -400,6 +416,15 @@ export function PageHistoryContent({
       toast.success(t('toasts.restoreSuccess'))
     } catch (err) {
       const mapped = mapApiError(err, t('toasts.restoreErrorFallback'))
+      if (mapped.code === 'revision_restore_conflict') {
+        const viewer = useViewerStore.getState()
+        if (!isViewingPage() || !viewer.page) return
+        await viewer.loadPageData(viewer.page.path)
+        if (isViewingPage()) {
+          await reloadPageHistory(pageId, 'changes', selectedRevision.id)
+        }
+        return
+      }
       toast.error(mapped.message)
     } finally {
       setRestoreLoading(false)
@@ -765,9 +790,7 @@ export function PageHistoryContent({
                 <Button
                   variant="default"
                   disabled={
-                    !selectedRevision ||
-                    isSelectedRevisionLatest ||
-                    restoreLoading
+                    !selectedRevision || !restoreBaseline || !readyToRestore
                   }
                   onClick={() => void handleRestore()}
                   data-testid={`${testidPrefix}-restore`}
@@ -782,6 +805,15 @@ export function PageHistoryContent({
             )}
           </div>
 
+          {restoreConflict && (
+            <div
+              role="alert"
+              className="page-history__error-notice"
+              data-testid={`${testidPrefix}-restore-conflict`}
+            >
+              {t('errors.restoreConflict')}
+            </div>
+          )}
           <div className="page-history__tabs" role="tablist">
             {tabs.map((tab) => (
               <button

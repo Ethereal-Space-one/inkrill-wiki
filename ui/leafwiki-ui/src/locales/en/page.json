@@ -39,14 +39,17 @@
     "deleting": "Deleting...",
     "delete": "Delete",
     "modifiedWarningTitle": "This page was modified by another user.",
-    "modifiedWarningBody": "The page has been refreshed. Do you still want to delete it?",
+    "modifiedWarningBody": "The page, its descendants or attachments changed. Review the selection again.",
     "backlinksLoading": "Checking which pages reference this page...",
     "backlinksError": "Could not load page references. Deleting will still work, but link impact could not be shown.",
     "backlinksWarning_one": "This page is referenced by {{count}} page.",
     "backlinksWarning_other": "This page is referenced by {{count}} pages.",
     "backlinksWarningBody": "Deleting this page will leave those links broken.",
     "noBacklinks": "No pages currently reference this page.",
-    "deleteSubpages": "Also delete all subpages"
+    "deleteSubpages": "Also delete all subpages",
+    "scope": "This affects {{pages}} pages or sections and {{assets}} attachments.",
+    "retryPreview": "Unable to check the affected items. Retry",
+    "checking": "Checking pages and attachments…"
   },
   "sortDialog": {
     "dragToReorder": "Drag to reorder",

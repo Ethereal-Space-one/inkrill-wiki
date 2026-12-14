@@ -4,6 +4,7 @@
     "unknownTime": "Unknown time"
   },
   "errors": {
+    "restoreConflict": "The page or its attachments changed. Nothing was restored. Compare with the current version before confirming again.",
     "loadListFallback": "Failed to load page history",
     "loadPreviewFallback": "Failed to load revision preview",
     "compareFallback": "Failed to compare revisions",

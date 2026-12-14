@@ -414,7 +414,7 @@ func TestDeletePageUseCase_WithChildren_Recursive(t *testing.T) {
 	})
 
 	err := deleteUC.Execute(context.Background(), pages.DeletePageInput{
-		UserID: "user1", ID: parent.Page.ID, Version: parent.Page.Version(), Recursive: true,
+		UserID: "user1", ID: parent.Page.ID, Version: parent.Page.Version(), Recursive: true, SubtreeToken: deleteToken(t, deleteUC, parent.Page.ID),
 	})
 	if err != nil {
 		t.Fatalf("unexpected error on recursive delete: %v", err)
@@ -467,7 +467,7 @@ func TestDeletePageUseCase_Recursive_RemovesFavoritesForWholeSubtree(t *testing.
 	}
 
 	if err := deleteUC.Execute(context.Background(), pages.DeletePageInput{
-		UserID: "user1", ID: parent.Page.ID, Version: parent.Page.Version(), Recursive: true,
+		UserID: "user1", ID: parent.Page.ID, Version: parent.Page.Version(), Recursive: true, SubtreeToken: deleteToken(t, deleteUC, parent.Page.ID),
 	}); err != nil {
 		t.Fatalf("unexpected error on recursive delete: %v", err)
 	}
@@ -2282,7 +2282,7 @@ func TestDeletePageUseCase_Recursive_RemovesOutgoingForSubtree_AndBreaksIncoming
 	}
 
 	if err := deleteUC.Execute(context.Background(), pages.DeletePageInput{
-		UserID: "system", ID: docs.Page.ID, Version: docs.Page.Version(), Recursive: true,
+		UserID: "system", ID: docs.Page.ID, Version: docs.Page.Version(), Recursive: true, SubtreeToken: deleteToken(t, deleteUC, docs.Page.ID),
 	}); err != nil {
 		t.Fatalf("DeletePage(docs, recursive) failed: %v", err)
 	}
@@ -2433,7 +2433,7 @@ func TestDeletePageUseCase_Recursive_HealsSentinelWhenDuplicateTitleRemoved(t *t
 		t.Fatalf("GetPage section: %v", err)
 	}
 	if err := deleteUC.Execute(context.Background(), pages.DeletePageInput{
-		UserID: "system", ID: sectionPage.ID, Version: sectionPage.Version(), Recursive: true,
+		UserID: "system", ID: sectionPage.ID, Version: sectionPage.Version(), Recursive: true, SubtreeToken: deleteToken(t, deleteUC, sectionPage.ID),
 	}); err != nil {
 		t.Fatalf("DeletePage section (recursive): %v", err)
 	}
@@ -2517,7 +2517,7 @@ func TestDeletePageUseCase_Recursive_MarksHealedWikiLinkSentinelBroken(t *testin
 		t.Fatalf("GetPage section: %v", err)
 	}
 	if err := deleteUC.Execute(context.Background(), pages.DeletePageInput{
-		UserID: "system", ID: sectionPage.ID, Version: sectionPage.Version(), Recursive: true,
+		UserID: "system", ID: sectionPage.ID, Version: sectionPage.Version(), Recursive: true, SubtreeToken: deleteToken(t, deleteUC, sectionPage.ID),
 	}); err != nil {
 		t.Fatalf("DeletePage section (recursive): %v", err)
 	}
@@ -3661,4 +3661,13 @@ func TestApplyPageRefactorUseCase_EmitsMoveMetrics(t *testing.T) {
 			t.Errorf("expected refactor step duration metric for step %q, got: %s", step, body)
 		}
 	}
+}
+
+func deleteToken(t *testing.T, uc *pages.DeletePageUseCase, id string) string {
+	t.Helper()
+	preview, err := uc.Preview(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return preview.Token
 }

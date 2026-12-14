@@ -47,6 +47,9 @@ func NewCopyPageUseCase(
 
 // Execute copies the source page to a new node with duplicated assets.
 func (uc *CopyPageUseCase) Execute(_ context.Context, in CopyPageInput) (*CopyPageOutput, error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	ve := sharederrors.NewValidationErrors()
 	if in.Title == "" {
 		ve.Add("title", "Title must not be empty")

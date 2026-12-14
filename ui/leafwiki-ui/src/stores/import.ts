@@ -65,7 +65,11 @@ export const useImportStore = create<ImportStore>((set, get) => ({
     set({ creatingImportPlan: true })
     try {
       const importPlan = await importAPI.createImportPlanFromZip(sourcePath)
-      toast.success(t('toast.planCreatedSuccess'))
+      if (importPlan.items.some((item) => item.conflicts?.length)) {
+        toast.warning(t('plan.targetConflict'))
+      } else {
+        toast.success(t('toast.planCreatedSuccess'))
+      }
       set({ importPlan, importResult: null })
       return true
     } catch (err) {

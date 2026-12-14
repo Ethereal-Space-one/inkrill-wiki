@@ -45,6 +45,9 @@ func (w *Wiki) reloadWithProgress(ctx context.Context) {
 		}
 	}()
 
+	lock := w.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	w.reloadMu.Lock()
 	defer w.reloadMu.Unlock()
 

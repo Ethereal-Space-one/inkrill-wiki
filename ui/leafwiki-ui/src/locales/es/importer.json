@@ -82,6 +82,8 @@
     "planOnlyHint": "Esto solo crea el plan de revisión. No se importarán páginas hasta que hagas clic en `Ejecutar Plan de Importación`."
   },
   "plan": {
+    "targetConflict": "Conflicto de ruta",
+    "resolveConflicts": "Varios archivos corresponden a la misma página. Cambia el nombre de los archivos en conflicto o elimínalos del ZIP e inicia una nueva importación.",
     "title": "Plan de Importación",
     "description": "Revisa lo que InkRill está a punto de crear, actualizar u omitir antes de iniciar la importación.",
     "currentStatus": "Estado actual",

@@ -25,7 +25,8 @@ type TreeService struct {
 	childSlugs   map[string]map[string]*PageNode
 	slugs        *SlugService
 
-	mu sync.RWMutex
+	mu        sync.RWMutex
+	contentMu sync.Mutex
 }
 
 const (
@@ -198,3 +199,8 @@ func (t *TreeService) ReconstructTreeFromFSContext(ctx context.Context) error {
 	}
 	return nil
 }
+
+// ContentLock coordinates whole document operations (including assets,
+// revisions and snapshots) across services. Acquire it before the tree
+// mutex and only at the outermost write boundary. Reads remain concurrent.
+func (t *TreeService) ContentLock() sync.Locker { return &t.contentMu }

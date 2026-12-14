@@ -217,12 +217,24 @@ func getTreeViaAPI(t *testing.T, router http.Handler) *apiPage {
 	return &node
 }
 
+func deletePreviewToken(t *testing.T, router http.Handler, id string) string {
+	t.Helper()
+	rec := authenticatedRequest(t, router, http.MethodGet, "/api/pages/"+id+"/delete-preview", nil)
+	var data struct {
+		Token string `json:"token"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &data) != nil || data.Token == "" {
+		t.Fatalf("delete preview %d: %s", rec.Code, rec.Body.String())
+	}
+	return data.Token
+}
+
 func deletePageViaAPI(t *testing.T, router http.Handler, pageID string, version string, recursive bool) {
 	t.Helper()
 
 	url := "/api/pages/" + pageID + "?version=" + version
 	if recursive {
-		url += "&recursive=true"
+		url += "&recursive=true&subtreeToken=" + deletePreviewToken(t, router, pageID)
 	}
 
 	rec := authenticatedRequest(t, router, http.MethodDelete, url, nil)
@@ -2130,7 +2142,7 @@ func TestDeletePageEndpoint_Recursive(t *testing.T) {
 	parent := createPageViaAPI(t, router, "Parent", "parent", nil, pageNodeKind())
 	createPageViaAPI(t, router, "Child", "child", &parent.ID, pageNodeKind())
 
-	rec := authenticatedRequest(t, router, http.MethodDelete, "/api/pages/"+parent.ID+"?recursive=true&version="+parent.Version, nil)
+	rec := authenticatedRequest(t, router, http.MethodDelete, "/api/pages/"+parent.ID+"?recursive=true&version="+parent.Version+"&subtreeToken="+deletePreviewToken(t, router, parent.ID), nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("Expected 200 OK, got %d", rec.Code)
 	}

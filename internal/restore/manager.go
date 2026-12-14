@@ -282,7 +282,9 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 	}
 	defer func() { _ = os.RemoveAll(stagingDir) }()
 
-	if meta.Version != "" && m.cfg.WikiVersion != "" && meta.Version != m.cfg.WikiVersion {
+	if meta.Format == 0 {
+		m.job.SetVersionWarning(legacyWarning)
+	} else if meta.Version != "" && m.cfg.WikiVersion != "" && meta.Version != m.cfg.WikiVersion {
 		m.job.SetVersionWarning(fmt.Sprintf("snapshot was created by version %s, this server is running %s", meta.Version, m.cfg.WikiVersion))
 	}
 
@@ -292,6 +294,13 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 		m.cfg.WriteGate.Disengage()
 		m.job.Finish(errors.New("timed out waiting for in-flight writes to finish before restore"))
 		return
+	}
+
+	// Acquire only after draining writes: an admitted writer can be waiting
+	// on this exact same lock. Background snapshots use it too.
+	if m.cfg.ContentLock != nil {
+		m.cfg.ContentLock.Lock()
+		defer m.cfg.ContentLock.Unlock()
 	}
 
 	// Each store's OS-level handle must be released before SwapAll renames
@@ -388,6 +397,9 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 	}
 
 	sw.CommitAll()
+	if m.cfg.ResetRevisionCaches != nil {
+		m.cfg.ResetRevisionCaches()
+	}
 	resumeSessions()
 	m.cfg.WriteGate.Disengage()
 	if m.cfg.TriggerResync != nil {

@@ -27,6 +27,9 @@ func NewPinPageUseCase(treeService *tree.TreeService, log *slog.Logger) *PinPage
 }
 
 func (uc *PinPageUseCase) Execute(_ context.Context, in PinPageInput) (*PinPageOutput, error) {
+	lock := uc.treeService.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	page, err := uc.treeService.SetPinned(in.ID, in.Version, in.Pinned)
 	if err != nil {
 		return nil, err

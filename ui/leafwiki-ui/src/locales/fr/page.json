@@ -39,14 +39,17 @@
     "deleting": "Suppression…",
     "delete": "Supprimer",
     "modifiedWarningTitle": "Cette page a été modifiée par un autre utilisateur.",
-    "modifiedWarningBody": "La page a été actualisée. Voulez-vous toujours la supprimer ?",
+    "modifiedWarningBody": "Des pages ou pièces jointes ont changé. Vérifiez de nouveau la sélection.",
     "backlinksLoading": "Vérification des pages qui référencent cette page…",
     "backlinksError": "Impossible de charger les références de la page. La suppression fonctionnera quand même, mais l'impact sur les liens n'a pas pu être affiché.",
     "backlinksWarning_one": "Cette page est référencée par {{count}} page.",
     "backlinksWarning_other": "Cette page est référencée par {{count}} pages.",
     "backlinksWarningBody": "Supprimer cette page laissera ces liens brisés.",
     "noBacklinks": "Aucune page ne référence actuellement cette page.",
-    "deleteSubpages": "Supprimer également toutes les sous-pages"
+    "deleteSubpages": "Supprimer également toutes les sous-pages",
+    "scope": "Pages ou sections concernées : {{pages}}. Pièces jointes : {{assets}}.",
+    "retryPreview": "Vérification impossible. Réessayer",
+    "checking": "Vérification des pages et des pièces jointes…"
   },
   "sortDialog": {
     "dragToReorder": "Glissez pour réordonner",

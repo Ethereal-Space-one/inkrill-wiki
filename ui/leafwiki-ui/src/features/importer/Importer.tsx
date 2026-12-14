@@ -15,6 +15,7 @@ import {
   getNextActionKey,
   getStatusLabelKey,
   getStatusPillClass,
+  getTargetConflicts,
   type ResultFilter,
 } from './importerState'
 
@@ -142,8 +143,15 @@ export default function Importer() {
   const importStatus = importPlan?.execution_status ?? null
   const { label: progressLabel, percent: progressPercent } =
     getImportProgress(importPlan)
-  const statusPillClass = getStatusPillClass(importStatus)
-  const statusLabel = t(getStatusLabelKey(importStatus))
+  const planItems = importPlan?.items ?? []
+  const conflicts = getTargetConflicts(planItems)
+  const blocked = importStatus === 'planned' && conflicts.size > 0
+  const statusPillClass = blocked
+    ? 'settings__pill settings__pill-error'
+    : getStatusPillClass(importStatus)
+  const statusLabel = t(
+    blocked ? 'plan.targetConflict' : getStatusLabelKey(importStatus),
+  )
   const clearButtonLabel = t(getClearButtonLabelKey(importPlan))
   const currentStep = getImportStep(importPlan, importResult)
   const stepItems = [
@@ -168,7 +176,6 @@ export default function Importer() {
       description: t('steps.reviewResult.description'),
     },
   ]
-  const planItems = importPlan?.items ?? []
   const resultItems = importResult?.items ?? []
   const plannedCreateCount = planItems.filter(
     (item) => item.action === 'create',
@@ -197,7 +204,9 @@ export default function Importer() {
   const showRunStep = currentStep === 3
   const showResultStep = currentStep === 4
   const showRunSection = currentStep === 2 || currentStep === 3
-  const nextActionText = t(getNextActionKey(importPlan))
+  const nextActionText = t(
+    blocked ? 'plan.resolveConflicts' : getNextActionKey(importPlan),
+  )
 
   return (
     <>
@@ -392,32 +401,47 @@ export default function Importer() {
                 </div>
               ) : null}
             </div>
-            <div className="importer__summary-grid importer__summary-grid--three">
-              <div className="importer__summary-card">
-                <div className="importer__summary-label">
-                  {t('plan.willCreate')}
+            {blocked ? (
+              <div role="alert" className="importer__callout break-words">
+                <strong className="text-error">
+                  {t('plan.resolveConflicts')}
+                </strong>
+                <ul>
+                  {[...conflicts].map(([target, sources]) => (
+                    <li key={target}>
+                      <code>{target}</code> ← {sources.join(', ')}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <div className="importer__summary-grid importer__summary-grid--three">
+                <div className="importer__summary-card">
+                  <div className="importer__summary-label">
+                    {t('plan.willCreate')}
+                  </div>
+                  <div className="importer__summary-value">
+                    {plannedCreateCount}
+                  </div>
                 </div>
-                <div className="importer__summary-value">
-                  {plannedCreateCount}
+                <div className="importer__summary-card">
+                  <div className="importer__summary-label">
+                    {t('plan.willUpdate')}
+                  </div>
+                  <div className="importer__summary-value">
+                    {plannedUpdateCount}
+                  </div>
+                </div>
+                <div className="importer__summary-card">
+                  <div className="importer__summary-label">
+                    {t('plan.willSkip')}
+                  </div>
+                  <div className="importer__summary-value">
+                    {plannedSkipCount}
+                  </div>
                 </div>
               </div>
-              <div className="importer__summary-card">
-                <div className="importer__summary-label">
-                  {t('plan.willUpdate')}
-                </div>
-                <div className="importer__summary-value">
-                  {plannedUpdateCount}
-                </div>
-              </div>
-              <div className="importer__summary-card">
-                <div className="importer__summary-label">
-                  {t('plan.willSkip')}
-                </div>
-                <div className="importer__summary-value">
-                  {plannedSkipCount}
-                </div>
-              </div>
-            </div>
+            )}
             {importStatus === 'running' && (
               <p className="settings__section-description importer__status-copy">
                 {importPlan.cancel_requested
@@ -569,7 +593,9 @@ export default function Importer() {
                             </td>
                             <td className="settings__table-cell">
                               <span className={getPlanActionClass(item.action)}>
-                                {getPlanActionLabel(item.action)}
+                                {conflicts.has(item.target_path)
+                                  ? t('plan.targetConflict')
+                                  : getPlanActionLabel(item.action)}
                               </span>
                             </td>
                             <td className="settings__table-cell importer__details-cell">
@@ -595,9 +621,11 @@ export default function Importer() {
           <div className="settings__section">
             <h2 className="settings__section-title">{t('run.title')}</h2>
             <p className="settings__section-description">
-              {showPlanStep
-                ? t('run.descriptionPlan')
-                : t('run.descriptionRunning')}
+              {blocked
+                ? t('plan.resolveConflicts')
+                : showPlanStep
+                  ? t('run.descriptionPlan')
+                  : t('run.descriptionRunning')}
             </p>
             {showRunStep && (
               <>
@@ -656,6 +684,7 @@ export default function Importer() {
                   executeImportPlan()
                 }}
                 disabled={
+                  blocked ||
                   importPlan.items.length === 0 ||
                   executingImportPlan ||
                   importStatus === 'completed' ||
@@ -676,7 +705,8 @@ export default function Importer() {
               <Button
                 variant="destructive"
                 onClick={() => {
-                  cancelImportPlan()
+                  if (showPlanStep) void startNewImport()
+                  else void cancelImportPlan()
                 }}
                 disabled={
                   cancelingImportPlan ||

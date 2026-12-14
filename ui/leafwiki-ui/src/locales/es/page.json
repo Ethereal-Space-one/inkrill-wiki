@@ -39,14 +39,17 @@
     "deleting": "Eliminando...",
     "delete": "Eliminar",
     "modifiedWarningTitle": "Otro usuario modificó esta página.",
-    "modifiedWarningBody": "La página se ha actualizado. ¿Aún quieres eliminarla?",
+    "modifiedWarningBody": "Se modificaron páginas o adjuntos. Vuelve a revisar la selección.",
     "backlinksLoading": "Comprobando qué páginas hacen referencia a esta página...",
     "backlinksError": "No se pudieron cargar las referencias de la página. La eliminación seguirá funcionando, pero no se pudo mostrar el impacto en los enlaces.",
     "backlinksWarning_one": "Esta página aparece referenciada en {{count}} página.",
     "backlinksWarning_other": "Esta página aparece referenciada en {{count}} páginas.",
     "backlinksWarningBody": "Eliminar esta página dejará esos enlaces rotos.",
     "noBacklinks": "Actualmente ninguna página hace referencia a esta página.",
-    "deleteSubpages": "Eliminar también todas las subpáginas"
+    "deleteSubpages": "Eliminar también todas las subpáginas",
+    "scope": "Páginas o secciones afectadas: {{pages}}. Adjuntos: {{assets}}.",
+    "retryPreview": "No se pudo verificar la selección. Reintentar",
+    "checking": "Verificando páginas y adjuntos…"
   },
   "sortDialog": {
     "dragToReorder": "Arrastra para reordenar",

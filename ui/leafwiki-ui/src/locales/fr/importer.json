@@ -82,6 +82,8 @@
     "planOnlyHint": "Ceci crée uniquement le plan de révision. Aucune page n'est importée tant que vous ne cliquez pas sur `Exécuter le plan d'import`."
   },
   "plan": {
+    "targetConflict": "Conflit de chemin",
+    "resolveConflicts": "Plusieurs fichiers correspondent à la même page. Renommez ou retirez les fichiers en conflit du ZIP, puis lancez un nouvel import.",
     "title": "Plan d'import",
     "description": "Examinez ce que InkRill va créer, mettre à jour ou ignorer avant de lancer l'import.",
     "currentStatus": "Statut actuel",

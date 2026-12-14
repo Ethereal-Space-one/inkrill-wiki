@@ -15,10 +15,11 @@ import (
 
 // DeletePageInput is the input for DeletePageUseCase.
 type DeletePageInput struct {
-	UserID    string
-	ID        string
-	Version   string
-	Recursive bool
+	UserID       string
+	ID           string
+	Version      string
+	Recursive    bool
+	SubtreeToken string
 }
 
 // DeletePageUseCase removes a page (and optionally its subtree) including assets, links, and revisions.
@@ -45,8 +46,19 @@ func NewDeletePageUseCase(
 	return &DeletePageUseCase{tree: t, revision: r, assets: a, favorites: f, orchestrator: o, log: log, metrics: metrics}
 }
 
+// Preview returns the affected counts and confirmation token for the current subtree.
+func (uc *DeletePageUseCase) Preview(id string) (tree.DeletePreview, error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
+	return uc.tree.PreviewDeletion(id)
+}
+
 // Execute deletes the page, cleaning up links (via orchestrator), assets, and revision data.
 func (uc *DeletePageUseCase) Execute(_ context.Context, in DeletePageInput) (err error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	started := time.Now()
 	defer func() {
 		uc.metrics.ObservePageSaveWorkflow(string(pagesave.PageOperationDelete), err, started)
@@ -63,77 +75,42 @@ func (uc *DeletePageUseCase) Execute(_ context.Context, in DeletePageInput) (err
 		return err
 	}
 
-	if in.Recursive {
-		var subtreeIDs []string
-
-		if uc.tree.IsLoaded() {
-			node, err := uc.tree.FindPageByID(in.ID)
-			if err == nil && node != nil {
-				subtreeIDs = collectSubtreeIDs(node)
-			}
+	if in.Recursive || in.SubtreeToken != "" {
+		if in.SubtreeToken == "" {
+			return tree.ErrVersionRequired
 		}
-		if len(subtreeIDs) == 0 {
-			subtreeIDs = []string{in.ID}
-		}
-
-		// Build affected pages list before deletion (paths are no longer reachable after).
-		affectedPages := make([]*tree.Page, 0, len(subtreeIDs))
-		pages, errs := uc.tree.GetPages(subtreeIDs)
-		for i, p := range pages {
-			if errs[i] != nil {
-				uc.log.Warn("failed to get page before recursive delete", "pageID", subtreeIDs[i], "error", errs[i])
-				continue
-			}
-			affectedPages = append(affectedPages, p)
-		}
-
-		oldPath := page.CalculatePath()
-
-		if err := uc.tree.DeleteNode(in.UserID, in.ID, true, in.Version); err != nil {
+		preview, err := uc.tree.PreviewDeletion(in.ID)
+		if err != nil {
 			return err
 		}
-
-		uc.orchestrator.Run(pagesave.PageSaveEvent{
-			Operation:     pagesave.PageOperationDelete,
-			UserID:        in.UserID,
-			Before:        page,
-			OldPath:       oldPath,
-			AffectedPages: affectedPages,
-		})
-
-		for _, p := range affectedPages {
-			if err := uc.assets.DeleteAllAssetsForPage(p.PageNode); err != nil {
-				uc.log.Warn("failed to delete assets for page", "pageID", p.ID, "error", err)
-			}
-			if err := uc.favorites.DeleteAllForPage(p.ID); err != nil {
-				uc.log.Warn("failed to delete favorites for page", "pageID", p.ID, "error", err)
-			}
+		if preview.Token != in.SubtreeToken {
+			return tree.ErrVersionConflict
 		}
-
-		return deleteRevisionData(uc.revision, subtreeIDs)
 	}
-
-	// Non-recursive delete.
+	ids := collectSubtreeIDs(page.PageNode)
+	if len(ids) > 1 && !in.Recursive {
+		return tree.ErrPageHasChildren
+	}
+	affected, errs := uc.tree.GetPages(ids)
+	for _, readErr := range errs {
+		if readErr != nil {
+			return readErr
+		}
+	}
 	oldPath := page.CalculatePath()
-
-	if err := uc.tree.DeleteNode(in.UserID, in.ID, false, in.Version); err != nil {
+	if err := uc.tree.DeleteNode(in.UserID, in.ID, in.Recursive, in.Version); err != nil {
 		return err
 	}
-
 	uc.orchestrator.Run(pagesave.PageSaveEvent{
-		Operation:     pagesave.PageOperationDelete,
-		UserID:        in.UserID,
-		Before:        page,
-		OldPath:       oldPath,
-		AffectedPages: []*tree.Page{page},
+		Operation: pagesave.PageOperationDelete, UserID: in.UserID, Before: page, OldPath: oldPath, AffectedPages: affected,
 	})
-
-	if err := uc.assets.DeleteAllAssetsForPage(page.PageNode); err != nil {
-		uc.log.Warn("failed to delete assets for page", "pageID", page.ID, "error", err)
+	for _, p := range affected {
+		if err := uc.assets.DeleteAllAssetsForPage(p.PageNode); err != nil {
+			uc.log.Warn("failed to delete assets for page", "pageID", p.ID, "error", err)
+		}
+		if err := uc.favorites.DeleteAllForPage(p.ID); err != nil {
+			uc.log.Warn("failed to delete favorites for page", "pageID", p.ID, "error", err)
+		}
 	}
-	if err := uc.favorites.DeleteAllForPage(page.ID); err != nil {
-		uc.log.Warn("failed to delete favorites for page", "pageID", page.ID, "error", err)
-	}
-
-	return deleteRevisionData(uc.revision, []string{in.ID})
+	return deleteRevisionData(uc.revision, ids)
 }

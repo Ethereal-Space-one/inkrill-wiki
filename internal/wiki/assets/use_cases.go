@@ -43,6 +43,9 @@ func NewUploadAssetUseCase(t *tree.TreeService, a *coreassets.AssetService, r *r
 }
 
 func (uc *UploadAssetUseCase) Execute(_ context.Context, in UploadAssetInput) (*UploadAssetOutput, error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	page, err := uc.tree.FindPageByID(in.PageID)
 	if err != nil {
 		if errors.Is(err, tree.ErrPageNotFound) {
@@ -117,6 +120,9 @@ func NewRenameAssetUseCase(t *tree.TreeService, a *coreassets.AssetService, r *r
 }
 
 func (uc *RenameAssetUseCase) Execute(_ context.Context, in RenameAssetInput) (*RenameAssetOutput, error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	page, err := uc.tree.FindPageByID(in.PageID)
 	if err != nil {
 		if errors.Is(err, tree.ErrPageNotFound) {
@@ -152,6 +158,9 @@ func NewDeleteAssetUseCase(t *tree.TreeService, a *coreassets.AssetService, r *r
 }
 
 func (uc *DeleteAssetUseCase) Execute(_ context.Context, in DeleteAssetInput) error {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	page, err := uc.tree.FindPageByID(in.PageID)
 	if err != nil {
 		if errors.Is(err, tree.ErrPageNotFound) {

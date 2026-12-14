@@ -385,3 +385,13 @@ func (w *Wiki) Close() error {
 
 	return errors.Join(errs...)
 }
+
+// ContentLock serializes snapshots and restores with document writes.
+func (w *Wiki) ContentLock() sync.Locker { return w.tree.ContentLock() }
+
+// ResetRevisionCaches drops state from before a successful snapshot swap.
+func (w *Wiki) ResetRevisionCaches() {
+	if w.revision != nil {
+		w.revision.ResetCaches()
+	}
+}

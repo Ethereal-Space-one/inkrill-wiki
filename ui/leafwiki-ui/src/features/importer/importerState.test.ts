@@ -8,6 +8,7 @@ import {
   getNextActionKey,
   getStatusLabelKey,
   getStatusPillClass,
+  getTargetConflicts,
   type ResultFilter,
 } from './importerState'
 
@@ -69,6 +70,30 @@ function lookup(locale: unknown, key: string): unknown {
 }
 
 describe('importer view state', () => {
+  it('groups every colliding source even for old plans without annotations', () => {
+    const entry: ImportPlan['items'][number] = {
+      source_path: 'Guides.md',
+      target_path: 'guides',
+      title: 'Guides',
+      desired_slug: 'guides',
+      kind: 'page',
+      exists: false,
+      existing_id: null,
+      action: 'create',
+      conflicts: null,
+      notes: null,
+    }
+    const items = [
+      entry,
+      { ...entry, source_path: 'Guides/index.md' },
+      { ...entry, source_path: 'other.md', target_path: 'other' },
+    ]
+    expect([...getTargetConflicts(items)]).toEqual([
+      ['guides', ['Guides.md', 'Guides/index.md']],
+    ])
+    expect(getTargetConflicts([entry]).size).toBe(0)
+  })
+
   it('derives the current step from plan status and result', () => {
     expect(getImportStep(null, null)).toBe(1)
     expect(getImportStep(plan(), null)).toBe(2)
@@ -137,6 +162,8 @@ describe('importer view state', () => {
 
   it('returns only keys that exist in every shipped locale', () => {
     const keys = new Set<string>([
+      'plan.targetConflict',
+      'plan.resolveConflicts',
       ...statuses.map(getStatusLabelKey),
       getStatusLabelKey(null),
       getClearButtonLabelKey(null),

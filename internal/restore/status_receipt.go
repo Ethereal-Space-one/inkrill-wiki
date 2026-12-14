@@ -71,7 +71,7 @@ func (j *Job) receiptStatus(token string, now time.Time) (JobStatus, bool) {
 			status.Error = "The restore could not be completed."
 		}
 	}
-	if status.VersionWarning != "" {
+	if status.VersionWarning != "" && status.VersionWarning != legacyWarning {
 		status.VersionWarning = "The backup was created by a different version."
 	}
 	return status, true

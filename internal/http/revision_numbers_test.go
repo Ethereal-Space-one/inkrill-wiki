@@ -56,7 +56,7 @@ func TestPageRevisionRestoresTypedIntegerViaAPI(t *testing.T) {
 		string(snapshot.Frontmatter["invoice"]["id"]) != exact || string(snapshot.Frontmatter["invoice"]["upper"]) != upper {
 		t.Errorf("incorrect numeric tokens in revision HTTP response: %d %s", rec.Code, rec.Body)
 	}
-	restored := decodeTypedPage(t, user.send(router, http.MethodPost, url+"/restore", nil))
+	restored := decodeTypedPage(t, user.send(router, http.MethodPost, url+"/restore", bytes.NewReader(revisionRestoreBody(t, router, page.ID, second.Version))))
 	if restored.Content != "Ordinary edit" {
 		t.Fatalf("incorrect revision body after restore: %q", restored.Content)
 	}

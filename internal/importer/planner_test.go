@@ -69,7 +69,8 @@ func (f *fakeWiki) EnsurePath(userID string, targetPath string, title string, ki
 	}}, nil
 }
 
-func (f *fakeWiki) UpdatePage(userID string, id, title, slug string, content *string, kind *tree.NodeKind) (*tree.Page, error) {
+func (f *fakeWiki) UpdatePage(userID string, created *tree.Page, content *string) (*tree.Page, error) {
+	id, title, slug, kind := created.ID, created.Title, created.Slug, &created.Kind
 	f.updateCalls++
 	f.lastUpdatedContent = content
 	if f.updateErr != nil {

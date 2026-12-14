@@ -119,6 +119,7 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 	authGroup.GET("/pages/slug-suggestion", authmw.RequireEditorOrAdmin(), r.handleSuggestSlug)
 	authGroup.POST("/pages", authmw.RequireEditorOrAdmin(), r.handleCreate)
 	authGroup.PUT(pagesIdRoutePath, authmw.RequireEditorOrAdmin(), r.handleUpdate)
+	authGroup.GET("/pages/:id/delete-preview", authmw.RequireEditorOrAdmin(), r.handleDeletePreview)
 	authGroup.DELETE(pagesIdRoutePath, authmw.RequireEditorOrAdmin(), r.handleDelete)
 	authGroup.PUT("/pages/:id/move", authmw.RequireEditorOrAdmin(), r.handleMove)
 	authGroup.PUT("/pages/:id/sort", authmw.RequireEditorOrAdmin(), r.handleSort)
@@ -356,6 +357,16 @@ func (r *Routes) handleUpdate(c *gin.Context) {
 	r.respondPage(c, http.StatusOK, out.Page)
 }
 
+func (r *Routes) handleDeletePreview(c *gin.Context) {
+	preview, err := r.deletePage.Preview(strings.TrimSpace(c.Param("id")))
+	if err != nil {
+		respondWithPageError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, preview)
+}
+
 func (r *Routes) handleDelete(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
 	recursive := c.DefaultQuery("recursive", "false") == "true"
@@ -365,7 +376,7 @@ func (r *Routes) handleDelete(c *gin.Context) {
 		return
 	}
 	if err := r.deletePage.Execute(c.Request.Context(), DeletePageInput{
-		UserID: user.ID, ID: id, Version: version, Recursive: recursive,
+		UserID: user.ID, ID: id, Version: version, Recursive: recursive, SubtreeToken: c.Query("subtreeToken"),
 	}); err != nil {
 		respondWithPageError(c, err)
 		return

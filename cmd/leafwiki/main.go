@@ -339,6 +339,7 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 			snapshotsDir = filepath.Join(cfg.server.dataDir, "snapshots")
 		}
 		snapshotManager := snapshot.NewManager(snapshot.Config{
+			ContentLock:        w.ContentLock(),
 			BackupsDir:         snapshotsDir,
 			RootDir:            filepath.Join(cfg.server.dataDir, "root"),
 			AssetsDir:          filepath.Join(cfg.server.dataDir, "assets"),
@@ -362,15 +363,17 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 
 		writeGate = restore.NewWriteGate()
 		restoreManager := restore.NewManager(restore.Config{
-			SnapshotManager: snapshotManager,
-			DataDir:         cfg.server.dataDir,
-			WikiVersion:     Version,
-			WriteGate:       writeGate,
-			AuthService:     w.AuthService(),
-			Stores:          w.StateStores(),
-			Reloadables:     []settings.Reloadable{w.BrandingService(), publicAccessService, pageDisplayService},
-			UserResolver:    w.UserResolver(),
-			TriggerResync:   w.TriggerResyncAsync,
+			ContentLock:         w.ContentLock(),
+			ResetRevisionCaches: w.ResetRevisionCaches,
+			SnapshotManager:     snapshotManager,
+			DataDir:             cfg.server.dataDir,
+			WikiVersion:         Version,
+			WriteGate:           writeGate,
+			AuthService:         w.AuthService(),
+			Stores:              w.StateStores(),
+			Reloadables:         []settings.Reloadable{w.BrandingService(), publicAccessService, pageDisplayService},
+			UserResolver:        w.UserResolver(),
+			TriggerResync:       w.TriggerResyncAsync,
 			ReadResyncProgress: func() restore.ResyncProgress {
 				status := w.ResyncStatus()
 				return restore.ResyncProgress{Running: status.Running, Phase: status.Phase, Failed: status.Error != ""}

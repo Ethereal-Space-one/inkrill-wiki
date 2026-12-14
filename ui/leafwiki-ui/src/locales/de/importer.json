@@ -82,6 +82,8 @@
     "planOnlyHint": "Dies erstellt nur den Prüfplan. Es werden keine Seiten importiert, bis Sie auf „Importplan ausführen“ klicken."
   },
   "plan": {
+    "targetConflict": "Pfadkonflikt",
+    "resolveConflicts": "Mehrere Dateien verweisen auf dieselbe Seite. Benenne die betroffenen Dateien in der ZIP-Datei um oder entferne sie und starte einen neuen Import.",
     "title": "Importplan",
     "description": "Überprüfen Sie, was InkRill vor dem Start des Imports erstellen, aktualisieren oder überspringen wird.",
     "currentStatus": "Aktueller Status",

@@ -62,6 +62,13 @@ func (uc *CreateImportPlanUseCase) Execute(_ context.Context, in CreateImportPla
 				"zip entry's decompression ratio exceeds the allowed maximum", err,
 			)
 		}
+		var duplicate *coreimporter.DuplicateZipEntryError
+		if errors.As(err, &duplicate) {
+			return nil, sharederrors.NewLocalizedError(
+				ErrCodeImporterDuplicateZipEntry, fmt.Sprintf("Duplicate ZIP path %q. Rename or remove the duplicate and upload again.", duplicate.Name),
+				"duplicate ZIP path %s", err, duplicate.Name,
+			)
+		}
 		var baseErr *coreimporter.TargetBasePathError
 		if errors.As(err, &baseErr) {
 			return nil, sharederrors.NewLocalizedError(
@@ -125,6 +132,12 @@ func NewExecuteImportUseCase(svc *coreimporter.ImporterService) *ExecuteImportUs
 func (uc *ExecuteImportUseCase) Execute(_ context.Context, in ExecuteImportInput) (*ExecuteImportOutput, error) {
 	state, started, err := uc.svc.StartCurrentPlanExecution(in.UserID)
 	if err != nil {
+		if errors.Is(err, coreimporter.ErrTargetConflict) {
+			return nil, sharederrors.NewLocalizedError(
+				ErrCodeImporterTargetConflict, "Multiple files map to the same page. Rename or remove conflicting files and upload again.",
+				"multiple files map to the same page", err,
+			)
+		}
 		if errors.Is(err, coreimporter.ErrImportExecutionRunning) {
 			return nil, sharederrors.NewLocalizedError("importer_execution_running", "Import is already running", "import is already running", err)
 		}

@@ -39,14 +39,17 @@
     "deleting": "Wird gelöscht...",
     "delete": "Löschen",
     "modifiedWarningTitle": "Diese Seite wurde von einem anderen Benutzer geändert.",
-    "modifiedWarningBody": "Die Seite wurde aktualisiert. Möchten Sie sie trotzdem löschen?",
+    "modifiedWarningBody": "Seiten oder Anhänge wurden geändert. Bitte erneut prüfen.",
     "backlinksLoading": "Es wird geprüft, welche Seiten auf diese Seite verweisen...",
     "backlinksError": "Seitenverweise konnten nicht geladen werden. Das Löschen funktioniert weiterhin, die Auswirkung auf Links konnte jedoch nicht angezeigt werden.",
     "backlinksWarning_one": "Auf diese Seite verweist {{count}} Seite.",
     "backlinksWarning_other": "Auf diese Seite verweisen {{count}} Seiten.",
     "backlinksWarningBody": "Das Löschen dieser Seite hinterlässt dort defekte Links.",
     "noBacklinks": "Derzeit verweist keine Seite auf diese Seite.",
-    "deleteSubpages": "Auch alle Unterseiten löschen"
+    "deleteSubpages": "Auch alle Unterseiten löschen",
+    "scope": "Betroffene Seiten oder Bereiche: {{pages}}. Anhänge: {{assets}}.",
+    "retryPreview": "Prüfung fehlgeschlagen. Erneut versuchen",
+    "checking": "Seiten und Anhänge werden geprüft…"
   },
   "sortDialog": {
     "dragToReorder": "Zum Neuanordnen ziehen",

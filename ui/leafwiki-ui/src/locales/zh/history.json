@@ -4,6 +4,7 @@
     "unknownTime": "未知时间"
   },
   "errors": {
+    "restoreConflict": "页面或附件已变更，本次未恢复。请与当前版本重新比较，确认后再恢复。",
     "loadListFallback": "加载页面历史失败",
     "loadPreviewFallback": "加载版本预览失败",
     "compareFallback": "比较版本失败",

@@ -82,6 +82,8 @@
     "planOnlyHint": "This only creates the review plan. No pages are imported until you click `Execute Import Plan`."
   },
   "plan": {
+    "targetConflict": "Target path conflict",
+    "resolveConflicts": "Multiple files map to the same page. Rename or remove conflicting files in the ZIP, then select “Start New Import” to upload it again.",
     "title": "Import Plan",
     "description": "Review what InkRill is about to create, update, or skip before you start the import.",
     "currentStatus": "Current Status",

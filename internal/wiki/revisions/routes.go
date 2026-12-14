@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	coreauth "github.com/perber/wiki/internal/core/auth"
+	"github.com/perber/wiki/internal/core/revision"
 	httpinternal "github.com/perber/wiki/internal/http"
 	"github.com/perber/wiki/internal/http/dto"
 	authmw "github.com/perber/wiki/internal/http/middleware/auth"
@@ -338,8 +339,21 @@ func (r *Routes) handleRestoreRevision(c *gin.Context) {
 		return
 	}
 
+	// Distinguish an explicitly observed empty legacy version/manifest
+	// from an old client that never supplied a precondition.
+	var body struct {
+		Version           *string `json:"version"`
+		LatestRevisionID  string  `json:"latestRevisionId"`
+		AssetManifestHash *string `json:"assetManifestHash"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil || body.Version == nil || body.AssetManifestHash == nil || strings.TrimSpace(body.LatestRevisionID) == "" {
+		respondWithRevisionStatusError(c, http.StatusBadRequest, ErrCodeRevisionRestoreInvalidBaseline, "Missing restore baseline", "Missing restore baseline")
+		return
+	}
+
 	out, err := r.restoreRevision.Execute(c.Request.Context(), RestoreRevisionInput{
-		UserID: user.ID, PageID: pageID, RevisionID: revisionID,
+		Baseline: revision.RestoreBaseline{Version: *body.Version, LatestRevisionID: body.LatestRevisionID, AssetManifestHash: *body.AssetManifestHash},
+		UserID:   user.ID, PageID: pageID, RevisionID: revisionID,
 	})
 	if err != nil {
 		respondWithRevisionError(c, err)

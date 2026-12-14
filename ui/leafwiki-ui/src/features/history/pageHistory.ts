@@ -5,11 +5,13 @@ import {
   getRevisionSnapshot,
   listRevisions,
   type Revision,
+  type RestoreBaseline,
   type RevisionComparison,
   type RevisionSnapshot,
 } from '@/lib/api/revisions'
 import { useEffect } from 'react'
 import { create } from 'zustand'
+import { useViewerStore } from '../viewer/viewer'
 
 export type HistoryTab = 'changes' | 'preview' | 'raw' | 'assets'
 export type ComparisonMode = 'previous' | 'current'
@@ -20,6 +22,8 @@ type PageHistoryState = {
   revisions: Revision[]
   selectedRevisionId: string | null
   latestRevisionId: string | null
+  restoreBaseline: RestoreBaseline | null
+  restoreConflict: boolean
   snapshot: RevisionSnapshot | null
   comparison: RevisionComparison | null
   comparisonMode: ComparisonMode
@@ -47,6 +51,8 @@ const initialState: PageHistoryState = {
   revisions: [],
   selectedRevisionId: null,
   latestRevisionId: null,
+  restoreBaseline: null,
+  restoreConflict: false,
   snapshot: null,
   comparison: null,
   comparisonMode: 'current',
@@ -66,17 +72,22 @@ async function loadPageHistoryState(
   pageId: string,
   defaultTab: HistoryTab,
   cancelled = () => false,
+  conflictTarget?: string,
 ) {
   const { update } = usePageHistoryStore.getState()
   const loadId = ++nextLoadId
   const showChanges = defaultTab === 'changes'
+  // Capture the page that was visible when history opened. Refreshing only
+  // the version at confirmation time could authorize unseen changes.
+  const page = useViewerStore.getState().page
 
   update({
     ...initialState,
     pageId,
     loadId,
     activeTab: defaultTab,
-    comparisonMode: showChanges ? 'previous' : 'current',
+    comparisonMode: showChanges && !conflictTarget ? 'previous' : 'current',
+    restoreConflict: !!conflictTarget,
     listLoading: true,
   })
 
@@ -89,11 +100,25 @@ async function loadPageHistoryState(
 
     // The API lists revisions newest-first, including the current version.
     const newest = revisions[0]
-    const initiallySelected = showChanges ? newest : (revisions[1] ?? newest)
+    // If a revision was pruned or moved beyond the first page, leave the
+    // current one selected. Never silently substitute another restore target.
+    const initiallySelected = conflictTarget
+      ? (revisions.find(({ id }) => id === conflictTarget) ?? newest)
+      : showChanges
+        ? newest
+        : (revisions[1] ?? newest)
     update({
       revisions,
       nextCursor,
       latestRevisionId: newest?.id ?? null,
+      restoreBaseline:
+        newest && page?.id === pageId
+          ? {
+              version: page.version,
+              latestRevisionId: newest.id,
+              assetManifestHash: newest.assetManifestHash,
+            }
+          : null,
       selectedRevisionId: initiallySelected?.id ?? null,
     })
   } catch (err) {
@@ -352,7 +377,8 @@ export async function loadMorePageHistory() {
 export async function reloadPageHistory(
   pageId: string,
   defaultTab: HistoryTab = 'preview',
+  conflictTarget?: string,
 ) {
   if (usePageHistoryStore.getState().pageId !== pageId) return
-  await loadPageHistoryState(pageId, defaultTab)
+  await loadPageHistoryState(pageId, defaultTab, undefined, conflictTarget)
 }

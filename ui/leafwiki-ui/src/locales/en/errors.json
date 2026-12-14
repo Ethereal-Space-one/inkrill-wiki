@@ -49,6 +49,8 @@
   "https required for auth cookies use allow insecure": "HTTPS is required for auth cookies. Use HTTPS or start InkRill with --allow-insecure for trusted plain HTTP setups.",
   "import is already running": "Import is already running",
   "import state is unavailable": "Import state is unavailable",
+  "duplicate ZIP path %s": "Duplicate ZIP path %s. Rename or remove the duplicate and upload again.",
+  "multiple files map to the same page": "Multiple files map to the same page. Rename or remove conflicting files in the ZIP, then select “Start New Import” to upload it again.",
   "importer request failed": "Importer request failed",
   "internal error": "Internal error",
   "invalid asset name %s": "Invalid asset name %s",

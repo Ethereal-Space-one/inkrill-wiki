@@ -7,6 +7,21 @@ export type ResultFilter = 'all' | 'created' | 'skipped' | 'failed'
 export type ImportStep = 1 | 2 | 3 | 4
 type ResultItem = ImportResult['items'][number]
 
+// Older saved plans can predate conflict annotations. Check their final paths
+// as well, using the same target grouping as the server.
+export function getTargetConflicts(items: ImportPlan['items']) {
+  const groups = new Map<string, string[]>()
+  for (const item of items) {
+    const sources = groups.get(item.target_path)
+    if (sources) sources.push(item.source_path)
+    else groups.set(item.target_path, [item.source_path])
+  }
+  for (const [target, sources] of groups) {
+    if (sources.length === 1) groups.delete(target)
+  }
+  return groups
+}
+
 export function getImportStep(
   importPlan: ImportPlan | null,
   importResult: ImportResult | null,
