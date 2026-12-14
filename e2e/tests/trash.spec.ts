@@ -1,4 +1,5 @@
-import test, { expect, type Page } from '@playwright/test';
+import test, { type Page, expect } from '@playwright/test';
+import { csrfHeader, loggedIn, uploadAttachmentViaApi } from '../helpers/apiContext';
 import AddPageDialog from '../pages/AddPageDialog';
 import DeletePageDialog from '../pages/DeletePageDialog';
 import LoginPage from '../pages/LoginPage';
@@ -79,4 +80,61 @@ test('purge requires confirmation and stays deleted after reload', async ({ page
   await page.reload();
   await page.getByTestId('trash-search').fill(title);
   await expect(page.getByTestId('trash-empty')).toBeVisible();
+});
+
+test('a new child attachment invalidates confirmation before a full subtree restore', async ({
+  page,
+}) => {
+  const api = await loggedIn();
+  try {
+    const slug = 'book-' + Date.now();
+    const headers = await csrfHeader(api);
+    const created = await api.post('/api/pages', {
+      headers,
+      data: { title: slug, slug, kind: 'section' },
+    });
+    expect(created.status()).toBe(201);
+    const parent = await created.json();
+    const response = await api.post('/api/pages', {
+      headers,
+      data: { title: 'Notes', slug: 'notes', parentId: parent.id, kind: 'page' },
+    });
+    expect(response.status()).toBe(201);
+    const child = await response.json();
+    await page.goto(toAppPath('/' + slug));
+    const view = new ViewPage(page);
+    await view.clickDeletePageButton();
+    const modal = new DeletePageDialog(page);
+    await modal.waitForVisible();
+    await expect(modal.dialogText()).toContainText(slug);
+    const scope = page.getByTestId('delete-page-dialog-scope');
+    await expect(scope).toContainText('2 pages or sections and 0 attachments');
+    await (await modal.checkboxRecursiveDelete()).click();
+    await uploadAttachmentViaApi(api, child.id, 'last-minute.txt');
+    const submit = page.getByTestId('delete-page-dialog-button-confirm');
+    const blocked = page.waitForResponse(
+      (r) => r.url().includes('/api/pages/' + parent.id + '?') && r.request().method() === 'DELETE',
+    );
+    await submit.click();
+    expect((await blocked).status()).toBe(409);
+    await expect(page.getByTestId('delete-page-dialog-modified-warning')).toBeVisible();
+    await expect(scope).toContainText('2 pages or sections and 1 attachment');
+    await expect(submit).toBeDisabled();
+    const url = '/api/pages/' + child.id;
+    expect((await api.get(url)).status()).toBe(200);
+    await modal.confirmNestedDeletion();
+    expect((await api.get(url)).status()).toBe(404);
+    await page.goto(toAppPath('/settings/trash'));
+    const row = page.getByTestId(/^trash-item-/).filter({ hasText: slug });
+    await row.getByTestId(/^trash-restore-/).click();
+    await page.getByTestId('trash-confirm-restore').click();
+    await page.getByTestId('trash-open-restored').click();
+    await expect(page).toHaveURL(toAppPath('/' + slug));
+    expect((await (await api.get(url)).json()).id).toBe(child.id);
+    const asset = '/assets/' + child.id + '/last-minute.txt';
+    expect((await (await api.get(url + '/assets')).json()).files).toContain(asset);
+    expect(await (await api.get(asset)).text()).toBe('hello');
+  } finally {
+    await api.dispose();
+  }
 });
