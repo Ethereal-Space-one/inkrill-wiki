@@ -1,0 +1,431 @@
+name: InkRill 0.2.1 - stage original draft only
+on:
+  push:
+    branches: [ops/inkrill-stage-021-9a794e1]
+    paths: [.github/workflows/stage-inkrill-021.yml]
+permissions: {}
+concurrency:
+  group: ink-draft-479201125
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'Ethereal-Space-one/inkrill-wiki' && github.ref == 'refs/heads/ops/inkrill-stage-021-9a794e1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.files.outputs.artifact-id }}
+      manifest: ${{ steps.verify.outputs.manifest }}
+      linux_sha: ${{ steps.verify.outputs.linux_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: '9a794e13567786757d7792be832fabcbb9dfa8d1'
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Check exact source and create a runner-only release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 9a794e13567786757d7792be832fabcbb9dfa8d1
+          test "$(git rev-parse HEAD^{tree})" = 2e075637b4639c227bcf879a9bcb8e6de96a5111
+          test -z "$(git status --porcelain)"
+          git tag v0.2.1 HEAD
+          echo '6d1b04cebdb93ca51ad7c1ce8f4c8abe61415b78b04f16c8bd1d4bf7ab0ba8b6  docs/release/v0.2.1.md' | sha256sum -c -
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - name: Build, test and check platform packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          make verify
+          ./scripts/verify-checksum.test.sh
+          make release VERSION=v0.2.1
+          go mod verify
+          go test -count=1 ./cmd/leafwiki ./internal/core/auth ./internal/core/revision ./internal/wiki/revisions ./internal/restore ./internal/wiki/restore ./internal/snapshot ./internal/wiki/snapshot
+          (cd ui/leafwiki-ui && npm test -- src/features/history src/features/snapshot src/stores/snapshot.test.ts src/features/editor/frontmatter.test.ts --maxWorkers=2)
+          test -z "$(git status --porcelain)"
+      - name: Exercise the actual 0.2.0 to 0.2.1 Linux upgrade, auth, history, backups and restores
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/base"
+          old="$RUNNER_TEMP/base/inkrill-v0.2.0-linux-amd64"
+          curl --proto '=https' --proto-redir '=https' --max-time 180 -fsSL https://github.com/Ethereal-Space-one/inkrill-wiki/releases/download/v0.2.0/inkrill-v0.2.0-linux-amd64 -o "$old"
+          echo "f26d54d5997b2264221e3a0a848c4582f57f121705cc1c94b20c6b382cd75cf4  $old" | sha256sum -c -
+          chmod +x "$old"
+          python3 -I -u - releases/v0.2.1/inkrill-v0.2.1-linux-amd64 <<'PY'
+          import contextlib, hashlib, io, json, os, secrets, shutil, socket, subprocess, tempfile, time, urllib.request, urllib.error, http.cookiejar, sys, zipfile
+          from pathlib import Path
+          wd=Path(os.environ['RUNNER_TEMP'])
+          base=wd/'base/inkrill-v0.2.0-linux-amd64'
+          new=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else None
+          assert hashlib.sha256(base.read_bytes()).hexdigest()=='f26d54d5997b2264221e3a0a848c4582f57f121705cc1c94b20c6b382cd75cf4'
+          secret=secrets.token_hex(32)
+          password=secrets.token_hex(16)
+          environment={k:v for k,v in os.environ.items() if not k.startswith(('LEAFWIKI','INKRILL'))}
+          environment.update({'LEAFWIKI_JWT_SECRET':secret,'NO_PROXY':'127.0.0.1','no_proxy':'127.0.0.1'})
+          def say(*args):print(*args,flush=True)
+          @contextlib.contextmanager
+          def app(bin,data,bootstrap=False,interval='0'):
+              global jar,opener,url
+              jar=http.cookiejar.CookieJar()
+              opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPCookieProcessor(jar))
+              with socket.socket() as s:
+                  s.bind(('127.0.0.1',0))
+                  port=s.getsockname()[1]
+              url=f'http://127.0.0.1:{port}'
+              env=environment.copy()
+              if bootstrap:env['LEAFWIKI_ADMIN_PASSWORD']=password
+              data.mkdir(exist_ok=True)
+              with tempfile.TemporaryFile() as log:
+                  cmd=[str(bin),'--host','127.0.0.1','--port',str(port),'--allow-insecure','--data-dir',str(data),'--default-language','zh','--snapshot-interval',interval,'--snapshot-retention','2']
+                  p=subprocess.Popen(cmd,env=env,cwd=data.parent,stdout=log,stderr=log)
+                  try:
+                      for i in range(240):
+                          if p.poll() is not None:
+                              log.seek(0)
+                              raise RuntimeError(log.read().decode(errors='replace')[-1600:].replace(password,'<redacted>').replace(secret,'<redacted>'))
+                          try:
+                              if req('/health')['status']=='ok': break
+                          except Exception:pass
+                          time.sleep(.1)
+                      else:raise RuntimeError('health not ready')
+                      with opener.open(url+'/',timeout=10) as r:
+                          assert r.status==200 and b'<script' in r.read()
+                      login()
+                      yield
+                  finally:
+                      if p.poll() is None:p.terminate()
+                      p.wait(timeout=20)
+          def req(endpoint,method='GET',body=None,want=(200,201,202,204),raw=False,headers=None):
+              hdr={'Accept':'application/json','Content-Type':'application/json','Origin':url}
+              hdr.update(headers or {})
+              if method!='GET':
+                  for c in jar:
+                      if c.name=='leafwiki_csrf':hdr['X-CSRF-Token']=c.value
+              rq=urllib.request.Request(url+'/api'+endpoint,method=method,headers=hdr,data=json.dumps(body).encode() if body is not None else None)
+              try:r=opener.open(rq,timeout=20)
+              except urllib.error.HTTPError as e:r=e
+              b=r.read()
+              if r.code not in want:raise RuntimeError(f'{method} {endpoint} {r.code}: {b[:290]!r}')
+              if raw:return b
+              return json.loads(b) if b else None
+          def login():
+              req('/auth/login','POST',{'identifier':'admin','password':password})
+              assert req('/auth/me')['username']=='admin'
+          def getpage():
+              return req('/pages/'+pid)
+          def put(content,n,kind='number'):
+              obj=getpage()
+              req('/pages/'+pid,'PUT',{'version':obj['version'],'title':obj['title'],'slug':obj['slug'],'content':content,'tags':['qa'],'frontmatterChanges':[{'op':'set','path':['ledger'],'type':kind,'value':n}]})
+              verify(content,n,kind)
+              return req('/pages/'+pid+'/revisions/latest')['id']
+          def verify(content,n,kind='number'):
+              ob=getpage()
+              assert ob['content'].strip()==content,(ob['content'],content)
+              assert any(field['path']==['ledger'] and field['value']==n and field['type']==kind for field in ob['frontmatterFields']),ob['frontmatterFields']
+          def rows():
+              return req('/admin/snapshot')['snapshots'] or []
+          def snapshot():
+              before={x['id'] for x in rows()}
+              req('/admin/snapshot','POST')
+              for _ in range(180):
+                  time.sleep(.1)
+                  state=req('/admin/snapshot/status')['status']
+                  if not state['isRunning'] and not state.get('lastError'):
+                      fresh=[x['id'] for x in rows() if x['id'] not in before and not x.get('archiveIssue')]
+                      if fresh:
+                          key=fresh[0]
+                          blob=req('/admin/snapshot/'+key+'/download',raw=True)
+                          with zipfile.ZipFile(io.BytesIO(blob)) as z:assert z.testzip() is None
+                          return key,blob
+              raise RuntimeError('no snapshot '+str(state))
+          def restore(key):
+              tok=req('/admin/restore/'+key,'POST')['statusToken']
+              for i in range(200):
+                  time.sleep(.1)
+                  status=req('/admin/restore/progress',headers={'X-InkRill-Restore-Token':tok})
+                  assert not status.get('error'),status
+                  if status['done'] and not status['running']:break
+              else:raise RuntimeError('restore not finished')
+              assert req('/auth/me',want=(200,401),raw=True) in (b'null',b'null\n',b'') or not any((req('/auth/me',want=(200,401)) or {}).get(k) for k in ['username','id'])
+              login()
+          def diskcheck(data,content,n):
+              matches=[p for p in data.rglob('*.md') if content in p.read_text() and ('ledger: '+n) in p.read_text() and 'revisions' not in str(p)]
+              assert matches, [p.name for p in data.rglob('*.md')]
+          def version(bin,v):
+              s=subprocess.check_output([str(bin),'--version'],env=environment,text=True).strip()
+              assert s=='inkrill version '+v,s
+              say(s,hashlib.sha256(bin.read_bytes()).hexdigest())
+          with tempfile.TemporaryDirectory(prefix='ink-public-') as td:
+              tmp=Path(td)
+              data=tmp/'trial'
+              version(base,'v0.2.0')
+              n1='9007199254740993';n2='9007199254740992'
+              c1='Sample before upgrade';c2='Sample after upgrade'
+              with app(base,data,bootstrap=True):
+                  pid=req('/pages','POST',{'title':'长整数演练','slug':'upgrade-sample','parentId':None,'kind':'page'})['id']
+                  rev1=put(c1,n1)
+                  first,zip1=snapshot()
+                  (tmp/'original.zip').write_bytes(zip1)
+                  say('v0.2.0 admin created; page and typed long-integer saved, snapshot downloaded, CRC verified')
+              with app(base,data,interval='24h'):
+                  verify(c1,n1)
+                  oldset={x['id'] for x in rows()}
+                  assert first in oldset,oldset
+                  say('v0.2.0 original admin login and readback without bootstrap password')
+              if new is None:sys.exit(0)
+              version(new,'v0.2.1')
+              with app(new,data,interval='24h'):
+                  verify(c1,n1)
+                  time.sleep(.8)
+                  assert {x['id'] for x in rows()}==oldset,rows()
+                  say('upgraded in place; original admin and long-integer read; no duplicate startup backup')
+                  rev2=put(c2,n2)
+                  cmp=req(f'/pages/{pid}/revisions/compare?base={rev1}&target={rev2}')['frontmatterDiff']
+                  assert not cmp['truncated'] and any(x['path']=='/ledger' and x['before']=={'type':'integer','value':n1} and x['after']=={'type':'integer','value':n2} for x in cmp['changes']),cmp
+                  rev3=put(c2,n2,'text')
+                  cmp=req(f'/pages/{pid}/revisions/compare?base={rev2}&target={rev3}')['frontmatterDiff']
+                  assert any(x['path']=='/ledger' and x['before']['type']=='integer' and x['after']['type']=='string' for x in cmp['changes']),cmp
+                  req(f'/pages/{pid}/revisions/{rev1}/restore','POST')
+                  verify(c1,n1);diskcheck(data,c1,n1)
+                  say('v0.2.1 history compare and restore: long integers, text-vs-number change, API and disk verified')
+                  second,zip2=snapshot()
+                  (tmp/'new.zip').write_bytes(zip2)
+                  put(c2,n2)
+                  restore(second)
+                  verify(c1,n1)
+                  say('v0.2.1 fresh snapshot restored online; old session invalidated, new login and readback passed')
+              with app(new,data,interval='24h'):
+                  verify(c1,n1)
+                  say('v0.2.1 restart and original password readback passed')
+              for name in ['original','new']:
+                  dest=tmp/name;dest.mkdir()
+                  r=subprocess.run([str(new),'--data-dir',str(dest),'restore-snapshot',str(tmp/(name+'.zip'))],env=environment,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=45)
+                  assert r.returncode==0,r.stdout[-350:]
+                  with app(new,dest):
+                      verify(c1,n1)
+                      diskcheck(dest,c1,n1)
+                      say('offline restore',name,'snapshot into fresh directory; original login, API and disk verified')
+              for path in (data/'snapshots').glob('*.zip'):path.rename(path.with_suffix('.held'))
+              with app(new,data,interval='24h'):
+                  for _ in range(160):
+                      time.sleep(.1)
+                      found=rows()
+                      if any(x.get('archiveIssue')=='missing' for x in found) and any(not x.get('archiveIssue') for x in found):break
+                  else:raise AssertionError(found)
+                  assert sum(not x.get('archiveIssue') for x in found)==1
+                  key=next(x['id'] for x in found if x.get('archiveIssue'))
+                  req('/admin/snapshot/'+key+'/download',want=(404,409),raw=True)
+                  assert req('/auth/me')['username']=='admin'
+                  say('missing ZIP detected, excluded from scheduling, rejected download, login preserved')
+              with app(new,data,interval='24h'):
+                  time.sleep(.8)
+                  assert sum(not x.get('archiveIssue') for x in rows())==1,rows()
+                  verify(c1,n1)
+                  say('restart after automatic replacement: no duplicate snapshot; data and admin verified')
+          say('ALL CHECKS PASSED')
+
+          PY
+      - name: Verify all 19 files and export independent checksums
+        id: verify
+        working-directory: releases/v0.2.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PY'
+          import hashlib, os, re
+          from pathlib import Path
+          sha='9a794e13567786757d7792be832fabcbb9dfa8d1'
+          versions=('version=v0.2.1','source_commit='+sha,'go=go1.27.5','node=v26.15.0')
+          want=[
+            "BUILD.txt",
+            "LICENSE",
+            "NOTICE",
+            "THIRD_PARTY_NOTICES.txt",
+            "inkrill-v0.2.1-darwin-amd64.tar.gz",
+            "inkrill-v0.2.1-darwin-arm64.tar.gz",
+            "inkrill-v0.2.1-linux-386",
+            "inkrill-v0.2.1-linux-386.sha256",
+            "inkrill-v0.2.1-linux-386.tar.gz",
+            "inkrill-v0.2.1-linux-amd64",
+            "inkrill-v0.2.1-linux-amd64.sha256",
+            "inkrill-v0.2.1-linux-amd64.tar.gz",
+            "inkrill-v0.2.1-linux-arm64",
+            "inkrill-v0.2.1-linux-arm64.sha256",
+            "inkrill-v0.2.1-linux-arm64.tar.gz",
+            "inkrill-v0.2.1-windows-amd64.zip",
+            "install.sh",
+            "update.sh"
+          ]
+          def require(ok, message):
+              if not ok: raise SystemExit(message)
+          root=Path('.')
+          require({f.name for f in root.iterdir()}==set(want)|{'SHA256SUMS'}, 'wrong release file list')
+          def digest(f):
+              require(f.is_file() and not f.is_symlink() and 0<f.stat().st_size<150*1024**2,'unexpected file: '+str(f))
+              with f.open('rb') as stream:
+                  h=hashlib.sha256()
+                  while b:=stream.read(1048576): h.update(b)
+                  return h.hexdigest()
+          local={p.name:digest(p) for p in root.iterdir()}
+          require(tuple(Path('BUILD.txt').read_text().splitlines())==versions,'wrong provenance')
+          manifest=''.join(local[f]+'  '+f+'\n' for f in want)
+          require(Path('SHA256SUMS').read_bytes()==manifest.encode(), 'invalid checksum manifest')
+          for name in want:
+              if name.endswith('.sha256'):
+                  f=name.removesuffix('.sha256')
+                  require(Path(name).read_bytes()==(local[f]+'  '+f+'\n').encode(), 'bad sidecar')
+          print('Checked 19 assets, SHA256SUMS:',local['SHA256SUMS'])
+          import subprocess,tarfile,zipfile,tempfile
+          for name in want:
+              if not name.endswith(('.tar.gz','.zip')): continue
+              osname,arch=name.split('v0.2.1-')[1].split('.')[0].split('-')
+              files={'README.md','README.en.md','assets/readme/inkrill-preview.png','.env.example','LICENSE','NOTICE','BUILD.txt','THIRD_PARTY_NOTICES.txt'}
+              if osname=='linux':files|={'install.sh','update.sh'}
+              binary='inkrill.exe' if osname=='windows' else 'inkrill'
+              if osname=='windows':
+                  with zipfile.ZipFile(name) as z:
+                      require(len(z.namelist())==len(files)+1 and set(z.namelist())==files|{binary},'bad zip contents')
+                      entries={p:z.read(p) for p in z.namelist()}
+              else:
+                  with tarfile.open(name) as t:
+                      require(len(t.getnames())==len(files)+1 and set(t.getnames())==files|{binary} and all(i.isfile() for i in t),'bad tar contents')
+                      entries={p:t.extractfile(p).read() for p in t.getnames()}
+              for p in files:require(entries[p]==(Path(p) if p in want else Path('../..')/p).read_bytes(),'wrong package file: '+p)
+              if osname=='linux':require(hashlib.sha256(entries[binary]).hexdigest()==local[name.removesuffix('.tar.gz')],'Linux raw mismatch')
+              with tempfile.NamedTemporaryFile() as f:
+                  f.write(entries[binary]);f.flush()
+                  info=subprocess.check_output(['go','version','-m',f.name],text=True)
+                  for flag in ('mod\tgithub.com/perber/wiki\tv0.2.1\t','go1.27.5','GOOS='+osname,'GOARCH='+arch,'CGO_ENABLED=0','vcs.revision='+sha,'vcs.modified=false'):
+                      require(flag in info,'missing '+flag+' in '+name)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+              print('manifest='+local['SHA256SUMS'],file=out)
+              print('linux_sha='+local['inkrill-v0.2.1-linux-amd64'],file=out)
+          PY
+      - id: files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ink-021-${{ github.run_id }}-${{ github.run_attempt }}
+          path: releases/v0.2.1/*
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+  stage:
+    needs: build
+    if: needs.build.result == 'success' && needs.build.outputs.artifact_id != '' && github.repository == 'Ethereal-Space-one/inkrill-wiki' && github.ref == 'refs/heads/ops/inkrill-stage-021-9a794e1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          merge-multiple: true
+          path: checked-files
+          digest-mismatch: error
+      - name: Upload new files only to the original empty unpublished draft
+        working-directory: checked-files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST: ${{ needs.build.outputs.manifest }}
+          LINUX_SHA: ${{ needs.build.outputs.linux_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I -u - <<'PY'
+          import hashlib, os, re
+          from pathlib import Path
+          sha='9a794e13567786757d7792be832fabcbb9dfa8d1'
+          versions=('version=v0.2.1','source_commit='+sha,'go=go1.27.5','node=v26.15.0')
+          want=[
+            "BUILD.txt",
+            "LICENSE",
+            "NOTICE",
+            "THIRD_PARTY_NOTICES.txt",
+            "inkrill-v0.2.1-darwin-amd64.tar.gz",
+            "inkrill-v0.2.1-darwin-arm64.tar.gz",
+            "inkrill-v0.2.1-linux-386",
+            "inkrill-v0.2.1-linux-386.sha256",
+            "inkrill-v0.2.1-linux-386.tar.gz",
+            "inkrill-v0.2.1-linux-amd64",
+            "inkrill-v0.2.1-linux-amd64.sha256",
+            "inkrill-v0.2.1-linux-amd64.tar.gz",
+            "inkrill-v0.2.1-linux-arm64",
+            "inkrill-v0.2.1-linux-arm64.sha256",
+            "inkrill-v0.2.1-linux-arm64.tar.gz",
+            "inkrill-v0.2.1-windows-amd64.zip",
+            "install.sh",
+            "update.sh"
+          ]
+          def require(ok, message):
+              if not ok: raise SystemExit(message)
+          root=Path('.')
+          require({f.name for f in root.iterdir()}==set(want)|{'SHA256SUMS'}, 'wrong release file list')
+          def digest(f):
+              require(f.is_file() and not f.is_symlink() and 0<f.stat().st_size<150*1024**2,'unexpected file: '+str(f))
+              with f.open('rb') as stream:
+                  h=hashlib.sha256()
+                  while b:=stream.read(1048576): h.update(b)
+                  return h.hexdigest()
+          local={p.name:digest(p) for p in root.iterdir()}
+          require(tuple(Path('BUILD.txt').read_text().splitlines())==versions,'wrong provenance')
+          manifest=''.join(local[f]+'  '+f+'\n' for f in want)
+          require(Path('SHA256SUMS').read_bytes()==manifest.encode(), 'invalid checksum manifest')
+          for name in want:
+              if name.endswith('.sha256'):
+                  f=name.removesuffix('.sha256')
+                  require(Path(name).read_bytes()==(local[f]+'  '+f+'\n').encode(), 'bad sidecar')
+          print('Checked 19 assets, SHA256SUMS:',local['SHA256SUMS'])
+          import http.client, json, urllib.parse
+          require(re.fullmatch('[0-9a-f]{64}',os.environ['MANIFEST']) and local['SHA256SUMS']==os.environ['MANIFEST'],'artifact changed')
+          require(local['inkrill-v0.2.1-linux-amd64']==os.environ['LINUX_SHA'],'tested Linux binary changed')
+          repo='Ethereal-Space-one/inkrill-wiki'
+          target='draft/next-release-p1-20261212'
+          rid=479201125
+          route='/releases/'+str(rid)
+          def call(path, asset=None):
+              # Do not follow redirects or retry writes. No mutation except uploading a new, named asset.
+              host='api.github.com' if asset is None else 'uploads.github.com'
+              headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'User-Agent':'inkrill-stage-021','Accept':'application/vnd.github+json'}
+              content=None
+              if asset is not None:
+                  require(asset in local and path==route+'/assets?name='+urllib.parse.quote(asset,safe=''),'bad upload destination')
+                  content=Path(asset).read_bytes()
+                  require(hashlib.sha256(content).hexdigest()==local[asset],'file changed before upload')
+                  headers['Content-Type']='application/octet-stream'
+              c=http.client.HTTPSConnection(host,timeout=180)
+              try:
+                  c.request('GET' if asset is None else 'POST','/repos/'+repo+path,body=content,headers=headers)
+                  res=c.getresponse()
+                  require(res.status==(200 if asset is None else 201),f'{path}: HTTP {res.status}; stop, do not replace assets')
+                  return json.loads(res.read())
+              finally: c.close()
+          sent={}
+          def check_draft():
+              ref=call('/git/ref/heads/'+target)
+              require(ref['ref']=='refs/heads/'+target and ref['object']['type']=='commit' and ref['object']['sha']==sha,'candidate branch changed')
+              r=call(route)
+              require(r['id']==rid and r['draft'] is True and r['prerelease'] is False and r['published_at'] is None and r['tag_name']=='v0.2.1' and r['target_commitish']==target,'draft identity changed')
+              require(len(r['assets'])==len(sent) and {a['name']:a['id'] for a in r['assets']}==sent,'draft already has assets or changed; stop without replacement')
+              for a in r['assets']: check_file(a,a['name'])
+          def check_file(a,f):
+              require(a['name']==f and a['state']=='uploaded' and a['size']==Path(f).stat().st_size and a['digest']=='sha256:'+local[f], 'remote mismatch: '+f)
+          for name in want+['SHA256SUMS']:
+              check_draft()
+              response=call(route+'/assets?name='+urllib.parse.quote(name,safe=''),name)
+              check_file(response,name)
+              sent[name]=response['id']
+              print('staged',name,local[name],flush=True)
+          check_draft()
+          print('19 verified assets; release remains draft',rid)
+          PY
