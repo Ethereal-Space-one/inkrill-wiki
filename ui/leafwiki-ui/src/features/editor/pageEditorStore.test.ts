@@ -621,14 +621,14 @@ describe('pageEditorStore.savePage', () => {
     it('does not adopt the version of a different page now at the same path', async () => {
       await load()
       usePageEditorStore.getState().setContent('Draft')
-      vi.mocked(getPageByPath).mockResolvedValueOnce({
+      const replacement = {
         ...typedPage,
         id: 'replacement',
         version: 'new-version',
-      })
+      }
 
       await expect(
-        usePageEditorStore.getState().forceOverwrite(),
+        usePageEditorStore.getState().savePage({ reviewed: replacement }),
       ).rejects.toThrow()
       expect(usePageEditorStore.getState().page?.version).toBe(pageA.version)
       expect(updatePage).not.toHaveBeenCalled()

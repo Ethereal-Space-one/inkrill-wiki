@@ -92,6 +92,24 @@
     "autoSave": "Automatisches Speichern",
     "autoSavePaused": "pausiert"
   },
+  "draft": {
+    "found": "Ungespeicherter Entwurf auf diesem Gerät · {{time}}",
+    "changed": "Die Serverversion wurde geändert.",
+    "restore": "Entwurf wiederherstellen",
+    "discard": "Entwurf verwerfen",
+    "paused": "Entwurf wiederhergestellt. Automatisches Speichern ist bis zum manuellen Speichern pausiert.",
+    "unavailable": "Entwürfe können nicht lokal gespeichert werden. Bitte vor dem Verlassen speichern.",
+    "compare": "Änderungen vergleichen",
+    "explain": "Prüfe beide Versionen. Eine Kopie speichert deine Änderungen auf einer neuen Seite und behält das Original bei.",
+    "server": "Server",
+    "local": "Dein Entwurf",
+    "edit": "Weiter bearbeiten",
+    "overwrite": "Original überschreiben",
+    "copy": "Als Kopie speichern",
+    "copied": "Entwurf als Kopie gespeichert",
+    "copyTitle": "{{title}} (Entwurf)",
+    "retry": "Erneut versuchen"
+  },
   "pageEditor": {
     "savedToast": "Seite erfolgreich gespeichert",
     "saveErrorFallback": "Fehler beim Speichern der Seite",

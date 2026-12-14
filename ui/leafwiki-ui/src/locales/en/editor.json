@@ -92,6 +92,24 @@
     "autoSave": "Auto-save",
     "autoSavePaused": "paused"
   },
+  "draft": {
+    "found": "Unsaved draft on this device · {{time}}",
+    "changed": "The server version has changed.",
+    "restore": "Restore draft",
+    "discard": "Discard draft",
+    "paused": "Draft restored. Auto-save is paused until you save manually.",
+    "unavailable": "Draft storage is unavailable. Save your work before leaving.",
+    "compare": "Compare changes",
+    "explain": "Review both versions. Saving a copy creates a separate page with your edits and keeps the original intact.",
+    "server": "Server",
+    "local": "Your draft",
+    "edit": "Keep editing",
+    "overwrite": "Overwrite original",
+    "copy": "Save as copy",
+    "copied": "Draft saved as a copy",
+    "copyTitle": "{{title}} (draft)",
+    "retry": "Retry"
+  },
   "pageEditor": {
     "savedToast": "Page saved successfully",
     "saveErrorFallback": "Error saving page",

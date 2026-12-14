@@ -30,6 +30,7 @@ export function useAutoSave(): { status: AutoSaveStatus } {
   const page = usePageEditorStore((s) => s.page)
   const slug = usePageEditorStore((s) => s.slug)
   const dirty = usePageEditorStore(isDirtyState)
+  const review = usePageEditorStore((s) => s.review)
 
   // Track the page version so we can detect a manual save after a conflict
   const lastPageVersionRef = useRef<string | undefined>(page?.version)
@@ -123,6 +124,10 @@ export function useAutoSave(): { status: AutoSaveStatus } {
   useEffect(() => {
     // Do nothing if auto-save is off
     if (!autoSave) return
+    if (review !== 'normal' && dirty) {
+      updateStatus('paused')
+      return
+    }
 
     // Do nothing if paused (waiting for manual save after conflict)
     if (statusRef.current === 'paused') return
@@ -213,6 +218,7 @@ export function useAutoSave(): { status: AutoSaveStatus } {
     frontmatterFields,
     autoSave,
     dirty,
+    review,
     slug,
     page?.slug,
     status,

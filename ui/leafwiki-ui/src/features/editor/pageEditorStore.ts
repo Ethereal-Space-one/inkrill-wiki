@@ -3,12 +3,18 @@
 
 import {
   applyPageRefactor,
+  copyPage,
+  suggestSlug,
   getPageByPath,
   Page,
   previewPageRefactor,
   updatePage,
 } from '@/lib/api/pages'
-import { isPageNotFoundError, mapApiError } from '@/lib/api/errors'
+import {
+  asApiLocalizedError,
+  isPageNotFoundError,
+  mapApiError,
+} from '@/lib/api/errors'
 import i18next from '@/lib/i18n'
 import { useConfigStore } from '@/stores/config'
 import { useTreeStore } from '@/stores/tree'
@@ -17,6 +23,7 @@ import { useLinkStatusStore } from '../links/linkStatusStore'
 import { confirmPageRefactor } from '../page/pageRefactorDialogState'
 import { useProgressbarStore } from '../progressbar/progressbarStore'
 import { useViewerStore } from '../viewer/viewer'
+import { activeEditorUser, sessionMatches } from './editorSession'
 import { validateEditorFrontmatterMetadata } from './frontmatter'
 import {
   buildFrontmatterChanges,
@@ -46,8 +53,13 @@ export interface PageEditorState {
   setFrontmatterErrors: (errors: Record<string, string>) => void
   setError: (error: string | null) => void // set the error message
   setPage: (page: Page | null) => void // set the current page
-  savePage: (options?: { silent?: boolean }) => Promise<Page | null | undefined> // save the current page
-  forceOverwrite: () => Promise<Page | null | undefined> // re-fetch server version, then save
+  editorUser: string
+  review: 'normal' | 'restored' | 'conflict'
+  savePage: (options?: {
+    silent?: boolean
+    reviewed?: Page
+  }) => Promise<Page | null | undefined> // save the current page
+  saveCopy: (reviewed: Page, copyTitle: string) => Promise<Page | undefined>
   loadPageData: (path: string) => Promise<void> // load page data by path
   resetEditorState: () => void // clear the store back to its pristine (no page loaded) shape
 }
@@ -83,7 +95,7 @@ function buildEditableProperties(
   return properties
 }
 
-function fieldsForPage(page: Page): EditorPropertyField[] {
+export function fieldsForPage(page: Page): EditorPropertyField[] {
   if (page.frontmatterFields)
     return toEditorPropertyFields(page.frontmatterFields)
   return Object.entries(page.properties ?? {}).map(([key, value]) => ({
@@ -135,6 +147,8 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
   frontmatterErrors: {},
   lastStoredPage: null,
   initialPage: null,
+  editorUser: activeEditorUser(),
+  review: 'normal',
   setTitle: (title) => set({ title }),
   setSlug: (slug) => set({ slug }),
   setContent: (content) => set({ content }),
@@ -161,9 +175,20 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
   setFrontmatterErrors: (frontmatterErrors) => set({ frontmatterErrors }),
   setError: (error) => set({ error }),
   setPage: (page) => set({ page }),
-  savePage: async (options?: { silent?: boolean }) => {
-    const { page, title, slug, content, tags, frontmatterFields } = get()
-    if (!page || !isDirtyState(get())) return
+  savePage: async (options) => {
+    const { page, title, slug, content, tags, frontmatterFields, review } =
+      get()
+    if (!page || !isDirtyState(get()) || !sessionMatches(get().editorUser))
+      return
+    if (options?.silent && review !== 'normal') return
+    if (review === 'conflict' && !options?.reviewed) return
+    if (options?.reviewed && page.id !== options.reviewed.id)
+      throw new Error(
+        i18next.t('pageEditor.conflictAgainMessage', { ns: 'editor' }),
+      )
+    // Never adopt a new version before the write succeeds. A later edit
+    // must conflict again if the server advanced since the comparison.
+    const version = options?.reviewed?.version ?? page.version
     const session = editorSession
     if (typedRefactorSession === session) return
 
@@ -216,18 +241,20 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
           title,
           slug,
         })
-        if (saveTypedProperties && !canApplyTypedRefactor()) return
+        if (!canApplyTypedRefactor() || !sessionMatches(get().editorUser))
+          return
         const rewriteLinks = await confirmPageRefactor(preview, {
           allowSkipRewrite: true,
         })
         if (rewriteLinks === null) {
           return null
         }
-        if (saveTypedProperties && !canApplyTypedRefactor()) return
+        if (!canApplyTypedRefactor() || !sessionMatches(get().editorUser))
+          return
 
         updatedPage = await applyPageRefactor(page.id, {
           kind: 'rename',
-          version: page.version,
+          version,
           title,
           slug,
           content,
@@ -262,6 +289,8 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
           updatedPage &&
           (editedTags !== undefined || editedProperties !== undefined)
         ) {
+          if (session !== editorSession || !sessionMatches(get().editorUser))
+            return
           updatedPage = await updatePage(
             updatedPage.id,
             updatedPage.version,
@@ -275,7 +304,7 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
       } else {
         updatedPage = await updatePage(
           page.id,
-          page.version,
+          version,
           title,
           slug,
           content,
@@ -309,6 +338,7 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
         if (renamedBaseline && state.page !== renamedBaseline) return {}
         return {
           page: nextPage,
+          review: 'normal',
           tags: state.tags === tags ? nextPage.tags : state.tags,
           frontmatterFields: nextPage.frontmatterFields
             ? reconcileSavedProperties(
@@ -351,6 +381,13 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
       return updatedPage
     } catch (err) {
       if (
+        session === editorSession &&
+        get().page === (renamedBaseline ?? page) &&
+        asApiLocalizedError(err)?.code === 'page_version_conflict'
+      ) {
+        set({ review: 'conflict' })
+      }
+      if (
         renamedBaseline &&
         session === editorSession &&
         get().page === renamedBaseline
@@ -364,23 +401,93 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
       if (!options?.silent) useProgressbarStore.getState().setLoading(false)
     }
   },
-  forceOverwrite: async () => {
-    const { page } = get()
-    if (!page?.path) return
-
+  saveCopy: async (reviewed, copyTitle) => {
+    const snapshot = get()
+    const { page, tags, content, frontmatterFields } = snapshot
+    if (
+      !page ||
+      page.id !== reviewed.id ||
+      !isDirtyState(snapshot) ||
+      !sessionMatches(snapshot.editorUser)
+    )
+      return
+    const errors = validateEditorFrontmatterMetadata(
+      tags,
+      frontmatterFields,
+      page.frontmatterFields,
+    )
+    if (Object.keys(errors).length) {
+      set({ frontmatterErrors: errors })
+      throw new Error(
+        i18next.t('pageEditor.metadataErrorsBeforeSave', { ns: 'editor' }),
+      )
+    }
     const session = editorSession
-    const fresh = await getPageByPath(page.path)
-    if (session !== editorSession || get().page?.id !== page.id) return
-    if (fresh.id !== page.id) {
+    const node = useTreeStore.getState().getPageById(page.id)
+    if (!node)
       throw new Error(
         i18next.t('pageEditor.conflictAgainMessage', { ns: 'editor' }),
       )
-    }
-    set((state) => {
-      if (!state.page) return {}
-      return { page: { ...state.page, version: fresh.version } }
+    const parentId = node.parentId || 'root'
+    const copySlug = await suggestSlug(parentId, reviewed.slug + '-draft')
+    if (
+      session !== editorSession ||
+      get().page !== page ||
+      !sessionMatches(snapshot.editorUser)
+    )
+      return
+    const copy = await copyPage(page.id, parentId, copyTitle, copySlug, {
+      version: reviewed.version,
+      content,
+      tags: tagsChanged(tags, page.tags ?? []) ? tags : undefined,
+      frontmatterChanges: buildFrontmatterChanges(
+        frontmatterFields,
+        page.frontmatterFields ?? [],
+      ),
     })
-    return get().savePage()
+    // Older servers may accept the copy request but ignore the draft.
+    // Only discard local text after confirming the returned body, allowing
+    // the Markdown reader's newline normalization and rewritten asset URLs.
+    if (
+      !copy?.id ||
+      copy.id === page.id ||
+      !copy.path ||
+      copy.path === reviewed.path ||
+      copy.slug !== copySlug ||
+      typeof copy.content !== 'string' ||
+      copy.content.replaceAll(
+        'assets/' + copy.id + '/',
+        'assets/' + page.id + '/',
+      ) !== content.replace(/\r\n?/g, '\n')
+    ) {
+      throw new Error(
+        i18next.t('pageEditor.saveErrorFallback', { ns: 'editor' }),
+      )
+    }
+    await useTreeStore.getState().reloadTree()
+    // Do not discard keystrokes made in the meantime or navigate a later visit.
+    const now = get()
+    if (
+      session !== editorSession ||
+      now.page !== page ||
+      now.content !== content ||
+      now.title !== snapshot.title ||
+      now.slug !== snapshot.slug ||
+      now.tags !== tags ||
+      now.frontmatterFields !== frontmatterFields
+    )
+      return
+    set({
+      page: reviewed,
+      title: reviewed.title,
+      slug: reviewed.slug,
+      content: reviewed.content,
+      tags: reviewed.tags ?? [],
+      frontmatterFields: fieldsForPage(reviewed),
+      frontmatterErrors: {},
+      review: 'normal',
+    })
+    return copy
   },
   loadPageData: async (path: string) => {
     loadController?.abort()
@@ -395,10 +502,13 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
       notFound: false,
       page: null,
       initialPage: null,
+      editorUser: activeEditorUser(),
+      review: 'normal',
       frontmatterErrors: {},
     })
     try {
       const page = await getPageByPath(path, signal)
+      if (signal.aborted) return
       set({
         page,
         initialPage: { ...page },
@@ -455,6 +565,8 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
       frontmatterUnsupported: '',
       frontmatterErrors: {},
       initialPage: null,
+      editorUser: activeEditorUser(),
+      review: 'normal',
     })
   },
 }))

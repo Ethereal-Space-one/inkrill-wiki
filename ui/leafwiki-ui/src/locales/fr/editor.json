@@ -92,6 +92,24 @@
     "autoSave": "Enregistrement auto",
     "autoSavePaused": "en pause"
   },
+  "draft": {
+    "found": "Brouillon non enregistré sur cet appareil · {{time}}",
+    "changed": "La version du serveur a changé.",
+    "restore": "Restaurer le brouillon",
+    "discard": "Supprimer le brouillon",
+    "paused": "Brouillon restauré. Enregistrez manuellement pour réactiver la sauvegarde automatique.",
+    "unavailable": "Stockage local indisponible. Enregistrez vos modifications avant de quitter.",
+    "compare": "Comparer les modifications",
+    "explain": "Vérifiez les deux versions. Enregistrer une copie crée une page avec vos modifications et préserve l’original.",
+    "server": "Serveur",
+    "local": "Votre brouillon",
+    "edit": "Continuer à modifier",
+    "overwrite": "Écraser l’original",
+    "copy": "Enregistrer une copie",
+    "copied": "Brouillon enregistré dans une copie",
+    "copyTitle": "{{title}} (brouillon)",
+    "retry": "Réessayer"
+  },
   "pageEditor": {
     "savedToast": "Page enregistrée avec succès",
     "saveErrorFallback": "Erreur lors de l'enregistrement de la page",

@@ -105,6 +105,10 @@ export async function suggestSlug(
   return data.slug
 }
 
+export function getPageById(id: string, signal?: AbortSignal) {
+  return fetchWithAuth<Page>(`/api/pages/${encodeURIComponent(id)}`, { signal })
+}
+
 export async function getPageByPath(
   path: string,
   signal?: AbortSignal,
@@ -145,14 +149,21 @@ export async function copyPage(
   targetParentId: string | null,
   targetTitle: string,
   targetSlug: string,
+  draft?: {
+    version: string
+    content: string
+    tags?: string[]
+    frontmatterChanges?: FrontmatterChange[]
+  },
 ) {
   if (targetParentId === '' || targetParentId === 'root') targetParentId = null
-  return await fetchWithAuth(`/api/pages/copy/${id}`, {
+  return await fetchWithAuth<Page>(`/api/pages/copy/${id}`, {
     method: 'POST',
     body: JSON.stringify({
       targetParentId,
       title: targetTitle,
       slug: targetSlug,
+      draft,
     }),
   })
 }
