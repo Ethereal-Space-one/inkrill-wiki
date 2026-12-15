@@ -122,8 +122,19 @@ export function preserveInlineInput(state: EditorState, tr: Transaction) {
     }
   }
   const incomplete = updateAddress(state, tr, step)
+  // Correcting the end of a link or highlight with Backspace should not
+  // terminate an active replacement. An idle caret has no such stored marks.
+  const correcting =
+    !step.slice.size &&
+    state.selection.empty &&
+    state.selection.from === to &&
+    styles?.some(
+      (mark) =>
+        mark.isInSet(state.storedMarks ?? []) &&
+        mark.isInSet($from.nodeBefore?.marks ?? []),
+    )
   if (
-    step.slice.size &&
+    (step.slice.size || correcting) &&
     tr.selection.empty &&
     tr.selection.from === end &&
     styles?.length

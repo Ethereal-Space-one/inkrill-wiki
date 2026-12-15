@@ -474,14 +474,34 @@ export default function MarkdownCodeEditor({
       editContext?: EventTarget
     }
     const input = content.editContext ?? content
+    let replacing: EditorState | undefined
     const startComposition = () => {
+      const { selection } = view.state
+      replacing =
+        selection.ranges.length === 1 && !selection.main.empty
+          ? view.state
+          : undefined
       clearTimeout(finishTimer)
       composing.current = true
     }
-    const endComposition = () => {
+    const endComposition = (event: Event) => {
+      const cancelled = (event as CompositionEvent).data === ''
       // The final mutation can reach CodeMirror before or after compositionend.
       clearTimeout(finishTimer)
       finishTimer = setTimeout(() => {
+        const before = replacing
+        replacing = undefined
+        // A cancelled IME replacement can leave the source selection deleted.
+        // Discard the candidate's undo steps along with this exact deletion.
+        if (cancelled && before) {
+          const { from, to } = before.selection.main
+          if (
+            before.changes({ from, to }).apply(before.doc).eq(view.state.doc)
+          ) {
+            view.setState(before)
+            reportFormats(before)
+          }
+        }
         composing.current = false
         publish(view.state.doc)
       }, 0)

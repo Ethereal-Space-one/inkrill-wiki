@@ -333,10 +333,22 @@ export function openVisualSession(
     }
   }
 
-  function finishComposition() {
+  function finishComposition(cancelled: boolean) {
     if (!composingFrom || view.isDestroyed || view.composing) return
     const previous = composingFrom
     composingFrom = null
+    // Chrome can end a cancelled candidate by deleting the original selection.
+    // Restore the selection and its undo stack only for that exact deletion.
+    if (
+      cancelled &&
+      previous.selection instanceof TextSelection &&
+      !previous.selection.empty &&
+      previous.tr.deleteSelection().doc.eq(view.state.doc)
+    ) {
+      view.updateState(previous)
+      update()
+      return
+    }
     commit(previous, finishInlineInput(previous, view.state))
   }
 
@@ -607,9 +619,9 @@ export function openVisualSession(
         update()
         return false
       },
-      compositionend() {
+      compositionend(_view, event) {
         // The editor reads the final native composition mutation after this event.
-        compositionTimer = setTimeout(finishComposition, 0)
+        compositionTimer = setTimeout(finishComposition, 0, event.data === '')
         return false
       },
       blur() {

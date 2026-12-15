@@ -70,6 +70,28 @@ describe('inline replacement', () => {
       '前==甲 新文 乙==后',
     )
   })
+  it('keeps a replacement active only when correcting it without moving away', () => {
+    const { doc } = readVisualDraft('前[待办](/guide)后')
+    const state = EditorState.create({
+      doc,
+      selection: TextSelection.create(doc, 2, 4),
+    })
+    const replace = state.tr.insertText('改稿')
+    preserveInlineInput(state, replace)
+    const active = state.apply(replace)
+    const idle = active.apply(active.tr.setSelection(active.selection))
+    for (const [input, expected] of [
+      [active, true],
+      [idle, false],
+    ] as const) {
+      const tr = input.tr.delete(3, 4)
+      preserveInlineInput(input, tr)
+      expect(!!visualSchema.marks.link.isInSet(tr.storedMarks ?? [])).toBe(
+        expected,
+      )
+    }
+  })
+
   it('keeps the target of an explicitly pasted link', () => {
     const draft = readVisualDraft('前[旧稿](/docs)后')
     const selection = TextSelection.create(draft.doc, 2, 4)

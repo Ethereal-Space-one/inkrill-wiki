@@ -1,4 +1,5 @@
 import '@/lib/i18n'
+import { undo } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import { act, fireEvent, render } from '@testing-library/react'
 import { createRef } from 'react'
@@ -64,6 +65,36 @@ describe('Markdown source input composition', () => {
     replace('先')
     await flushComposition()
     expect(onChange.mock.calls).toEqual([['甲先乙']])
+  })
+
+  it('restores only a cancelled deletion and keeps earlier history available', async () => {
+    const { view, onChange, replace } = setup()
+    replace('原文')
+    onChange.mockClear()
+    act(() => view.dispatch({ selection: { anchor: 3, head: 1 } }))
+    const before = view.state
+    fireEvent.compositionStart(view.contentDOM)
+    replace('yuan')
+    fireEvent.compositionEnd(view.contentDOM, { data: '' })
+    replace('')
+    await flushComposition()
+    expect(view.state.doc.toString()).toBe('甲原文乙')
+    expect(view.state.selection.eq(before.selection)).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    act(() => {
+      expect(undo(view)).toBe(true)
+    })
+    expect(view.state.doc.toString()).toBe('甲乙')
+  })
+
+  it('keeps a change outside the original selection on an empty composition end', async () => {
+    const { view, onChange } = setup()
+    act(() => view.dispatch({ selection: { anchor: 0, head: 1 } }))
+    fireEvent.compositionStart(view.contentDOM)
+    act(() => view.dispatch({ changes: { from: 0, to: 2, insert: '丙' } }))
+    fireEvent.compositionEnd(view.contentDOM, { data: '' })
+    await flushComposition()
+    expect(onChange.mock.calls).toEqual([['丙']])
   })
 
   it('does not send a pending commit to a replacement document', async () => {
