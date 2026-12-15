@@ -207,6 +207,9 @@
     "contentHint": "/ eingeben, um Formate anzuzeigen",
     "toolbarLabel": "Dokumentformatierung",
     "blockFormats": "Absatzformate",
+    "selectionFormats": "Auswahl formatieren",
+    "mixedFormats": "Mehrere Formate",
+    "unlink": "Link entfernen",
     "textColor": {
       "label": "Schriftfarbe",
       "hint": "Legen Sie die Farbe für den ausgewählten oder als Nächstes eingegebenen Text fest.",

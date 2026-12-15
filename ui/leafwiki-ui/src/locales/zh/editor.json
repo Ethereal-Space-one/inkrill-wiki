@@ -207,6 +207,9 @@
     "contentHint": "输入 / 查看可用格式",
     "toolbarLabel": "正文格式工具栏",
     "blockFormats": "段落格式",
+    "selectionFormats": "选区格式",
+    "mixedFormats": "多种格式",
+    "unlink": "移除链接",
     "textColor": {
       "label": "字体颜色",
       "hint": "为选中的文字或接下来输入的文字设置颜色。",

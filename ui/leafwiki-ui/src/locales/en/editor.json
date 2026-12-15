@@ -207,6 +207,9 @@
     "contentHint": "Type / to browse formats",
     "toolbarLabel": "Document formatting",
     "blockFormats": "Block formats",
+    "selectionFormats": "Selection formatting",
+    "mixedFormats": "Mixed formats",
+    "unlink": "Remove link",
     "textColor": {
       "label": "Text color",
       "hint": "Set the color of selected text or the text you type next.",

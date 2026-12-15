@@ -21,6 +21,10 @@ export interface DocumentEditorHandle {
   isComposing?(): boolean
   captureHistory?(): NativeDocumentHistory
   moveHistory?(direction: HistoryDirection): boolean
+  // Offsets are in the live Markdown, including CRLF. Preserve selection direction.
+  getSourceSelection?(
+    markdown: string,
+  ): { from: number; to: number } | undefined
   selectSourceRange?(from: number, to: number): void
 }
 

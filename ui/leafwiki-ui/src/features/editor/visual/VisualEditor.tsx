@@ -5,7 +5,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ChevronDown, Type } from 'lucide-react'
+import { Check, ChevronDown, Type, Unlink } from 'lucide-react'
+import { TextSelection } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
 import { isInTable } from 'prosemirror-tables'
 import {
@@ -33,10 +34,11 @@ import { usePageEditorStore } from '../pageEditorStore'
 import { getProtectedBlockPreview } from './model'
 import {
   formatIcons,
-  formatMarks,
   isVisualActionAvailable,
   type VisualAction,
 } from './visualCommands'
+import { visualFormatState } from './visualFormatState'
+import { VisualSelectionTools } from './VisualSelectionTools'
 import { safeVisualUrl } from './visualInput'
 import type { VisualWidget } from './visualNodeViews'
 import { openVisualSession, type VisualSessionState } from './visualSession'
@@ -44,6 +46,7 @@ import { VisualLineHandle } from './VisualLineHandle'
 import {
   VisualTableConfirmation,
   VisualTableHandles,
+  VisualTableQuickActions,
   VisualTableSizePicker,
 } from './VisualTableControls'
 import type { VisualTablePasteError } from './visualTablePaste'
@@ -72,6 +75,9 @@ const blockActions = [
   'heading1',
   'heading2',
   'heading3',
+  'heading4',
+  'heading5',
+  'heading6',
   'bulletList',
   'orderedList',
   'taskList',
@@ -260,7 +266,7 @@ function FormattingToolbar({
     (action === 'undo' || action === 'redo'
       ? session.canMoveHistory(action)
       : isVisualActionAvailable(ui.editor, action))
-  const button = (action: VisualAction, pressed?: boolean) => {
+  const button = (action: VisualAction, pressed?: boolean | 'mixed') => {
     const Icon = formatIcons[action]
     const label = t(`visual.command.${action}`)
     return (
@@ -280,7 +286,23 @@ function FormattingToolbar({
       </Button>
     )
   }
-  const { from, to, empty, $from } = ui.editor.selection
+  const { block, pressed, hasSelection } = visualFormatState(ui.editor)
+  const currentBlock = block && block !== 'mixed' ? block : null
+  const BlockIcon = currentBlock ? formatIcons[currentBlock] : Type
+  const blockLabel = currentBlock
+    ? t(`visual.command.${currentBlock}`)
+    : t(block === 'mixed' ? 'visual.mixedFormats' : 'visual.blockFormats')
+  const selectionTools =
+    hasSelection &&
+    ui.editor.selection instanceof TextSelection &&
+    !ui.composing &&
+    !ui.failed &&
+    !ui.menu &&
+    !ui.tablePickerOpen &&
+    inlineActions.some(available)
+  const inlineButtons = inlineActions.map((action) =>
+    button(action, pressed[action]),
+  )
   return (
     <div
       className="visual-editor__toolbar"
@@ -303,10 +325,13 @@ function FormattingToolbar({
             variant="ghost"
             size="sm"
             aria-label={t('visual.blockFormats')}
-            title={t('visual.blockFormats')}
+            title={blockLabel}
+            aria-description={blockLabel}
+            className="visual-editor__block-trigger"
             disabled={ui.composing}
           >
-            <Type aria-hidden="true" size={17} />
+            <BlockIcon aria-hidden="true" size={17} />
+            <span>{blockLabel}</span>
             <ChevronDown aria-hidden="true" size={14} />
           </Button>
         </DropdownMenuTrigger>
@@ -334,25 +359,49 @@ function FormattingToolbar({
             return (
               <DropdownMenuItem
                 key={action}
+                aria-current={action === currentBlock || undefined}
                 disabled={!available(action)}
                 onSelect={() => session.run(action)}
               >
                 <Icon aria-hidden="true" />
                 {t(`visual.command.${action}`)}
+                {currentBlock === action && (
+                  <Check className="ml-auto" aria-hidden="true" />
+                )}
               </DropdownMenuItem>
             )
           })}
         </DropdownMenuContent>
       </DropdownMenu>
-      {inlineActions.map((action) =>
-        button(
-          action,
-          empty
-            ? !!formatMarks[action].isInSet(
-                ui.editor.storedMarks ?? $from.marks(),
-              )
-            : ui.editor.doc.rangeHasMark(from, to, formatMarks[action]),
-        ),
+      <VisualTableQuickActions
+        session={session}
+        editor={ui.editor}
+        composing={ui.composing}
+      />
+      {inlineButtons}
+      {selectionTools && (
+        <VisualSelectionTools session={session} selection={ui.editor.selection}>
+          {inlineButtons}
+          {available('link') && (
+            <>
+              <span className="visual-editor__divider" />
+              {button('link', pressed.link)}
+              {pressed.link && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  title={t('visual.unlink')}
+                  aria-label={t('visual.unlink')}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={session.unlink}
+                >
+                  <Unlink aria-hidden="true" />
+                </Button>
+              )}
+            </>
+          )}
+        </VisualSelectionTools>
       )}
       <VisualTextColor session={session} composing={ui.composing} />
     </div>

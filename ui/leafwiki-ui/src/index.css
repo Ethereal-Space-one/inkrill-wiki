@@ -1045,6 +1045,22 @@
     @apply bg-markdown-toolbar-border text-markdown-toolbar-text;
   }
 
+  .markdown-toolbar__button[data-format][aria-pressed='true'] {
+    @apply bg-brand/12 text-brand dark:text-brand-light;
+  }
+
+  .markdown-toolbar__button[data-format][aria-pressed='mixed'] {
+    @apply bg-brand/5 relative;
+  }
+
+  .markdown-toolbar__button[data-format][aria-pressed='mixed']::after {
+    position: absolute;
+    bottom: 4px;
+    width: 45%;
+    border-bottom: 2px dashed currentColor;
+    content: '';
+  }
+
   .markdown-toolbar__button--desktop-only {
     @apply max-md:hidden;
   }

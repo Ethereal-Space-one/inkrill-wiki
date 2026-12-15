@@ -64,6 +64,7 @@ import {
   type VisualLineTarget,
 } from './visualLineCommands'
 import { visualNodeViews, type VisualWidget } from './visualNodeViews'
+import { mapEditorSelection } from './visualSourceSelection'
 import { visualOrderedListNumbers } from './visualOrderedListNumbers'
 import { insertVisualTable } from './visualTableCommands'
 import { createVisualTableResizing } from './visualTableResize'
@@ -137,6 +138,7 @@ export function openVisualSession(
   let failed = false
   let menu: FormatMenu | null = null
   let tablePicker: { query: FormatMenu | null } | null = null
+  let dismissSelection: (() => boolean) | undefined
   let composingFrom: EditorState | null = null
   let compositionTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -340,7 +342,7 @@ export function openVisualSession(
 
   function dismissEscape() {
     if (composingFrom || view.composing) return true
-    if (!menu) return false
+    if (!menu) return dismissSelection?.() ?? false
     menu = null
     update()
     return true
@@ -634,6 +636,29 @@ export function openVisualSession(
   const handle: DocumentEditorHandle = {
     captureHistory,
     moveHistory,
+    getSourceSelection() {
+      const { doc, selection } = view.state
+      if (!(selection instanceof TextSelection)) return
+      return mapEditorSelection(
+        markdown,
+        doc,
+        selection.anchor,
+        selection.head,
+        'source',
+      )
+    },
+    selectSourceRange(from, to) {
+      // A user may already have clicked or selected text in the new editor
+      // before the mode switch's scheduled focus restoration runs.
+      if (view.hasFocus() || view.composing) return
+      view.focus()
+      const { doc, tr } = view.state
+      const mapped = mapEditorSelection(markdown, doc, from, to, 'visual')
+      if (mapped) {
+        const selection = TextSelection.create(doc, mapped.from, mapped.to)
+        view.dispatch(tr.setSelection(selection).scrollIntoView())
+      }
+    },
     getSelectedText() {
       const { from, to } = view.state.selection
       return view.state.doc.textBetween(from, to, '\n')
@@ -698,6 +723,22 @@ export function openVisualSession(
   return {
     view,
     handle,
+    onSelectionEscape(dismiss: typeof dismissSelection) {
+      dismissSelection = dismiss
+    },
+    unlink() {
+      const { selection, tr } = view.state
+      if (
+        composingFrom ||
+        view.composing ||
+        !isVisualActionAvailable(view.state, 'link') ||
+        selection.empty
+      )
+        return
+      tr.removeMark(selection.from, selection.to, marks.link)
+      if (tr.docChanged) dispatchFormat(tr.scrollIntoView())
+      view.focus()
+    },
     run,
     pick,
     createTable,

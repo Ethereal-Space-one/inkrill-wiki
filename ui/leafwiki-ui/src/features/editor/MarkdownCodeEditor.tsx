@@ -5,6 +5,7 @@ import {
 } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { syntaxTree } from '@codemirror/language'
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState, Prec, Transaction } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
@@ -12,7 +13,8 @@ import { EditorView, keymap } from '@codemirror/view'
 import { githubLight } from '@fsegurai/codemirror-theme-github-light'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useDesignModeStore } from '../designtoggle/designmode'
+import { shallow } from 'zustand/shallow'
+import { useResolvedDesignMode } from '@/useApplyDesignMode'
 import {
   insertHeadingAtStart,
   insertWrappedText,
@@ -26,6 +28,7 @@ import {
 } from './internalLinkCompletion'
 import { listBackspaceKeyBinding } from './markdownListCommands'
 import type { DocumentHistoryBridge } from './documentHistory'
+import { markdownFormats, type MarkdownFormats } from './markdownFormats'
 import { moveMarkdownHistory } from './markdownHistory'
 import { spellcheck as spellcheckExtension } from './spellcheck'
 
@@ -54,6 +57,7 @@ type MarkdownCodeEditorProps = {
   historyBridge?: DocumentHistoryBridge
   onChange: (value: string) => void
   onCursorLineChange?: (line: number) => void
+  onFormatsChange?: (state: MarkdownFormats) => void
   editorViewRef: React.RefObject<EditorView | null>
   composingRef?: React.RefObject<boolean>
   lineWrap?: boolean
@@ -91,6 +95,7 @@ export default function MarkdownCodeEditor({
   composingRef,
   onChange,
   onCursorLineChange,
+  onFormatsChange,
   lineWrap = true,
   spellcheck = true,
   onPasteRich,
@@ -109,7 +114,7 @@ export default function MarkdownCodeEditor({
     bridgeRef.current = historyBridge
   })
 
-  const designMode = useDesignModeStore((state) => state.mode)
+  const designMode = useResolvedDesignMode()
   const [themeCompartment] = useState(() => new Compartment())
   const [lineWrapCompartment] = useState(() => new Compartment())
   const [spellcheckCompartment] = useState(() => new Compartment())
@@ -150,7 +155,25 @@ export default function MarkdownCodeEditor({
       clearRedo = false
     }
 
+    let activeFormats: MarkdownFormats | undefined
+    const reportFormats = (state: EditorState) => {
+      if (!onFormatsChange) return
+      const next = markdownFormats(state)
+      if (activeFormats && shallow(activeFormats, next)) return
+      activeFormats = next
+      onFormatsChange(next)
+    }
+
     const updateListener = EditorView.updateListener.of((update) => {
+      // CodeMirror can finish parsing the visible text after a jump.
+      if (
+        onFormatsChange &&
+        (update.selectionSet ||
+          update.docChanged ||
+          syntaxTree(update.startState) !== syntaxTree(update.state))
+      )
+        reportFormats(update.state)
+
       if (update.docChanged) {
         clearRedo ||= update.transactions.some(
           (tr) =>
@@ -468,6 +491,7 @@ export default function MarkdownCodeEditor({
 
     viewRef.current = view
     editorViewRef.current = view
+    reportFormats(view.state)
 
     requestAnimationFrame(() => {
       view.focus()
@@ -486,6 +510,7 @@ export default function MarkdownCodeEditor({
   }, [
     resetKey,
     onCursorLineChange,
+    onFormatsChange,
     editorViewRef,
     composingRef,
     themeCompartment,

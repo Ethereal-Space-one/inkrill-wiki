@@ -18,6 +18,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import MarkdownCodeEditor from './MarkdownCodeEditor'
+import type { MarkdownFormats } from './markdownFormats'
 import MarkdownToolbar from './MarkdownToolbar'
 import {
   getSourceLinkText,
@@ -85,6 +86,7 @@ const MarkdownEditor = (
   const toolbarEditorRef = useRef<MarkdownEditorRef>(null)
   const [assetVersion, setAssetVersion] = useState(() => Date.now()) // Initial version based on current timestamp
 
+  const [formats, setFormats] = useState<MarkdownFormats>({})
   const [markdown, setMarkdown] = useState(initialValue)
   const debouncedPreview = useDebounce(markdown, 100)
   const isMobile = useIsMobile()
@@ -308,6 +310,20 @@ const MarkdownEditor = (
         if (view.composing || completionStatus(view.state) !== null) return true
         return searchPanelOpen(view.state) && closeSearchPanel(view)
       },
+      getSourceSelection: (source) => {
+        const selection = editorViewRef.current?.state.selection.main
+        if (!selection) return
+        // CodeMirror counts a line separator as one character, even for CRLF.
+        const raw = (offset: number) => {
+          let index = source.indexOf('\r\n')
+          while (index >= 0 && index < offset) {
+            offset++
+            index = source.indexOf('\r\n', index + 2)
+          }
+          return offset
+        }
+        return { from: raw(selection.anchor), to: raw(selection.head) }
+      },
       selectSourceRange: (from, to) => {
         const view = editorViewRef.current
         if (!view) return
@@ -423,6 +439,7 @@ const MarkdownEditor = (
     return (
       <MarkdownToolbar
         editorRef={toolbarEditorRef}
+        formats={formats}
         pageId={pageId}
         onTogglePreview={togglePreview}
         onTogglePreviewLayout={togglePreviewLayout}
@@ -432,6 +449,7 @@ const MarkdownEditor = (
       />
     )
   }, [
+    formats,
     onAssetVersionChange,
     pageId,
     showPreview,
@@ -451,6 +469,7 @@ const MarkdownEditor = (
             historyBridge={historyBridge}
             onChange={handleEditorChange}
             onCursorLineChange={onCursorLineChange}
+            onFormatsChange={setFormats}
             editorViewRef={editorViewRef}
             composingRef={composingRef}
             lineWrap={lineWrap}

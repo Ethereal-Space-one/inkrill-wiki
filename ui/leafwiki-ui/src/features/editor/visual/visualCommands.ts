@@ -63,7 +63,11 @@ import {
 import { isInTable } from 'prosemirror-tables'
 import { ReplaceStep } from 'prosemirror-transform'
 import { visualSchema } from './model'
-import { insertVisualTable, visualTableActions } from './visualTableCommands'
+import {
+  insertVisualTable,
+  restoreQuickInsertCaret,
+  visualTableActions,
+} from './visualTableCommands'
 
 const { nodes, marks } = visualSchema
 const listTypes = [nodes.bullet_list, nodes.ordered_list]
@@ -135,6 +139,9 @@ export const formatMarks = {
   inlineCode: marks.code,
 }
 
+// A mixed selection becomes uniform on the first click, then clears on the next.
+const toggleOptions = { removeWhenPresent: false }
+
 export const actions: Partial<Record<VisualAction, Command>> = {
   paragraph: chainCommands(
     setBlockType(nodes.paragraph),
@@ -154,12 +161,13 @@ export const actions: Partial<Record<VisualAction, Command>> = {
   table: insertVisualTable(2, 3),
   quote: quoteFormat,
   codeBlock: codeBlockFormat,
-  bold: toggleMark(marks.strong),
-  italic: toggleMark(marks.em),
-  strikethrough: toggleMark(marks.strike),
-  inlineCode: toggleMark(marks.code),
+  bold: toggleMark(marks.strong, null, toggleOptions),
+  italic: toggleMark(marks.em, null, toggleOptions),
+  strikethrough: toggleMark(marks.strike, null, toggleOptions),
+  inlineCode: toggleMark(marks.code, null, toggleOptions),
   undo,
-  redo,
+  redo: (state, dispatch) =>
+    redo(state, dispatch && ((tr) => dispatch(restoreQuickInsertCaret(tr)))),
   ...visualTableActions,
 }
 

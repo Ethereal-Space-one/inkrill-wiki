@@ -35,6 +35,11 @@ const widthSyntax = /^\s*\{width=([^}]*)\}/
 export function readMarkdown(
   markdown: string,
   protectedId: (from: number) => string,
+  onBlock?: (
+    block: SourceBlock,
+    ast: RootContent,
+    offset: (point: Point) => number,
+  ) => void,
 ) {
   const bom = markdown.startsWith('\uFEFF') ? 1 : 0
   const source = markdown.slice(bom).replace(/\r(?!\n)/g, '\n')
@@ -127,7 +132,9 @@ export function readMarkdown(
         node = protect(from, to, error.kind)
       }
     }
-    blocks.push({ from, to, node, tableEnd })
+    const block = { from, to, node, tableEnd }
+    blocks.push(block)
+    onBlock?.(block, current.ast, originalEnd)
   }
   return { blocks, referenceSource }
 }

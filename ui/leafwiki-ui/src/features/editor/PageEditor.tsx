@@ -279,8 +279,13 @@ export default function PageEditor() {
       }
       documentHistory.capture(editorRef.current?.captureHistory?.())
       focusOnConnect.current = true
+      const range =
+        sourceRange ??
+        editorRef.current?.getSourceSelection?.(
+          usePageEditorStore.getState().content,
+        )
+      sourceSelection.current = range ? { ...range, pathname, userId } : null
       if (sourceRange) {
-        sourceSelection.current = { ...sourceRange, pathname, userId }
         setSourceVisit({ pathname, userId })
         return
       }

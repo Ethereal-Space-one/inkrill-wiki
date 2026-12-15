@@ -37,9 +37,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEditorStore } from '@/stores/editor'
 import { useUserSettingsStore } from '@/stores/userSettings'
+import type { MarkdownFormats } from './markdownFormats'
 import { MarkdownEditorRef } from './MarkdownEditor'
 
 type Props = {
+  formats?: MarkdownFormats
   editorRef: React.RefObject<MarkdownEditorRef | null>
   onAssetVersionChange?: (version: number) => void
   pageId: string
@@ -50,6 +52,7 @@ type Props = {
 }
 
 export default function MarkdownToolbar({
+  formats = {},
   editorRef,
   onAssetVersionChange,
   pageId,
@@ -71,6 +74,11 @@ export default function MarkdownToolbar({
   const [canRedo, setCanRedo] = useState(false)
   const isRenamingRef = useRef(false)
   const isMobile = useIsMobile()
+  const formatButton = (format: keyof MarkdownFormats) => ({
+    className: 'markdown-toolbar__button',
+    'data-format': format,
+    'aria-pressed': formats[format] ?? false,
+  })
   const lineWrapLabel = t(
     lineWrap
       ? 'toolbar.lineWrapDisableTooltip'
@@ -137,7 +145,7 @@ export default function MarkdownToolbar({
             variant="ghost"
             size="icon"
             onClick={() => editorRef.current?.insertWrappedText('**')}
-            className="markdown-toolbar__button"
+            {...formatButton('bold')}
             aria-label={t('toolbar.boldTooltip')}
             data-testid="format-bold-button"
           >
@@ -153,7 +161,7 @@ export default function MarkdownToolbar({
             variant="ghost"
             size="icon"
             onClick={() => editorRef.current?.insertWrappedText('*')}
-            className="markdown-toolbar__button"
+            {...formatButton('italic')}
             aria-label={t('toolbar.italicTooltip')}
             data-testid="format-italic-button"
           >
@@ -170,7 +178,7 @@ export default function MarkdownToolbar({
               variant="ghost"
               size="icon"
               onClick={() => editorRef.current?.insertWrappedText('~~')}
-              className="markdown-toolbar__button"
+              {...formatButton('strikethrough')}
               aria-label={t('toolbar.strikethroughTooltip')}
             >
               <Strikethrough className="markdown-toolbar__icon" />
@@ -187,7 +195,7 @@ export default function MarkdownToolbar({
               variant="ghost"
               size="icon"
               onClick={() => editorRef.current?.insertWrappedText('==')}
-              className="markdown-toolbar__button"
+              {...formatButton('highlight')}
               aria-label={t('toolbar.highlightTooltip')}
               data-testid="format-highlight-button"
             >
@@ -203,7 +211,7 @@ export default function MarkdownToolbar({
           <Button
             variant="ghost"
             size="icon"
-            className="markdown-toolbar__button"
+            {...formatButton('link')}
             aria-label={t('toolbar.linkTooltip')}
             onClick={() => {
               const origin = editorRef.current
@@ -234,7 +242,7 @@ export default function MarkdownToolbar({
               <Button
                 variant="ghost"
                 size="icon"
-                className="markdown-toolbar__button"
+                {...formatButton('heading1')}
                 aria-label={t('toolbar.heading1Tooltip')}
                 onClick={() => editorRef.current?.insertHeading(1)}
               >
@@ -249,7 +257,7 @@ export default function MarkdownToolbar({
               <Button
                 variant="ghost"
                 size="icon"
-                className="markdown-toolbar__button"
+                {...formatButton('heading2')}
                 aria-label={t('toolbar.heading2Tooltip')}
                 onClick={() => editorRef.current?.insertHeading(2)}
               >
@@ -264,7 +272,7 @@ export default function MarkdownToolbar({
               <Button
                 variant="ghost"
                 size="icon"
-                className="markdown-toolbar__button"
+                {...formatButton('heading3')}
                 aria-label={t('toolbar.heading3Tooltip')}
                 onClick={() => editorRef.current?.insertHeading(3)}
               >
@@ -354,7 +362,7 @@ export default function MarkdownToolbar({
           <Button
             variant="ghost"
             size="icon"
-            className="markdown-toolbar__button"
+            {...formatButton('codeBlock')}
             aria-label={t('toolbar.codeBlockTooltip')}
             onClick={() => editorRef.current?.insertCodeBlock()}
           >
@@ -369,7 +377,7 @@ export default function MarkdownToolbar({
           <Button
             variant="ghost"
             size="icon"
-            className="markdown-toolbar__button"
+            {...formatButton('inlineCode')}
             aria-label={t('toolbar.inlineCodeTooltip')}
             data-testid="format-inline-code-button"
             onClick={() => editorRef.current?.insertWrappedText('`')}

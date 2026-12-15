@@ -207,6 +207,9 @@
     "contentHint": "Tapez / pour afficher les formats",
     "toolbarLabel": "Mise en forme du document",
     "blockFormats": "Formats de bloc",
+    "selectionFormats": "Mise en forme de la sélection",
+    "mixedFormats": "Plusieurs formats",
+    "unlink": "Supprimer le lien",
     "textColor": {
       "label": "Couleur du texte",
       "hint": "Définissez la couleur du texte sélectionné ou du prochain texte saisi.",
