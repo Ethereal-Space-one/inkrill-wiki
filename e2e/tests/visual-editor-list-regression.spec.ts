@@ -129,6 +129,32 @@ test.describe('Visual list and format regression', () => {
     expect(await source(page)).toBe(markdown);
   });
 
+  for (const [kind, markdown, expected, presses] of [
+    ['bullet', '- Alpha\n- B\n- Charlie', '- Alpha\n- Charlie', 3],
+    ['nested bullet', '- Alpha\n  - B\n- Charlie', '- Alpha\n- Charlie', 4],
+    ['task', '- [ ] Alpha\n- [x] B\n- [x] Charlie', '- [ ] Alpha\n- [x] Charlie', 3],
+    ['nested task', '- [x] Alpha\n  - [x] B\n- [ ] Charlie', '- [x] Alpha\n- [ ] Charlie', 4],
+  ] as const) {
+    test(
+      'E03 deleting a ' + kind + ' row keeps its siblings in one list on save',
+      async ({ page }) => {
+        const { editor, slug } = await openFixture(page, markdown);
+        await placeCaret(editor.getByText('B', { exact: true }));
+        for (let i = 0; i < presses; i++) await page.keyboard.press('Backspace');
+        await expect(editor.locator('ul')).toHaveCount(1);
+        await expect(editor.locator('li p')).toHaveText(['Alpha', 'Charlie']);
+        const save = page.getByTestId('save-page-button');
+        await save.click();
+        await expect(save).toBeDisabled();
+
+        await page.goto(toAppPath('/' + slug));
+        await expect(page.locator('.page-viewer__content ul')).toHaveCount(1);
+        await page.goto(toAppPath('/e/' + slug));
+        expect(await source(page)).toBe(expected);
+      },
+    );
+  }
+
   for (const row of ['Alpha', 'Bravo', 'Charlie']) {
     test(`E03 restores a custom-start numbered list after removing and reapplying ${row}`, async ({
       page,

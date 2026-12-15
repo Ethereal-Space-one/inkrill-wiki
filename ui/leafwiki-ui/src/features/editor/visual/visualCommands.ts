@@ -238,8 +238,8 @@ function restoreListSelection(
     .scrollIntoView()
 }
 
-type OrderedListOrigin = {
-  order: number
+type ListOrigin = {
+  order: number | null
   before: Node | null
   after: Node | null
   children: readonly Node[]
@@ -247,18 +247,18 @@ type OrderedListOrigin = {
 
 // A cleared row can be reattached to the same list during this editing session.
 // The original nodes distinguish a continuation from neighboring imported lists.
-const orderedListOrigins = new WeakMap<Node, OrderedListOrigin>()
+const listOrigins = new WeakMap<Node, ListOrigin>()
 const outdentedOrderedItems = new WeakMap<
   Node,
   { originalOwner: Node; remainingOwner: Node; itemOffset: number }
 >()
 
-export function retainOrderedListOrigin(before: Node, after: Node) {
-  const origin = orderedListOrigins.get(before)
-  if (origin && before !== after) orderedListOrigins.set(after, origin)
+export function retainListOrigin(before: Node, after: Node) {
+  const origin = listOrigins.get(before)
+  if (origin && before !== after) listOrigins.set(after, origin)
 }
 
-export function retainEditedOrderedListOrigin(tr: Transaction) {
+export function retainEditedListOrigin(tr: Transaction) {
   const step = tr.steps[0]
   if (
     tr.steps.length !== 1 ||
@@ -271,17 +271,20 @@ export function retainEditedOrderedListOrigin(tr: Transaction) {
   const from = tr.before.resolve(step.from)
   if (!from.parent.isTextblock || !from.sameParent(tr.before.resolve(step.to)))
     return
-  if (orderedListOrigins.has(from.parent)) {
+  if (listOrigins.has(from.parent)) {
     const edited = tr.doc.resolve(tr.mapping.map(from.start(), -1)).parent
-    retainOrderedListOrigin(from.parent, edited)
+    retainListOrigin(from.parent, edited)
   }
 }
 
 function continueOrderedList(
   tr: Transaction,
   position: number,
-  origin?: OrderedListOrigin,
+  source?: ListOrigin,
 ) {
+  // A cleared bullet can rejoin its own siblings on Backspace, but it
+  // cannot supply numbering or continuation blocks to a new ordered list.
+  const origin = source?.order === null ? undefined : source
   let list = tr.doc.nodeAt(position)!
   let end = position + list.nodeSize
 
@@ -368,10 +371,10 @@ function listFormat(type: NodeType, task: boolean): Command {
         continueOrderedList(
           tr,
           position,
-          orderedListOrigins.get(state.selection.$from.parent),
+          listOrigins.get(state.selection.$from.parent),
         )
       } else if (existing && tr.docChanged) {
-        retainOrderedListOrigin(list, tr.doc.nodeAt(position)!)
+        retainListOrigin(list, tr.doc.nodeAt(position)!)
       }
     } else {
       const before = listSlice(list, 0, start)
@@ -384,7 +387,7 @@ function listFormat(type: NodeType, task: boolean): Command {
       )
       const changed = type.create({ spread: list.attrs.spread }, converted)
       if (list.type === nodes.ordered_list) {
-        orderedListOrigins.set(changed, {
+        listOrigins.set(changed, {
           order: list.attrs.order + start,
           before,
           after,
@@ -407,7 +410,7 @@ function listFormat(type: NodeType, task: boolean): Command {
       if (type === nodes.ordered_list) {
         const origin =
           start === 0 && end === list.childCount
-            ? orderedListOrigins.get(list)
+            ? listOrigins.get(list)
             : undefined
         continueOrderedList(tr, position + (before?.nodeSize ?? 0), origin)
       }
@@ -559,13 +562,14 @@ function removeListFormat(
     placeItems(selected, start, ownerStart + updatedOwner.nodeSize)
   } else {
     const blocks = selected.flatMap((item) => item.children)
-    if (list.type === nodes.ordered_list) {
+    const ordered = list.type === nodes.ordered_list
+    if (ordered || (left && right)) {
       selected.forEach((item, index) => {
-        orderedListOrigins.set(item.firstChild!, {
-          order: list.attrs.order + start + index,
+        listOrigins.set(item.firstChild!, {
+          order: ordered ? list.attrs.order + start + index : null,
           before: left,
           after: right,
-          children: item.children.slice(1),
+          children: ordered ? item.children.slice(1) : [],
         })
       })
     }
@@ -607,8 +611,8 @@ export const backspaceListItem: Command = (state, dispatch, view) => {
   return removeListFormat(state, dispatch)
 }
 
-function rejoinsOrderedList($cursor: ResolvedPos): boolean {
-  const split = orderedListOrigins.get($cursor.parent)
+function rejoinsOriginalList($cursor: ResolvedPos): boolean {
+  const split = listOrigins.get($cursor.parent)
   if (!split?.before || !split.after) return false
   return (
     $cursor.doc.resolve($cursor.before()).nodeBefore === split.before &&
@@ -636,7 +640,7 @@ export const removeEmptyParagraph: Command = (state, dispatch, view) => {
     // previous list and create an empty continuation Markdown cannot retain.
     const from = $cursor.before()
     const tr = state.tr.delete(from, $cursor.after())
-    if (rejoinsOrderedList($cursor)) tr.join(from)
+    if (rejoinsOriginalList($cursor)) tr.join(from)
     const boundary = tr.doc.resolve(tr.mapping.map(from, -1))
     const caret =
       Selection.findFrom(boundary, -1, true) ??
@@ -666,7 +670,7 @@ export const joinParagraphAfterList: Command = (state, dispatch, view) => {
     state,
     dispatch &&
       ((tr) => {
-        if (rejoinsOrderedList($cursor))
+        if (rejoinsOriginalList($cursor))
           tr.join(tr.mapping.map($cursor.after(), -1))
         dispatch(tr)
       }),

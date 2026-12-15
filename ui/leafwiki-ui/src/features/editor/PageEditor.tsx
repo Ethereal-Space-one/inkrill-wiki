@@ -242,6 +242,7 @@ export default function PageEditor() {
     if (!origin) return
     openDialog(DIALOG_LINK_INSERT, {
       selectedText: origin.getSelectedText(),
+      selectedHref: origin.getSelectedLinkHref?.(),
       onInsertLink: (text: string, href: string) => {
         if (editorRef.current === origin) origin.insertLink(text, href)
       },

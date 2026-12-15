@@ -43,7 +43,10 @@ import { MarkdownPdfEmbed } from './MarkdownPdfEmbed'
 import './markdownPreviewCodeTheme.css'
 import MermaidBlock from './MermaidBlock'
 import { normalizeMarkdownListIndentation } from '@/lib/normalizeMarkdownListIndentation'
-import { normalizeMarkdownBlocks } from './normalizeMarkdownBlocks'
+import {
+  normalizeMarkdownBlocks,
+  remarkAlertParagraphs,
+} from './normalizeMarkdownBlocks'
 import { rehypeCodeFenceLineNumbers } from './rehypeCodeFenceLineNumbers'
 import { rehypeLineNumber } from './rehypeLineNumber'
 import { rehypeOrderedListNumbers } from './rehypeOrderedListNumbers'
@@ -242,6 +245,7 @@ export default function MarkdownPreview({
 
         return <li {...props}>{children}</li>
       },
+      u: ({ children }: HTMLAttributes<HTMLElement>) => <u>{children}</u>,
       blockquote: ({
         children,
         node,
@@ -499,6 +503,7 @@ export default function MarkdownPreview({
             remarkPlugins={[
               [remarkMath, { singleDollarTextMath: false }],
               remarkGfm,
+              remarkAlertParagraphs,
               remarkCollectTableWidths,
               remarkFlexibleMarkers,
               remarkImageSize,

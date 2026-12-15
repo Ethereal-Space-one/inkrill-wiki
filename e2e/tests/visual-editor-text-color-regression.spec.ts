@@ -49,6 +49,42 @@ async function selectContents(editor: Locator, start: string, end = start) {
   );
 }
 
+async function markerPalette(root: Locator) {
+  const marks = root.locator('mark.flexible-marker');
+  await expect(marks).toHaveCount(27);
+  const palette = await marks.evaluateAll((elements) => {
+    // Compare rendered sRGB values, including colors authored in OKLCH.
+    const context = document.createElement('canvas').getContext('2d')!;
+    const pixel = (color: string) => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    };
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((value) => {
+        const c = value / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return r * 0.2126 + g * 0.7152 + b * 0.0722;
+    };
+    return elements.map((el) => {
+      const style = getComputedStyle(el);
+      const rgb = pixel(style.backgroundColor);
+      const a = luminance(rgb);
+      const b = luminance(pixel(style.color));
+      return {
+        label: el.textContent,
+        rgb,
+        contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+      };
+    });
+  });
+  for (const { label, contrast } of palette) {
+    expect(contrast, 'highlight contrast for ' + label).toBeGreaterThanOrEqual(4.5);
+  }
+  return palette.map(({ rgb }) => rgb.join(','));
+}
+
 test.describe('Visual editor text color regression', () => {
   test.skip(process.env.E2E_VISUAL_EDITOR !== '1', 'Start the server with visual editing enabled');
 
@@ -59,6 +95,36 @@ test.describe('Visual editor text color regression', () => {
       'disable autosave',
     );
   });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(
+      'distinguishes Markdown highlights in all four views, ' + colorScheme,
+      async ({ page }) => {
+        await page.emulateMedia({ colorScheme });
+        const codes = ['', ...'abcdefghijklmnopqrstuvwxyz'];
+        const markdown = codes
+          .map((code) => '=' + code + '=' + (code || 'default') + '==')
+          .join(' / ');
+        const { editor, slug } = await openFixture(page, markdown);
+        await expect
+          .poll(() => page.locator('html').evaluate((html) => html.classList.contains('dark')))
+          .toBe(colorScheme === 'dark');
+        const palette = await markerPalette(editor);
+        expect(new Set(palette).size).toBe(codes.length);
+        expect(await source(page)).toBe(markdown);
+        expect(await markerPalette(page.locator('.markdown-editor__preview'))).toEqual(palette);
+        await page.goto(toAppPath('/' + slug));
+        expect(await markerPalette(page.locator('.page-viewer__content'))).toEqual(palette);
+        await page.goto(toAppPath('/history/' + slug));
+        await page
+          .locator('button[data-testid^="history-sidebar-revision-"]', {
+            has: page.locator('[data-testid^="history-sidebar-revision-current-badge-"]'),
+          })
+          .click();
+        expect(await markerPalette(page.locator('.page-history__preview-body'))).toEqual(palette);
+      },
+    );
+  }
 
   test('E06 applies and replaces custom color across a link and formatting, with mode and save persistence', async ({
     page,

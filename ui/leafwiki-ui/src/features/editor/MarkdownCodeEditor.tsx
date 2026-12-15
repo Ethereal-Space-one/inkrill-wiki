@@ -55,6 +55,7 @@ type MarkdownCodeEditorProps = {
   onChange: (value: string) => void
   onCursorLineChange?: (line: number) => void
   editorViewRef: React.RefObject<EditorView | null>
+  composingRef?: React.RefObject<boolean>
   lineWrap?: boolean
   spellcheck?: boolean
   // Rich paste (HTML → Markdown) is intentionally not wired to plain Ctrl/Cmd+V
@@ -87,6 +88,7 @@ export default function MarkdownCodeEditor({
   resetKey,
   historyBridge,
   editorViewRef,
+  composingRef,
   onChange,
   onCursorLineChange,
   lineWrap = true,
@@ -99,7 +101,6 @@ export default function MarkdownCodeEditor({
   const onChangeRef = useRef(onChange)
   const bridgeRef = useRef(historyBridge)
   const onPasteRichRef = useRef(onPasteRich)
-  const valueRef = useRef(initialValue)
   // Always tracks the latest initialValue so the setup effect can read it
   // without having it in the dependency array (which would reinitialize on every keystroke).
   const initialValueRef = useRef(initialValue)
@@ -135,22 +136,30 @@ export default function MarkdownCodeEditor({
   useEffect(() => {
     if (!editorRef.current) return
 
+    // CodeMirror applies each IME candidate to its own document. Keep those
+    // changes local so even a previously scheduled save sees committed text.
+    const composing = composingRef ?? { current: false }
+    let clearRedo = false
+    let finishTimer: ReturnType<typeof setTimeout> | undefined
+    const publish = (doc: EditorState['doc']) => {
+      if (!doc.eq(published)) {
+        if (clearRedo) bridgeRef.current?.clearRedo()
+        published = doc
+        onChangeRef.current(doc.toString())
+      }
+      clearRedo = false
+    }
+
     const updateListener = EditorView.updateListener.of((update) => {
       if (update.docChanged) {
-        if (
-          bridgeRef.current &&
-          update.transactions.some(
-            (tr) =>
-              tr.docChanged &&
-              !tr.isUserEvent('undo') &&
-              !tr.isUserEvent('redo') &&
-              tr.annotation(Transaction.addToHistory) !== false,
-          )
+        clearRedo ||= update.transactions.some(
+          (tr) =>
+            tr.docChanged &&
+            !tr.isUserEvent('undo') &&
+            !tr.isUserEvent('redo') &&
+            tr.annotation(Transaction.addToHistory) !== false,
         )
-          bridgeRef.current.clearRedo()
-        const newValue = update.state.doc.toString()
-        valueRef.current = newValue // Update internal tracker
-        onChangeRef.current(newValue)
+        if (!composing.current) publish(update.state.doc)
       }
 
       if (update.selectionSet && onCursorLineChange) {
@@ -436,6 +445,27 @@ export default function MarkdownCodeEditor({
       parent: editorRef.current,
     })
 
+    let published = view.state.doc
+    // Android may send composition events to EditContext instead of the DOM.
+    const content = view.contentDOM as HTMLElement & {
+      editContext?: EventTarget
+    }
+    const input = content.editContext ?? content
+    const startComposition = () => {
+      clearTimeout(finishTimer)
+      composing.current = true
+    }
+    const endComposition = () => {
+      // The final mutation can reach CodeMirror before or after compositionend.
+      clearTimeout(finishTimer)
+      finishTimer = setTimeout(() => {
+        composing.current = false
+        publish(view.state.doc)
+      }, 0)
+    }
+    input.addEventListener('compositionstart', startComposition, true)
+    input.addEventListener('compositionend', endComposition)
+
     viewRef.current = view
     editorViewRef.current = view
 
@@ -444,12 +474,22 @@ export default function MarkdownCodeEditor({
     })
 
     return () => {
+      input.removeEventListener('compositionstart', startComposition, true)
+      input.removeEventListener('compositionend', endComposition)
+      clearTimeout(finishTimer)
+      composing.current = false
       view.destroy()
       viewRef.current = null
       editorViewRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetKey, onCursorLineChange, editorViewRef, themeCompartment])
+  }, [
+    resetKey,
+    onCursorLineChange,
+    editorViewRef,
+    composingRef,
+    themeCompartment,
+  ])
 
   useEffect(() => {
     const view = viewRef.current

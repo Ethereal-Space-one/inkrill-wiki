@@ -7,7 +7,7 @@ import {
   undoDepth,
 } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
-import type { Mark } from 'prosemirror-model'
+import { DOMParser, type ParseOptions } from 'prosemirror-model'
 import {
   EditorState,
   Selection,
@@ -18,7 +18,6 @@ import {
 import {
   deleteCellSelection,
   goToNextCell,
-  isInTable,
   tableEditing,
 } from 'prosemirror-tables'
 import { EditorView } from 'prosemirror-view'
@@ -38,10 +37,15 @@ import {
   isVisualActionAvailable,
   joinParagraphAfterList,
   removeEmptyParagraph,
-  retainEditedOrderedListOrigin,
+  retainEditedListOrigin,
   slashFormats,
   type VisualAction,
 } from './visualCommands'
+import {
+  preserveInlineInput,
+  sharedInlineMarks,
+  finishInlineInput,
+} from './visualInlineInput'
 import {
   keepVisualUploads,
   markdownSlice,
@@ -63,6 +67,26 @@ import {
   prepareVisualTextColor,
   readVisualTextColor,
 } from './visualTextColorCommands'
+
+// In the live DOM, Markdown soft breaks are literal newlines. ProseMirror's
+// default reparse converts them into hard_break nodes and can replace the IME
+// text node mid-composition. Leave clipboard parsing and code block conversion
+// on their original rules.
+class VisualDOMParser extends DOMParser {
+  override parse(dom: globalThis.Node, options: ParseOptions = {}) {
+    return super.parse(
+      dom,
+      options.topNode?.isTextblock
+        ? { ...options, preserveWhitespace: 'full' }
+        : options,
+    )
+  }
+}
+
+const domParser = new VisualDOMParser(
+  visualSchema,
+  DOMParser.fromSchema(visualSchema).rules,
+)
 
 type SlashQuery = { from: number; to: number; query: string }
 type FormatMenu = SlashQuery & {
@@ -212,12 +236,16 @@ export function openVisualSession(
     const previous = view.state
     let next: EditorState
     try {
+      if (!isolate && !resized && !composingFrom)
+        preserveInlineInput(previous, tr)
       next = applyTransaction(previous, tr, isolate || resized)
     } catch {
       return reject(previous)
     }
-    retainEditedOrderedListOrigin(tr)
+    retainEditedListOrigin(tr)
     if (composingFrom) {
+      // ProseMirror may flush the final selection change after compositionstart.
+      if (previous.doc === composingFrom.doc) composingFrom = previous
       view.updateState(next)
       return true
     }
@@ -301,7 +329,7 @@ export function openVisualSession(
     if (!composingFrom || view.isDestroyed || view.composing) return
     const previous = composingFrom
     composingFrom = null
-    commit(previous, view.state)
+    commit(previous, finishInlineInput(previous, view.state))
   }
 
   function dismissEscape() {
@@ -528,7 +556,12 @@ export function openVisualSession(
             ),
           ),
           Enter: asFormat(
-            chainCommands(exitEmptyQuote, enterListItem, goToNextCell(1)),
+            chainCommands(
+              insertDivider,
+              exitEmptyQuote,
+              enterListItem,
+              goToNextCell(1),
+            ),
           ),
           'Shift-Enter': chainCommands(newlineInCode, insertHardBreak),
         }),
@@ -538,6 +571,7 @@ export function openVisualSession(
         visualOrderedListNumbers,
       ],
     }),
+    domParser,
     dispatchTransaction: dispatch,
     attributes: {
       role: 'textbox',
@@ -598,6 +632,11 @@ export function openVisualSession(
       const { from, to } = view.state.selection
       return view.state.doc.textBetween(from, to, '\n')
     },
+    getSelectedLinkHref() {
+      const { from, to } = view.state.selection
+      return marks.link.isInSet(sharedInlineMarks(view.state.doc, from, to))
+        ?.attrs.href
+    },
     insertMarkdown(fragment) {
       if (composingFrom) return false
       try {
@@ -618,26 +657,20 @@ export function openVisualSession(
       )
         return false
       const { from, to } = view.state.selection
-      let commonMarks: readonly Mark[] | undefined
-      if (from !== to) {
-        view.state.doc.nodesBetween(from, to, (node) => {
-          if (!node.isInline) return
-          commonMarks = commonMarks
-            ? commonMarks.filter((mark) => mark.isInSet(node.marks))
-            : node.marks
-        })
-      }
-      const previousLink = commonMarks?.find((mark) => mark.type === marks.link)
-      const mark = marks.link.create({
-        href: href.trim(),
-        title: previousLink?.attrs.title,
-      })
+      const commonMarks = sharedInlineMarks(view.state.doc, from, to)
+      const previousLink = marks.link.isInSet(commonMarks)
+      const mark =
+        previousLink?.attrs.href === href.trim()
+          ? previousLink
+          : marks.link.create({
+              href: href.trim(),
+              title: previousLink?.attrs.title,
+            })
       const tr = view.state.tr
       if (from !== to && handle.getSelectedText() === text) {
         tr.removeMark(from, to, marks.link).addMark(from, to, mark)
       } else {
-        const styles =
-          commonMarks?.filter((style) => style.type !== marks.link) ?? []
+        const styles = commonMarks.filter((style) => style.type !== marks.link)
         tr.replaceSelectionWith(
           visualSchema.text(text, [...styles, mark]),
           false,
@@ -677,8 +710,37 @@ export function openVisualSession(
   }
 }
 
+const insertDivider: Command = (state, dispatch) => {
+  const { $from, empty } = state.selection
+  if (
+    !empty ||
+    $from.depth !== 1 ||
+    $from.parent.type !== nodes.paragraph ||
+    $from.parentOffset !== 3 ||
+    $from.parent.childCount !== 1 ||
+    $from.parent.firstChild?.marks.length ||
+    $from.parent.textContent !== '---'
+  )
+    return false
+  if (dispatch) {
+    const start = $from.before()
+    const tr = state.tr.replaceWith(start, $from.after(), [
+      nodes.horizontal_rule.create(),
+      nodes.paragraph.create(),
+    ])
+    dispatch(
+      tr.setSelection(TextSelection.create(tr.doc, start + 2)).scrollIntoView(),
+    )
+  }
+  return true
+}
+
 const insertHardBreak: Command = (state, dispatch) => {
-  if (state.selection.$from.parent.type !== nodes.paragraph || isInTable(state))
+  if (
+    state.selection.$from.parent.type !== nodes.paragraph ||
+    !(state.selection instanceof TextSelection) ||
+    !state.selection.$from.sameParent(state.selection.$to)
+  )
     return false
   dispatch?.(
     state.tr.replaceSelectionWith(nodes.hard_break.create()).scrollIntoView(),

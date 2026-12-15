@@ -10,6 +10,7 @@ export type EditorAssetKind = 'image' | 'attachment'
 /** Commands the document shell and its dialogs can use in any editor. */
 export interface DocumentEditorHandle {
   getSelectedText(): string
+  getSelectedLinkHref?(): string | undefined
   insertMarkdown(markdown: string): boolean
   insertLink(text: string, href: string): boolean
   formatInline(format: EditorInlineFormat): void

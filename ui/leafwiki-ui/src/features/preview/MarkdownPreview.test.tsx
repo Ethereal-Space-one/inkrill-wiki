@@ -32,6 +32,40 @@ describe('MarkdownPreview syntax highlighting', () => {
     }))
   })
 
+  it('allows underlined text without forwarding HTML attributes', () => {
+    const { container } = renderPreview(
+      '<u id="remove" class="fixed" style="color:red" onclick="bad()">Text</u>',
+    )
+    const underline = container.querySelector('u')
+    expect(underline).toHaveTextContent('Text')
+    expect(underline?.attributes).toHaveLength(0)
+  })
+
+  it.each([
+    '> [!NOTE]\n> **Body** and *more*',
+    '> [!NOTE]\n>\n> **Body** and *more*',
+  ])('preserves alert inline formatting in %s', (source) => {
+    const { container } = renderPreview(source)
+    const note = container.querySelector('aside.markdown-shoutout--note')
+    expect(note?.querySelector('strong')).toHaveTextContent('Body')
+    expect(note?.querySelector('em')).toHaveTextContent('more')
+    expect(note).not.toHaveTextContent('[!NOTE]')
+  })
+
+  it('renders one warning inside a disclosure and retains its surrounding text', () => {
+    const { container } = renderPreview(
+      ':::collapsible 详情\n之前\n:::warning 风险\n**注意**\n:::\n之后\n:::',
+    )
+    const details = container.querySelector('details')
+    expect(details?.querySelector('summary')).toHaveTextContent('详情')
+    expect(
+      details?.querySelector('aside.markdown-shoutout--warning strong'),
+    ).toHaveTextContent('注意')
+    expect(details).toHaveTextContent('之前')
+    expect(details).toHaveTextContent('之后')
+    expect(details).not.toHaveTextContent(':::')
+  })
+
   it('numbers nested ordered items using their parent and explicit starts', () => {
     const { container } = renderPreview(
       '4. Parent\n\n   7. Child\n      1. Grandchild\n   8. Next child\n\n5. Next\n\n- Bullet\n\n  3. Independent',

@@ -10,7 +10,7 @@ import { visualSchema } from './model'
 import {
   actions,
   isVisualActionAvailable,
-  retainOrderedListOrigin,
+  retainListOrigin,
   type VisualAction,
 } from './visualCommands'
 
@@ -154,7 +154,7 @@ export function prepareVisualLineAction(
     $target.node(-1).childCount === 1
   const direct = fromQuote ? null : applyBlockFormat(selected, action)
   if (direct) {
-    retainOrderedListOrigin($target.parent, direct.selection.$from.parent)
+    retainListOrigin($target.parent, direct.selection.$from.parent)
     return direct
   }
 
@@ -173,15 +173,12 @@ export function prepareVisualLineAction(
   const reset = applyBlockFormat(selected, 'paragraph')
   if (!reset) return null
   const body = selected.apply(reset)
-  retainOrderedListOrigin($target.parent, body.selection.$from.parent)
+  retainListOrigin($target.parent, body.selection.$from.parent)
   const changed = applyBlockFormat(body, action)
   if (!changed) return null
 
   for (const step of changed.steps) reset.step(step)
   reset.setSelection(Selection.fromJSON(reset.doc, changed.selection.toJSON()))
-  retainOrderedListOrigin(
-    body.selection.$from.parent,
-    reset.selection.$from.parent,
-  )
+  retainListOrigin(body.selection.$from.parent, reset.selection.$from.parent)
   return reset.scrollIntoView()
 }

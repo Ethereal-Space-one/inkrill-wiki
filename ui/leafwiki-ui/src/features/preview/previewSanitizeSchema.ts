@@ -21,6 +21,7 @@ export const previewSanitizeSchema = {
     'audio',
     'video',
     'mark',
+    'u',
     'colgroup',
     'col',
     'figure',

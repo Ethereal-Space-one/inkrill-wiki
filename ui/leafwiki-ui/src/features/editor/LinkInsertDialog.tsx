@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 
 export type LinkInsertDialogProps = {
   selectedText: string
+  selectedHref?: string
   onInsertLink: (text: string, href: string) => void
   onCloseFocus?: () => void
 }
@@ -29,6 +30,7 @@ const MAX_SUGGESTIONS = 8
 
 export function LinkInsertDialog({
   selectedText,
+  selectedHref = '',
   onInsertLink,
   onCloseFocus,
 }: LinkInsertDialogProps) {
@@ -40,7 +42,7 @@ export function LinkInsertDialog({
   const flatPages = useTreeStore((s) => s.flatPages)
 
   const [text, setText] = useState(selectedText)
-  const [url, setUrl] = useState('')
+  const [url, setUrl] = useState(selectedHref)
   const [urlFocused, setUrlFocused] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(0)
   const [urlError, setUrlError] = useState(false)
@@ -52,11 +54,11 @@ export function LinkInsertDialog({
     if (!open) return
     deferStateUpdate(() => {
       setText(selectedText)
-      setUrl('')
+      setUrl(selectedHref)
       setHighlightedIndex(0)
       setUrlError(false)
     })
-  }, [open, selectedText])
+  }, [open, selectedText, selectedHref])
 
   const query = url.startsWith('/') ? url.slice(1) : url
   // flatPages is built from the signed-in user's server-scoped tree.

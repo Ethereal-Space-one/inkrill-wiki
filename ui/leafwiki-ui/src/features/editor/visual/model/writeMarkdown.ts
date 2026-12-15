@@ -39,6 +39,7 @@ export class VisualMarkdownError extends Error {
 const options: NonNullable<Parameters<typeof toMarkdown>[1]> = {
   bullet: '-' as const,
   fences: true,
+  rule: '-',
   extensions: [
     gfmToMarkdown({ stringLength: (cell) => Math.max(3, cell.length) }),
   ],
@@ -61,6 +62,12 @@ const options: NonNullable<Parameters<typeof toMarkdown>[1]> = {
     text: (...args: Parameters<typeof defaultHandlers.text>) =>
       defaultHandlers
         .text(...args)
+        // Markdown escapes opening brackets in normal text. Restore only
+        // complete Wiki links, leaving partial input and cell pipes escaped.
+        .replace(
+          /\\\[\\\[(?!\s)([^\][#|\n]+(?:\|[^\]\n]+)?)\]\]/g,
+          (_, body: string) => '[[' + body.replace(/\\_/g, '_') + ']]',
+        )
         // Bare autolinks are plain text in the visual model, and remain
         // autolinks in Markdown renderers that only recognize raw URLs.
         .replace(/(https?)\\:(?=\/\/)/gi, '$1:')
@@ -183,7 +190,7 @@ function writeTable(table: Node, widths: number[]): Table {
         throw new VisualMarkdownError('unrepresentable')
       return {
         type: 'tableCell' as const,
-        children: writeInline(cell.child(0)),
+        children: writeInline(cell.child(0), true),
       }
     })
     return { type: 'tableRow' as const, children }
@@ -191,10 +198,10 @@ function writeTable(table: Node, widths: number[]): Table {
   return { type: 'table', align, children }
 }
 
-function writeInline(parent: Node): PhrasingContent[] {
+function writeInline(parent: Node, inCell = false): PhrasingContent[] {
   const root: PhrasingContent[] = []
   const wrappers: { mark: Mark; syntax: MarkedContent }[] = []
-  const inline = persistedInline(parent)
+  const inline = inCell ? parent.children : persistedInline(parent)
   for (const [index, node] of inline.entries()) {
     const applied = inlineMarks(
       inline,
@@ -233,7 +240,9 @@ function writeInline(parent: Node): PhrasingContent[] {
         children.push({ type: 'image', url: src, alt, title, data })
       }
     } else if (node.type.name === 'hard_break') {
-      children.push({ type: 'break' })
+      children.push(
+        inCell ? { type: 'html', value: '<br>' } : { type: 'break' },
+      )
     } else {
       throw new VisualMarkdownError('unrepresentable')
     }
