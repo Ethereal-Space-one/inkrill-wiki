@@ -241,6 +241,34 @@ describe('htmlToMarkdown', () => {
       expect(list.textContent).toBe('完成待办')
     })
 
+    it('merges equivalent adjacent and nested Word or web emphasis runs', () => {
+      const md = htmlToMarkdown(
+        '<p>申请<b>报</b><strong>销，</strong>后续</p>' +
+          '<p>询问<strong>联络<b>方式</b></strong>后继续</p>' +
+          '<p><i>甲</i><em>乙</em>和<s>丙</s><del>丁</del><strike>戊</strike></p>' +
+          '<p><b>旧</b><span style="font-weight:700">版</span>合同</p>',
+      )
+      const { doc } = readVisualDraft(md)
+      expect(doc.textContent).toBe(
+        '申请报销，后续询问联络方式后继续甲乙和丙丁戊旧版合同',
+      )
+      expect(doc.child(0).child(1).marks[0].type.name).toBe('strong')
+      expect(doc.child(1).child(1).text).toBe('联络方式')
+      expect(doc.child(2).child(0).marks[0].type.name).toBe('em')
+      expect(doc.child(2).child(2).marks[0].type.name).toBe('strike')
+      expect(doc.child(3).child(0).text).toBe('旧版')
+    })
+
+    it('keeps adjacent bold and italic text across Chinese punctuation', () => {
+      const md = htmlToMarkdown(
+        '<p>申请<strong>报销，</strong><i>后续</i>清单</p>',
+      )
+      const paragraph = readVisualDraft(md).doc.child(0)
+      expect(paragraph.textContent).toBe('申请报销，后续清单')
+      expect(paragraph.child(1).marks[0].type.name).toBe('strong')
+      expect(paragraph.child(2).marks[0].type.name).toBe('em')
+    })
+
     it('reads the start number in a Word supportLists conditional comment', () => {
       const md = htmlToMarkdown(
         '<p style="mso-list:l1 level1 lfo1"><!--[if !supportLists]><span style="mso-list:Ignore">7.<span>&nbsp;</span></span><![endif]-->资料</p><p style="mso-list:l1 level1 lfo1"><!--[if !supportLists]><span style="mso-list:Ignore">8.</span><![endif]-->复核</p>',
@@ -265,6 +293,33 @@ describe('htmlToMarkdown', () => {
   })
 
   describe('tables', () => {
+    it('preserves explicit cell breaks and CSS column alignment in mixed HTML', () => {
+      const md = htmlToMarkdown(
+        '<p>前文</p><table><tr><td>单号</td><td style="text-align:right">金额</td></tr>' +
+          '<tr><td>甲|乙<br style="mso-data-placement:same-cell"><b>二行</b></td><td>18</td></tr></table><p>尾文</p>',
+      )
+      const { doc } = readVisualDraft(md)
+      expect(doc.child(0).textContent).toBe('前文')
+      expect(doc.child(2).textContent).toBe('尾文')
+      const row = doc.child(1).child(1)
+      expect(row.child(0).textContent).toBe('甲|乙二行')
+      expect(row.child(0).child(0).child(1).type.name).toBe('hard_break')
+      expect(row.child(0).child(0).child(2).marks[0].type.name).toBe('strong')
+      expect(row.child(1).attrs.align).toBe('right')
+    })
+
+    it('closes and resumes inline cell formatting around hard breaks', () => {
+      const md = htmlToMarkdown(
+        '<p>前段</p><table><tr><td>步骤</td><td>说明</td></tr>' +
+          '<tr><td><b>复核<br>签字<br>归档</b></td><td><a href="/docs">甲<br>乙</a></td></tr></table>',
+      )
+      expect(md).toContain('**复核**<br>**签字**<br>**归档**')
+      expect(md).toContain('[甲](/docs)<br>[乙](/docs)')
+      const row = readVisualDraft(md).doc.child(1).child(1)
+      expect(row.child(0).child(0).child(4).marks[0].type.name).toBe('strong')
+      expect(row.child(1).child(0).child(2).marks[0].attrs.href).toBe('/docs')
+    })
+
     it('converts simple table', () => {
       const html = `
         <table>

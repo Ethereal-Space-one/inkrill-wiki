@@ -107,6 +107,76 @@ describe('visual table clipboard', () => {
     expect(onTablePasteError).not.toHaveBeenCalled()
   })
 
+  it('round trips HTML-only highlighted table cells copied between documents', () => {
+    const source = editor(
+      '| 重点 | 状态 |\n| --- | --- |\n| =r=待核== | ==完成== |',
+    )
+    source.view.dispatch(
+      source.view.state.tr.setSelection(
+        CellSelection.create(
+          source.view.state.doc,
+          cellPosition(source.view, 1, 0),
+          cellPosition(source.view, 1, 1),
+        ),
+      ),
+    )
+    const { view, onChange } = editor(sourceTable)
+    placeCursor(view, 1, 0)
+    paste(view, { 'text/html': copy(source.view)['text/html'] })
+    const md = onChange.mock.lastCall![0]
+    expect(md).toContain('| =r=待核== | ==完成== | c |')
+    expect(
+      readVisualDraft(md).doc.firstChild?.eq(view.state.doc.firstChild!),
+    ).toBe(true)
+  })
+
+  it('keeps spreadsheet styling on the cell, paragraph and inline text', () => {
+    const { view, onChange } = editor('')
+    paste(view, {
+      'text/html':
+        '<table><tr><td style="font-weight:700"><p style="font-style:italic">编号</p></td><td><span style="text-decoration-line:line-through">撤销</span></td></tr></table>',
+    })
+    const row = view.state.doc.firstChild!.child(0)
+    expect(
+      row
+        .child(0)
+        .child(0)
+        .child(0)
+        .marks.map((m) => m.type.name),
+    ).toEqual(['em', 'strong'])
+    expect(row.child(1).child(0).child(0).marks[0].type.name).toBe('strike')
+    expect(
+      readVisualDraft(onChange.mock.lastCall![0]).doc.firstChild?.eq(
+        view.state.doc.firstChild!,
+      ),
+    ).toBe(true)
+  })
+
+  it.each(['normal', '400'])(
+    'respects explicit %s weight and normal style within a formatted cell',
+    (weight) => {
+      const { view, onChange } = editor('')
+      paste(view, {
+        'text/html':
+          '<table><tr><td style="font-weight:700;font-style:italic">' +
+          '甲<span style="font-weight:' +
+          weight +
+          ';font-style:normal">乙</span>丙' +
+          '</td></tr></table>',
+      })
+      const paragraph = view.state.doc.firstChild!.child(0).child(0).child(0)
+      expect(paragraph.textContent).toBe('甲乙丙')
+      expect(
+        paragraph.children.map((run) => run.marks.map((m) => m.type.name)),
+      ).toEqual([['em', 'strong'], [], ['em', 'strong']])
+      expect(
+        readVisualDraft(onChange.mock.lastCall![0]).doc.firstChild?.eq(
+          view.state.doc.firstChild!,
+        ),
+      ).toBe(true)
+    },
+  )
+
   it('overwrites only the TSV rectangle and retains destination headers and alignment', () => {
     const { view, onChange, onTablePasteError } = editor(sourceTable)
     const original = view.state.doc

@@ -13,6 +13,7 @@ import {
 } from 'prosemirror-tables'
 import { normalizeClipboardTextColor } from '../htmlToMarkdown'
 import { visualSchema } from './model'
+import { clipboardHighlightCode } from './model/highlightMarkers'
 
 export type VisualTablePasteError =
   | 'mergedCells'
@@ -49,13 +50,29 @@ const cellParser = new ProseMirrorDOMParser(visualSchema, [
     }),
   },
   { tag: 'strike', mark: 'strike' },
-  { tag: 'mark', mark: 'highlight' },
+  {
+    tag: 'mark',
+    mark: 'highlight',
+    getAttrs: (element) => ({
+      code: clipboardHighlightCode(element.classList),
+    }),
+  },
   {
     style: 'font-weight',
     mark: 'strong',
     getAttrs: (value) => /^(?:bold(?:er)?|[6-9]00)$/i.test(value) && null,
   },
+  {
+    style: 'font-weight',
+    clearMark: (mark) => mark.type === visualSchema.marks.strong,
+    getAttrs: (value) => /^(?:normal|[1-5]00)$/i.test(value) && null,
+  },
   { style: 'font-style=italic', mark: 'em' },
+  {
+    style: 'font-style=normal',
+    clearMark: (mark) => mark.type === visualSchema.marks.em,
+  },
+  { style: 'text-decoration-line=line-through', mark: 'strike' },
   {
     style: 'text-decoration',
     mark: 'strike',
@@ -130,6 +147,36 @@ function contentRoot(cell: HTMLTableCellElement): HTMLElement {
       return root
     root = child
   }
+}
+
+// ProseMirror parses the children of the supplied root. Spreadsheet cells
+// and their paragraph wrappers may carry the inline styles themselves.
+function inlineCellRoot(cell: HTMLTableCellElement, root: HTMLElement) {
+  let span: HTMLSpanElement | undefined
+  for (
+    let block: HTMLElement | null = root;
+    block;
+    block = block.parentElement
+  ) {
+    for (const key of [
+      'font-weight',
+      'font-style',
+      'text-decoration',
+      'text-decoration-line',
+      'color',
+    ]) {
+      const value = block.style.getPropertyValue(key)
+      if (!value) continue
+      span ??= cell.ownerDocument.createElement('span')
+      if (!span.style.getPropertyValue(key)) span.style.setProperty(key, value)
+    }
+    if (block === cell) break
+  }
+  if (span) {
+    while (root.firstChild) span.append(root.firstChild)
+    root.append(span)
+  }
+  return root
 }
 
 function cellValue(cell: HTMLTableCellElement) {
@@ -231,7 +278,7 @@ export function readHTMLTableClipboard(
       )
         return { error: 'multilineCell', values: valuesFromHTML(rows) }
 
-      const paragraph = cellParser.parse(root, {
+      const paragraph = cellParser.parse(inlineCellRoot(cell, root), {
         topNode: nodes.paragraph.create(),
         preserveWhitespace: 'full',
       })

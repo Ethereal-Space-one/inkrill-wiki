@@ -47,6 +47,13 @@ function createConverter(): TurndownService {
 
   td.remove(['style', 'script'])
 
+  // A run of three stars between adjacent bold and italic text can be
+  // ambiguous, particularly when the first run ends with punctuation.
+  td.addRule('adjacentEmphasis', {
+    filter: (node) => node.matches('em,i') && besideBold(node),
+    replacement: (content) => (content.trim() ? '_' + content + '_' : ''),
+  })
+
   td.addRule('highlight', {
     filter: 'mark',
     replacement(content, node) {
@@ -162,12 +169,21 @@ function createConverter(): TurndownService {
           center: ':-:',
         }
         for (const cell of Array.from(tr.cells)) {
-          const align = (cell.getAttribute('align') || '').toLowerCase()
+          const align = (
+            cell.getAttribute('align') || cell.style.textAlign
+          ).toLowerCase()
           borderCells += tableCell(alignMap[align] || '---', cell)
         }
       }
       return `\n${content}${borderCells ? `\n${borderCells}` : ''}`
     },
+  })
+
+  // A mixed clipboard (paragraphs plus a table) bypasses the dedicated
+  // spreadsheet parser. Keep explicit line breaks inside the same GFM row.
+  td.addRule('cellBreak', {
+    filter: (node) => node.nodeName === 'BR' && !!node.closest('td,th'),
+    replacement: () => '<br>',
   })
 
   td.addRule('tableCell', {
@@ -269,6 +285,12 @@ function normalizeWordLists(body: HTMLElement) {
   }
 }
 
+function besideBold(node: Element) {
+  return [node.previousSibling, node.nextSibling].some(
+    (neighbor) => neighbor?.nodeName === 'B' || neighbor?.nodeName === 'STRONG',
+  )
+}
+
 // Browsers and Word can encode emphasis entirely as CSS. Materialize only
 // the supported styles in the detached document, before Turndown runs.
 function normalizeClipboardFormatting(body: HTMLElement) {
@@ -298,15 +320,54 @@ function normalizeClipboardFormatting(body: HTMLElement) {
     span.remove()
   }
 
+  // The table reader accepts a bare <br> between runs, never one nested
+  // inside a link or a mark. Split from the end so only the next line moves.
+  for (const br of Array.from(
+    body.querySelectorAll('td br, th br'),
+  ).reverse()) {
+    while (
+      br.parentElement?.matches('a,b,strong,i,em,s,del,strike,span,font,mark')
+    ) {
+      const before = br.parentElement
+      const after = before.cloneNode(false)
+      while (br.nextSibling) after.appendChild(br.nextSibling)
+      before.after(br)
+      if (after.firstChild) br.after(after)
+      if (!before.firstChild) before.remove()
+    }
+  }
+
+  // Word and web fragments can mix equivalent tags, even in the same
+  // word. Remove redundant nesting and join adjacent runs before emitting
+  // delimiters, so "one" and "two" do not become **one****two**.
+  for (const tags of ['strong,b', 'em,i', 's,del,strike']) {
+    for (const el of body.querySelectorAll(tags)) {
+      if (!el.parentNode || el.closest('code, pre')) continue
+      if (el.parentElement?.closest(tags)) {
+        while (el.firstChild) el.before(el.firstChild)
+        el.remove()
+        continue
+      }
+      while (
+        el.nextSibling instanceof Element &&
+        el.nextSibling.matches(tags)
+      ) {
+        const next = el.nextSibling
+        while (next.firstChild) el.append(next.firstChild)
+        next.remove()
+      }
+    }
+  }
+
   // Emphasis wrapping punctuation between two words is not recognized by
   // CommonMark. Escape the adjacent character, leaving the rendered text intact.
   for (const el of body.querySelectorAll('strong,b,em,i,s,del,strike')) {
-    if (!el.parentNode || el.closest('code, pre')) continue
-    // Two bold runs otherwise produce **one****two** with literal stars.
-    while (el.nextSibling?.nodeName === el.nodeName) {
-      const next = el.nextSibling
-      while (next.firstChild) el.append(next.firstChild)
-      next.remove()
+    if (el.closest('code, pre')) continue
+    // An underscore cannot open or close inside a word.
+    if (el.matches('em,i') && besideBold(el)) {
+      escapeNeighbor(el.previousSibling, true)
+      escapeNeighbor(el.nextSibling, false)
+      continue
     }
     const value = el.textContent ?? ''
     if (/^[\p{P}\p{S}]/u.test(value)) escapeNeighbor(el.previousSibling, true)
