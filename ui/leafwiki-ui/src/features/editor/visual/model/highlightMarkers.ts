@@ -23,6 +23,15 @@ const dictionary = Object.fromEntries(
 const markerCodes = new Map(
   Object.entries(dictionary).map(([code, color]) => [color, code]),
 )
+export function clipboardHighlightCode(classes: DOMTokenList): string {
+  for (const cls of classes) {
+    if (!cls.startsWith('flexible-marker-')) continue
+    const code = markerCodes.get(cls.slice('flexible-marker-'.length))
+    if (code) return code
+  }
+  return ''
+}
+
 const parser = unified().use(remarkFlexibleMarkers, {
   dictionary,
   markerProperties: (color) => ({

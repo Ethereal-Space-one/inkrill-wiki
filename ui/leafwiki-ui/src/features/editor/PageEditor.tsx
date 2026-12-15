@@ -386,6 +386,9 @@ export default function PageEditor() {
               visit={initialPage}
               userId={userId}
               onRestore={() => {
+                // Restoring replaces the active editor. Inactive modes must
+                // also forget the document they were editing before recovery.
+                documentHistory.reset()
                 setHistoryRevision((revision) => revision + 1)
                 if (usePageEditorStore.getState().review === 'conflict')
                   setComparing(true)

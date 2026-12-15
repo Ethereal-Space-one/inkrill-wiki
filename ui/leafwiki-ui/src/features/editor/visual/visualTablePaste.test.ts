@@ -43,6 +43,19 @@ function paste(view: EditorView, formats: Partial<Record<string, string>>) {
   })
 }
 
+function copy(view: EditorView) {
+  const formats: Record<string, string> = {}
+  fireEvent.copy(view.dom, {
+    clipboardData: {
+      clearData: () => {},
+      setData: (type: string, value: string) => {
+        formats[type] = value
+      },
+    },
+  })
+  return formats
+}
+
 function cellPosition(view: EditorView, row: number, column: number) {
   const table = view.state.doc.firstChild!
   return 1 + TableMap.get(table).positionAt(row, column, table)
@@ -163,6 +176,56 @@ describe('visual table clipboard', () => {
   })
 
   it.each([
+    [
+      'text/html',
+      '<table><tr><td>001</td><td>first<br style="mso-data-placement:same-cell">second</td></tr><tr><td></td><td>x|y</td></tr></table>',
+    ],
+    ['text/plain', '001\t"first\r\nsecond"\r\n\tx|y\r\n'],
+    ['text/tab-separated-values', '001\t"first\nsecond"\n\tx|y\n'],
+  ])('retains a multiline %s field as one editable cell', (format, text) => {
+    const { view, onChange, onTablePasteError } = editor('')
+    paste(view, { [format]: text })
+    expect(onTablePasteError).not.toHaveBeenCalled()
+    expect(values(view)).toEqual([
+      ['001', 'firstsecond'],
+      ['', 'x|y'],
+    ])
+    const markdown = onChange.mock.lastCall?.[0]
+    expect(markdown).toContain('first<br>second')
+    expect(markdown).toContain('x\\|y')
+    expect(
+      readVisualDraft(markdown!).doc.firstChild?.eq(view.state.doc.firstChild!),
+    ).toBe(true)
+  })
+
+  it('keeps formatted text on either side of a break', () => {
+    const { view, onChange, onTablePasteError } = editor('')
+    paste(view, {
+      'text/html': '<table><tr><td><b>first<br>second</b></td></tr></table>',
+    })
+    expect(onTablePasteError).not.toHaveBeenCalled()
+    const markdown = onChange.mock.lastCall?.[0]
+    expect(markdown).toContain('**first**<br>**second**')
+    expect(
+      readVisualDraft(markdown!).doc.firstChild?.eq(view.state.doc.firstChild!),
+    ).toBe(true)
+  })
+
+  it('keeps blank lines, literal markup, quotes and a leading or trailing break inside TSV fields', () => {
+    const { view, onChange, onTablePasteError } = editor('')
+    paste(view, {
+      'text/tab-separated-values': '"\nfirst\n\nsecond\n"\t"a ""quote""\n<b>"',
+    })
+    expect(onTablePasteError).not.toHaveBeenCalled()
+    const markdown = onChange.mock.lastCall?.[0]
+    expect(markdown).toContain('<br>first<br><br>second<br>')
+    expect(markdown).toContain('a "quote"<br>\\<b>')
+    expect(
+      readVisualDraft(markdown!).doc.firstChild?.eq(view.state.doc.firstChild!),
+    ).toBe(true)
+  })
+
+  it.each([
     {
       name: 'merged cells',
       formats: {
@@ -176,7 +239,7 @@ describe('visual table clipboard', () => {
       ],
     },
     {
-      name: 'HTML multiline cells',
+      name: 'HTML block elements',
       formats: {
         'text/html':
           '<table><tr><td>001</td><td><p>first</p><p>second</p></td></tr><tr><td></td><td>x|y</td></tr></table>',
@@ -188,8 +251,8 @@ describe('visual table clipboard', () => {
       ],
     },
     {
-      name: 'TSV quoted multiline cells',
-      formats: { 'text/plain': '001\t"first\nsecond"\r\n\tx|y\r\n' },
+      name: 'TSV fields containing literal tabs',
+      formats: { 'text/plain': '001\t"first\tsecond"\r\n\tx|y\r\n' },
       error: 'multilineCell',
       expected: [
         ['001', 'first second'],
@@ -249,6 +312,33 @@ describe('visual table clipboard', () => {
     )
   })
 
+  it('copies a whole table as quoted TSV for plain-text round trips', () => {
+    const { view } = editor(
+      '| ID | 内容 |\n| --- | --- |\n| 001 | **甲**<br>乙 |\n| | 交接"单" |',
+    )
+    view.dispatch(
+      view.state.tr.setSelection(
+        CellSelection.create(
+          view.state.doc,
+          cellPosition(view, 0, 0),
+          cellPosition(view, 2, 1),
+        ),
+      ),
+    )
+    const formats = copy(view)
+    const text = 'ID\t内容\n001\t"甲\n乙"\n\t"交接""单"""'
+    expect(formats['text/plain']).toBe(text)
+    expect(formats['text/tab-separated-values']).toBe(text)
+    const target = editor('')
+    paste(target.view, { 'text/plain': formats['text/plain'] })
+    expect(values(target.view)).toEqual([
+      ['ID', '内容'],
+      ['001', '甲乙'],
+      ['', '交接"单"'],
+    ])
+    expect(target.onChange.mock.lastCall?.[0]).toContain('甲<br>乙')
+  })
+
   it('copies a partial Wiki rectangle with its cell markup and links', () => {
     const source = editor(
       '| Heading | Other |\n| :--- | ---: |\n| =r=Red== | [Attachment](/assets/p1/file.docx) |\n| | **Bold** |',
@@ -262,15 +352,8 @@ describe('visual table clipboard', () => {
         ),
       ),
     )
-    const formats: Record<string, string> = {}
-    fireEvent.copy(source.view.dom, {
-      clipboardData: {
-        clearData: () => {},
-        setData: (type: string, value: string) => {
-          formats[type] = value
-        },
-      },
-    })
+    const formats = copy(source.view)
+    expect(formats['text/plain']).toBe('Red\tAttachment\n\tBold')
     expect(formats['application/x-leafwiki-markdown']).toContain('=r=Red==')
     const target = editor(sourceTable)
     placeCursor(target.view, 0, 0)

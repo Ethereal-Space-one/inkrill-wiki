@@ -94,6 +94,46 @@ test.describe('Visual editor persistence regression', () => {
     await setAutoSave(page, false);
   });
 
+  test('restoring a local draft drops redo from an unrelated cross-mode edit', async ({ page }) => {
+    const base = '## 采购复盘\n\n- [x] 已验货\n\n正文';
+    const { slug } = await openFixture(page, base);
+    await source(page);
+    const end = page.locator('.cm-content .cm-line').last();
+    await placeCaret(end);
+    await page.keyboard.insertText('，本地补记');
+    await expect(page.getByTestId('save-page-button')).toBeEnabled();
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.reload();
+
+    const restore = page.getByTestId('restore-local-draft');
+    await expect(restore).toBeVisible();
+    await placeCaret(end);
+    await page.keyboard.insertText('，临时试写');
+    await page.getByRole('tab', { name: visualName }).click();
+    const editor = page.locator(visualEditor);
+    await expect(editor).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(restore).toBeVisible();
+    const redo = page.getByRole('button', { name: /^(Redo|重做)$/ });
+    await expect(redo).toBeEnabled();
+
+    await restore.click();
+    const body = editor.locator(':scope > p').last();
+    await expect(body).toHaveText('正文，本地补记');
+    await expect(redo).toBeDisabled();
+    await placeCaret(body);
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(body).toHaveText('正文，本地补记');
+    await page.keyboard.insertText('，继续修改');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(body).toHaveText('正文，本地补记');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await save(page, slug, base + '，本地补记，继续修改');
+    await page.reload();
+    expect(await source(page)).toBe(base + '，本地补记，继续修改');
+    await expect(restore).toHaveCount(0);
+  });
+
   test('E05 visual image upload inserts a readable image that survives saving and reopening', async ({
     page,
   }) => {

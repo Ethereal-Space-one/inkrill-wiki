@@ -1,6 +1,6 @@
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { readVisualDraft, writeVisualDraft, visualSchema } from './model'
-import { preserveInlineInput } from './visualInlineInput'
+import { finishInlineInput, preserveInlineInput } from './visualInlineInput'
 
 function edit(
   markdown: string,
@@ -81,5 +81,32 @@ describe('inline replacement', () => {
       .setMeta('uiEvent', 'paste')
     preserveInlineInput(state, tr)
     expect(writeVisualDraft(draft, tr.doc)).toBe('前[新文](/new)后')
+  })
+})
+
+describe('composed input', () => {
+  it('restores a reference when a native text replacement unwraps the entire link', () => {
+    const draft = readVisualDraft('前[旧稿][doc]后\n\n[doc]: /manual "标题"')
+    const selection = TextSelection.create(draft.doc, 3, 4)
+    const start = EditorState.create({ doc: draft.doc, selection })
+    const tr = start.tr
+      .insertText('文')
+      .removeMark(2, 4, visualSchema.marks.link)
+    const next = finishInlineInput(start, start.apply(tr))
+    expect(writeVisualDraft(draft, next.doc)).toBe(
+      '前[旧文][doc]后\n\n[doc]: /manual "标题"',
+    )
+  })
+
+  it('does not replay the old selection over an independent change', () => {
+    const { doc } = readVisualDraft('前[旧稿](/manual)后')
+    const start = EditorState.create({
+      doc,
+      selection: TextSelection.create(doc, 2, 4),
+    })
+    const tr = start.tr.insertText('文').insertText('另', 1, 2)
+    const current = start.apply(tr)
+    expect(finishInlineInput(start, current)).toBe(current)
+    expect(finishInlineInput(start, start)).toBe(start)
   })
 })

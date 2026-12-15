@@ -193,6 +193,62 @@ describe('htmlToMarkdown', () => {
     })
   })
 
+  describe('formatted clipboard fragments', () => {
+    it('keeps emphasis next to Chinese punctuation and surrounding characters', () => {
+      const md = htmlToMarkdown(
+        '<p>申请<strong>报销，</strong>后继续</p><p>再次<em>（提交）</em>完成</p><p>已<s>撤销。</s>终止</p>',
+      )
+      const { doc } = readVisualDraft(md)
+      expect(doc.textContent).toBe(
+        '申请报销，后继续再次（提交）完成已撤销。终止',
+      )
+      expect(doc.child(0).child(1).marks[0].type.name).toBe('strong')
+      expect(doc.child(1).child(1).marks[0].type.name).toBe('em')
+      expect(doc.child(2).child(1).marks[0].type.name).toBe('strike')
+    })
+
+    it('preserves supported Word span styling and ignores unrelated CSS', () => {
+      const md = htmlToMarkdown(
+        '<p><span style="font-weight:700;color:#123456;position:fixed">甲</span>与<span style="font-style:italic">乙</span>及<span style="text-decoration:line-through">丙</span></p>',
+      )
+      expect(md).toBe(
+        '<span style="color: #123456">**甲**</span>与*乙*及~~丙~~',
+      )
+      expect(readVisualDraft(md).doc.textContent).toBe('甲与乙及丙')
+    })
+
+    it('merges adjacent bold spans without leaking delimiters into text', () => {
+      const md = htmlToMarkdown(
+        '<b style="font-weight:normal"><p>说明<span style="font-weight:700">费用</span><span style="font-weight:bold">情况，</span><span>提交</span></p></b>',
+      )
+      const { doc } = readVisualDraft(md)
+      expect(doc.textContent).toBe('说明费用情况，提交')
+      const bold = doc.child(0).child(1)
+      expect(bold.text).toBe('费用情况，')
+      expect(bold.marks[0].type.name).toBe('strong')
+    })
+
+    it('keeps HTML-only copies of colored marks and checked tasks editable', () => {
+      const md = htmlToMarkdown(
+        '<p><mark>默认</mark>和<mark class="flexible-marker flexible-marker-red">红色</mark></p><ul><li><input type="checkbox" checked disabled><div><p>完成</p></div></li><li><input type="checkbox" disabled><div><p>待办</p></div></li></ul>',
+      )
+      expect(md).toContain('==默认==和=r=红色==')
+      const list = readVisualDraft(md).doc.child(1)
+      expect(list.children.map((item) => item.attrs.checked)).toEqual([
+        true,
+        false,
+      ])
+      expect(list.textContent).toBe('完成待办')
+    })
+
+    it('reads the start number in a Word supportLists conditional comment', () => {
+      const md = htmlToMarkdown(
+        '<p style="mso-list:l1 level1 lfo1"><!--[if !supportLists]><span style="mso-list:Ignore">7.<span>&nbsp;</span></span><![endif]-->资料</p><p style="mso-list:l1 level1 lfo1"><!--[if !supportLists]><span style="mso-list:Ignore">8.</span><![endif]-->复核</p>',
+      )
+      expect(md).toBe('7. 资料\n8. 复核')
+    })
+  })
+
   describe('blockquotes', () => {
     it('converts blockquote', () => {
       const html = '<blockquote><p>Quoted text</p></blockquote>'
@@ -375,7 +431,7 @@ describe('htmlToMarkdown', () => {
         </li></ol>
       </b>`
       // No "1. " prefix — list-style-type:none marks this as a structural wrapper, not a real list
-      expect(htmlToMarkdown(html)).toBe('My Heading')
+      expect(htmlToMarkdown(html)).toBe('**My Heading**')
     })
 
     it('converts h1 inside ol/li with list-style-type:none without list prefix', () => {

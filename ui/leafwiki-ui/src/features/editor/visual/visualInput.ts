@@ -15,6 +15,7 @@ import { readVisualDraft, visualSchema, writeVisualDraft } from './model'
 import {
   readHTMLTableClipboard,
   readTextTableClipboard,
+  serializeTableTSV,
   tableFromClipboardSlice,
   tablePasteTransaction,
   type VisualTableClipboard,
@@ -367,7 +368,10 @@ function copySelection(view: EditorView, event: ClipboardEvent): boolean {
   const { dom, text } = view.serializeForClipboard(slice)
   data.clearData()
   data.setData('text/html', dom.innerHTML)
-  data.setData('text/plain', text)
+  const tsv =
+    selection instanceof CellSelection ? serializeTableTSV(slice.content) : null
+  data.setData('text/plain', tsv ?? text)
+  if (tsv !== null) data.setData('text/tab-separated-values', tsv)
   event.preventDefault()
 
   try {

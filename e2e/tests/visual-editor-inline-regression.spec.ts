@@ -104,6 +104,43 @@ test.describe('Visual editor inline replacements', () => {
     expect(await source(page)).toBe('前=r=New== text后');
   });
 
+  for (const [original, selector, expected] of [
+    ['[**待办**](/guide "说明")', 'a strong', '[**改改**](/guide "说明")'],
+    ['=r=待办==', 'mark', '=r=改改=='],
+  ]) {
+    test('keeps two consecutive Chinese commits in ' + selector, async ({ page }) => {
+      const { editor } = await openFixture(page, '前' + original + '后');
+      const run = editor.locator(selector);
+      await selectEnd(run, '待办');
+      await typeChineseCharacter(page);
+      await expect(run).toHaveText('改');
+      await typeChineseCharacter(page);
+      await expect(run).toHaveText('改改');
+      await page.keyboard.press('ArrowRight');
+      await typeChineseCharacter(page);
+      expect(await source(page)).toBe('前' + expected + '后改');
+    });
+  }
+
+  test('editing part of a link with Chinese input retains its address and title', async ({
+    page,
+  }) => {
+    const { editor, slug } = await openFixture(page, '- [ ] 参见[操作步骤](/guide "说明")');
+    const link = editor.locator('li a');
+    await selectEnd(link, '步骤');
+    await typeChineseCharacter(page);
+    await expect(link).toHaveText('操作改');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(link).toHaveText('操作步骤');
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(link).toHaveText('操作改');
+    const save = page.getByTestId('save-page-button');
+    await save.click();
+    await expect(save).toBeDisabled();
+    await page.goto(toAppPath('/e/' + slug));
+    expect(await source(page)).toBe('- [ ] 参见[操作改](/guide "说明")');
+  });
+
   test('updates an angle email address and follows undo and redo', async ({ page }) => {
     const { editor } = await openFixture(page, '前<old@example.org>后');
     const link = editor.locator('a');

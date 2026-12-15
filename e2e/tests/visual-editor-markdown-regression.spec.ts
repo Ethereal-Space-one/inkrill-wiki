@@ -38,6 +38,78 @@ test.describe('Markdown editing fidelity', () => {
     );
   });
 
+  for (const mode of ['visual', 'markdown']) {
+    test(
+      mode + ' formatted paste preserves Word lists and emphasis through undo and save',
+      async ({ page }) => {
+        await page.setViewportSize({ width: 1660, height: 960 });
+        const seed = '前段\n\n占位\n\n尾段';
+        const { editor, slug } = await openFixture(page, seed);
+        const html =
+          '<p>申请<strong>报销，</strong>后继续</p>' +
+          '<p style="mso-list:l1 level1 lfo1"><!--[if !supportLists]><span style="mso-list:Ignore">3.</span><![endif]--><span style="font-weight:700">复核</span>金额</p>' +
+          '<p style="mso-list:l1 level2 lfo1"><span style="mso-list:Ignore">·</span><span style="font-style:italic">发票</span></p>' +
+          '<p><mark>签字</mark></p>';
+        const input = mode === 'visual' ? editor : page.locator('.cm-content');
+        if (mode === 'visual') {
+          await placeCaret(editor.locator('p').nth(1));
+          await page.keyboard.press('Shift+ArrowLeft');
+          await page.keyboard.press('Shift+ArrowLeft');
+          await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('占位');
+          await editor.evaluate(async (el, fragment) => {
+            // Wait for the editor to observe the browser's selectionchange.
+            await new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            );
+            const data = new DataTransfer();
+            data.setData('text/html', fragment);
+            el.dispatchEvent(
+              new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }),
+            );
+          }, html);
+        } else {
+          expect(await source(page)).toBe(seed);
+          await input.focus();
+          await page.keyboard.press('ControlOrMeta+a');
+          await page.keyboard.press('ArrowLeft');
+          for (let i = 0; i < seed.indexOf('占位'); i++) await page.keyboard.press('ArrowRight');
+          await page.keyboard.press('Shift+ArrowRight');
+          await page.keyboard.press('Shift+ArrowRight');
+          // Provide the HTML to the toolbar action without touching the host clipboard.
+          await page.evaluate((fragment) => {
+            const type = 'text/html';
+            Object.defineProperty(navigator, 'clipboard', {
+              configurable: true,
+              value: {
+                read: async () => [
+                  { types: [type], getType: async () => new Blob([fragment], { type }) },
+                ],
+              },
+            });
+          }, html);
+          await page.getByRole('button', { name: /^(Paste with formatting|带格式粘贴)/ }).click();
+        }
+        await expect(input).toContainText('复核');
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect(input).toContainText('占位');
+        await expect(input).not.toContainText('复核');
+        await page.keyboard.press('ControlOrMeta+Shift+z');
+        await expect(input).toContainText('复核');
+        const { article, content } = await saveAndRead(page, slug);
+        await expect(article.locator('p').first()).toHaveText('前段');
+        await expect(article.locator('p').nth(1)).toHaveText('申请报销，后继续');
+        await expect(article.locator('p strong').first()).toHaveText('报销，');
+        await expect(article.locator('ol[start="3"] strong')).toHaveText('复核');
+        await expect(article.locator('ol ul em')).toHaveText('发票');
+        await expect(article.locator('mark')).toHaveText('签字');
+        await expect(article.locator('p').last()).toHaveText('尾段');
+        expect(content).not.toContain('占');
+        await page.goto(toAppPath('/e/' + slug));
+        expect(await source(page)).toBe(content);
+      },
+    );
+  }
+
   test('editing soft and hard breaks in one paragraph retains both', async ({ page }) => {
     const { editor, slug } = await openFixture(page, 'Alpha\nBravo\\\nCharlie');
     await placeCaret(editor.locator('p'), 3);
@@ -56,6 +128,20 @@ test.describe('Markdown editing fidelity', () => {
     const { article, content } = await saveAndRead(page, slug);
     expect(content).toBe('甲改\n乙');
     await expect(article.locator('p br')).toHaveCount(0);
+  });
+
+  test('Shift+Enter before a soft newline allows Chinese text on the inserted line', async ({
+    page,
+  }) => {
+    const { editor, slug } = await openFixture(page, '甲\n乙');
+    await placeCaret(editor.locator('p'), 1);
+    await page.keyboard.press('Shift+Enter');
+    await typeChineseCharacter(page);
+    const { article, content } = await saveAndRead(page, slug);
+    expect(content).toBe('甲\\\n改\n乙');
+    await expect(article.locator('p br')).toHaveCount(1);
+    await page.goto(toAppPath('/e/' + slug));
+    expect(await source(page)).toBe(content);
   });
 
   test('typing, pasting, editing and reopening Wiki links preserves their targets', async ({

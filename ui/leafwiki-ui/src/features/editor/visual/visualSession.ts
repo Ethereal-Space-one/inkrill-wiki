@@ -26,7 +26,12 @@ import type {
   DocumentEditorProps,
 } from '../documentEditor'
 import { historyCursor, type HistoryDirection } from '../documentHistory'
-import { readVisualDraft, visualSchema, writeVisualDraft } from './model'
+import {
+  createVisualDraftWriter,
+  readVisualDraft,
+  visualSchema,
+  writeVisualDraft,
+} from './model'
 import {
   actions,
   backspaceListItem,
@@ -126,6 +131,7 @@ export function openVisualSession(
   options: SessionOptions,
 ) {
   const draft = readVisualDraft(initialValue)
+  const write = createVisualDraftWriter(draft)
   const tableResize = createVisualTableResizing()
   let markdown = initialValue
   let failed = false
@@ -170,7 +176,7 @@ export function openVisualSession(
     if (!previous.doc.eq(next.doc)) {
       let updated: string
       try {
-        updated = writeVisualDraft(draft, next.doc)
+        updated = write(next.doc)
       } catch {
         return reject(previous)
       }

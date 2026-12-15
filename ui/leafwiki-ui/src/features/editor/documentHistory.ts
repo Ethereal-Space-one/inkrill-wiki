@@ -57,6 +57,11 @@ export class DocumentHistory {
     return this.stacks[direction].some((cursor) => cursor.hasNext())
   }
 
+  reset() {
+    this.stacks.undo.length = 0
+    this.clearRedo()
+  }
+
   clearRedo() {
     this.stacks.redo.length = 0
   }

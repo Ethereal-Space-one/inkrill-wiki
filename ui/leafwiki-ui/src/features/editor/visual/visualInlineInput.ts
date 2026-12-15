@@ -134,14 +134,27 @@ export function preserveInlineInput(state: EditorState, tr: Transaction) {
   }
 }
 
-// Let the browser own its composing DOM. Reapply the final text as one edit
-// only if it accounts for the entire change, including the surrounding nodes.
-// This also keeps the restored marks in the same history entry as the text.
+// The browser can rebuild the whole anchor or highlight as plain text during
+// composition. Accept that discrepancy only inside the edited text block and
+// only for these two marks. Other content and formatting must still match.
+function withoutEdgeMarks(tr: Transaction, pos: number) {
+  const point = tr.doc.resolve(pos)
+  if (!point.parent.isTextblock) return tr.doc
+  return tr
+    .removeMark(point.start(), point.end(), marks.link)
+    .removeMark(point.start(), point.end(), marks.highlight).doc
+}
+
+// Let the browser own its composing DOM, then replay the final insertion as
+// one edit so undo restores both the text and its original formatting.
 export function finishInlineInput(previous: EditorState, current: EditorState) {
-  const { from, to, $from, $to } = previous.selection
+  const { from, to, $from, $to, empty } = previous.selection
+  const active = previous.storedMarks ?? $from.marks()
   if (
     !$from.sameParent($to) ||
-    (previous.selection.empty && !marks.link.isInSet($from.marks())) ||
+    (empty &&
+      !marks.link.isInSet(active) &&
+      !marks.highlight.isInSet(active)) ||
     !current.selection.empty ||
     previous.doc.eq(current.doc)
   )
@@ -153,10 +166,15 @@ export function finishInlineInput(previous: EditorState, current: EditorState) {
   )
     return current
   const slice = current.doc.slice(from, end)
-  if (slice.content.childCount !== 1 || !slice.content.firstChild?.isText)
-    return current
-  const tr = previous.tr.replaceSelection(slice)
-  if (!tr.doc.eq(current.doc)) return current
+  const text = slice.content.firstChild?.text
+  if (slice.content.childCount !== 1 || !text) return current
+  const tr = empty
+    ? previous.tr.insertText(text)
+    : previous.tr.replaceSelection(slice)
   preserveInlineInput(previous, tr)
-  return tr.doc.eq(current.doc) ? current : previous.apply(tr)
+  const next = previous.apply(tr)
+  if (next.doc.eq(current.doc)) return tr.storedMarks ? next : current
+  return withoutEdgeMarks(next.tr, from).eq(withoutEdgeMarks(current.tr, from))
+    ? next
+    : current
 }
