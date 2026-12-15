@@ -135,7 +135,7 @@ test('hiding every group keeps the history action available', async ({ page }) =
   await expect(
     page.getByRole('button', { name: /^(On this page|Highlights|Attached Media)$/ }),
   ).toHaveCount(0);
-  await expect(page.getByTestId('toc-dropdown-version-history')).toBeVisible();
+  await expect(page.getByTestId('toc-version-history')).toBeVisible();
 });
 
 test('with both groups hidden the panel and dropdown keep only the headings', async ({ page }) => {

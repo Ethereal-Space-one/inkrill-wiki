@@ -15,7 +15,7 @@ import { deferStateUpdate } from '@/lib/deferState'
 import { MIN_SEARCH_QUERY_LENGTH as MIN_QUERY_LENGTH } from '@/lib/scrollToSearchQuery'
 import { fetchTags, TagCount } from '@/lib/api/tags'
 import { useDebounce } from '@/lib/useDebounce'
-import { getShortcutDefinition } from '@/lib/shortcuts/shortcutCatalog'
+import { SIDEBAR_OPEN_HOTKEYS } from '@/lib/shortcuts/shortcutCatalog'
 import { useSidebarStore } from '@/stores/sidebar'
 import { X } from 'lucide-react'
 import {
@@ -41,14 +41,6 @@ type SearchProps = {
 
 const t = (key: string, opts?: Record<string, unknown>) =>
   i18next.t(key, { ...opts, ns: 'search' })
-
-// Sidebar panel switching must keep working while the search field is
-// focused, otherwise the shortcuts are only reachable from elsewhere on
-// the page (see HotKeyHandler's input/button focus guard).
-const SEARCH_INPUT_ALLOWED_HOTKEYS = [
-  getShortcutDefinition('sidebar.explorer.open').keyCombo,
-  getShortcutDefinition('sidebar.search.open').keyCombo,
-].join(' ')
 
 // Shorter queries are not sent: a single character would prefix-match
 // almost every page, while two already cover common wiki words (Pi, HR,
@@ -356,7 +348,7 @@ export default function Search({ active = false }: SearchProps) {
             value={inputQuery}
             maxLength={MAX_QUERY_LENGTH}
             data-testid="search-input"
-            data-allow-hotkeys={SEARCH_INPUT_ALLOWED_HOTKEYS}
+            data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
             onChange={(e) => {
               const nextQuery = e.target.value
               invalidatePendingRequests()

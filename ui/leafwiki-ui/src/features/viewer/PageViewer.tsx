@@ -98,7 +98,8 @@ export default function PageViewer() {
     visit: string
     pageId: string
   } | null>(null)
-  const historyOpener = useRef<HTMLElement | null>(null)
+  const subheaderHistoryRef = useRef<HTMLButtonElement>(null)
+  const panelHistoryRef = useRef<HTMLButtonElement>(null)
   const visit = getNavigationVisitKey(location)
   const historyPageId = page?.id
   const historyOpen =
@@ -108,17 +109,18 @@ export default function PageViewer() {
     historyPageId === historyVisit.pageId
   const openHistory = useCallback(() => {
     if (!historyPageId || loading) return
-    historyOpener.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null
     setHistoryVisit({ visit, pageId: historyPageId })
   }, [historyPageId, loading, visit])
   const closeHistory = useCallback(() => {
     setHistoryVisit(null)
-    const opener = historyOpener.current
     requestAnimationFrame(() => {
-      if (opener?.isConnected) opener.focus()
+      // The menu item unmounts, and the viewport can change while the drawer
+      // is open. Return to the currently visible trigger in either layout.
+      const trigger = [
+        subheaderHistoryRef.current,
+        panelHistoryRef.current,
+      ].find((button) => button?.getClientRects().length)
+      trigger?.focus({ preventScroll: true })
     })
   }, [])
   const onHistoryRestore = useCallback(
@@ -263,8 +265,8 @@ export default function PageViewer() {
       ),
     [headingsSection, highlightsSection, attachments, openDialog, pageDisplay],
   )
-  const showRightPane =
-    canOpenHistory || visiblePanelSections(panelSections).length > 0
+  // History alone belongs in the subheader, not an otherwise empty rail.
+  const showRightPane = visiblePanelSections(panelSections).length > 0
   const historyAction = canOpenHistory && !loading ? openHistory : undefined
 
   const toggleTocCollapsed = useTocPanelStore((state) => state.toggleCollapsed)
@@ -328,9 +330,15 @@ export default function PageViewer() {
                   />
                 )}
               </div>
-              {showRightPane && (
-                <div className="page-viewer__toc-button">
+              {(showRightPane || historyAction) && (
+                <div
+                  className={cn(
+                    'page-viewer__toc-button',
+                    showRightPane && 'xl:hidden',
+                  )}
+                >
                   <TocDropdownButton
+                    historyTriggerRef={subheaderHistoryRef}
                     sections={panelSections}
                     onOpenHistory={historyAction}
                     historyOpen={historyOpen}
@@ -347,6 +355,7 @@ export default function PageViewer() {
     showRightPane && page && !error && tocPaneRoot
       ? createPortal(
           <TocSidePanel
+            historyTriggerRef={panelHistoryRef}
             sections={panelSections}
             onOpenHistory={historyAction}
             historyOpen={historyOpen}
