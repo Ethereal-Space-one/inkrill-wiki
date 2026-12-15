@@ -46,6 +46,71 @@ test.describe('Mode selection', () => {
     await page.goto(toAppPath('/e/' + slug));
     expect(await source(page)).toBe(expected);
   });
+  test('round trips a strike across code, a paragraph boundary and a punctuated link', async ({
+    page,
+  }) => {
+    const initial = '验收`工单`完毕\n\n核对[通知，签收](/guide "原文")材料\n\n> 附注';
+    const { editor, slug } = await openFixture(page, initial);
+    await editor.evaluate((node) => {
+      node.focus();
+      getSelection()!.setBaseAndExtent(
+        node.querySelector('code')!.firstChild!,
+        0,
+        node.querySelector('a')!.firstChild!,
+        3,
+      );
+    });
+    const selected = () => page.evaluate(() => getSelection()?.toString().replaceAll('\n', ''));
+    await expect.poll(selected).toBe('工单完毕核对通知，');
+    const strike = page
+      .getByRole('toolbar')
+      .getByRole('button', { name: /^(Strikethrough|删除线)$/ });
+    await expect(strike).toHaveAttribute('aria-pressed', 'false');
+    await strike.click();
+    await expect(editor.locator('s')).toHaveText(['工单完毕', '核对', '通知，']);
+    await expect.poll(selected).toBe('工单完毕核对通知，');
+    const written = await source(page);
+    expect(written).toContain('~~`工单`完毕~~');
+    expect(written).toContain('](/guide "原文")材料\n\n> 附注');
+    for (let i = 0; i < 3; i++) {
+      await expect(page.locator('.cm-content')).toBeFocused();
+      await visual(page);
+      await expect.poll(selected).toBe('工单完毕核对通知，');
+      await expect(editor.locator('s code')).toHaveText('工单');
+      await expect(editor.locator('a s')).toHaveText('通知，');
+      expect(await source(page)).toBe(written);
+    }
+    await expect(page.locator('.cm-content')).toBeFocused();
+    await visual(page);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor.locator('s')).toHaveCount(0);
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(editor.locator('s')).toHaveCount(3);
+    const save = page.getByTestId('save-page-button');
+    await save.click();
+    await expect(save).toBeDisabled();
+    await page.goto(toAppPath('/e/' + slug));
+    await page.getByRole('tab', { name: visualName }).click();
+    await expect(editor.locator('a')).toHaveText('通知，签收');
+    await expect(editor.locator('a s')).toHaveText('通知，');
+    expect(await source(page)).toBe(written);
+  });
+  test('overlapping bold and italic run across Chinese punctuation without literal stars', async ({
+    page,
+  }) => {
+    const { editor } = await openFixture(page, '请**复核，签收**后归档');
+    await placeCaret(editor.locator('p'), 0);
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('ControlOrMeta+i');
+    await expect(editor.locator('p')).toHaveText('请复核，签收后归档');
+    await expect(editor.locator('em')).toHaveText('请复核');
+    const written = await source(page);
+    await visual(page);
+    await expect(editor.locator('p')).toHaveText('请复核，签收后归档');
+    await expect(editor.locator('em')).toHaveText('请复核');
+    await expect(editor.locator('strong')).toHaveText(['复核', '，签收']);
+    expect(await source(page)).toBe(written);
+  });
   test('retains a backward selection in a task and a caret after edits', async ({ page }) => {
     const initial = '## 文件\n\n- [ ] 审批\n- [x] 复核';
     const { editor } = await openFixture(page, initial);

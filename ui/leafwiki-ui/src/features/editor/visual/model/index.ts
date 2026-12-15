@@ -181,13 +181,23 @@ function compose(
 
   try {
     const assigned = assignSourceSlots(draft.blocks, edited)
-    for (const [widen, alignLists] of [
+    for (const [widen, alignLists, alternateEmphasis] of [
       [false, false],
       [false, true],
       [true, false],
       [true, true],
+      // Crossing bold and italic at punctuation can join their asterisks
+      // into a different run. Try distinct markers before rejecting the edit.
+      [true, true, true],
     ]) {
-      const markdown = stitch(draft, assigned, original, widen, alignLists)
+      const markdown = stitch(
+        draft,
+        assigned,
+        original,
+        widen,
+        alignLists,
+        alternateEmphasis,
+      )
       const local =
         previous && !widen && !alignLists
           ? recheckParagraph(previous, edited, markdown)
@@ -245,6 +255,7 @@ function stitch(
   original: Map<Node, SourceBlock>,
   widen: boolean,
   alignLists: boolean,
+  alternateEmphasis = false,
 ) {
   const { markdown, blocks } = draft
   const newline = markdown.match(/\r\n|\n|\r/)?.[0] ?? '\n'
@@ -288,7 +299,13 @@ function stitch(
         : isProtected(node)
           ? node.attrs.source
           : (resizeTableSource(markdown, slot, node, newline) ??
-            writeMarkdownBlock(node, newline, alignLists, alternate))
+            writeMarkdownBlock(
+              node,
+              newline,
+              alignLists,
+              alternate,
+              alternateEmphasis,
+            ))
       chunks.push(gap, written)
       gap = ''
       previous = {

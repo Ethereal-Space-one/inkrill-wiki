@@ -1,5 +1,5 @@
 import type { Node } from 'prosemirror-model'
-import { EditorState } from 'prosemirror-state'
+import { EditorState, TextSelection } from 'prosemirror-state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createVisualDraftWriter,
@@ -8,6 +8,7 @@ import {
   visualSchema,
   writeVisualDraft,
 } from './index'
+import { actions } from '../visualCommands'
 import * as parser from './readMarkdown'
 
 afterEach(() => {
@@ -141,4 +142,54 @@ describe('incremental visual draft writer', () => {
       original.replace('乙', '新结论'),
     )
   })
+})
+
+describe('overlapping Markdown styles', () => {
+  it('retains adjacent pasted emphasis and bold next to Chinese punctuation', () => {
+    const { doc } = readVisualDraft('申请**报销，**_后续_&#x6e05;单')
+    expect(doc.textContent).toBe('申请报销，后续清单')
+    const written = writeVisualDraft(readVisualDraft(''), doc)
+    expect(readVisualDraft(written).doc.eq(doc)).toBe(true)
+  })
+
+  it.each([
+    '**采购合同**',
+    '*复核，单*',
+    '~~采购合同~~',
+    '==A B3==',
+    '[复核，单](/guide "说明")',
+    '`采购合同`',
+    '**~~采购合同~~**',
+    '[**复核，单**](/guide "说明")',
+    '<span style="color: #cc00ff">采购合同</span>',
+  ])(
+    'preserves the intended marks when formatting any range in %s',
+    (fragment) => {
+      const draft = readVisualDraft('前' + fragment + '后')
+      const { doc } = draft
+      expect(doc.textContent).toHaveLength(6)
+      for (const action of [
+        'bold',
+        'italic',
+        'strikethrough',
+        'inlineCode',
+      ] as const) {
+        for (let from = 1; from <= 6; from++)
+          for (let to = from + 1; to <= 7; to++) {
+            const state = EditorState.create({
+              doc,
+              selection: TextSelection.create(doc, from, to),
+            })
+            const accepted = actions[action]!(state, ({ doc: next }) => {
+              const markdown = writeVisualDraft(draft, next)
+              expect(
+                readVisualDraft(markdown).doc.eq(next),
+                action + ' at ' + from + '..' + to + ' in ' + markdown,
+              ).toBe(true)
+            })
+            expect(accepted).toBe(true)
+          }
+      }
+    },
+  )
 })
