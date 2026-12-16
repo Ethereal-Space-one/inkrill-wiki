@@ -303,12 +303,14 @@ func (t *TreeService) DeleteNode(userID string, id string, recursive bool, expec
 //     (UpsertContentAndMetadata).
 //   - otherwise Content is a plain body update (UpsertContent).
 type UpdateNodeInput struct {
-	UserID              string
-	ID                  string
-	Title               string
-	Slug                string
-	Content             *string
-	ExpectedVersion     string
+	UserID          string
+	ID              string
+	Title           string
+	Slug            string
+	Content         *string
+	ExpectedVersion string
+	// ExpectedRawContent requests a guarded, body-only page replacement.
+	ExpectedRawContent  *string
 	Tags                []string
 	Properties          map[string]string
 	FrontmatterChanges  []markdown.FrontmatterChange
@@ -330,6 +332,23 @@ func (t *TreeService) UpdateNode(in UpdateNodeInput) error {
 
 		if err := checkNodeVersion(node, in.ExpectedVersion); err != nil {
 			return err
+		}
+
+		if in.ExpectedRawContent != nil {
+			if node.Kind != NodeKindPage || node.Title != in.Title || node.Slug != in.Slug {
+				return ErrVersionConflict
+			}
+			if in.Content == nil || in.PreserveFrontmatter || in.Properties != nil || in.Tags != nil || len(in.FrontmatterChanges) > 0 {
+				return ErrInvalidOperation
+			}
+			updated := *node
+			updated.Metadata.UpdatedAt = time.Now().UTC()
+			updated.Metadata.LastAuthorID = in.UserID
+			if err := t.store.replacePageBody(&updated, *in.ExpectedRawContent, *in.Content); err != nil {
+				return err
+			}
+			node.Metadata = updated.Metadata
+			return nil
 		}
 
 		// Slug must be unique under same parent (when changed)

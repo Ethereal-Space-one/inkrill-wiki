@@ -237,6 +237,7 @@ func baseConfig(opts httpinternal.RouterOptions) gin.H {
 		"enableRevision":           opts.EnableRevision,
 		"enableLinkRefactor":       opts.EnableLinkRefactor,
 		"enableVisualEditor":       opts.EnableVisualEditor,
+		"enableCollaboration":      opts.EnableCollaboration && !opts.AuthDisabled && !opts.HTTPRemoteUser.Enabled,
 		"enableApiKeyManagement":   opts.EnableAPIKeyManagement,
 		"gitBackupEnabled":         opts.GitBackupEnabled,
 		"gitBackupEnvManaged":      opts.GitBackupEnvManaged,
