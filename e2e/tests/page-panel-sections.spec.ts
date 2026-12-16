@@ -381,6 +381,53 @@ test('a hidden sidebar skips Tab and reopening search restores the query and foc
   await expect(toggle).toBeFocused();
 });
 
+test('the sidebar divider supports keyboard and mouse resizing without losing the desktop width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await new LoginPage(page).loginViaApi(user, password);
+  await new ViewPage(page).expectUserLoggedIn();
+  const divider = page.getByTestId('sidebar-resize-handle');
+  const sidebar = page.locator('#sidebar-container');
+  const toggle = page.getByTestId('sidebar-toggle-button');
+  const renderedWidth = () => sidebar.evaluate((node) => node.clientWidth);
+
+  await page.getByTestId('sidebar-tree-tab-button').press('Shift+Tab');
+  await expect(divider).toBeFocused();
+  await expect(divider).toHaveCSS('outline-width', '2px');
+  await expect(divider).toHaveAttribute('aria-valuemin', '220');
+  await expect(divider).toHaveAttribute('aria-valuemax', '800');
+  await page.keyboard.press('ArrowRight');
+  await expect(divider).toHaveAttribute('aria-valuenow', '355');
+  await page.reload();
+  await expect.poll(renderedWidth).toBe(355);
+  const rect = await divider.boundingBox();
+  if (!rect) throw new Error('Sidebar divider is not visible');
+  await page.mouse.move(rect.x + 2, rect.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + 22, rect.y + 100);
+  await page.mouse.up();
+  await expect(divider).toHaveAttribute('aria-valuenow', '375');
+
+  await divider.press('Home');
+  await expect.poll(renderedWidth).toBe(220);
+  await divider.press('End');
+  await expect.poll(renderedWidth).toBe(800);
+  await page.setViewportSize({ width: 800, height: 820 });
+  await expect(divider).toHaveAttribute('aria-valuemax', '480');
+  await expect.poll(renderedWidth).toBe(480);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await expect.poll(renderedWidth).toBe(800);
+  await divider.press('ArrowLeft');
+  await expect(divider).toHaveAttribute('aria-valuenow', '790');
+  await page.setViewportSize({ width: 390, height: 820 });
+  await expect(divider).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  await toggle.press('Enter');
+  await expect.poll(renderedWidth).toBe(320);
+  await expect(divider).toHaveCount(0);
+});
+
 test('history returns to the visible menu or rail even if the viewport changed', async ({
   page,
 }) => {

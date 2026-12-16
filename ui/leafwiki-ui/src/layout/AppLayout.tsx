@@ -20,18 +20,13 @@ import { useTrackLastWikiLocation } from '@/lib/useTrackLastWikiLocation'
 import { cn } from '@/lib/utils'
 import { useBrandingStore } from '@/stores/branding'
 import { useLayoutPortalsStore } from '@/stores/layoutPortals'
-import {
-  MAX_SIDEBAR_WIDTH,
-  MIN_SIDEBAR_WIDTH,
-  useSidebarStore,
-} from '@/stores/sidebar'
+import { useSidebarStore } from '@/stores/sidebar'
 import { useTocPanelStore } from '@/stores/tocPanel'
 import { MenuIcon } from 'lucide-react'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-
-export const MOBILE_SIDEBAR_WIDTH = 320
+import { SidebarFrame } from './SidebarFrame'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation('viewer')
@@ -40,22 +35,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   useTrackLastWikiLocation()
 
-  // store resize handler in onMouseMove, onMouseUp in useRef
-  const resizeHandlerRef = useRef<{
-    onMouseMove: (e: MouseEvent) => void
-    onMouseUp: (e: MouseEvent) => void
-  } | null>(null)
-
-  const [resizing, setResizing] = useState(false)
-  const [hoveringResize, setHoveringResize] = useState(false)
-
   const sidebarVisible = useSidebarStore((s) => s.sidebarVisible)
   const setSidebarVisible = useSidebarStore((s) => s.setSidebarVisible)
   const tocPanelCollapsed = useTocPanelStore((s) => s.collapsed)
   const setSubheaderRoot = useLayoutPortalsStore((s) => s.setSubheaderRoot)
   const setTocPaneRoot = useLayoutPortalsStore((s) => s.setTocPaneRoot)
-  const sidebarWidth = useSidebarStore((s) => s.sidebarWidth)
-  const setSidebarWidth = useSidebarStore((s) => s.setSidebarWidth)
   const isMobile = useIsMobile()
   const isPrintCycleRef = useRef(false)
   const sidebarVisibleBeforePrintRef = useRef<boolean | null>(null)
@@ -65,62 +49,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { siteName, logoFile, logoVersion } = useBrandingStore()
 
   const sidebarToggleRef = useRef<HTMLButtonElement>(null)
-  const sidebarContainerRef = useRef<HTMLDivElement | null>(null)
-  const sidebarPanelRef = useRef<HTMLDivElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
-  const liveSidebarWidthRef = useRef(sidebarWidth)
-
-  // A breakpoint or navigation can close the sidebar while focus is inside.
-  // Leave the tree mounted for the slide animation and retained search state.
-  useLayoutEffect(() => {
-    if (
-      !sidebarVisible &&
-      sidebarContainerRef.current?.contains(document.activeElement)
-    ) {
-      sidebarToggleRef.current?.focus({ preventScroll: true })
-    }
-  }, [sidebarVisible])
-
-  const handleSidebarResize = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!sidebarVisible || isMobile) return
-
-    e.preventDefault()
-    e.stopPropagation()
-
-    const startX = e.clientX
-    const startWidth = sidebarWidth
-
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const delta = moveEvent.clientX - startX
-
-      const viewportWidth = window.innerWidth
-      const maxWidth = Math.min(viewportWidth - 320, MAX_SIDEBAR_WIDTH) // min. 320px for main content should remain
-      const minWidth = MIN_SIDEBAR_WIDTH
-
-      const nextWidth = Math.min(
-        maxWidth,
-        Math.max(minWidth, startWidth + delta),
-      )
-      liveSidebarWidthRef.current = nextWidth
-
-      if (sidebarContainerRef.current) {
-        sidebarContainerRef.current.style.width = `${nextWidth}px`
-      }
-      if (sidebarPanelRef.current) {
-        sidebarPanelRef.current.style.width = `${nextWidth}px`
-      }
-    }
-
-    const onMouseUp = () => {
-      setSidebarWidth(liveSidebarWidthRef.current)
-      setResizing(false)
-      setHoveringResize(false)
-      resizeHandlerRef.current = null
-    }
-
-    resizeHandlerRef.current = { onMouseMove, onMouseUp }
-    setResizing(true)
-  }
 
   useLayoutEffect(() => {
     // Update sidebar visibility on mobile change
@@ -157,40 +86,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [setSidebarVisible, sidebarVisible])
 
   useEffect(() => {
-    if (!resizing || !resizeHandlerRef.current) return
-
-    const { onMouseMove, onMouseUp } = resizeHandlerRef.current
-
-    document.addEventListener('mousemove', onMouseMove)
-    document.addEventListener('mouseup', onMouseUp)
-
-    return () => {
-      document.removeEventListener('mousemove', onMouseMove)
-      document.removeEventListener('mouseup', onMouseUp)
-    }
-  }, [resizing])
-
-  // cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (resizeHandlerRef.current) {
-        const { onMouseMove, onMouseUp } = resizeHandlerRef.current
-        document.removeEventListener('mousemove', onMouseMove)
-        document.removeEventListener('mouseup', onMouseUp)
-      }
-    }
-  }, [])
-
-  useEffect(() => {
     const frame = requestAnimationFrame(() => {
       setIsEditor(appMode === 'edit')
     })
     return () => cancelAnimationFrame(frame)
   }, [appMode])
-
-  useEffect(() => {
-    liveSidebarWidthRef.current = sidebarWidth
-  }, [sidebarWidth])
 
   // The subheader is a sibling of #scroll-container, not a child, so a
   // space-taking (classic) scrollbar narrows <main> but not the subheader:
@@ -230,12 +130,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const mainContainerStyle = !isEditor
     ? 'app-layout__main-content-area-viewer'
     : 'app-layout__main-content-area-editor'
-
-  const effectiveSidebarWidth = !sidebarVisible
-    ? 0
-    : isMobile
-      ? MOBILE_SIDEBAR_WIDTH
-      : sidebarWidth
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -297,63 +191,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </header>
       <div className="app-layout__header-spacer" />
       <div className="app-layout__content-wrapper">
-        <div
-          ref={sidebarContainerRef}
-          id="sidebar-container"
-          inert={!sidebarVisible}
-          className={
-            'app-layout__sidebar-container ' +
-            (resizing ? '' : ' transition-[width] duration-200')
-          }
-          style={{
-            width: effectiveSidebarWidth,
-            pointerEvents: sidebarVisible ? 'auto' : 'none',
-            marginLeft:
-              isMobile && !sidebarVisible
-                ? '-4px' /* is used to prevent a border when the sidebar is closed */
-                : '',
-          }}
+        <SidebarFrame
+          isMobile={isMobile}
+          visible={sidebarVisible}
+          toggleRef={sidebarToggleRef}
         >
-          {!isMobile && sidebarVisible && (
-            <div
-              className="app-layout__sidebar-resizer"
-              onMouseDown={handleSidebarResize}
-              onMouseEnter={() => setHoveringResize(true)}
-              onMouseLeave={() => {
-                if (!resizeHandlerRef.current) setHoveringResize(false)
-              }}
-              role="separator"
-              aria-orientation="vertical"
-              aria-label={t('layout.resizeSidebar')}
-              data-testid="sidebar-resize-handle"
-            >
-              <div
-                className={
-                  'app-layout__sidebar-resize-handle ' +
-                  (hoveringResize || resizing
-                    ? 'app-layout__sidebar-resize-handle-hover'
-                    : 'app-layout__sidebar-resize-handle-default')
-                }
-              />
-            </div>
-          )}
-          {/*
-            Rendered at its final width at all times and only ever moved via
-            transform. This keeps the sidebar's own content (tree labels etc.)
-            from re-wrapping through every intermediate width while the outer
-            container's width animates open/closed.
-          */}
-          <div
-            ref={sidebarPanelRef}
-            className="app-layout__sidebar-panel transition-transform duration-200"
-            style={{
-              width: isMobile ? MOBILE_SIDEBAR_WIDTH : sidebarWidth,
-              transform: sidebarVisible ? 'translateX(0)' : 'translateX(-100%)',
-            }}
-          >
-            {appMode === 'settings' ? <SettingsNav /> : <Sidebar />}
-          </div>
-        </div>
+          {appMode === 'settings' ? <SettingsNav /> : <Sidebar />}
+        </SidebarFrame>
 
         {/* Overlay for mobile sidebar */}
         {isMobile && sidebarVisible && (

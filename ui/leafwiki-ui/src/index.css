@@ -538,19 +538,21 @@
   }
 
   .app-layout__sidebar-resizer {
-    @apply absolute inset-y-0 right-0 z-10 flex w-1 cursor-col-resize items-center justify-center;
+    @apply bg-surface-border absolute inset-y-0 right-0 z-10 w-1 cursor-col-resize transition-colors;
   }
 
-  .app-layout__sidebar-resize-handle {
-    @apply pointer-events-none my-4 h-full w-full transition-colors;
-  }
-
-  .app-layout__sidebar-resize-handle-hover {
+  .app-layout__sidebar-resizer:hover,
+  .app-layout__sidebar-resizer[data-resizing='true'] {
     @apply bg-brand-light;
   }
 
-  .app-layout__sidebar-resize-handle-default {
-    @apply bg-surface-border;
+  .app-layout__sidebar-resizer:focus-visible {
+    @apply outline-ring outline-2 -outline-offset-2;
+  }
+
+  .app-layout__sidebar-resizer:focus-visible::after {
+    content: '←  ' attr(aria-valuetext) '  →';
+    @apply bg-tooltip text-tooltip-text border-tooltip-border pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-sm border px-2 py-1 text-xs whitespace-nowrap shadow-sm;
   }
 
   .app-layout__sidebar-overlay-mobile {
