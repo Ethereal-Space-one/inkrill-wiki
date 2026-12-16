@@ -39,7 +39,7 @@ var errRemoteBranchNotFound = errors.New("remote branch not found")
 
 // ErrPullIncomplete means the pull failed after local content updates began.
 // Unlike a preflight conflict, the live files may no longer match the index.
-var ErrPullIncomplete = errors.New("Git pull failed. Local files may have changed. Rescan files and rebuild the index.")
+var ErrPullIncomplete = errors.New("git pull failed. Local files may have changed. Rescan files and rebuild the index")
 
 // Repository wraps a git repository with backup-specific state.
 type Repository struct {

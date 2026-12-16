@@ -549,7 +549,11 @@ func TestPlanner_MixedZipKeepsExclusionsAfterReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer archive.Close()
+	t.Cleanup(func() {
+		if err := archive.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	if _, err := service.CreateImportPlanFromZipUpload(archive, ""); err != nil {
 		t.Fatal(err)
 	}
