@@ -48,6 +48,12 @@ export type ImportResult = {
   tree_hash_before: string
 }
 
+// The executor records a failed write as "skipped" with an error. Keep those
+// rows out of the ordinary skips, including after reloading a saved plan.
+export function getImportOutcome(item: ImportResult['items'][number]) {
+  return item.error || item.action === 'conflicted' ? 'failed' : item.action
+}
+
 export async function createImportPlanFromZip(file: File): Promise<ImportPlan> {
   const formData = new FormData()
   formData.append('file', file)

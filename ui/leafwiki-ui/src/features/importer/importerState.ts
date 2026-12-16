@@ -1,15 +1,25 @@
-import type {
-  ConflictResolution,
-  ImportPlan,
-  ImportResult,
+import {
+  getImportOutcome,
+  type ConflictResolution,
+  type ImportPlan,
+  type ImportResult,
 } from '@/lib/api/import'
 
 // Pure view-state derivation for the importer page. Labels are returned as
 // i18n keys in the "importer" namespace so they can be tested without i18n.
 
-export type ResultFilter = 'all' | 'created' | 'skipped' | 'failed'
+export type ResultFilter = 'all' | ReturnType<typeof getImportOutcome>
 export type ImportStep = 1 | 2 | 3 | 4
 type ResultItem = ImportResult['items'][number]
+
+// Only link to completed writes. A skipped target may belong to an entirely
+// different page. Saved plans may include a leading slash or an invalid path.
+export function getImportedPageRoute(item: ResultItem) {
+  const outcome = getImportOutcome(item)
+  if (outcome !== 'created' && outcome !== 'updated') return null
+  const path = item.target_path.replace(/^\//, '')
+  return /^[a-zA-Z0-9_]+([-/][a-zA-Z0-9_]+)*$/.test(path) ? `/${path}` : null
+}
 
 // Older saved plans can predate conflict annotations. Check their final paths
 // as well, using the same target grouping as the server.
@@ -167,14 +177,7 @@ export function filterResultItems(
   resultSearch: string,
 ): ResultItem[] {
   return resultItems.filter((item) => {
-    const matchesFilter =
-      resultFilter === 'all'
-        ? true
-        : resultFilter === 'failed'
-          ? Boolean(item.error)
-          : item.action === resultFilter
-
-    if (!matchesFilter) {
+    if (resultFilter !== 'all' && getImportOutcome(item) !== resultFilter) {
       return false
     }
 

@@ -125,7 +125,15 @@ export const useImportStore = create<ImportStore>((set, get) => ({
       currentPlan = await pollImportPlanUntilSettled(currentPlan, set)
 
       if (currentPlan.execution_status === 'completed') {
-        toast.success(t('toast.executeSuccess'))
+        if (
+          currentPlan.execution_result?.items?.some(
+            (item) => importAPI.getImportOutcome(item) === 'failed',
+          )
+        ) {
+          toast.warning(t('nextAction.reviewFailures'))
+        } else {
+          toast.success(t('toast.executeSuccess'))
+        }
         set({
           importPlan: currentPlan,
           importResult: currentPlan.execution_result ?? null,
@@ -137,7 +145,10 @@ export const useImportStore = create<ImportStore>((set, get) => ({
           importResult: currentPlan.execution_result ?? null,
         })
       } else if (currentPlan.execution_status === 'failed') {
-        set({ importPlan: currentPlan })
+        set({
+          importPlan: currentPlan,
+          importResult: currentPlan.execution_result ?? null,
+        })
         throw new Error(
           currentPlan.execution_error || t('toast.executionFailedFallback'),
         )

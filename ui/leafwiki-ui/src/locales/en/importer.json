@@ -51,6 +51,7 @@
     "cancellationRequested": "Cancellation was requested. The importer will stop after the current item finishes.",
     "running": "The import is running. You can stay on this page and watch the progress update.",
     "completed": "The import finished successfully. Review the result below, or start a new import with another zip package.",
+    "reviewFailures": "Some items failed. Review the failed items below before retrying.",
     "failed": "The import stopped with an error. Check the message and result items below.",
     "canceled": "The import was canceled. Completed work was kept and is shown below.",
     "selectZipToBegin": "Select a zip file to begin."
@@ -152,14 +153,17 @@
     "resultingPage": "Resulting Page",
     "outcome": "Outcome",
     "details": "Details",
-    "detailImported": "Imported successfully",
-    "detailUpdated": "Existing page was updated",
-    "detailSkipped": "Skipped without error",
-    "detailNone": "No extra details",
+    "openPage": "Open page",
+    "skipByChoice": "Skipped during review. To import it, give the file a unique path in the ZIP and start a new import.",
+    "skipExisting": "This page already exists. Rename the source file in the ZIP to import a separate copy.",
+    "detailSkipped": "Check the target path and the file in the ZIP, then start a new import.",
+    "retryFailed": "Check the target for partially imported content. Fix the file or path in the ZIP before retrying.",
+    "findPage": "Find this page in the navigation tree.",
     "noItemsMatch": "No items match the current filter.",
     "filter": {
       "all": "All",
       "created": "Created",
+      "updated": "Updated",
       "skipped": "Skipped",
       "failed": "Failed"
     }

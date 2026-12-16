@@ -51,6 +51,7 @@
     "cancellationRequested": "Der Abbruch wurde angefordert. Der Import stoppt nach Abschluss des aktuellen Elements.",
     "running": "Der Import läuft. Sie können auf dieser Seite bleiben und den Fortschritt verfolgen.",
     "completed": "Der Import wurde erfolgreich abgeschlossen. Überprüfen Sie das Ergebnis unten, oder starten Sie einen neuen Import mit einem anderen ZIP-Paket.",
+    "reviewFailures": "Bei einigen Dateien ist der Import fehlgeschlagen. Prüfen Sie vor einem erneuten Import die fehlgeschlagenen Einträge unten.",
     "failed": "Der Import wurde mit einem Fehler abgebrochen. Überprüfen Sie die Meldung und die Ergebniselemente unten.",
     "canceled": "Der Import wurde abgebrochen. Abgeschlossene Arbeit wurde beibehalten und ist unten dargestellt.",
     "selectZipToBegin": "Wählen Sie eine ZIP-Datei aus, um zu beginnen."
@@ -152,14 +153,17 @@
     "resultingPage": "Resultierende Seite",
     "outcome": "Ergebnis",
     "details": "Details",
-    "detailImported": "Erfolgreich importiert",
-    "detailUpdated": "Bestehende Seite wurde aktualisiert",
-    "detailSkipped": "Ohne Fehler übersprungen",
-    "detailNone": "Keine weiteren Details",
+    "openPage": "Seite öffnen",
+    "skipByChoice": "Bei der Prüfung übersprungen. Weisen Sie der Datei im ZIP-Archiv einen eindeutigen Pfad zu und starten Sie einen neuen Import.",
+    "skipExisting": "Die Seite existiert bereits. Benennen Sie die Quelldatei im ZIP-Archiv um, um eine Kopie zu importieren.",
+    "detailSkipped": "Prüfen Sie den Zielpfad und die Datei im ZIP-Archiv und starten Sie den Import erneut.",
+    "retryFailed": "Prüfen Sie das Ziel auf teilweise importierte Inhalte. Korrigieren Sie die Datei oder den Pfad im ZIP-Archiv vor dem nächsten Import.",
+    "findPage": "Suchen Sie diese Seite in der Navigation.",
     "noItemsMatch": "Keine Elemente entsprechen dem aktuellen Filter.",
     "filter": {
       "all": "Alle",
       "created": "Erstellt",
+      "updated": "Aktualisiert",
       "skipped": "Übersprungen",
       "failed": "Fehlgeschlagen"
     }

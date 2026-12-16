@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   filterResultItems,
   getClearButtonLabelKey,
+  getImportedPageRoute,
   getImportProgress,
   getImportStep,
   getNextActionKey,
@@ -184,6 +185,14 @@ describe('importer view state', () => {
     const keys = new Set<string>([
       'plan.targetConflict',
       'plan.resolveConflicts',
+      'nextAction.reviewFailures',
+      'resultItems.openPage',
+      'resultItems.filter.updated',
+      'resultItems.retryFailed',
+      'resultItems.skipByChoice',
+      'resultItems.skipExisting',
+      'resultItems.findPage',
+      'resultItems.detailSkipped',
       ...statuses.map(getStatusLabelKey),
       getStatusLabelKey(null),
       getClearButtonLabelKey(null),
@@ -326,8 +335,9 @@ describe('importer view state edge cases', () => {
     ['all', '.*', []],
     ['all', 'conflicted', ['d.md']],
     ['all', 'x'.repeat(10_000), []],
-    ['failed', '', ['c.md']],
-    ['created', '', ['Ärger/Über.md', 'c.md']],
+    ['failed', '', ['c.md', 'd.md']],
+    ['created', '', ['Ärger/Über.md']],
+    ['updated', '', ['win\\dir\\a.b.md']],
     ['skipped', '', []],
   ])('filter %s with search %j', (filter, search, expected) => {
     expect(paths(filterResultItems(items, filter, search))).toEqual(expected)
@@ -338,5 +348,30 @@ describe('importer view state edge cases', () => {
     filterResultItems(items, 'failed', 'c')
     expect(items).toEqual(copy)
     expect(filterResultItems([], 'all', 'a')).toEqual([])
+  })
+
+  it('only links to successful writes at canonical wiki paths', () => {
+    expect(items.map(getImportedPageRoute)).toEqual([
+      '/aerger/ueber',
+      '/win/dir/a-b',
+      null,
+      null,
+    ])
+    expect(
+      getImportedPageRoute({ ...items[0], target_path: 'work/how-to' }),
+    ).toBe('/work/how-to')
+    for (const target_path of [
+      '',
+      '/',
+      '../escape',
+      '//example.org',
+      '/a?b',
+      'a\\b',
+      'a/../b',
+      'a%2fb',
+    ]) {
+      expect(getImportedPageRoute({ ...items[0], target_path })).toBeNull()
+    }
+    expect(getImportedPageRoute(result.items[1])).toBeNull()
   })
 })

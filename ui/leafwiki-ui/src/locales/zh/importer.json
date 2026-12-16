@@ -51,6 +51,7 @@
     "cancellationRequested": "已请求取消。导入器会在当前项完成后停止。",
     "running": "导入进行中。你可以留在本页查看进度更新。",
     "completed": "导入成功完成。在下方查看结果，或选择另一个 ZIP 开始新的导入。",
+    "reviewFailures": "部分文件导入失败，请先查看下方的失败项。",
     "failed": "导入因错误停止。请查看下方消息与结果项。",
     "canceled": "导入已取消。已完成的工作会保留并显示在下方。",
     "selectZipToBegin": "选择一个 ZIP 文件开始。"
@@ -152,14 +153,17 @@
     "resultingPage": "结果页面",
     "outcome": "结果",
     "details": "详情",
-    "detailImported": "导入成功",
-    "detailUpdated": "已更新已有页面",
-    "detailSkipped": "无错误地跳过",
-    "detailNone": "无额外详情",
+    "openPage": "打开页面",
+    "skipByChoice": "审阅时选择了跳过。如需导入，请为文件设置唯一的路径，再重新导入 ZIP。",
+    "skipExisting": "目标页面已存在。若要保留两份，请先在 ZIP 中重命名源文件再导入。",
+    "detailSkipped": "请核对目标路径和 ZIP 中的文件，再重新导入。",
+    "retryFailed": "请先检查目标位置是否已写入部分内容，修正 ZIP 中的文件或路径后再重新导入。",
+    "findPage": "请在导航目录中查找该页面。",
     "noItemsMatch": "没有项匹配当前筛选。",
     "filter": {
       "all": "全部",
       "created": "已创建",
+      "updated": "已更新",
       "skipped": "已跳过",
       "failed": "失败"
     }

@@ -51,6 +51,7 @@
     "cancellationRequested": "L'annulation a été demandée. L'importeur s'arrêtera après l'élément en cours.",
     "running": "L'import est en cours. Vous pouvez rester sur cette page et suivre la progression.",
     "completed": "L'import s'est terminé avec succès. Examinez le résultat ci-dessous, ou lancez un nouvel import avec un autre paquet ZIP.",
+    "reviewFailures": "Certains fichiers n’ont pas pu être importés. Consultez les erreurs ci-dessous avant de réessayer.",
     "failed": "L'import s'est arrêté avec une erreur. Vérifiez le message et les éléments de résultat ci-dessous.",
     "canceled": "L'import a été annulé. Le travail terminé a été conservé et est affiché ci-dessous.",
     "selectZipToBegin": "Sélectionnez un fichier ZIP pour commencer."
@@ -152,14 +153,17 @@
     "resultingPage": "Page résultante",
     "outcome": "Résultat",
     "details": "Détails",
-    "detailImported": "Importé avec succès",
-    "detailUpdated": "La page existante a été mise à jour",
-    "detailSkipped": "Ignoré sans erreur",
-    "detailNone": "Aucun détail supplémentaire",
+    "openPage": "Ouvrir la page",
+    "skipByChoice": "Fichier ignoré lors de la vérification. Pour l’importer, attribuez-lui un chemin unique dans le ZIP puis relancez l’import.",
+    "skipExisting": "Cette page existe déjà. Pour importer une copie, renommez le fichier source dans le ZIP.",
+    "detailSkipped": "Vérifiez le chemin de destination et le fichier dans le ZIP puis relancez l’import.",
+    "retryFailed": "Vérifiez si le contenu a été partiellement importé. Corrigez le fichier ou le chemin dans le ZIP avant de réessayer.",
+    "findPage": "Recherchez cette page dans l’arborescence.",
     "noItemsMatch": "Aucun élément ne correspond au filtre actuel.",
     "filter": {
       "all": "Tous",
       "created": "Créés",
+      "updated": "Mise à jour",
       "skipped": "Ignorés",
       "failed": "Échoués"
     }
