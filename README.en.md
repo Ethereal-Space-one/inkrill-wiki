@@ -110,7 +110,7 @@ review_date: 2026-12-14
 ---
 ```
 
-Property values match exactly and are case-sensitive. Results may be incomplete during indexing. If pages failed, an administrator can retry after fixing the files. On pages without a visible outline, highlights or attachments, **Version history** appears above the article.
+Property values match exactly and are case-sensitive. Previous full-text results remain available during a rebuild and may be out of date. During an initial build or an index upgrade, search can return partial results if some pages cannot be read. Administrators can fix the files and retry. On pages without a visible outline, highlights or attachments, **Version history** appears above the article.
 
 The browser keeps unsaved edits in local storage by site, account and page. Open the editor again to recover a draft, review it and save manually. If someone else has saved changes, compare the versions and use **Save as copy** to keep their document intact. Local drafts do not sync across devices and are excluded from server backups. Clearing site data removes drafts. On shared devices, save or discard drafts before leaving.
 
@@ -136,7 +136,11 @@ Purged items can no longer be restored from Trash. Existing backups remain uncha
 
 Administrators can create, download, or restore a snapshot in **Settings → Full backup**, or upload a backup ZIP. A restore replaces current content, accounts, and site settings with the snapshot and revokes existing browser sessions. Users sign in again with their restored accounts.
 
-New snapshots include revisions, historical attachments and trash. Restore checks the inventory, SHA-256 hashes and revision references before swapping files. Empty directories are restored as empty. Legacy snapshots omit history and trash. A fresh instance cannot recover those records from a legacy ZIP, and an in-place restore leaves omitted data untouched. Before migrating, stop the service, copy the entire data directory including the hidden `.leafwiki` folder, and verify revision comparison, attachments and subsequent saves in an isolated directory.
+New snapshots include revisions, historical attachments and trash. Restore checks the inventory, SHA-256 hashes and revision references before swapping files. Empty directories are restored as empty. Restoring a page revision refreshes the attachment list.
+
+**Before upgrading from v0.2.1 or v0.2.2**, stop the service and copy the entire data directory, including the hidden `.leafwiki` folder. Keep the old binary, configuration and JWT secret. Check page content, revision comparisons, attachments and subsequent saves on an isolated copy. To roll back, first preserve the upgraded data, then start the old binary with the original configuration and the complete pre-upgrade copy. Later edits do not carry over automatically.
+
+Backup ZIPs from these two versions omit revisions and trash. On a fresh instance, history starts with the restored content. An in-place restore retains existing revisions and trash. If the restored body, metadata or attachments differ from the latest revision, InkRill records a new revision matching the restored page.
 
 The server checks that the matching ZIP is a regular file it can open and that its size matches the record. Flagged records neither defer startup backups nor count toward retention and are not auto-deleted. Inspect them on the server. A ZIP without its JSON sidecar cannot be restored by ID. Preserve the original and use the offline command below on a copy in an isolated directory. A size check cannot detect same-length corruption. Test recovery regularly.
 

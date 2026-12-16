@@ -31,6 +31,9 @@ func RestoreOffline(dataDir, zipPath string) error {
 	defer func() { _ = os.RemoveAll(stagingDir) }()
 	if meta.Format == 0 {
 		slog.Warn(legacyWarning)
+		if err := stageLegacyHistory(dataDir, stagingDir); err != nil {
+			return fmt.Errorf("prepare legacy history: %w", err)
+		}
 	}
 
 	// No live connection exists in this offline path (the server hasn't

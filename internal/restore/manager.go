@@ -303,6 +303,14 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 		defer m.cfg.ContentLock.Unlock()
 	}
 
+	if meta.Format == 0 {
+		if err := stageLegacyHistory(m.cfg.DataDir, stagingDir); err != nil {
+			m.cfg.WriteGate.Disengage()
+			m.job.Finish(fmt.Errorf("prepare legacy history: %w", err))
+			return
+		}
+	}
+
 	// Each store's OS-level handle must be released before SwapAll renames
 	// its file — on Windows an open handle (even one a GET request lazily
 	// reopened mid-swap) blocks the rename with a sharing violation, which

@@ -1132,7 +1132,34 @@ func (s *Service) recordRestoreRevision(pageID, authorID string) error {
 	if err != nil {
 		return err
 	}
+	return s.saveRestoreRevision(state, authorID, "page restored")
+}
 
+// RecordLegacyRestore runs only on a private, staged copy of an existing
+// site's history. An old ZIP may replace documents and assets independently
+// of that history. Never reuse the previous manifest or coalesce with it.
+func (s *Service) RecordLegacyRestore() error {
+	return s.pages.WalkNodes(func(id string) error {
+		state, err := s.CapturePageState(id)
+		if err != nil {
+			return err
+		}
+		prev, err := s.store.GetLatestRevision(id)
+		if err != nil {
+			return err
+		}
+		if prev != nil && prev.ContentHash == state.ContentHash &&
+			prev.AssetManifestHash == state.AssetManifestHash &&
+			prev.Title == state.Title && prev.Path == state.Path && prev.Kind == state.Kind &&
+			sameRevisionFrontmatter(prev, state) {
+			return nil
+		}
+		return s.saveRestoreRevision(state, "system", "legacy snapshot restored")
+	})
+}
+
+func (s *Service) saveRestoreRevision(state *RevisionState, authorID, summary string) error {
+	pageID := state.PageID
 	contentHash, err := s.store.SaveContentBlob(pageID, []byte(state.Content))
 	if err != nil {
 		return err
@@ -1153,7 +1180,7 @@ func (s *Service) recordRestoreRevision(pageID, authorID string) error {
 		return fmt.Errorf(errAssetManifestHashMismatch, state.AssetManifestHash, savedManifestHash)
 	}
 
-	rev, err := s.newRevision(RevisionTypeRestore, state, authorID, "page restored", savedManifestHash)
+	rev, err := s.newRevision(RevisionTypeRestore, state, authorID, summary, savedManifestHash)
 	if err != nil {
 		return err
 	}
