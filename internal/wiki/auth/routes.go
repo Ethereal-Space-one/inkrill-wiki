@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -133,7 +134,20 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 		authmw.InjectPublicEditor(opts.AuthDisabled),
 		authmw.OptionalAuth(r.authService, ctx.AuthCookies),
 	)
-	meGroup.GET("/auth/me", r.handleMe)
+	meGroup.GET("/auth/me", func(c *gin.Context) {
+		// The client can reopen a document without rotating the cookie pair.
+		// Proxy identities and API keys never supply a browser session lifetime.
+		if !opts.AuthDisabled && !opts.HTTPRemoteUser.Enabled && !authmw.IsAPIKeyAuth(c) {
+			access, _ := ctx.AuthCookies.ReadAccess(c)
+			refresh, _ := ctx.AuthCookies.ReadRefresh(c)
+			if user := authmw.TryGetUser(c); user != nil && access != "" && refresh != "" {
+				if expires := r.authService.BrowserSessionExpiry(access, refresh, user.ID); expires > 0 {
+					c.Header("X-Access-Token-Expires-At", strconv.FormatInt(expires, 10))
+				}
+			}
+		}
+		r.handleMe(c)
+	})
 
 	authGroup := ctx.APIAuthGroup(r.authService)
 
