@@ -37,6 +37,10 @@ const (
 // a fresh local repo and let the first push create the branch.
 var errRemoteBranchNotFound = errors.New("remote branch not found")
 
+// ErrPullIncomplete means the pull failed after local content updates began.
+// Unlike a preflight conflict, the live files may no longer match the index.
+var ErrPullIncomplete = errors.New("Git pull failed. Local files may have changed. Rescan files and rebuild the index.")
+
 // Repository wraps a git repository with backup-specific state.
 type Repository struct {
 	mu               sync.Mutex // serialises RunBackup and ForcePush so the HTTP handler can't race the scheduler goroutine
@@ -749,11 +753,18 @@ func (r *Repository) pullBeforeBackup() error {
 		}
 		msg := fmt.Sprintf("failed to update local content from remote: %v", err)
 		slog.Error(msg, "remote", r.remoteForLog())
+		if errors.Is(err, ErrPullIncomplete) {
+			// Keep the underlying I/O error in the server log, not in the API.
+			r.status.SetError(ErrPullIncomplete.Error())
+			return ErrPullIncomplete
+		}
 		return r.failWith(msg)
 	}
 
 	if err := r.setHead(remoteHead); err != nil {
-		return r.failWith(fmt.Sprintf("failed to update local branch after pull: %v", err))
+		slog.Error("failed to update local branch after pull", "error", err)
+		r.status.SetError(ErrPullIncomplete.Error())
+		return ErrPullIncomplete
 	}
 	r.lastPushedHash = remoteHead
 	slog.Info("pullBeforeBackup: pulled remote changes", "head", remoteHead.String())

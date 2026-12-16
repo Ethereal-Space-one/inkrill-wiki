@@ -9,6 +9,7 @@ import {
 import { FavoritesSection } from '@/features/favorites/FavoritesSection'
 import { SidebarAccordionSection } from '@/features/sidebar/SidebarAccordionSection'
 import { TreeViewActionButton } from '@/features/tree/TreeViewActionButton'
+import { fetchBackupStatus } from '@/lib/api/backup'
 import { NODE_KIND_PAGE, NODE_KIND_SECTION } from '@/lib/api/pages'
 import { DIALOG_ADD_PAGE, DIALOG_SORT_PAGES } from '@/lib/registries'
 import { buildViewUrl } from '@/lib/routePath'
@@ -45,6 +46,53 @@ import { TreeDndProvider } from './TreeDnd'
 import { TreeNode } from './TreeNode'
 import { useIndexRebuild } from './useIndexRebuild'
 
+// The bootstrap config can be stale after backup startup or a settings
+// change. Radix mounts this item only while an admin's menu is open.
+function GitPullItem({
+  disabled,
+  onPull,
+}: {
+  disabled: boolean
+  onPull: () => void
+}) {
+  const { t } = useTranslation('viewer')
+  const [status, setStatus] = useState<'hidden' | 'enabled' | 'error'>('hidden')
+  useEffect(() => {
+    let active = true
+    void fetchBackupStatus().then(
+      ({ enabled }) => {
+        if (active && enabled) setStatus('enabled')
+      },
+      () => {
+        if (active) setStatus('error')
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [])
+
+  if (status === 'hidden') return null
+  if (status === 'error') {
+    return (
+      <DropdownMenuItem disabled>
+        {t('loadStatusErrorFallback', { ns: 'backup' })}
+      </DropdownMenuItem>
+    )
+  }
+  return (
+    <DropdownMenuItem
+      className="cursor-pointer gap-2"
+      disabled={disabled}
+      onClick={onPull}
+      data-testid="tree-view-action-button-pull"
+    >
+      <CloudDownload aria-hidden="true" size={15} />
+      {t('toolbar.pullAndRescan')}
+    </DropdownMenuItem>
+  )
+}
+
 export default function TreeView() {
   const { t } = useTranslation('viewer')
   const tree = useTreeStore((s) => s.tree)
@@ -71,7 +119,6 @@ export default function TreeView() {
   const isLoggedIn = user !== null
   const authDisabled = useConfigStore((s) => s.authDisabled)
   const canRescan = !authDisabled && user?.role === 'admin'
-  const gitBackupEnabled = useConfigStore((s) => s.gitBackupEnabled)
   const hasFavorites = isLoggedIn && favoritePageIds.size > 0
   const openDialog = useDialogsStore((state) => state.openDialog)
   const readOnlyMode = useIsReadOnly()
@@ -260,17 +307,10 @@ export default function TreeView() {
                 <ScanSearch aria-hidden="true" size={15} />
                 {t('toolbar.retryIndex')}
               </DropdownMenuItem>
-              {gitBackupEnabled && (
-                <DropdownMenuItem
-                  className="cursor-pointer gap-2"
-                  disabled={busy || refreshing}
-                  onClick={() => rebuild('git')}
-                  data-testid="tree-view-action-button-pull"
-                >
-                  <CloudDownload aria-hidden="true" size={15} />
-                  {t('toolbar.pullAndRescan')}
-                </DropdownMenuItem>
-              )}
+              <GitPullItem
+                disabled={busy || refreshing}
+                onPull={() => rebuild('git')}
+              />
             </>
           )}
         </DropdownMenuContent>

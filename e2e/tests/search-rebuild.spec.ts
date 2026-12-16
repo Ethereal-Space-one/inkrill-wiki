@@ -3,6 +3,7 @@ import { adminPassword, adminUser, createPageViaApi, loggedIn } from '../helpers
 import LoginPage from '../pages/LoginPage';
 import SearchView from '../pages/SearchView';
 import ViewPage from '../pages/ViewPage';
+import { toAppPath } from '../pages/appPath';
 
 // Only the initial partial status is simulated. The Go tests reproduce a
 // broken file on disk. This browser test keeps the test wiki intact and
@@ -100,5 +101,45 @@ test('refreshing the list and rescanning local files are separate admin actions'
   await page.getByRole('menuitem', { name: 'Rescan files and rebuild index' }).click();
   await done;
   await expect(refresh).toBeEnabled();
-  expect(calls).toEqual(['/api/admin/resync']);
+  expect(calls).toEqual([toAppPath('/api/admin/resync')]);
+});
+
+test('reopening the admin menu follows live Git availability after a partial pull', async ({
+  page,
+}) => {
+  await new LoginPage(page).loginViaApi(adminUser, adminPassword);
+  const view = new ViewPage(page);
+  await view.expectUserLoggedIn();
+  await view.goto('/');
+  await view.switchToExplorerTab();
+  // The real server starts with Git disabled. Simulate a backup becoming
+  // available after startup, then being disabled while the wiki is open.
+  let enabled = true;
+  await page.route('**/api/admin/backup/status', (route) => route.fulfill({ json: { enabled } }));
+  await page.route('**/api/admin/backup/pull', (route) =>
+    route.fulfill({
+      status: 500,
+      json: {
+        error: {
+          code: 'backup_pull_incomplete',
+          message: 'Git pull failed',
+          template: 'git pull incomplete',
+        },
+      },
+    }),
+  );
+  const menu = page.getByTestId('tree-view-action-button-tree-overflow');
+  const pull = page.getByTestId('tree-view-action-button-pull');
+  await menu.click();
+  await pull.click();
+  await expect(page.getByText(/Git pull failed.*Rescan files and rebuild index/)).toBeVisible();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  enabled = false;
+  const checked = page.waitForResponse((response) =>
+    response.url().endsWith('/api/admin/backup/status'),
+  );
+  await menu.click();
+  expect(await (await checked).json()).toMatchObject({ enabled: false });
+  await expect(pull).toHaveCount(0);
+  await expect(page.getByTestId('tree-view-action-button-rescan')).toBeEnabled();
 });

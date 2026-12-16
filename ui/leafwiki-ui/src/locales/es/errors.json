@@ -29,6 +29,7 @@
   "circular reference detected": "El movimiento crearía una referencia circular",
   "convert not allowed": "La operación de conversión no está permitida",
   "editor limit reached for this plan": "Se ha alcanzado el límite de editores de este plan. Mejora tu plan para añadir más editores.",
+  "git pull incomplete": "No se pudieron obtener los cambios de Git. Es posible que se hayan modificado archivos locales. En el menú del árbol de páginas, selecciona «Volver a leer los archivos y reconstruir el índice».",
   "force push refused: the remote has changes the local backup has not applied yet": "Envío forzado rechazado: el repositorio remoto tiene cambios que esta wiki aún no ha aplicado. Sobrescribirlos haría que se perdieran.",
   "email disabled": "El correo electrónico no está configurado en este servidor",
   "failed to clear authentication cookies": "No se pudieron borrar las cookies de autenticación",

@@ -90,15 +90,22 @@ vi.mock('./TreeNode', () => ({
   TreeNode: () => <div />,
 }))
 
-const { triggerPullMock, triggerResyncMock, getResyncStatusMock, toastMock } =
-  vi.hoisted(() => ({
-    triggerPullMock: vi.fn(),
-    triggerResyncMock: vi.fn(),
-    getResyncStatusMock: vi.fn(),
-    toastMock: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
-  }))
+const {
+  statusMock,
+  triggerPullMock,
+  triggerResyncMock,
+  getResyncStatusMock,
+  toastMock,
+} = vi.hoisted(() => ({
+  statusMock: vi.fn(),
+  triggerPullMock: vi.fn(),
+  triggerResyncMock: vi.fn(),
+  getResyncStatusMock: vi.fn(),
+  toastMock: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}))
 
 vi.mock('@/lib/api/backup', () => ({
+  fetchBackupStatus: () => statusMock(),
   triggerPull: () => triggerPullMock(),
 }))
 
@@ -141,6 +148,7 @@ function renderTreeView() {
 
 describe('TreeView explorer refresh button', () => {
   beforeEach(() => {
+    statusMock.mockReset().mockResolvedValue({ enabled: false })
     triggerPullMock.mockReset().mockResolvedValue(undefined)
     triggerResyncMock.mockReset().mockResolvedValue(undefined)
     getResyncStatusMock
@@ -180,6 +188,7 @@ describe('TreeView explorer refresh button', () => {
     renderTreeView()
     expect(screen.queryByText('toolbar.retryIndex')).toBeNull()
     expect(screen.queryByText('toolbar.pullAndRescan')).toBeNull()
+    expect(statusMock).not.toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('tree-view-action-button-refresh'))
 
     await waitFor(() =>
@@ -228,15 +237,18 @@ describe('TreeView explorer refresh button', () => {
     'scans only local files when Git is enabled=%s',
     async (enabled) => {
       useSessionStore.setState({ user: admin })
-      useConfigStore.setState({ gitBackupEnabled: enabled })
+      useConfigStore.setState({ gitBackupEnabled: !enabled })
+      statusMock.mockResolvedValue({ enabled })
       renderTreeView()
-      expect(!!screen.queryByText('toolbar.pullAndRescan')).toBe(enabled)
+      if (enabled)
+        expect(await screen.findByText('toolbar.pullAndRescan')).toBeEnabled()
       fireEvent.click(screen.getByText('toolbar.retryIndex'))
       await waitFor(() =>
         expect(toastMock.success).toHaveBeenCalledWith('toolbar.indexSuccess'),
       )
       expect(triggerPullMock).not.toHaveBeenCalled()
       expect(triggerResyncMock).toHaveBeenCalledTimes(1)
+      expect(!!screen.queryByText('toolbar.pullAndRescan')).toBe(enabled)
       expect(useTreeStore.getState().reloadTree).toHaveBeenCalledTimes(1)
     },
   )
@@ -247,11 +259,45 @@ describe('TreeView explorer refresh button', () => {
     renderTreeView()
     expect(screen.queryByText('toolbar.retryIndex')).toBeNull()
     expect(screen.queryByText('toolbar.pullAndRescan')).toBeNull()
+    expect(statusMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps the scan available and hides stale pull actions when status is unavailable', async () => {
+    useSessionStore.setState({ user: admin })
+    useConfigStore.setState({ gitBackupEnabled: true })
+    statusMock.mockRejectedValue(new Error('unavailable'))
+    renderTreeView()
+    expect(await screen.findByText('loadStatusErrorFallback')).toBeDisabled()
+    expect(screen.queryByText('toolbar.pullAndRescan')).toBeNull()
+    expect(screen.getByText('toolbar.retryIndex')).toBeEnabled()
+  })
+
+  it('advises a local rescan for a partial write, without reporting success', async () => {
+    useSessionStore.setState({ user: admin })
+    statusMock.mockResolvedValue({ enabled: true })
+    triggerPullMock.mockRejectedValue(
+      new ApiLocalizedError({
+        code: 'backup_pull_incomplete',
+        template: 'git pull incomplete',
+        message: 'fallback',
+      }),
+    )
+    renderTreeView()
+    fireEvent.click(await screen.findByText('toolbar.pullAndRescan'))
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith(
+        expect.stringContaining('Rescan files and rebuild index'),
+      ),
+    )
+    expect(toastMock.success).not.toHaveBeenCalled()
+    expect(triggerResyncMock).not.toHaveBeenCalled()
+    expect(screen.getByText('toolbar.retryIndex')).toBeEnabled()
   })
 
   it('locks both scan actions until an explicit Git pull finishes and then reindexes', async () => {
     useSessionStore.setState({ user: admin })
     useConfigStore.setState({ gitBackupEnabled: true })
+    statusMock.mockResolvedValue({ enabled: true })
     let finish!: () => void
     triggerPullMock.mockReturnValue(
       new Promise<void>((resolve) => {
@@ -259,7 +305,7 @@ describe('TreeView explorer refresh button', () => {
       }),
     )
     renderTreeView()
-    const pull = screen.getByText('toolbar.pullAndRescan')
+    const pull = await screen.findByText('toolbar.pullAndRescan')
     fireEvent.click(pull)
     expect(pull).toBeDisabled()
     expect(screen.getByText('toolbar.retryIndex')).toBeDisabled()
@@ -276,9 +322,10 @@ describe('TreeView explorer refresh button', () => {
   it('shows the Git error without announcing a successful refresh or starting a scan', async () => {
     useSessionStore.setState({ user: admin })
     useConfigStore.setState({ gitBackupEnabled: true })
+    statusMock.mockResolvedValue({ enabled: true })
     triggerPullMock.mockRejectedValue(new Error('pull conflict'))
     renderTreeView()
-    fireEvent.click(screen.getByText('toolbar.pullAndRescan'))
+    fireEvent.click(await screen.findByText('toolbar.pullAndRescan'))
     await waitFor(() =>
       expect(toastMock.error).toHaveBeenCalledWith('pull conflict'),
     )
