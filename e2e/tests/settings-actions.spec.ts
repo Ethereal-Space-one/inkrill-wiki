@@ -40,6 +40,7 @@ test('a new account starts as a viewer and can remove its own picture by keyboar
       .getByTestId('account-avatar-file-input')
       .setInputFiles(path.resolve(__dirname, '../assets/upload-test.png'));
     await expect(remove).toBeVisible();
+    expect((await remove.boundingBox())?.height).toBeGreaterThanOrEqual(32);
     await panel.getByRole('button', { name: 'Upload picture' }).focus();
     await viewer.keyboard.press('Shift+Tab');
     await expect(remove).toBeFocused();
@@ -77,4 +78,29 @@ test('the site-wide publication dialog defaults to cancel and restores keyboard 
   await page.keyboard.press('Enter');
   await expect(dialog).not.toBeVisible();
   await expect(enable).toBeFocused();
+});
+
+test('branding removal remains reachable with a keyboard on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto(toAppPath('/settings/branding'));
+  const inputs = page.locator('input[type=file]');
+  const names = ['Delete site logo', 'Delete site icon'];
+  for (const [index, name] of names.entries()) {
+    const action = page.getByRole('button', { name, exact: true });
+    await expect(action).toHaveCount(0);
+    await inputs.nth(index).setInputFiles(path.resolve(__dirname, '../assets/upload-test.png'));
+    await expect(action).toBeVisible();
+    expect((await action.boundingBox())?.height).toBeGreaterThanOrEqual(36);
+  }
+  for (const [index, name] of names.entries()) {
+    const action = page.getByRole('button', { name, exact: true });
+    await action.focus();
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press(index === 0 ? 'Enter' : 'Space');
+    await expect(action).toHaveCount(0);
+  }
+  await page.reload();
+  await expect(inputs).toHaveCount(2);
+  for (const name of names)
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
 });

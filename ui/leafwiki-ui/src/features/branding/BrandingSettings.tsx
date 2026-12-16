@@ -152,7 +152,7 @@ export default function BrandingSettings() {
                 <Button
                   variant="destructive"
                   size="sm"
-                  className="h-auto max-w-full whitespace-normal"
+                  className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal sm:min-h-8"
                   onClick={handleLogoDelete}
                   disabled={isLoading}
                 >
@@ -214,7 +214,7 @@ export default function BrandingSettings() {
                 <Button
                   variant="destructive"
                   size="sm"
-                  className="h-auto max-w-full whitespace-normal"
+                  className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal sm:min-h-8"
                   onClick={handleFaviconDelete}
                   disabled={isLoading}
                 >

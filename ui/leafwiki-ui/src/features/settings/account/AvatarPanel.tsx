@@ -69,7 +69,7 @@ export function AvatarPanel() {
           <Button
             variant="destructive"
             size="sm"
-            className="h-auto max-w-full whitespace-normal"
+            className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal sm:min-h-8"
             onClick={handleDelete}
             disabled={isLoading}
           >
