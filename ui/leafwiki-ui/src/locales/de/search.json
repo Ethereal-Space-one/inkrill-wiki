@@ -17,6 +17,10 @@
   },
   "results": {
     "loading": "Ergebnisse werden geladen...",
+    "unavailable": "Suche nicht verfügbar. Ihre Filter bleiben erhalten.",
+    "rebuilding": "Der Suchindex wird neu erstellt. Versuchen Sie es gleich erneut.",
+    "incomplete": "Der Suchindex ist möglicherweise unvollständig. Bitte versuchen Sie es später erneut.",
+    "retry": "Erneut versuchen",
     "noResults": "Keine Ergebnisse gefunden.",
     "resultSummary_one": "<bold>{{count}}</bold> Ergebnis gefunden für",
     "resultSummary_other": "<bold>{{count}}</bold> Ergebnisse gefunden für",

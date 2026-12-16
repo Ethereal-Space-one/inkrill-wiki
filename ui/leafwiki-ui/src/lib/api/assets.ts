@@ -53,11 +53,16 @@ export async function getPageAttachments(
   const request = getAssets(pageId)
     .then((files) => {
       const attachments = listPageAttachments(files)
-      attachmentCache.set(pageId, attachments)
+      // A restore or upload may have invalidated this request in flight.
+      if (attachmentRequests.get(pageId) === request) {
+        attachmentCache.set(pageId, attachments)
+      }
       return attachments
     })
     .finally(() => {
-      attachmentRequests.delete(pageId)
+      if (attachmentRequests.get(pageId) === request) {
+        attachmentRequests.delete(pageId)
+      }
     })
 
   attachmentRequests.set(pageId, request)

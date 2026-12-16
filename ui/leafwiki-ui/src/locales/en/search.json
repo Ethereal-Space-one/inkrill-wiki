@@ -17,6 +17,10 @@
   },
   "results": {
     "loading": "Loading results...",
+    "unavailable": "Search is unavailable. Your filters are unchanged.",
+    "rebuilding": "The search index is being rebuilt. Try again shortly.",
+    "incomplete": "The search index may be incomplete. Try again later.",
+    "retry": "Retry",
     "noResults": "No results found.",
     "resultSummary_one": "Found <bold>{{count}}</bold> result for",
     "resultSummary_other": "Found <bold>{{count}}</bold> results for",
