@@ -202,9 +202,8 @@ var searchSchema = `
 // the lock lets a waiting opener see the schema the first one just rebuilt
 // and keep it.
 //
-// Boot still clears and refills the index (IndexAllPagesContext) right after
-// this, so keeping the rows only saves the DROP for now; the fingerprint sync
-// planned in ADR-0022 is what will make boot trust them.
+// Boot still rebuilds the whole index. Keeping compatible rows lets an
+// incomplete scan leave the last usable generation available for queries.
 func (s *SQLiteIndex) ensureSchema() error {
 	want, err := expectedSearchSchema()
 	if err != nil {
@@ -416,16 +415,33 @@ func recreateSearchSchema(ctx context.Context, conn schemaConn) (int, error) {
 
 // Clear empties the index by dropping and recreating every search table
 // rather than deleting rows, which keeps damaged FTS5 shadow tables around.
-// It is the healing point: boot and resync run Clear plus a full reindex, so
+// It is the healing point: boot and resync use the same schema reset in Rebuild, so
 // damage that ensureSchema's cheap open check cannot see (ADR-0022) heals
 // there. Anything that replaces that full reindex (the fingerprint sync
 // planned in ADR-0022) has to fall back to Clear plus a full reindex on a
 // corruption error. Searches wait on s.mu while Clear runs.
 func (s *SQLiteIndex) Clear() error {
+	return s.replaceSchema(context.Background(), nil)
+}
+
+// replaceSchema holds one writer lock and transaction for the reset and all
+// writes. populate must only use conn, never re-enter the index. Transaction
+// cleanup uses inImmediateTx's own context even when ctx is canceled.
+func (s *SQLiteIndex) replaceSchema(ctx context.Context, populate func(*sql.Conn) error) error {
 	return s.withDB(func(db *sql.DB) error {
-		return inImmediateTx(db, func(ctx context.Context, conn *sql.Conn) error {
-			_, err := recreateSearchSchema(ctx, conn)
+		if err := ctx.Err(); err != nil {
 			return err
+		}
+		return inImmediateTx(db, func(_ context.Context, conn *sql.Conn) error {
+			if _, err := recreateSearchSchema(ctx, conn); err != nil {
+				return err
+			}
+			if populate != nil {
+				if err := populate(conn); err != nil {
+					return err
+				}
+			}
+			return ctx.Err()
 		})
 	})
 }
@@ -434,6 +450,16 @@ func (s *SQLiteIndex) Ping() error {
 	return s.withDBRead(func(db *sql.DB) error {
 		return db.Ping()
 	})
+}
+
+// HasPages distinguishes a cold start (including a schema upgrade) from a
+// rebuild with searchable rows to preserve if the scan is incomplete.
+func (s *SQLiteIndex) HasPages(ctx context.Context) (bool, error) {
+	var populated bool
+	err := s.withDBRead(func(db *sql.DB) error {
+		return db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pages)").Scan(&populated)
+	})
+	return populated, err
 }
 
 func (s *SQLiteIndex) Close() error {
@@ -466,6 +492,116 @@ type IndexFailure struct {
 	Err    error
 }
 
+type preparedPage struct {
+	path, filePath, pageID, title string
+	kind                          tree.NodeKind
+	headings, sanitizedBody       string
+}
+
+func preparePages(ctx context.Context, inputs []IndexPageInput) ([]preparedPage, []IndexFailure, error) {
+	var failures []IndexFailure
+	prepped := make([]preparedPage, 0, len(inputs))
+	for _, in := range inputs {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		_, content, _, err := markdown.ParseFrontmatter(in.Raw)
+		if err != nil {
+			failures = append(failures, IndexFailure{PageID: in.PageID, Err: err})
+			continue
+		}
+		content = excerpt.NormalizeMarkdownBody(stripHighlightMarkers(content))
+		prepped = append(prepped, preparedPage{
+			path:          in.Path,
+			filePath:      in.FilePath,
+			pageID:        in.PageID,
+			title:         stripHighlightMarkers(in.Title),
+			kind:          in.Kind,
+			headings:      extractHeadings(content),
+			sanitizedBody: excerpt.PlainTextForSearch(content),
+		})
+	}
+
+	return prepped, failures, ctx.Err()
+}
+
+type stmtPreparer interface {
+	PrepareContext(context.Context, string) (*sql.Stmt, error)
+}
+
+// insertPages writes the text index and its rowid-linked substring index
+// together. A new schema is empty, so only incremental writes need deletes.
+func insertPages(ctx context.Context, tx stmtPreparer, prepped []preparedPage, deleter *pageRowDeleter) error {
+	insertStmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO pages (path, filepath, pageID, kind, title, headings, content)
+		VALUES (?, ?, ?, ?, ?, ?, ?);
+	`)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = insertStmt.Close()
+	}()
+
+	trigramStmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO pages_trigram (rowid, title, headings, content)
+		VALUES (?, ?, ?, ?);
+	`)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = trigramStmt.Close()
+	}()
+
+	for _, p := range prepped {
+		if deleter != nil {
+			if _, err := deleter.delete(p.pageID); err != nil {
+				return err
+			}
+		}
+		res, err := insertStmt.ExecContext(ctx, p.path, p.filePath, p.pageID, string(p.kind), p.title, p.headings, p.sanitizedBody)
+		if err != nil {
+			return err
+		}
+		rowid, err := res.LastInsertId()
+		if err != nil {
+			return err
+		}
+		// pages holds headings and content HTML-escaped for snippet();
+		// the substring index gets the text itself, so a query never
+		// matches inside an entity ("amp" in "&amp;").
+		if _, err := trigramStmt.ExecContext(ctx, rowid, trigramText(p.title), trigramText(html.UnescapeString(p.headings)), trigramText(html.UnescapeString(p.sanitizedBody))); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// Rebuild atomically replaces both indexes from a full tree snapshot. Prepare
+// before taking the writer lock so readers can still use the last generation.
+// Unlike an incremental update, an incomplete snapshot must never be published.
+func (s *SQLiteIndex) Rebuild(ctx context.Context, inputs []IndexPageInput) error {
+	pages, failures, err := preparePages(ctx, inputs)
+	if err != nil {
+		return err
+	}
+	if len(failures) > 0 {
+		return fmt.Errorf("prepare search page %q: %w", failures[0].PageID, failures[0].Err)
+	}
+	seen := make(map[string]struct{}, len(pages))
+	for _, page := range pages {
+		if _, ok := seen[page.pageID]; ok {
+			return fmt.Errorf("duplicate search page %q", page.pageID)
+		}
+		seen[page.pageID] = struct{}{}
+	}
+	return s.replaceSchema(ctx, func(conn *sql.Conn) error {
+		return insertPages(ctx, conn, pages, nil)
+	})
+}
+
 // IndexPages indexes multiple pages in a single transaction — used for
 // subtree operations (recursive delete healing/move) where a naive
 // one-IndexPage-call-per-page loop would pay for one commit per page.
@@ -485,37 +621,12 @@ func (s *SQLiteIndex) IndexPages(inputs []IndexPageInput) ([]IndexFailure, error
 		return nil, nil
 	}
 
-	type prepared struct {
-		path, filePath, pageID, title string
-		kind                          tree.NodeKind
-		headings, sanitizedBody       string
+	ctx := context.Background()
+	prepped, failures, err := preparePages(ctx, inputs)
+	if err != nil || len(prepped) == 0 {
+		return failures, err
 	}
-
-	var failures []IndexFailure
-	prepped := make([]prepared, 0, len(inputs))
-	for _, in := range inputs {
-		_, content, _, err := markdown.ParseFrontmatter(in.Raw)
-		if err != nil {
-			failures = append(failures, IndexFailure{PageID: in.PageID, Err: err})
-			continue
-		}
-		content = excerpt.NormalizeMarkdownBody(stripHighlightMarkers(content))
-		prepped = append(prepped, prepared{
-			path:          in.Path,
-			filePath:      in.FilePath,
-			pageID:        in.PageID,
-			title:         stripHighlightMarkers(in.Title),
-			kind:          in.Kind,
-			headings:      extractHeadings(content),
-			sanitizedBody: excerpt.PlainTextForSearch(content),
-		})
-	}
-
-	if len(prepped) == 0 {
-		return failures, nil
-	}
-
-	err := s.withDB(func(db *sql.DB) error {
+	err = s.withDB(func(db *sql.DB) error {
 		tx, err := db.Begin()
 		if err != nil {
 			return err
@@ -530,51 +641,11 @@ func (s *SQLiteIndex) IndexPages(inputs []IndexPageInput) ([]IndexFailure, error
 		}
 		defer deleter.close()
 
-		insertStmt, err := tx.Prepare(`
-			INSERT INTO pages (path, filepath, pageID, kind, title, headings, content)
-			VALUES (?, ?, ?, ?, ?, ?, ?);
-		`)
-		if err != nil {
+		if err := insertPages(ctx, tx, prepped, deleter); err != nil {
 			return err
 		}
-		defer func() {
-			_ = insertStmt.Close()
-		}()
-
-		trigramStmt, err := tx.Prepare(`
-			INSERT INTO pages_trigram (rowid, title, headings, content)
-			VALUES (?, ?, ?, ?);
-		`)
-		if err != nil {
-			return err
-		}
-		defer func() {
-			_ = trigramStmt.Close()
-		}()
-
-		for _, p := range prepped {
-			if _, err := deleter.delete(p.pageID); err != nil {
-				return err
-			}
-			res, err := insertStmt.Exec(p.path, p.filePath, p.pageID, string(p.kind), p.title, p.headings, p.sanitizedBody)
-			if err != nil {
-				return err
-			}
-			rowid, err := res.LastInsertId()
-			if err != nil {
-				return err
-			}
-			// pages holds headings and content HTML-escaped for snippet();
-			// the substring index gets the text itself, so a query never
-			// matches inside an entity ("amp" in "&amp;").
-			if _, err := trigramStmt.Exec(rowid, trigramText(p.title), trigramText(html.UnescapeString(p.headings)), trigramText(html.UnescapeString(p.sanitizedBody))); err != nil {
-				return err
-			}
-		}
-
 		return tx.Commit()
 	})
-
 	return failures, err
 }
 
@@ -657,7 +728,7 @@ func (s *SQLiteIndex) RemovePageByFilePath(filePath string) (int64, error) {
 }
 
 // pageRowDeleter deletes pages rows together with their pages_trigram rows
-// in one transaction, the only way rows leave the index besides Clear.
+// in one transaction, the only way rows leave the index besides a schema reset.
 // pages_trigram is contentless and can only be deleted from by rowid, so the
 // rowids of the pages rows are read first.
 type pageRowDeleter struct {

@@ -1,36 +1,45 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { getSearchStatus, type IndexingStatus } from '@/lib/api/search'
 import { useResyncStore } from '@/stores/resync'
 
-// Watch only while the panel is visible. Reissue the same query once the
-// running index finishes, including a rebuild initiated in another session.
-export function useSearchIndex(active: boolean, request: string) {
+// A status lookup belongs to the request that started it. Poll only while
+// visible and rerun the same search after the current rebuild finishes.
+export function useSearchIndex(enabled: boolean, request: object | number) {
   const rebuilding = useResyncStore((s) => s.isLoading)
-  const [status, setStatus] = useState<IndexingStatus | null>(null)
-  const [unavailable, setUnavailable] = useState(false)
+  const [snapshot, setSnapshot] = useState<{
+    request: object | number
+    rebuilding: boolean
+    status: IndexingStatus | null
+  } | null>(null)
   const [revision, setRevision] = useState(0)
-  const previous = useRef<IndexingStatus | null>(null)
-  const retry = () => setRevision((n) => n + 1)
+  // A local admin rebuild can finish between polls. Compare the last
+  // status for this request even when the store restarts the watcher.
+  const received = useEffectEvent((status: IndexingStatus | null) => {
+    if (
+      status &&
+      !status.active &&
+      !rebuilding &&
+      snapshot?.request === request &&
+      (snapshot.rebuilding ||
+        snapshot.status?.active ||
+        snapshot.status?.finished_at !== status.finished_at)
+    )
+      setRevision((n) => n + 1)
+    setSnapshot({ request, rebuilding, status })
+  })
+
   useEffect(() => {
-    if (!active) return
+    if (!enabled) return
     let cancelled = false
     let timer: ReturnType<typeof setTimeout>
     const check = async () => {
       try {
         const next = await getSearchStatus()
         if (cancelled) return
-        const last = previous.current
-        previous.current = next
-        setStatus(next)
-        setUnavailable(false)
-        if (next.active) timer = setTimeout(check, 1500)
-        else if (last && (last.active || last.finished_at !== next.finished_at))
-          retry()
+        received(next)
+        if (next?.active) timer = setTimeout(check, 1500)
       } catch {
-        if (!cancelled) {
-          setUnavailable(true)
-          setStatus(null)
-        }
+        if (!cancelled) received(null)
       }
     }
     void check()
@@ -38,12 +47,25 @@ export function useSearchIndex(active: boolean, request: string) {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [active, request, rebuilding, revision])
+  }, [enabled, request, rebuilding])
+
+  const current =
+    enabled &&
+    snapshot &&
+    snapshot.request === request &&
+    snapshot.rebuilding === rebuilding
+      ? snapshot
+      : null
+  const status = current?.status
   return {
     status,
-    unavailable,
+    pending: enabled && !current,
+    unavailable:
+      !!current &&
+      (!status ||
+        typeof status.active !== 'boolean' ||
+        typeof status.failed !== 'number'),
     revision,
-    retry,
-    building: rebuilding || !!status?.active,
+    building: enabled && (rebuilding || !!status?.active),
   }
 }

@@ -187,51 +187,55 @@ func (w *Wiki) initShareLinks(options *WikiOptions) error {
 	return nil
 }
 
-// bootstrapTagsAndProperties clears and rebuilds tag and property indexes in a single
-// parallel GetPages pass — avoids two sequential ReadPageRaw loops at startup.
-func (w *Wiki) bootstrapTagsAndProperties() pagesave.FilterIndexFailures {
+// bootstrapTagsAndProperties reads the snapshot before clearing either
+// index. If the scan is incomplete, retain the filters that match the
+// previous text index. First boot still indexes the readable subset.
+func (w *Wiki) bootstrapTagsAndProperties(ctx context.Context) pagesave.SearchSnapshot {
+	aborted := pagesave.SearchSnapshot{Filters: pagesave.FilterIndexFailures{Aborted: true}}
+	snapshot, err := pagesave.ReadSearchSnapshot(ctx, w.tree, w.log)
+	if err != nil {
+		w.log.Warn("failed to read search snapshot", "error", err)
+		return aborted
+	}
+	if snapshot.Unreadable > 0 {
+		hasPages, err := w.searchIndex.HasPages(ctx)
+		if err != nil {
+			w.log.Warn("failed to check existing search index", "error", err)
+			return aborted
+		}
+		if hasPages {
+			return snapshot
+		}
+	}
 	if err := w.tags.ClearIndex(); err != nil {
 		w.log.Warn("failed to clear tags index before bootstrap", "error", err)
-		return pagesave.FilterIndexFailures{Aborted: true}
+		return aborted
 	}
 	if err := w.props.ClearIndex(); err != nil {
 		w.log.Warn("failed to clear properties index before bootstrap", "error", err)
-		return pagesave.FilterIndexFailures{Aborted: true}
+		return aborted
 	}
-	var ids []string
-	if err := w.tree.WalkNodes(func(id string) error {
-		ids = append(ids, id)
-		return nil
-	}); err != nil {
-		w.log.Warn("failed to walk pages for tags/properties bootstrap", "error", err)
-		return pagesave.FilterIndexFailures{Aborted: true}
-	}
-	failures := pagesave.FilterIndexFailures{Pages: make(map[string]bool)}
-	pages, errs := w.tree.GetPages(ids)
-	for i, page := range pages {
-		if errs[i] != nil {
-			failures.Pages[ids[i]] = true
-			w.log.Warn("skipping page during bootstrap", "pageID", ids[i], "error", errs[i])
-			continue
+	snapshot.Filters.Pages = make(map[string]bool)
+	for _, page := range snapshot.Inputs {
+		if err := w.tags.IndexPageContent(page.PageID, page.Raw); err != nil {
+			snapshot.Filters.Pages[page.PageID] = true
+			w.log.Warn("failed to index tags", "pageID", page.PageID, "error", err)
 		}
-		if err := w.tags.IndexPageContent(page.ID, page.RawContent); err != nil {
-			failures.Pages[page.ID] = true
-			w.log.Warn("failed to index tags", "pageID", page.ID, "error", err)
-		}
-		if err := w.props.IndexPageContent(page.ID, page.RawContent); err != nil {
-			failures.Pages[page.ID] = true
-			w.log.Warn("failed to index properties", "pageID", page.ID, "error", err)
+		if err := w.props.IndexPageContent(page.PageID, page.Raw); err != nil {
+			snapshot.Filters.Pages[page.PageID] = true
+			w.log.Warn("failed to index properties", "pageID", page.PageID, "error", err)
 		}
 	}
-	return failures
+	return snapshot
 }
 
-func (w *Wiki) initSearch(filters pagesave.FilterIndexFailures) error {
+func (w *Wiki) initSearch() error {
 	var err error
 	w.searchIndex, err = search.NewSQLiteIndex(w.storageDir)
 	if err != nil {
 		return fmt.Errorf("failed to init search index: %w", err)
 	}
+	snapshot := w.bootstrapTagsAndProperties(w.shutdownCtx)
 	w.status = search.NewIndexingStatus()
 	// Acquire before launching so a fast resync cannot overtake the initial
 	// scan and then have its counters overwritten by an older bootstrap.
@@ -243,11 +247,11 @@ func (w *Wiki) initSearch(filters pagesave.FilterIndexFailures) error {
 	w.reloadWG.Add(1)
 	go func() {
 		defer w.reloadWG.Done()
-		// GetPages returns live tree nodes. Serialize the full rebuild with
+		// Serialize publication of the snapshot with
 		// page writes so the bootstrap cannot race or overwrite a newer edit.
 		defer lock.Unlock()
 		defer w.status.AbortIfActive()
-		if err := searchEffect.Rebuild(w.shutdownCtx, w.status, filters); err != nil {
+		if err := searchEffect.Publish(w.shutdownCtx, w.status, snapshot); err != nil {
 			w.log.Warn("search bootstrap failed", "error", err)
 		} else {
 			w.log.Info("search indexing completed")

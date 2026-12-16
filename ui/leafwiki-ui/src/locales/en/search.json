@@ -28,12 +28,12 @@
   },
   "index": {
     "building": "Indexing pages ({{indexed}} indexed). Results may be incomplete.",
-    "partial": "Indexed {{indexed}} pages, {{failed}} failed. Results may be incomplete.",
+    "partial": "Processed {{indexed}} pages, {{failed}} failed. Any previous index stays in use. Results may be outdated or incomplete.",
     "aborted": "Indexing stopped early. Results may be incomplete.",
     "unavailable": "Index status unavailable."
   },
   "results": {
-    "error": "Search failed.",
+    "error": "Search is unavailable. Your filters are unchanged.",
     "retry": "Retry",
     "loading": "Loading results...",
     "noResults": "No results found.",

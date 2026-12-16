@@ -28,12 +28,12 @@
   },
   "index": {
     "building": "Indexación en curso ({{indexed}} páginas). Los resultados pueden estar incompletos.",
-    "partial": "{{indexed}} páginas indexadas, {{failed}} con errores. Los resultados pueden estar incompletos.",
+    "partial": "Se procesaron {{indexed}} páginas y fallaron {{failed}}. Si había un índice anterior, sigue en uso. Los resultados pueden estar desactualizados o incompletos.",
     "aborted": "Indexación interrumpida. Los resultados pueden estar incompletos.",
     "unavailable": "Estado del índice no disponible."
   },
   "results": {
-    "error": "Error en la búsqueda.",
+    "error": "Búsqueda no disponible. Se mantienen los filtros.",
     "retry": "Reintentar",
     "loading": "Cargando resultados...",
     "noResults": "No se encontraron resultados.",

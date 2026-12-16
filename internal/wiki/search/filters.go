@@ -7,8 +7,8 @@ import (
 	"github.com/perber/wiki/internal/core/tree"
 )
 
-// An unfiltered search passes nil to SQLite. A filter matching nothing must
-// pass a non-nil empty slice to both queries, including the facet query.
+// A ready, unfiltered search passes nil to SQLite. A filter matching nothing
+// must pass a non-nil empty slice to both queries, including the facet query.
 func (uc *SearchUseCase) filteredPageIDs(ctx context.Context, in SearchInput) ([]string, error) {
 	var ids []string
 	if tags := normalizeTags(in.Tags); len(tags) > 0 {
@@ -56,6 +56,18 @@ func (uc *SearchUseCase) filteredPageIDs(ctx context.Context, in SearchInput) ([
 			matched[i] = r.ID
 		}
 		ids = intersectIDs(ids, matched)
+	} else if uc.status != nil && !uc.status.IsReady() && uc.tree != nil {
+		// A rebuild may have kept the previous text index. Limit both the
+		// ranked hits and the facet counts to IDs still in the current tree.
+		// Section searches already do this via SubtreeRoutes above.
+		var live []string
+		if err := uc.tree.WalkNodes(func(id string) error {
+			live = append(live, id)
+			return ctx.Err()
+		}); err != nil {
+			return nil, err
+		}
+		ids = intersectIDs(ids, live)
 	}
 	return ids, nil
 }

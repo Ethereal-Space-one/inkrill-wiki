@@ -28,12 +28,12 @@
   },
   "index": {
     "building": "正在建立索引，已处理 {{indexed}} 页。结果可能不完整。",
-    "partial": "索引已更新 {{indexed}} 页，另有 {{failed}} 页失败。结果可能不完整。",
+    "partial": "已处理 {{indexed}} 页，另有 {{failed}} 页失败。如有原索引将继续使用，结果可能过时或不完整。",
     "aborted": "索引重建中断，结果可能不完整。",
     "unavailable": "暂时无法获取索引状态。"
   },
   "results": {
-    "error": "查询失败，请重试。",
+    "error": "搜索暂不可用，已保留筛选条件。",
     "retry": "重试",
     "loading": "正在加载结果…",
     "noResults": "未找到结果。",

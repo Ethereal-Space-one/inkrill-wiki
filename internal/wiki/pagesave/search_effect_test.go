@@ -15,8 +15,11 @@ import (
 // setupSearchTest creates a temp-dir-backed tree, SQLiteIndex and SearchIndexSideEffect.
 func setupSearchTest(t *testing.T) (*tree.TreeService, *search.SQLiteIndex, *SearchIndexSideEffect) {
 	t.Helper()
-	tmp := t.TempDir()
+	return setupSearchTestAt(t, t.TempDir())
+}
 
+func setupSearchTestAt(t *testing.T, tmp string) (*tree.TreeService, *search.SQLiteIndex, *SearchIndexSideEffect) {
+	t.Helper()
 	treeSvc := tree.NewTreeService(tmp, tree.NewSlugService(nil))
 	if err := treeSvc.LoadTree(); err != nil {
 		t.Fatalf("LoadTree: %v", err)
@@ -446,8 +449,8 @@ func TestSearchIndexSideEffect_IndexAllPages_HealsDamagedShadowTablesAfterReopen
 	}
 }
 
-// A resync (Clear plus full reindex) while searches run must never make a
-// Search fail, and never return more hits than there are pages.
+// Rebuilding an unchanged tree must not hide any already searchable page,
+// even briefly between the schema reset and the last insert.
 func TestSearchIndexSideEffect_IndexAllPages_ConcurrentSearchesDuringResyncDoNotFail(t *testing.T) {
 	treeSvc, index, effect := setupSearchTest(t)
 	for i := range 10 {
@@ -475,8 +478,13 @@ func TestSearchIndexSideEffect_IndexAllPages_ConcurrentSearchesDuringResyncDoNot
 					errCh <- fmt.Errorf("Search: %w", err)
 					return
 				}
-				if res.Count > 10 {
-					errCh <- fmt.Errorf("Search count = %d, more than the 10 pages", res.Count)
+				if res.Count != 10 || len(res.Items) != 10 {
+					errCh <- fmt.Errorf("Search count = %d, items = %d, want all 10 pages", res.Count, len(res.Items))
+					return
+				}
+				ids, err := index.SearchPageIDs(t.Context(), "syncter", nil)
+				if err != nil || len(ids) != 10 {
+					errCh <- fmt.Errorf("substring IDs = %v, err = %v, want all 10 pages", ids, err)
 					return
 				}
 			}
@@ -496,6 +504,30 @@ func TestSearchIndexSideEffect_IndexAllPages_ConcurrentSearchesDuringResyncDoNot
 	res, err := index.Search(t.Context(), "resyncterm", nil, 0, 50)
 	if err != nil || res.Count != 10 {
 		t.Errorf("after resyncs: count=%v err=%v, want 10", res, err)
+	}
+}
+
+func TestSearchIndexSideEffect_IncompleteTreeRetainsPreviousIndex(t *testing.T) {
+	tmp := t.TempDir()
+	treeSvc, index, effect := setupSearchTestAt(t, tmp)
+	old := createPageWithContent(t, treeSvc, "Original", "original", "originaltext")
+	if err := effect.IndexAllPages(); err != nil {
+		t.Fatal(err)
+	}
+	createPageWithContent(t, treeSvc, "Changed", "changed", "changedtext")
+	if err := os.Rename(filepath.Join(tmp, "root", "original.md"), filepath.Join(tmp, "moved.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := effect.IndexAllPagesContext(t.Context()); err == nil {
+		t.Fatal("rebuild reported success despite a missing page")
+	}
+	ids, err := index.SearchPageIDs(t.Context(), "originaltext", nil)
+	if err != nil || len(ids) != 1 || ids[0] != old.ID {
+		t.Fatalf("previous index lost: ids=%v err=%v", ids, err)
+	}
+	ids, err = index.SearchPageIDs(t.Context(), "changedtext", nil)
+	if err != nil || len(ids) != 0 {
+		t.Fatalf("partial index published: ids=%v err=%v", ids, err)
 	}
 }
 
