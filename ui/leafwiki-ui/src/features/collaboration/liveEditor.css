@@ -1,0 +1,70 @@
+.live-editor.ProseMirror {
+  max-width: none;
+  min-height: max(18rem, 45vh);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.live-editor > :first-child {
+  margin-top: 0;
+}
+
+.live-editor:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-brand) 48%, transparent);
+  outline-offset: 0.6rem;
+}
+
+.live-editor :is(th, td) {
+  border: 1px solid var(--color-surface-border);
+  padding: 0.35rem 0.6rem;
+}
+
+.live-editor [data-visual-link] {
+  color: var(--color-brand);
+  text-decoration: underline;
+}
+
+.live-editor li[data-checked] {
+  list-style: none;
+}
+
+.live-editor li[data-checked]::before {
+  position: absolute;
+  inset-inline-start: -1.3em;
+  content: '☐';
+}
+
+.live-editor li[data-checked='true']::before {
+  content: '☑';
+  color: var(--color-brand);
+}
+
+.live-peer-selection {
+  background: color-mix(in srgb, var(--peer-color) 23%, transparent);
+}
+
+.live-peer-caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline-start: 2px solid var(--peer-color);
+  pointer-events: none;
+  user-select: none;
+}
+
+.live-peer-caret > span {
+  position: absolute;
+  inset-inline-start: -2px;
+  bottom: 100%;
+  z-index: 1;
+  max-width: 9rem;
+  overflow: hidden;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem 0.25rem 0.25rem 0;
+  background: var(--peer-color);
+  color: white;
+  font:
+    500 0.7rem/1.2 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

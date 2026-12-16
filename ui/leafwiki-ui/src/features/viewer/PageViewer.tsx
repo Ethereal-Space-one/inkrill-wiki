@@ -1,3 +1,5 @@
+import { Users } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import Page404 from '@/components/Page404'
 import { formatRelativeTime } from '@/lib/formatDate'
 import {
@@ -65,6 +67,9 @@ import { useSetPageTitle } from './useSetPageTitle'
 import { useToolbarActions } from './useToolbarActions'
 import { useViewerStore } from './viewer'
 
+const CollaborationDialog = lazy(
+  () => import('../collaboration/CollaborationDialog'),
+)
 const PageHistoryDrawer = lazy(() => import('../history/PageHistoryDrawer'))
 
 function displayUser(label?: { username: string }) {
@@ -90,7 +95,11 @@ export default function PageViewer() {
   const isPinned = useTreeStore((s) =>
     page ? (s.byId[page.id]?.pinned ?? false) : false,
   )
-  const isLoggedIn = useSessionStore((s) => s.user !== null)
+  const userId = useSessionStore((s) => s.user?.id)
+  const isLoggedIn = !!userId
+  const enableCollaboration = useConfigStore((s) => s.enableCollaboration)
+  const [liveId, setLiveId] = useState<string | null>(null)
+  const canJoin = enableCollaboration && userId && page?.kind === 'page'
   const authDisabled = useConfigStore((s) => s.authDisabled)
   const enableRevision = useConfigStore((s) => s.enableRevision)
   const canOpenHistory = enableRevision && (isLoggedIn || authDisabled)
@@ -330,6 +339,20 @@ export default function PageViewer() {
                   />
                 )}
               </div>
+              {canJoin && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="live-open"
+                  aria-label={t('collaboration.open')}
+                  onClick={() => setLiveId(page.id)}
+                >
+                  <Users aria-hidden />
+                  <span className="hidden sm:inline">
+                    {t('collaboration.open')}
+                  </span>
+                </Button>
+              )}
               {(showRightPane || historyAction) && (
                 <div
                   className={cn(
@@ -368,6 +391,20 @@ export default function PageViewer() {
     <>
       {subheader}
       {tocPane}
+      {canJoin && userId && !error && liveId === page.id && (
+        <Suspense fallback={null}>
+          <CollaborationDialog
+            key={page.id}
+            id={page.id}
+            title={page.title}
+            userId={userId}
+            onClose={() => {
+              setLiveId(null)
+              void loadPageData(toWikiLookupPath(pathname))
+            }}
+          />
+        </Suspense>
+      )}
       {page && !error && historyOpen && (
         <Suspense fallback={null}>
           <PageHistoryDrawer
