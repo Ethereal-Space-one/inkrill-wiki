@@ -3864,7 +3864,8 @@ Paragraph outside the list.
     await searchView.clickTagFilter(sharedTag);
 
     await expect(searchView.getResultsList()).toBeVisible();
-    await expect(await searchView.searchResultContainsPageTitle(matchingTitle)).toBeTruthy();
+    await expect(searchView.getResultCards()).toHaveCount(1);
+    await expect(searchView.getResultCards()).toContainText(matchingTitle);
     await searchView.expectSearchResultMissing(wrongTagTitle);
     await searchView.expectSearchResultMissing(wrongQueryTitle);
   });
