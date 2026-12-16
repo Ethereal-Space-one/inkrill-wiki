@@ -27,6 +27,8 @@
     "apply": "Anwenden"
   },
   "index": {
+    "lastRebuild": "Letzter Indexaufbau · {{time}}",
+    "lastAttempt": "Letzter Versuch des Indexaufbaus · {{time}}",
     "building": "Indexierung läuft ({{indexed}} Seiten). Ergebnisse können unvollständig sein.",
     "partial": "{{indexed}} Seiten verarbeitet, {{failed}} fehlgeschlagen. Ein vorhandener Index bleibt aktiv. Ergebnisse können veraltet oder unvollständig sein.",
     "aborted": "Indexierung abgebrochen. Ergebnisse können unvollständig sein.",
@@ -37,8 +39,8 @@
     "retry": "Erneut versuchen",
     "loading": "Ergebnisse werden geladen...",
     "noResults": "Keine Ergebnisse gefunden.",
-    "resultSummary_one": "<bold>{{count}}</bold> Ergebnis gefunden für",
-    "resultSummary_other": "<bold>{{count}}</bold> Ergebnisse gefunden für",
+    "resultSummary_one": "<bold>{{count}}</bold> Ergebnis gefunden",
+    "resultSummary_other": "<bold>{{count}}</bold> Ergebnisse gefunden",
     "filterQuery": "„{{query}}“",
     "filterQueryWithTags_one": "„{{query}}“ mit {{count}} Schlagwort",
     "filterQueryWithTags_other": "„{{query}}“ mit {{count}} Schlagwörtern",

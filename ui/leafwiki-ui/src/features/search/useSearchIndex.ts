@@ -5,7 +5,7 @@ import { useResyncStore } from '@/stores/resync'
 // A status lookup belongs to the request that started it. Poll only while
 // visible and rerun the same search after the current rebuild finishes.
 export function useSearchIndex(enabled: boolean, request: object | number) {
-  const rebuilding = useResyncStore((s) => s.isLoading)
+  const rebuilding = useResyncStore((s) => s.isLoading && s.phase !== 'pull')
   const [snapshot, setSnapshot] = useState<{
     request: object | number
     rebuilding: boolean

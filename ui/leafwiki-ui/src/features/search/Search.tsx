@@ -22,6 +22,7 @@ import {
 } from '@/lib/api/search'
 import { deferStateUpdate } from '@/lib/deferState'
 import { MIN_SEARCH_QUERY_LENGTH as MIN_QUERY_LENGTH } from '@/lib/scrollToSearchQuery'
+import { formatDateTime } from '@/lib/formatDate'
 import { fetchTags, TagCount } from '@/lib/api/tags'
 import { useDebounce } from '@/lib/useDebounce'
 import { SIDEBAR_OPEN_HOTKEYS } from '@/lib/shortcuts/shortcutCatalog'
@@ -61,6 +62,16 @@ const MAX_QUERY_LENGTH = 256
 
 const isSearchableQuery = (query: string) =>
   query.trim().length >= MIN_QUERY_LENGTH
+
+function describeFilters(query: string, tags: readonly string[]) {
+  if (query && tags.length)
+    return t('results.filterQueryWithTags', { query, count: tags.length })
+  if (query) return t('results.filterQuery', { query })
+  if (tags.length === 1) return t('results.filterTagged', { tag: tags[0] })
+  return tags.length
+    ? t('results.filterTaggedWith', { count: tags.length })
+    : ''
+}
 
 export default function Search({ active = false }: SearchProps) {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -154,6 +165,14 @@ export default function Search({ active = false }: SearchProps) {
   const queryLimitMessage = current?.limitMessage
   const incomplete =
     building || status?.aborted || !!status?.failed || unavailable
+  // The server returns Go's zero time until a rebuild has finished.
+  const finishedAt =
+    !building &&
+    !unavailable &&
+    status?.finished_at &&
+    !status.finished_at.startsWith('0001-')
+      ? formatDateTime(status.finished_at, i18next.language)
+      : ''
   const showNoResults = empty && !pending && !incomplete
   const clampedActiveIndex =
     results.length === 0 ? 0 : Math.min(activeIndex, results.length - 1)
@@ -162,23 +181,7 @@ export default function Search({ active = false }: SearchProps) {
     activeTags.length === 0
       ? t('tags.available', { count: visibleTags.length })
       : t('tags.selected', { count: activeTags.length })
-  const activeFilterLabel = useMemo(() => {
-    if (activeQueryLabel && activeTags.length > 0) {
-      return t('results.filterQueryWithTags', {
-        query: activeQueryLabel,
-        count: activeTags.length,
-      })
-    }
-    if (activeQueryLabel) {
-      return t('results.filterQuery', { query: activeQueryLabel })
-    }
-    if (activeTags.length === 1) {
-      return t('results.filterTagged', { tag: activeTags[0] })
-    }
-    return activeTags.length
-      ? t('results.filterTaggedWith', { count: activeTags.length })
-      : ''
-  }, [activeQueryLabel, activeTags])
+  const activeFilterLabel = describeFilters(activeQueryLabel, activeTags)
 
   const applyFilters = (values: SearchFilters) => {
     const next = new URLSearchParams(searchParams)
@@ -455,6 +458,18 @@ export default function Search({ active = false }: SearchProps) {
         filters={filters}
         onChange={applyFilters}
       />
+      {finishedAt && !current?.failed && (
+        <p
+          className="text-muted-foreground mt-1 text-xs"
+          data-testid="search-index-time"
+        >
+          <time dateTime={status?.finished_at}>
+            {t(incomplete ? 'index.lastAttempt' : 'index.lastRebuild', {
+              time: finishedAt,
+            })}
+          </time>
+        </p>
+      )}
       {incomplete && !current?.failed && (
         <div
           className="border-surface-border bg-surface-alt mt-2 rounded-md border p-2 text-sm"
@@ -603,10 +618,14 @@ export default function Search({ active = false }: SearchProps) {
                     />
                   </span>
                 )}
-                <span className="browse-results__summary-text">
-                  {' '}
-                  <strong>{activeFilterLabel}</strong>
-                </span>
+                {activeFilterLabel && (
+                  <span className="browse-results__summary-text min-w-0 wrap-anywhere">
+                    {(hasResults || showNoResults) && (
+                      <span aria-hidden="true"> · </span>
+                    )}
+                    <strong>{activeFilterLabel}</strong>
+                  </span>
+                )}
               </span>
             </ListViewStatus>
             {activeTags.length > 0 && (

@@ -3,13 +3,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { FavoritesSection } from '@/features/favorites/FavoritesSection'
 import { SidebarAccordionSection } from '@/features/sidebar/SidebarAccordionSection'
 import { TreeViewActionButton } from '@/features/tree/TreeViewActionButton'
-import { mapApiError } from '@/lib/api/errors'
-import { triggerPull } from '@/lib/api/backup'
 import { NODE_KIND_PAGE, NODE_KIND_SECTION } from '@/lib/api/pages'
 import { DIALOG_ADD_PAGE, DIALOG_SORT_PAGES } from '@/lib/registries'
 import { buildViewUrl } from '@/lib/routePath'
@@ -27,6 +26,8 @@ import {
   ChevronsUp,
   FilePlus,
   FolderPlus,
+  CloudDownload,
+  ScanSearch,
   List,
   Loader2,
   MoreHorizontal,
@@ -68,7 +69,8 @@ export default function TreeView() {
   const favoritePageIds = useFavoritesStore((s) => s.favoritePageIds)
   const user = useSessionStore((s) => s.user)
   const isLoggedIn = user !== null
-  const isAdmin = user?.role === 'admin'
+  const authDisabled = useConfigStore((s) => s.authDisabled)
+  const canRescan = !authDisabled && user?.role === 'admin'
   const gitBackupEnabled = useConfigStore((s) => s.gitBackupEnabled)
   const hasFavorites = isLoggedIn && favoritePageIds.size > 0
   const openDialog = useDialogsStore((state) => state.openDialog)
@@ -114,22 +116,15 @@ export default function TreeView() {
   }, [tree, reloadTree])
 
   const handleRefresh = async () => {
-    if (!isAdmin) {
-      await reloadTree()
-      return
-    }
-
+    if (refreshing || busy) return
     setRefreshing(true)
     try {
-      if (gitBackupEnabled) {
-        try {
-          await triggerPull()
-        } catch (err) {
-          toast.error(mapApiError(err, t('toolbar.refreshPullFailed')).message)
-        }
+      await reloadTree({ silent: true })
+      if (useTreeStore.getState().error) {
+        toast.error(t('toolbar.refreshError'))
+      } else {
+        toast.success(t('toolbar.refreshSuccess'))
       }
-
-      await rebuild(t('toolbar.refreshSuccess'))
     } finally {
       setRefreshing(false)
     }
@@ -146,6 +141,16 @@ export default function TreeView() {
     return (
       <p className="tree-view__status tree-view__status--error">
         {t('treeActions.loadErrorPrefix', { error })}
+        {error && (
+          <button
+            type="button"
+            className="ml-2 underline"
+            onClick={handleRefresh}
+            disabled={busy || refreshing}
+          >
+            {t('toolbar.refresh')}
+          </button>
+        )}
       </p>
     )
 
@@ -213,7 +218,10 @@ export default function TreeView() {
             tooltip={t('toolbar.moreActions')}
           />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-44">
+        <DropdownMenuContent
+          align="start"
+          className="max-w-[min(18rem,90vw)] min-w-44"
+        >
           <DropdownMenuItem
             className="cursor-pointer gap-2"
             onClick={expandAll}
@@ -239,6 +247,31 @@ export default function TreeView() {
               <List size={15} />
               {t('toolbar.sortPages')}
             </DropdownMenuItem>
+          )}
+          {canRescan && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="cursor-pointer gap-2"
+                disabled={busy || refreshing}
+                onClick={() => rebuild()}
+                data-testid="tree-view-action-button-rescan"
+              >
+                <ScanSearch aria-hidden="true" size={15} />
+                {t('toolbar.retryIndex')}
+              </DropdownMenuItem>
+              {gitBackupEnabled && (
+                <DropdownMenuItem
+                  className="cursor-pointer gap-2"
+                  disabled={busy || refreshing}
+                  onClick={() => rebuild('git')}
+                  data-testid="tree-view-action-button-pull"
+                >
+                  <CloudDownload aria-hidden="true" size={15} />
+                  {t('toolbar.pullAndRescan')}
+                </DropdownMenuItem>
+              )}
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

@@ -112,6 +112,8 @@ review_date: 2026-12-14
 
 Property values match exactly and are case-sensitive. Previous full-text results remain available during a rebuild and may be out of date. During an initial build or an index upgrade, search can return partial results if some pages cannot be read. Administrators can fix the files and retry. On pages without a visible outline, highlights or attachments, **Version history** appears above the article.
 
+**Refresh list** only reloads the page tree. After editing Markdown files on disk, an administrator can open the page tree menu and select **Rescan files and rebuild index**. With Git backup enabled, **Pull from Git and rebuild index** is a separate action. If the pull fails, the scan stops and an error is shown. Search shows when the last index rebuild finished and how many pages failed, if any.
+
 The browser keeps unsaved edits in local storage by site, account and page. Open the editor again to recover a draft, review it and save manually. If someone else has saved changes, compare the versions and use **Save as copy** to keep their document intact. Local drafts do not sync across devices and are excluded from server backups. Clearing site data removes drafts. On shared devices, save or discard drafts before leaving.
 
 ## Import and confirmation checks

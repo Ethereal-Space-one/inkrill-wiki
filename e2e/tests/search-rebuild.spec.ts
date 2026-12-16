@@ -36,6 +36,8 @@ test('an admin retries an incomplete index and sees refreshed results', async ({
     await expect(search.getResultCards()).toHaveCount(1);
     const notice = page.getByTestId('search-index-status');
     await expect(notice).toContainText(/99.*1/);
+    const timestamp = page.getByTestId('search-index-time');
+    await expect(timestamp).toContainText('Last rebuild attempt');
 
     await addPage('second');
     await page.unroute(statusUrl);
@@ -55,9 +57,48 @@ test('an admin retries an incomplete index and sees refreshed results', async ({
     expect(job).toMatchObject({ running: false, phase: 'search' });
     expect(job.error).toBeUndefined();
     await expect(notice).toHaveCount(0);
+    await expect(timestamp).toContainText('Last index rebuild');
+    await expect(timestamp.locator('time')).not.toHaveAttribute('datetime', '2025-01-01T00:00:00Z');
     await expect(search.getSearchInput()).toHaveValue(token);
     await expect(search.getResultCards()).toHaveCount(2);
   } finally {
     await api.dispose();
   }
+});
+
+test('refreshing the list and rescanning local files are separate admin actions', async ({
+  page,
+}) => {
+  await new LoginPage(page).loginViaApi(adminUser, adminPassword);
+  const view = new ViewPage(page);
+  await view.expectUserLoggedIn();
+  await view.goto('/');
+  await view.switchToExplorerTab();
+  const calls: string[] = [];
+  page.on('request', (request) => {
+    if (
+      request.method() === 'POST' &&
+      /[/]api[/]admin[/](backup[/]pull|resync)$/.test(request.url())
+    )
+      calls.push(new URL(request.url()).pathname);
+  });
+  const refresh = page.getByTestId('tree-view-action-button-refresh');
+  await expect(refresh).toHaveAccessibleName('Refresh list');
+  const reloaded = page.waitForResponse((resp) => resp.url().endsWith('/api/tree') && resp.ok());
+  await refresh.click();
+  await reloaded;
+  await expect(refresh).toBeEnabled();
+  expect(calls).toEqual([]);
+  await page.getByTestId('tree-view-action-button-tree-overflow').click();
+  await expect(page.getByTestId('tree-view-action-button-pull')).toHaveCount(0);
+  const done = page.waitForResponse(
+    async (resp) =>
+      resp.url().endsWith('/api/admin/resync/status') &&
+      resp.ok() &&
+      (await resp.json()).done === true,
+  );
+  await page.getByRole('menuitem', { name: 'Rescan files and rebuild index' }).click();
+  await done;
+  await expect(refresh).toBeEnabled();
+  expect(calls).toEqual(['/api/admin/resync']);
 });

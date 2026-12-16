@@ -20,7 +20,7 @@ export function RetryIndexButton() {
       className="mt-1 flex h-auto max-w-full py-1 whitespace-normal"
       data-testid="retry-search-index"
       disabled={busy}
-      onClick={() => rebuild(t('toolbar.indexSuccess'))}
+      onClick={() => rebuild()}
     >
       <RefreshCw
         aria-hidden="true"

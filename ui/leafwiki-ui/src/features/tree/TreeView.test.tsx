@@ -35,16 +35,23 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
+  DropdownMenuSeparator: () => <hr />,
   DropdownMenuContent: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
   DropdownMenuItem: ({
     children,
     onClick,
+    disabled,
   }: {
     children: React.ReactNode
     onClick?: () => void
-  }) => <button onClick={onClick}>{children}</button>,
+    disabled?: boolean
+  }) => (
+    <button disabled={disabled} onClick={onClick}>
+      {children}
+    </button>
+  ),
   DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   ),
@@ -150,7 +157,7 @@ describe('TreeView explorer refresh button', () => {
       pinnedPages: [],
       reloadTree: vi.fn().mockResolvedValue(undefined),
     })
-    useConfigStore.setState({ gitBackupEnabled: false, authDisabled: true })
+    useConfigStore.setState({ gitBackupEnabled: false, authDisabled: false })
     useSessionStore.setState({ user: null })
     useResyncStore.setState({ isLoading: false, phase: null })
   })
@@ -169,8 +176,10 @@ describe('TreeView explorer refresh button', () => {
         totpEnabled: false,
       },
     })
+    useConfigStore.setState({ gitBackupEnabled: true })
     renderTreeView()
-
+    expect(screen.queryByText('toolbar.retryIndex')).toBeNull()
+    expect(screen.queryByText('toolbar.pullAndRescan')).toBeNull()
     fireEvent.click(screen.getByTestId('tree-view-action-button-refresh'))
 
     await waitFor(() =>
@@ -180,56 +189,102 @@ describe('TreeView explorer refresh button', () => {
     expect(triggerResyncMock).not.toHaveBeenCalled()
   })
 
-  it('pulls, resyncs and reloads for admins when git backup is enabled', async () => {
-    useSessionStore.setState({
-      user: admin,
+  it('lets an admin recover from a failed tree load without touching the files', async () => {
+    useSessionStore.setState({ user: admin })
+    useConfigStore.setState({ gitBackupEnabled: true })
+    useTreeStore.setState({
+      error: 'Temporary failure',
+      reloadTree: vi
+        .fn()
+        .mockImplementation(async () => useTreeStore.setState({ error: null })),
     })
+    renderTreeView()
+    fireEvent.click(screen.getByRole('button', { name: 'toolbar.refresh' }))
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('tree-view-action-button-refresh'),
+      ).toBeEnabled(),
+    )
+    expect(triggerPullMock).not.toHaveBeenCalled()
+    expect(triggerResyncMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps a normal refresh local even for admins with Git enabled', async () => {
+    useSessionStore.setState({ user: admin })
     useConfigStore.setState({ gitBackupEnabled: true })
     renderTreeView()
-
-    fireEvent.click(screen.getByTestId('tree-view-action-button-refresh'))
-
+    fireEvent.click(screen.getByRole('button', { name: 'toolbar.refresh' }))
     await waitFor(() =>
       expect(toastMock.success).toHaveBeenCalledWith('toolbar.refreshSuccess'),
+    )
+    expect(triggerPullMock).not.toHaveBeenCalled()
+    expect(triggerResyncMock).not.toHaveBeenCalled()
+    expect(useTreeStore.getState().reloadTree).toHaveBeenCalledWith({
+      silent: true,
+    })
+  })
+
+  it.each([true, false])(
+    'scans only local files when Git is enabled=%s',
+    async (enabled) => {
+      useSessionStore.setState({ user: admin })
+      useConfigStore.setState({ gitBackupEnabled: enabled })
+      renderTreeView()
+      expect(!!screen.queryByText('toolbar.pullAndRescan')).toBe(enabled)
+      fireEvent.click(screen.getByText('toolbar.retryIndex'))
+      await waitFor(() =>
+        expect(toastMock.success).toHaveBeenCalledWith('toolbar.indexSuccess'),
+      )
+      expect(triggerPullMock).not.toHaveBeenCalled()
+      expect(triggerResyncMock).toHaveBeenCalledTimes(1)
+      expect(useTreeStore.getState().reloadTree).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('offers neither scan nor pull without an authenticated admin', () => {
+    useSessionStore.setState({ user: admin })
+    useConfigStore.setState({ authDisabled: true, gitBackupEnabled: true })
+    renderTreeView()
+    expect(screen.queryByText('toolbar.retryIndex')).toBeNull()
+    expect(screen.queryByText('toolbar.pullAndRescan')).toBeNull()
+  })
+
+  it('locks both scan actions until an explicit Git pull finishes and then reindexes', async () => {
+    useSessionStore.setState({ user: admin })
+    useConfigStore.setState({ gitBackupEnabled: true })
+    let finish!: () => void
+    triggerPullMock.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+    )
+    renderTreeView()
+    const pull = screen.getByText('toolbar.pullAndRescan')
+    fireEvent.click(pull)
+    expect(pull).toBeDisabled()
+    expect(screen.getByText('toolbar.retryIndex')).toBeDisabled()
+    expect(triggerResyncMock).not.toHaveBeenCalled()
+    finish()
+    await waitFor(() =>
+      expect(toastMock.success).toHaveBeenCalledWith('toolbar.indexSuccess'),
     )
     expect(triggerPullMock).toHaveBeenCalledTimes(1)
     expect(triggerResyncMock).toHaveBeenCalledTimes(1)
     expect(useTreeStore.getState().reloadTree).toHaveBeenCalledTimes(1)
   })
 
-  it('skips the pull step for admins when git backup is disabled, but still resyncs', async () => {
-    useSessionStore.setState({
-      user: admin,
-    })
-    useConfigStore.setState({ gitBackupEnabled: false })
-    renderTreeView()
-
-    fireEvent.click(screen.getByTestId('tree-view-action-button-refresh'))
-
-    await waitFor(() =>
-      expect(toastMock.success).toHaveBeenCalledWith('toolbar.refreshSuccess'),
-    )
-    expect(triggerPullMock).not.toHaveBeenCalled()
-    expect(triggerResyncMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('shows an error toast but still resyncs when the pull fails', async () => {
-    useSessionStore.setState({
-      user: admin,
-    })
+  it('shows the Git error without announcing a successful refresh or starting a scan', async () => {
+    useSessionStore.setState({ user: admin })
     useConfigStore.setState({ gitBackupEnabled: true })
     triggerPullMock.mockRejectedValue(new Error('pull conflict'))
     renderTreeView()
-
-    fireEvent.click(screen.getByTestId('tree-view-action-button-refresh'))
-
+    fireEvent.click(screen.getByText('toolbar.pullAndRescan'))
     await waitFor(() =>
       expect(toastMock.error).toHaveBeenCalledWith('pull conflict'),
     )
-    await waitFor(() =>
-      expect(toastMock.success).toHaveBeenCalledWith('toolbar.refreshSuccess'),
-    )
-    expect(triggerResyncMock).toHaveBeenCalledTimes(1)
+    expect(toastMock.success).not.toHaveBeenCalled()
+    expect(triggerResyncMock).not.toHaveBeenCalled()
+    expect(useResyncStore.getState().isLoading).toBe(false)
   })
 
   it('shows an info toast when a resync is already running', async () => {
@@ -246,7 +301,7 @@ describe('TreeView explorer refresh button', () => {
     )
     renderTreeView()
 
-    fireEvent.click(screen.getByTestId('tree-view-action-button-refresh'))
+    fireEvent.click(screen.getByText('toolbar.retryIndex'))
 
     await waitFor(() =>
       expect(toastMock.info).toHaveBeenCalledWith(
@@ -271,7 +326,7 @@ describe('TreeView explorer refresh button', () => {
     useConfigStore.setState({ gitBackupEnabled: false })
     renderTreeView()
 
-    fireEvent.click(screen.getByTestId('tree-view-action-button-refresh'))
+    fireEvent.click(screen.getByText('toolbar.retryIndex'))
 
     await waitFor(() =>
       expect(toastMock.error).toHaveBeenCalledWith('toolbar.refreshError'),
@@ -292,7 +347,7 @@ describe('TreeView explorer refresh button', () => {
     })
     renderTreeView()
 
-    fireEvent.click(screen.getByTestId('tree-view-action-button-refresh'))
+    fireEvent.click(screen.getByText('toolbar.retryIndex'))
     await waitFor(() =>
       expect(toastMock.error).toHaveBeenCalledWith('toolbar.indexPartial 99/1'),
     )

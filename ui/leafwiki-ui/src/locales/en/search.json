@@ -27,6 +27,8 @@
     "apply": "Apply"
   },
   "index": {
+    "lastRebuild": "Last index rebuild · {{time}}",
+    "lastAttempt": "Last rebuild attempt · {{time}}",
     "building": "Indexing pages ({{indexed}} indexed). Results may be incomplete.",
     "partial": "Processed {{indexed}} pages, {{failed}} failed. Any previous index stays in use. Results may be outdated or incomplete.",
     "aborted": "Indexing stopped early. Results may be incomplete.",
@@ -37,8 +39,8 @@
     "retry": "Retry",
     "loading": "Loading results...",
     "noResults": "No results found.",
-    "resultSummary_one": "Found <bold>{{count}}</bold> result for",
-    "resultSummary_other": "Found <bold>{{count}}</bold> results for",
+    "resultSummary_one": "Found <bold>{{count}}</bold> result",
+    "resultSummary_other": "Found <bold>{{count}}</bold> results",
     "filterQuery": "\"{{query}}\"",
     "filterQueryWithTags_one": "\"{{query}}\" with {{count}} tag",
     "filterQueryWithTags_other": "\"{{query}}\" with {{count}} tags",
