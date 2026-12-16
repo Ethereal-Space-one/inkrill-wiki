@@ -437,6 +437,46 @@ test.describe('History', () => {
     }
   });
 
+  test('restoring from the drawer refreshes the attachment panel without a reload', async ({
+    page,
+  }) => {
+    const slug = 'restore-panel-' + Date.now();
+    const view = await createPageWithRevisions(page, slug, ['before upload']);
+    const api = await loggedIn(user, password);
+    let target: string;
+    try {
+      const current = await (await api.get('/api/pages/by-path?path=' + slug)).json();
+      const latest = await api.get(`/api/pages/${current.id}/revisions/latest`);
+      expect(latest.ok()).toBeTruthy();
+      target = (await latest.json()).id;
+      await uploadAttachmentViaApi(api, current.id, 'later.txt');
+      const fresh = await (await api.get('/api/pages/' + current.id)).json();
+      const saved = await api.put('/api/pages/' + current.id, {
+        headers: await csrfHeader(api),
+        data: { version: fresh.version, title: slug, slug, content: 'after upload' },
+      });
+      expect(saved.ok()).toBe(true);
+    } finally {
+      await api.dispose();
+    }
+    await view.goto('/' + slug);
+    const link = page.getByTestId('toc-download-later.txt');
+    await expect(link).toBeVisible();
+    await page.getByTestId('toc-version-history').click();
+    const drawer = page.getByTestId('page-history-drawer');
+    await expect(drawer).toBeVisible();
+    await drawer.getByTestId('history-sidebar-revision-' + target).click();
+    await expect(drawer.locator('.page-history__detail-content')).toContainText('before upload');
+    await drawer.getByTestId('page-history-drawer-restore').click();
+    const result = page.waitForResponse(
+      (r) => r.url().endsWith('/restore') && r.request().method() === 'POST',
+    );
+    await page.getByTestId('restore-revision-dialog-button-confirm').click();
+    expect((await result).status()).toBe(200);
+    await expect(page.locator('article')).toContainText('before upload');
+    await expect(link).toHaveCount(0);
+  });
+
   test('restore-revision', async ({ page }) => {
     const originalContent = `Original ${Date.now()}`;
     const updatedContent = `Updated ${Date.now()}`;

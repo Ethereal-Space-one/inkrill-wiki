@@ -6,6 +6,7 @@ import {
   copyPage,
   suggestSlug,
   getPageByPath,
+  getPageById,
   Page,
   previewPageRefactor,
   updatePage,
@@ -131,6 +132,43 @@ let loadController: AbortController | null = null
 // Bumped whenever the editor switches to another page load (or closes), so a
 // save response that arrives later is not applied to the page opened since.
 let editorSession = 0
+
+// A conflict decision belongs to the exact visit and baseline that started
+// the comparison. Typing does not replace the baseline, saving or reloading does.
+export async function prepareConflictReview(visit: Page, signal: AbortSignal) {
+  const { page, editorUser } = usePageEditorStore.getState()
+  const session = editorSession
+  const stale = () => new Error(i18next.t('draft.changed', { ns: 'editor' }))
+  let consumed = false
+  function current() {
+    const state = usePageEditorStore.getState()
+    if (
+      consumed ||
+      signal.aborted ||
+      editorSession !== session ||
+      !page ||
+      state.page !== page ||
+      state.initialPage !== visit ||
+      state.review !== 'conflict' ||
+      !sessionMatches(editorUser)
+    )
+      throw stale()
+    return state
+  }
+  current()
+  const server = await getPageById(visit.id, signal)
+  current()
+  if (server.id !== visit.id || !server.version?.trim()) throw stale()
+  return {
+    server,
+    async save(copyTitle?: string) {
+      const state = current()
+      if (copyTitle !== undefined) return state.saveCopy(server, copyTitle)
+      consumed = true
+      return state.savePage({ reviewed: server })
+    },
+  }
+}
 
 export const usePageEditorStore = create<PageEditorState>((set, get) => ({
   error: null,

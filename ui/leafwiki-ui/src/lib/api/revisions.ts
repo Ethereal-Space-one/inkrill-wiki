@@ -1,3 +1,4 @@
+import { invalidatePageAttachments } from './assets'
 import { fetchWithAuth } from './auth'
 import type { Page } from './pages'
 
@@ -132,13 +133,15 @@ export async function restoreRevision(
   revisionId: string,
   baseline: RestoreBaseline,
 ) {
-  return await fetchWithAuth<Page>(
+  const restored = await fetchWithAuth<Page>(
     `/api/pages/${pageId}/revisions/${revisionId}/restore`,
     {
       method: 'POST',
       body: JSON.stringify(baseline),
     },
   )
+  invalidatePageAttachments(pageId)
+  return restored
 }
 
 function encodeAssetName(name: string): string {

@@ -522,6 +522,39 @@ test.describe('Editor', () => {
 
   // ── Error codes ─────────────────────────────────────────────────────────────
 
+  test('an overwrite confirmation cannot replace a later concurrent edit', async ({ page }) => {
+    const slug = 'editor-late-' + Date.now();
+    await createPageWithMetadata(page, {
+      title: 'Version-bound confirmation',
+      slug,
+      content: 'Original',
+    });
+    const viewer = new ViewPage(page);
+    await viewer.goto('/' + slug);
+    await viewer.clickEditPageButton();
+    await new EditPage(page).writeContent(' local change');
+    await updatePageByPath(page, { path: slug, content: 'First remote edit' });
+    await page.getByTestId('save-page-button').click();
+    const approved = expectOk(
+      await browserFetch<{ version: string }>(page, pageByPathUrl(slug)),
+      'load first version',
+    );
+    await expect(page.getByTestId('page-save-version-conflict-toast')).toContainText(
+      approved.version,
+    );
+    await updatePageByPath(page, { path: slug, content: 'Later remote edit' });
+    const response = page.waitForResponse(
+      (r) => r.request().method() === 'PUT' && r.url().includes('/api/pages/'),
+    );
+    await page.getByTestId('page-save-version-conflict-action').click();
+    expect((await response).status()).toBe(409);
+    const saved = expectOk(
+      await browserFetch<{ content: string }>(page, pageByPathUrl(slug)),
+      'verify remote content',
+    );
+    expect(saved.content).toBe('Later remote edit');
+  });
+
   test('editor-version-conflict-error-code-shown-on-save', async ({ page }) => {
     const stamp = Date.now();
     const slug = `editor-conflict-${stamp}`;
