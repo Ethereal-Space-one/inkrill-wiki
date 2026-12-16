@@ -25,6 +25,14 @@ import {
   toEditorPropertyFields,
 } from './typedFrontmatter'
 
+// Only a prepared, single-use conflict action may change the write version.
+// In particular the draft baseline used by ordinary saves must stay untouched.
+const overwrite = Symbol('confirmed write')
+type SaveOptions = {
+  silent?: boolean
+  [overwrite]?: { version: string; isCurrent: () => boolean }
+}
+
 export interface PageEditorState {
   title: string // current title in the editor
   slug: string // current slug in the editor
@@ -46,8 +54,7 @@ export interface PageEditorState {
   setFrontmatterErrors: (errors: Record<string, string>) => void
   setError: (error: string | null) => void // set the error message
   setPage: (page: Page | null) => void // set the current page
-  savePage: (options?: { silent?: boolean }) => Promise<Page | null | undefined> // save the current page
-  forceOverwrite: () => Promise<Page | null | undefined> // re-fetch server version, then save
+  savePage: (options?: SaveOptions) => Promise<Page | null | undefined> // save the current page
   loadPageData: (path: string) => Promise<void> // load page data by path
   resetEditorState: () => void // clear the store back to its pristine (no page loaded) shape
 }
@@ -161,11 +168,14 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
   setFrontmatterErrors: (frontmatterErrors) => set({ frontmatterErrors }),
   setError: (error) => set({ error }),
   setPage: (page) => set({ page }),
-  savePage: async (options?: { silent?: boolean }) => {
+  savePage: async (options?: SaveOptions) => {
     const { page, title, slug, content, tags, frontmatterFields } = get()
     if (!page || !isDirtyState(get())) return
     const session = editorSession
     if (typedRefactorSession === session) return
+    const approval = options?.[overwrite]
+    if (approval && !approval.isCurrent()) return
+    const writeVersion = approval?.version ?? page.version
 
     const frontmatterErrors = validateEditorFrontmatterMetadata(
       tags,
@@ -207,27 +217,29 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
       if (slugChanged && enableLinkRefactor) {
         const saveTypedProperties = Array.isArray(editedProperties)
         if (saveTypedProperties) typedRefactorSession = session
-        const canApplyTypedRefactor = () =>
-          session === editorSession &&
-          get().page?.id === page.id &&
-          get().page?.version === page.version
+        const canApplyRefactor = () =>
+          (!approval || approval.isCurrent()) &&
+          (!saveTypedProperties ||
+            (session === editorSession &&
+              get().page?.id === page.id &&
+              get().page?.version === page.version))
         const preview = await previewPageRefactor(page.id, {
           kind: 'rename',
           title,
           slug,
         })
-        if (saveTypedProperties && !canApplyTypedRefactor()) return
+        if (!canApplyRefactor()) return
         const rewriteLinks = await confirmPageRefactor(preview, {
           allowSkipRewrite: true,
         })
         if (rewriteLinks === null) {
           return null
         }
-        if (saveTypedProperties && !canApplyTypedRefactor()) return
+        if (!canApplyRefactor()) return
 
         updatedPage = await applyPageRefactor(page.id, {
           kind: 'rename',
-          version: page.version,
+          version: writeVersion,
           title,
           slug,
           content,
@@ -275,7 +287,7 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
       } else {
         updatedPage = await updatePage(
           page.id,
-          page.version,
+          writeVersion,
           title,
           slug,
           content,
@@ -364,24 +376,6 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
       if (!options?.silent) useProgressbarStore.getState().setLoading(false)
     }
   },
-  forceOverwrite: async () => {
-    const { page } = get()
-    if (!page?.path) return
-
-    const session = editorSession
-    const fresh = await getPageByPath(page.path)
-    if (session !== editorSession || get().page?.id !== page.id) return
-    if (fresh.id !== page.id) {
-      throw new Error(
-        i18next.t('pageEditor.conflictAgainMessage', { ns: 'editor' }),
-      )
-    }
-    set((state) => {
-      if (!state.page) return {}
-      return { page: { ...state.page, version: fresh.version } }
-    })
-    return get().savePage()
-  },
   loadPageData: async (path: string) => {
     loadController?.abort()
     loadController = new AbortController()
@@ -399,6 +393,7 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
     })
     try {
       const page = await getPageByPath(path, signal)
+      if (signal.aborted) return
       set({
         page,
         initialPage: { ...page },
@@ -458,3 +453,52 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
     })
   },
 }))
+
+// Resolve the exact remote version *before* showing the confirmation. Fetching
+// on click would silently authorize overwriting any later edit as well.
+export async function prepareOverwrite(
+  origin: Pick<PageEditorState, 'initialPage' | 'page' | 'title' | 'slug'>,
+  isLatestAttempt: () => boolean,
+) {
+  const { page, initialPage, title, slug } = origin
+  if (!page?.path || !initialPage || !page.id || !page.version) return null
+  const session = editorSession
+  const isCurrent = () => {
+    const state = usePageEditorStore.getState()
+    return (
+      isLatestAttempt() &&
+      session === editorSession &&
+      state.initialPage === initialPage &&
+      state.page === page &&
+      state.title === title &&
+      state.slug === slug
+    )
+  }
+  if (!isCurrent()) return null
+  const fresh = await getPageByPath(page.path)
+  if (!isCurrent()) return null
+  if (
+    fresh?.id !== page.id ||
+    fresh.path !== page.path ||
+    typeof fresh.version !== 'string' ||
+    !fresh.version.trim() ||
+    fresh.version === page.version
+  ) {
+    throw new Error(
+      i18next.t('pageEditor.conflictAgainMessage', { ns: 'editor' }),
+    )
+  }
+  const version = fresh.version
+  let used = false
+  return {
+    version,
+    title: fresh.title,
+    async confirm() {
+      if (used || !isCurrent()) return
+      used = true
+      return usePageEditorStore
+        .getState()
+        .savePage({ [overwrite]: { version, isCurrent } })
+    },
+  }
+}

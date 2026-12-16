@@ -13,6 +13,7 @@ import {
 type Props = {
   sections: PagePanelSection[]
   onOpenHistory?: () => void
+  historyTriggerRef?: React.Ref<HTMLButtonElement>
   historyOpen?: boolean
 }
 
@@ -22,7 +23,12 @@ function getIndentClass(level: number): string {
   return 'pl-6'
 }
 
-export function TocSidePanel({ sections, onOpenHistory, historyOpen }: Props) {
+export function TocSidePanel({
+  sections,
+  onOpenHistory,
+  historyOpen,
+  historyTriggerRef,
+}: Props) {
   const { t } = useTranslation(['viewer', 'history'])
   const historyLabel = t('history:list.title')
   const collapsed = useTocPanelStore((state) => state.collapsed)
@@ -81,6 +87,7 @@ export function TocSidePanel({ sections, onOpenHistory, historyOpen }: Props) {
           aria-haspopup="dialog"
           aria-expanded={historyOpen}
           data-testid="toc-version-history"
+          ref={historyTriggerRef}
           onClick={onOpenHistory}
         >
           <History size={14} aria-hidden="true" className="shrink-0" />

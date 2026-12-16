@@ -2,6 +2,7 @@ package pagesave
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -80,7 +81,7 @@ func buildIndexInput(page *tree.Page) search.IndexPageInput {
 	}
 }
 
-// IndexAllPages clears the search index and rebuilds it from the current tree state.
+// IndexAllPages replaces the search index from one complete tree snapshot.
 // Call this once at startup; runtime updates are handled via Apply.
 func (e *SearchIndexSideEffect) IndexAllPages() error {
 	return e.IndexAllPagesContext(context.Background())
@@ -91,9 +92,6 @@ func (e *SearchIndexSideEffect) IndexAllPagesContext(ctx context.Context) error 
 		return nil
 	}
 	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := e.index.Clear(); err != nil {
 		return err
 	}
 
@@ -109,17 +107,17 @@ func (e *SearchIndexSideEffect) IndexAllPagesContext(ctx context.Context) error 
 	}
 
 	pages, errs := e.tree.GetPages(ids)
+	inputs := make([]search.IndexPageInput, 0, len(pages))
 	for i, page := range pages {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if errs[i] != nil {
-			e.log.Warn("skipping page during search bootstrap", "pageID", ids[i], "error", errs[i])
-			continue
+			return fmt.Errorf("read search page %q: %w", ids[i], errs[i])
 		}
-		e.writeToIndex(page, page.RawContent, "")
+		inputs = append(inputs, buildIndexInput(page))
 	}
-	return nil
+	return e.index.Rebuild(ctx, inputs)
 }
 
 func (e *SearchIndexSideEffect) indexPage(page *tree.Page, operation PageOperationType) {

@@ -22,8 +22,11 @@ import {
   useEditorModes,
 } from './editorModes'
 import { PageFrontmatterPanel } from './PageFrontmatterPanel'
-import { usePageEditorStore } from './pageEditorStore'
-import { isDirtyState } from './pageEditorStore'
+import {
+  usePageEditorStore,
+  isDirtyState,
+  prepareOverwrite,
+} from './pageEditorStore'
 import { useAutoSave } from './useAutoSave'
 import useNavigationGuard from './useNavigationGuard'
 import { useToolbarActions } from './useToolbarActions'
@@ -56,7 +59,8 @@ export default function PageEditor() {
   const openDialog = useDialogsStore((s) => s.openDialog)
   const reloadTree = useTreeStore((s) => s.reloadTree)
   const savePage = usePageEditorStore((s) => s.savePage)
-  const forceOverwrite = usePageEditorStore((s) => s.forceOverwrite)
+  const latestSave = useRef(0)
+  const conflictToast = useRef<string | number | undefined>(undefined)
   const setContent = usePageEditorStore((s) => s.setContent)
   const setTags = usePageEditorStore((s) => s.setTags)
   const setFrontmatterFields = usePageEditorStore((s) => s.setFrontmatterFields)
@@ -150,82 +154,105 @@ export default function PageEditor() {
     }
   }, [])
 
-  // callbacks to save / close
-  const handleSave = useCallback(() => {
+  // Sonner toasts outlive the editor. Dismiss old prompts for clarity, and
+  // reject their callbacks independently (including while animating out).
+  const invalidateSave = useCallback(() => {
+    latestSave.current++
+    if (conflictToast.current !== undefined) {
+      toast.dismiss(conflictToast.current)
+      conflictToast.current = undefined
+    }
+  }, [])
+  useEffect(() => invalidateSave, [initialPage, userId, invalidateSave])
+
+  const handleSave = useCallback(async () => {
     if (editorRef.current?.isComposing?.()) return
+    invalidateSave()
+    const attempt = latestSave.current
     const beforeSave = usePageEditorStore.getState()
-    savePage()
-      .then(async (page) => {
-        if (page) {
-          window.history.replaceState(
-            null,
-            '',
-            buildBrowserEditUrl(`/${page?.path}`),
-          )
-          toast.success(t('pageEditor.savedToast'))
-        }
-      })
-      .catch((err) => {
-        const current = usePageEditorStore.getState()
-        if (
-          beforeSave.page?.frontmatterFields &&
-          current.initialPage === beforeSave.initialPage &&
-          current.page?.id === beforeSave.page.id &&
-          current.page.path !== beforeSave.page.path
-        ) {
-          window.history.replaceState(
-            null,
-            '',
-            buildBrowserEditUrl(`/${current.page.path}`),
-          )
-        }
-        const localized = asApiLocalizedError(err)
-        if (localized?.code === 'page_version_conflict') {
-          const mapped = mapApiError(err, t('pageEditor.saveErrorFallback'))
-          toast.error(mapped.message, {
-            duration: 10000,
-            testId: 'page-save-version-conflict-toast',
-            action: {
-              label: (
-                <span data-testid="page-save-version-conflict-action">
-                  {t('pageEditor.saveAnyway')}
-                </span>
-              ),
-              onClick: () => {
-                forceOverwrite()
-                  .then((page) => {
-                    if (page) {
-                      window.history.replaceState(
-                        null,
-                        '',
-                        buildBrowserEditUrl(`/${page.path}`),
-                      )
-                      toast.success(t('pageEditor.savedToast'))
-                    }
+    const isLatestAttempt = () =>
+      attempt === latestSave.current &&
+      beforeSave.initialPage === usePageEditorStore.getState().initialPage &&
+      (useSessionStore.getState().user?.id ?? 'local') === userId
+    const saved = (page: Awaited<ReturnType<typeof savePage>>) => {
+      if (!page || !isLatestAttempt()) return
+      window.history.replaceState(
+        null,
+        '',
+        buildBrowserEditUrl(`/${page.path}`),
+      )
+      toast.success(t('pageEditor.savedToast'))
+    }
+    try {
+      saved(await savePage())
+    } catch (err) {
+      if (!isLatestAttempt()) return
+      const current = usePageEditorStore.getState()
+      if (
+        beforeSave.page?.frontmatterFields &&
+        current.page?.id === beforeSave.page.id &&
+        current.page.path !== beforeSave.page.path
+      ) {
+        window.history.replaceState(
+          null,
+          '',
+          buildBrowserEditUrl(`/${current.page.path}`),
+        )
+      }
+      if (asApiLocalizedError(err)?.code !== 'page_version_conflict') {
+        toast.error(mapApiError(err, t('pageEditor.saveErrorFallback')).message)
+        return
+      }
+      const approval = await prepareOverwrite(
+        beforeSave,
+        isLatestAttempt,
+      ).catch(() => null)
+      if (!isLatestAttempt()) return
+      if (!approval) {
+        toast.error(t('pageEditor.overwriteUnavailable'))
+        return
+      }
+      conflictToast.current = toast.error(
+        t('pageEditor.confirmOverwriteVersion', {
+          title: approval.title,
+          version: approval.version,
+        }),
+        {
+          duration: 10000,
+          testId: 'page-save-version-conflict-toast',
+          action: {
+            label: (
+              <span data-testid="page-save-version-conflict-action">
+                {t('pageEditor.saveAnyway')}
+              </span>
+            ),
+            onClick: async () => {
+              if (!isLatestAttempt() || editorRef.current?.isComposing?.())
+                return
+              try {
+                saved(await approval.confirm())
+              } catch (overwriteErr) {
+                if (!isLatestAttempt()) return
+                if (
+                  asApiLocalizedError(overwriteErr)?.code ===
+                  'page_version_conflict'
+                ) {
+                  toast.error(t('pageEditor.conflictAgainMessage'), {
+                    duration: 8000,
                   })
-                  .catch((overwriteErr) => {
-                    const overwriteLocalized = asApiLocalizedError(overwriteErr)
-                    if (overwriteLocalized?.code === 'page_version_conflict') {
-                      toast.error(t('pageEditor.conflictAgainMessage'), {
-                        duration: 8000,
-                      })
-                    } else {
-                      const overwriteMapped = mapApiError(
-                        overwriteErr,
-                        t('pageEditor.saveErrorFallback'),
-                      )
-                      toast.error(overwriteMapped.message)
-                    }
-                  })
-              },
+                } else {
+                  toast.error(
+                    mapApiError(overwriteErr, t('pageEditor.saveErrorFallback'))
+                      .message,
+                  )
+                }
+              }
             },
-          })
-        } else {
-          const mapped = mapApiError(err, t('pageEditor.saveErrorFallback'))
-          toast.error(mapped.message)
-        }
-      })
-  }, [savePage, forceOverwrite, t])
+          },
+        },
+      )
+    }
+  }, [savePage, invalidateSave, userId, t])
 
   const handleClose = useCallback(() => {
     const state = usePageEditorStore.getState()

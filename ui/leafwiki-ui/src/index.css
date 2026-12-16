@@ -1772,12 +1772,10 @@
     @apply flex min-w-0 flex-col justify-center gap-0.5;
   }
 
-  /* Falls back to the dropdown below the reserved side panel's breakpoint
-     (see .app-layout__toc-pane) — same xl breakpoint, since the panel now
-     takes real space rather than floating, so there's no overlap risk to
-     guard against with a more precise measurement. */
+  /* The viewer hides the dropdown at xl only when the rail has sections.
+     A standalone history action stays available at every width. */
   .page-viewer__toc-button {
-    @apply flex w-auto items-center self-start md:shrink-0 md:justify-end md:self-center xl:hidden;
+    @apply flex w-auto items-center self-start md:shrink-0 md:justify-end md:self-center;
   }
 
   .page-viewer__metadata-bar-inner {
