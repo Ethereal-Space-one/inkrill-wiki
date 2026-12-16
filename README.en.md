@@ -134,6 +134,14 @@ By default, items stay in Trash indefinitely. To keep items for 30 days from del
 
 Purged items can no longer be restored from Trash. Existing backups remain unchanged, and history data shared by multiple revisions may remain on disk.
 
+## Try live collaboration
+
+This branch leaves collaboration off by default. For a single instance with local accounts, start with `--enable-collaboration` or set `LEAFWIKI_ENABLE_COLLABORATION=true`. Forward same-origin WebSocket upgrades through the reverse proxy, preserving the host and scheme. Anonymous access, disabled authentication, header-based sign-in and API keys cannot join.
+
+Choose **Collaborate** on a regular page. Editors and administrators can write. Viewers can follow live. Changes save after about 650 ms of inactivity or every three seconds during continuous typing. The server checks the version and writes Markdown before broadcasting the result. History follows the site settings. The writer sees a warning if recording a revision fails. Use the regular editor for protected Markdown.
+
+Simple changes in separate paragraphs can merge automatically. Overlapping edits and divergent offline drafts pause saving. Download your draft before adopting the server version. Drafts stay in this browser, scoped by site, account and page. To turn the feature off, have participants confirm saves or download drafts, then remove the flag and restart. Regular editing remains available.
+
 ## Backup and restore
 
 Administrators can create, download, or restore a snapshot in **Settings → Full backup**, or upload a backup ZIP. A restore replaces current content, accounts, and site settings with the snapshot and revokes existing browser sessions. Users sign in again with their restored accounts.
