@@ -46,6 +46,7 @@
     }
   },
   "nextAction": {
+    "reviewOmissions": "Some files were excluded from the import plan. Only planned files are processed. Review the exclusions.",
     "chooseZip": "Choose a zip file and create an import plan.",
     "reviewThenStart": "Review the generated items, then start the import.",
     "cancellationRequested": "Cancellation was requested. The importer will stop after the current item finishes.",
@@ -83,6 +84,10 @@
     "planOnlyHint": "This only creates the review plan. No pages are imported until you click `Execute Import Plan`."
   },
   "plan": {
+    "excludedTitle": "Files excluded from the plan ({{total}})",
+    "invalidPath": "Invalid page path. Rename the file or folder in the ZIP.",
+    "unavailable": "Cannot read the source or check the destination. Check the file and target folder before retrying.",
+    "legacyIssues": "File names are unavailable for this older plan. Upload the ZIP again to check the exclusions.",
     "targetConflict": "Target path conflict",
     "resolveConflicts": "Keep at most one file per path. Enter a new page slug or skip files. To rename a section, edit the ZIP and start a new import.",
     "slugFor": "Page slug for {{source}}",
@@ -131,6 +136,7 @@
     "clearImportPlan": "Clear Import Plan"
   },
   "result": {
+    "writeFailures": "Failed writes",
     "title": "Import Result",
     "description": "This is the final outcome of the import. Skipped items usually need manual review, while failed items need attention before retrying.",
     "wantAnotherTitle": "Want to import another package?",

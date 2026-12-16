@@ -1,4 +1,5 @@
 import {
+  countPlanIssues,
   getImportOutcome,
   type ConflictResolution,
   type ImportPlan,
@@ -154,6 +155,12 @@ export function getClearButtonLabelKey(importPlan: ImportPlan | null): string {
 
 export function getNextActionKey(importPlan: ImportPlan | null): string {
   const importStatus = importPlan?.execution_status ?? null
+  if (
+    (importStatus === 'planned' || importStatus === 'completed') &&
+    countPlanIssues(importPlan)
+  ) {
+    return 'nextAction.reviewOmissions'
+  }
   return !importPlan
     ? 'nextAction.chooseZip'
     : importStatus === 'planned'
@@ -175,13 +182,15 @@ export function filterResultItems(
   resultItems: ResultItem[],
   resultFilter: ResultFilter,
   resultSearch: string,
+  labels: Partial<Record<ResultFilter, string[]>> = {},
 ): ResultItem[] {
+  const normalizedSearch = resultSearch.trim().toLowerCase()
   return resultItems.filter((item) => {
-    if (resultFilter !== 'all' && getImportOutcome(item) !== resultFilter) {
+    const outcome = getImportOutcome(item)
+    if (resultFilter !== 'all' && outcome !== resultFilter) {
       return false
     }
 
-    const normalizedSearch = resultSearch.trim().toLowerCase()
     if (normalizedSearch === '') {
       return true
     }
@@ -189,7 +198,10 @@ export function filterResultItems(
     return (
       item.source_path.toLowerCase().includes(normalizedSearch) ||
       item.target_path.toLowerCase().includes(normalizedSearch) ||
-      item.action.toLowerCase().includes(normalizedSearch) ||
+      outcome.includes(normalizedSearch) ||
+      labels[outcome]?.some((label) =>
+        label.toLowerCase().includes(normalizedSearch),
+      ) ||
       (item.error ?? '').toLowerCase().includes(normalizedSearch)
     )
   })

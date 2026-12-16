@@ -46,6 +46,7 @@
     }
   },
   "nextAction": {
+    "reviewOmissions": "Einige Dateien fehlen im Importplan. Nur die aufgeführten Dateien werden verarbeitet. Prüfen Sie die ausgeschlossenen Dateien.",
     "chooseZip": "Wählen Sie eine ZIP-Datei aus und erstellen Sie einen Importplan.",
     "reviewThenStart": "Überprüfen Sie die generierten Elemente und starten Sie dann den Import.",
     "cancellationRequested": "Der Abbruch wurde angefordert. Der Import stoppt nach Abschluss des aktuellen Elements.",
@@ -83,6 +84,10 @@
     "planOnlyHint": "Dies erstellt nur den Prüfplan. Es werden keine Seiten importiert, bis Sie auf „Importplan ausführen“ klicken."
   },
   "plan": {
+    "excludedTitle": "Vom Plan ausgeschlossene Dateien ({{total}})",
+    "invalidPath": "Ungültiger Seitenpfad. Benennen Sie die Datei oder den Ordner im ZIP-Archiv um.",
+    "unavailable": "Die Datei konnte nicht gelesen oder das Ziel nicht geprüft werden. Prüfen Sie die Datei und den Zielordner vor dem nächsten Versuch.",
+    "legacyIssues": "Für diesen älteren Plan liegen keine Dateinamen vor. Laden Sie das ZIP-Archiv erneut hoch, um die ausgeschlossenen Dateien zu prüfen.",
     "targetConflict": "Pfadkonflikt",
     "resolveConflicts": "Pro Pfad darf nur eine Datei verbleiben. Ändere den Seiten-Slug oder überspringe Dateien. Zum Umbenennen von Bereichen ändere die ZIP-Datei und starte einen neuen Import.",
     "slugFor": "Seiten-Slug für {{source}}",
@@ -131,6 +136,7 @@
     "clearImportPlan": "Importplan löschen"
   },
   "result": {
+    "writeFailures": "Schreibfehler",
     "title": "Importergebnis",
     "description": "Dies ist das Endergebnis des Imports. Übersprungene Elemente erfordern meist eine manuelle Prüfung, während fehlgeschlagene Elemente vor einem erneuten Versuch Aufmerksamkeit benötigen.",
     "wantAnotherTitle": "Möchten Sie ein weiteres Paket importieren?",

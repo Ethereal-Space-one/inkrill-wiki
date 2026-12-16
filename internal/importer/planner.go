@@ -51,12 +51,22 @@ type PlanOptions struct {
 	TargetBasePath string // base path in the wiki where to import
 }
 
+// PlanIssue identifies an entry that never reached the execution plan.
+// Only archive-relative names and stable reasons are safe to show in the UI.
+type PlanIssue struct {
+	SourcePath string `json:"source_path"`
+	Reason     string `json:"reason"`
+}
+
+var errInvalidSourcePath = errors.New("invalid source path")
+
 // PlanResult represents the result of the import plan
 type PlanResult struct {
-	ID       string     `json:"id"`
-	TreeHash string     `json:"tree_hash"` // hash of the state of the wiki tree before import
-	Items    []PlanItem `json:"items"`
-	Errors   []string   `json:"errors"`
+	ID         string      `json:"id"`
+	TreeHash   string      `json:"tree_hash"` // hash of the state of the wiki tree before import
+	Items      []PlanItem  `json:"items"`
+	Errors     []string    `json:"errors"`
+	PlanIssues []PlanIssue `json:"plan_issues,omitempty"`
 }
 
 // TargetBasePathError reports a target base path segment the tree would refuse
@@ -127,7 +137,13 @@ func (p *Planner) CreatePlan(entries []ImportMDFile, options PlanOptions) (*Plan
 		resEntry, err := p.analyzeEntry(entry, options)
 		if err != nil {
 			p.log.Warn("could not import resource", "source_path", entry.SourcePath, "error", err)
-			result.Errors = append(result.Errors, err.Error())
+			issue := PlanIssue{SourcePath: entry.SourcePath, Reason: "unavailable"}
+			if errors.Is(err, errInvalidSourcePath) {
+				issue.Reason = "invalid_path"
+			}
+			result.PlanIssues = append(result.PlanIssues, issue)
+			// Keep the legacy string array without exposing server-side errors.
+			result.Errors = append(result.Errors, issue.SourcePath+": "+issue.Reason)
 			continue
 		}
 
@@ -239,7 +255,7 @@ func (p *Planner) analyzeEntry(mdFile ImportMDFile, options PlanOptions) (*PlanI
 	// Normalize import path segments into valid route slugs before we look anything up in the wiki.
 	normalizedSourceDir, err := p.slugger.NormalizePathToValidSlugs(sourceDir, atRoot)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errInvalidSourcePath, err)
 	}
 	normalizedSourceDir = strings.Trim(normalizedSourceDir, "/")
 
@@ -253,7 +269,7 @@ func (p *Planner) analyzeEntry(mdFile ImportMDFile, options PlanOptions) (*PlanI
 		// File names map to page slugs, so we normalize the basename but preserve the extension.
 		normalizedFilename, err := p.slugger.NormalizeFilenameToValidSlug(filenameLower, atRoot && normalizedSourceDir == "") // e.g. "my-page.md"
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", errInvalidSourcePath, err)
 		}
 		baseSlug := strings.TrimSuffix(normalizedFilename, path.Ext(normalizedFilename))
 		wikiPath = strings.Trim(path.Join(targetBase, normalizedSourceDir, baseSlug), "/")

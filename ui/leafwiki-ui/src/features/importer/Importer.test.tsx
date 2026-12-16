@@ -104,6 +104,87 @@ it('links only successful targets and separates failed writes from ordinary skip
   expect(results.getByText(/partially imported content/)).toBeVisible()
   expect(results.queryByText('taken.md')).toBeNull()
   expect(results.queryByRole('link')).toBeNull()
+  const search = screen.getByRole('searchbox')
+  await user.type(search, 'skipped')
+  expect(results.queryByText('Write failed')).toBeNull()
+  await user.clear(search)
+  await user.type(search, 'Needs attention')
+  expect(results.getByText('Write failed')).toBeVisible()
+})
+
+const incomplete = {
+  ...plan,
+  errors: ['!!!/a.md: invalid_path'],
+  plan_issues: [{ source_path: '!!!/a.md', reason: 'invalid_path' as const }],
+}
+
+it('warns before execution even if none of the files entered the plan', async () => {
+  vi.spyOn(importAPI, 'createImportPlanFromZip').mockResolvedValue({
+    ...incomplete,
+    items: [],
+  })
+  await useImportStore.getState().createImportPlan(new File([], 'mixed.zip'))
+  useImportStore.setState({ loadImportPlan: vi.fn() })
+  render(
+    <MemoryRouter>
+      <Importer />
+    </MemoryRouter>,
+  )
+  expect(toast.warning).toHaveBeenCalledOnce()
+  expect(toast.success).not.toHaveBeenCalled()
+  const alert = screen.getByRole('alert')
+  expect(alert).toHaveTextContent('!!!/a.md')
+  expect(alert).toHaveTextContent('Invalid page path')
+  expect(
+    screen.getByRole('button', { name: 'Execute Import Plan' }),
+  ).toBeDisabled()
+})
+
+it('keeps planning omissions separate from failed writes and completed pages', async () => {
+  await execute({
+    ...incomplete,
+    execution_status: 'completed',
+    execution_result: {
+      imported_count: 1,
+      updated_count: 0,
+      skipped_count: 0,
+      tree_hash: 'new',
+      tree_hash_before: 'old',
+      items: [{ source_path: 'ok.md', target_path: 'ok', action: 'created' }],
+    },
+  })
+  expect(toast.warning).toHaveBeenCalledOnce()
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'excluded from the import plan',
+  )
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Files excluded from the plan (1)',
+  )
+  expect(screen.getByRole('link')).toHaveAccessibleName('Open page ok')
+  expect(
+    screen.getByText('Failed writes').nextElementSibling,
+  ).toHaveTextContent('0')
+})
+
+it('shows a safe count after reloading a legacy plan with raw errors', async () => {
+  vi.spyOn(importAPI, 'getImportPlan').mockResolvedValue({
+    ...plan,
+    execution_status: 'completed',
+    errors: ['stat /workspace/source/a.md: file not found'],
+  })
+  render(
+    <MemoryRouter>
+      <Importer />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Files excluded from the plan (1)',
+  )
+  expect(screen.queryByText(/workspace/)).toBeNull()
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'excluded from the import plan',
+  )
 })
 
 it('keeps the reason and recovery controls when a plan fails before the first result', async () => {

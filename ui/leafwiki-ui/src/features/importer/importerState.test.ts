@@ -186,6 +186,12 @@ describe('importer view state', () => {
       'plan.targetConflict',
       'plan.resolveConflicts',
       'nextAction.reviewFailures',
+      'nextAction.reviewOmissions',
+      'plan.excludedTitle',
+      'plan.invalidPath',
+      'plan.unavailable',
+      'plan.legacyIssues',
+      'result.writeFailures',
       'resultItems.openPage',
       'resultItems.filter.updated',
       'resultItems.retryFailed',
@@ -333,7 +339,9 @@ describe('importer view state edge cases', () => {
     ['all', 'ärger/ÜBER', ['Ärger/Über.md']],
     ['all', 'dir\\A.B', ['win\\dir\\a.b.md']],
     ['all', '.*', []],
-    ['all', 'conflicted', ['d.md']],
+    ['all', 'conflicted', []],
+    ['all', 'skipped', []],
+    ['all', 'FAILED', ['c.md', 'd.md']],
     ['all', 'x'.repeat(10_000), []],
     ['failed', '', ['c.md', 'd.md']],
     ['created', '', ['Ärger/Über.md']],
@@ -341,6 +349,17 @@ describe('importer view state edge cases', () => {
     ['skipped', '', []],
   ])('filter %s with search %j', (filter, search, expected) => {
     expect(paths(filterResultItems(items, filter, search))).toEqual(expected)
+  })
+
+  it('matches both displayed labels for a failed item, never its raw action', () => {
+    const labels = { failed: ['失败', '需要处理'], skipped: ['已跳过'] }
+    for (const label of labels.failed) {
+      expect(paths(filterResultItems(items, 'failed', label, labels))).toEqual([
+        'c.md',
+        'd.md',
+      ])
+    }
+    expect(filterResultItems(items, 'all', '已跳过', labels)).toEqual([])
   })
 
   it('does not mutate the input and handles an empty list', () => {

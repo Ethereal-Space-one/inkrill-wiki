@@ -46,6 +46,7 @@
     }
   },
   "nextAction": {
+    "reviewOmissions": "部分文件未进入导入计划，只有计划内的文件会执行导入。请核对遗漏项。",
     "chooseZip": "选择一个 ZIP 文件并创建导入计划。",
     "reviewThenStart": "审阅生成的项，然后开始导入。",
     "cancellationRequested": "已请求取消。导入器会在当前项完成后停止。",
@@ -83,6 +84,10 @@
     "planOnlyHint": "这只会创建审阅计划。在你点击“执行导入计划”前不会导入任何页面。"
   },
   "plan": {
+    "excludedTitle": "未进入计划的文件（{{total}}）",
+    "invalidPath": "无法生成页面路径。请修改 ZIP 中的文件名或目录名。",
+    "unavailable": "无法读取源文件或确认目标位置。请检查文件和导入目录后重试。",
+    "legacyIssues": "旧计划没有可显示的文件列表。请重新上传 ZIP 检查遗漏项。",
     "targetConflict": "目标路径冲突",
     "resolveConflicts": "每个路径最多保留一个文件。可修改页面路径末段或勾选跳过。重命名目录时请修改 ZIP 后重新导入。",
     "slugFor": "{{source}} 的路径末段",
@@ -131,6 +136,7 @@
     "clearImportPlan": "清除导入计划"
   },
   "result": {
+    "writeFailures": "写入失败",
     "title": "导入结果",
     "description": "这是导入的最终结果。跳过的项通常需要人工审阅，失败的项需要关注后再重试。",
     "wantAnotherTitle": "想再导入一个压缩包？",

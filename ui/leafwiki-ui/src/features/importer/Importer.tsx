@@ -1,7 +1,9 @@
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
+  countPlanIssues,
   getImportOutcome,
+  type ImportPlan,
   type ImportPlanItem,
   type ImportResult,
 } from '@/lib/api/import'
@@ -57,6 +59,34 @@ const resultPill = {
   updated: 'settings__pill-success',
   skipped: 'settings__pill-warning',
   failed: 'settings__pill-error',
+}
+
+function PlanIssues({ plan }: { plan: ImportPlan }) {
+  const total = countPlanIssues(plan)
+  if (!total) return null
+  return (
+    <div role="alert" className="importer__callout wrap-anywhere">
+      <strong className="text-error">
+        {t('plan.excludedTitle', { total })}
+      </strong>
+      {plan.plan_issues?.length ? (
+        <ul className="max-h-48 overflow-auto">
+          {plan.plan_issues.map(({ source_path, reason }) => (
+            <li key={source_path}>
+              <code>{source_path}</code>{' '}
+              {t(
+                reason === 'invalid_path'
+                  ? 'plan.invalidPath'
+                  : 'plan.unavailable',
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>{t('plan.legacyIssues')}</p>
+      )}
+    </div>
+  )
 }
 
 function ResultRow({
@@ -197,10 +227,13 @@ export default function Importer() {
   const conflicts = review.conflicts
   const planItems = importStatus === 'planned' ? review.preview : original
   const blocked = importStatus === 'planned' && review.blocked
+  const hasOmissions = countPlanIssues(importPlan) > 0
   const bySource = new Map(original.map((item) => [item.source_path, item]))
   const statusPillClass = blocked
     ? 'settings__pill settings__pill-error'
-    : getStatusPillClass(importStatus)
+    : hasOmissions
+      ? 'settings__pill settings__pill-warning'
+      : getStatusPillClass(importStatus)
   const statusLabel = t(
     blocked ? 'plan.targetConflict' : getStatusLabelKey(importStatus),
   )
@@ -242,6 +275,15 @@ export default function Importer() {
     resultItems,
     resultFilter,
     resultSearch,
+    {
+      created: [t('resultItems.filter.created'), t('resultActions.created')],
+      updated: [t('resultItems.filter.updated'), t('resultActions.updated')],
+      skipped: [t('resultItems.filter.skipped'), t('resultActions.skipped')],
+      failed: [
+        t('resultItems.filter.failed'),
+        t('resultActions.needsAttention'),
+      ],
+    },
   )
   const counts = { created: 0, updated: 0, skipped: 0, failed: 0 }
   for (const item of resultItems) counts[getImportOutcome(item)]++
@@ -422,6 +464,7 @@ export default function Importer() {
             <p className="settings__section-description">
               {t('plan.description')}
             </p>
+            <PlanIssues plan={importPlan} />
             <div className="importer__status-banner">
               <div className="importer__status-header">
                 <div>
@@ -717,9 +760,11 @@ export default function Importer() {
             <p className="settings__section-description">
               {blocked
                 ? t('plan.resolveConflicts')
-                : showPlanStep
-                  ? t('run.descriptionPlan')
-                  : t('run.descriptionRunning')}
+                : showPlanStep && hasOmissions
+                  ? t('nextAction.reviewOmissions')
+                  : showPlanStep
+                    ? t('run.descriptionPlan')
+                    : t('run.descriptionRunning')}
             </p>
             {showRunStep && (
               <>
@@ -827,6 +872,7 @@ export default function Importer() {
             <p className="settings__section-description" role="status">
               {nextActionText}
             </p>
+            {importPlan && <PlanIssues plan={importPlan} />}
             {importStatus === 'failed' && importPlan?.execution_error && (
               <p className="text-error wrap-anywhere" role="alert">
                 {importPlan.execution_error}
@@ -838,7 +884,9 @@ export default function Importer() {
                   (key) => (
                     <div key={key} className="importer__summary-card">
                       <dt className="importer__summary-label">
-                        {t(`resultItems.filter.${key}`)}
+                        {key === 'failed' && hasOmissions
+                          ? t('result.writeFailures')
+                          : t(`resultItems.filter.${key}`)}
                       </dt>
                       <dd className="importer__summary-value">{counts[key]}</dd>
                     </div>

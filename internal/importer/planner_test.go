@@ -322,6 +322,10 @@ func TestPlanner_CreatePlan_Error_SourceMissing_IsCollected(t *testing.T) {
 	if len(res.Errors) != 1 {
 		t.Fatalf("Errors len = %d (want 1)", len(res.Errors))
 	}
+	if strings.Contains(res.Errors[0], tmp) || len(res.PlanIssues) != 1 ||
+		res.PlanIssues[0] != (PlanIssue{SourcePath: "missing.md", Reason: "unavailable"}) {
+		t.Fatalf("expected a safe missing source, got %#v", res)
+	}
 }
 
 func TestPlanner_CreatePlan_Error_SourceIsDirectory_IsCollected(t *testing.T) {
@@ -534,6 +538,39 @@ func TestPlanner_CreatePlan_TargetBasePath(t *testing.T) {
 				t.Fatalf("Segment = %q, want %q", baseErr.Segment, tc.wantSegment)
 			}
 		})
+	}
+}
+
+func TestPlanner_MixedZipKeepsExclusionsAfterReload(t *testing.T) {
+	dir := t.TempDir()
+	stateFile := filepath.Join(dir, "plan.json")
+	service := NewImporterService(newPlannerWithFake(&fakeWiki{}), NewPlanStore(stateFile), dir, 0)
+	archive, err := os.Open("fixtures/import-partial.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	if _, err := service.CreateImportPlanFromZipUpload(archive, ""); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := NewPlanStore(stateFile).Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := currentPlanStateFromStored(reloaded)
+	if len(plan.Items) != 1 || plan.Items[0].SourcePath != "ok.md" ||
+		len(plan.Errors) != 1 || len(plan.PlanIssues) != 1 ||
+		plan.PlanIssues[0] != (PlanIssue{SourcePath: "!!!/a.md", Reason: "invalid_path"}) {
+		t.Fatalf("unexpected plan after reload: %#v", plan)
+	}
+}
+
+func TestPlanner_LegacyIssueDoesNotExposeWorkspace(t *testing.T) {
+	plan := currentPlanStateFromStored(&StoredPlan{Plan: &PlanResult{Errors: []string{
+		"stat /workspace/source/a.md: file not found",
+	}}})
+	if len(plan.Errors) != 1 || strings.Contains(plan.Errors[0], "workspace") {
+		t.Fatalf("legacy errors should only show the omission, got %v", plan.Errors)
 	}
 }
 
