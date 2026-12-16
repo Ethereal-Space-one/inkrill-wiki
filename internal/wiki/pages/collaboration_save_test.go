@@ -18,11 +18,12 @@ import (
 	"github.com/perber/wiki/internal/wiki/revisions"
 )
 
-func newCollaborationPage(t *testing.T) (*testDeps, *pages.UpdatePageUseCase, pages.CollaborationPage) {
+func newCollaborationPage(t *testing.T) (*testDeps, *pages.CollaborationPages, pages.CollaborationPage) {
 	t.Helper()
 	d := newTestDeps(t)
 	create := pages.NewCreatePageUseCase(d.tree, d.slug, d.orchestrator(), slog.Default(), nil)
-	update := pages.NewUpdatePageUseCase(d.tree, d.slug, d.orchestrator(), slog.Default(), nil)
+	update := pages.NewUpdatePageUseCase(d.tree, d.slug, d.orchestrator(), slog.Default(), nil).
+		CollaborationPages(func() (string, error) { return "test-generation", nil }, nil)
 	created, err := create.Execute(t.Context(), pages.CreatePageInput{
 		UserID: "owner", Title: "文档", Slug: "doc", Kind: pageKind(),
 	})
@@ -35,6 +36,33 @@ func newCollaborationPage(t *testing.T) (*testDeps, *pages.UpdatePageUseCase, pa
 		t.Fatalf("read collaboration page: %+v, %v", doc, err)
 	}
 	return d, update, doc
+}
+
+func TestCollaborationPreservesOriginalNewlines(t *testing.T) {
+	d, update, doc := newCollaborationPage(t)
+	raw, err := d.tree.ReadPageRaw(doc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const body = "first\r\n\r\n~~~mermaid\r\ngraph LR\nA-->B\r\n~~~\r\n\r\nlast\r\n"
+	header := "\ufeff" + strings.ReplaceAll(strings.TrimSuffix(raw, markdown.OriginalBody(raw)), "\n", "\r\n")
+	file := filepath.Join(d.storageDir, "root", "doc.md")
+	if err := os.WriteFile(file, []byte(header+body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before, err := update.ReadCollaborationPage(doc.ID)
+	if err != nil || before.Content != body {
+		t.Fatalf("original body: %q %v", before.Content, err)
+	}
+	changed := strings.Replace(body, "last", "edited", 1)
+	saved, err := update.SaveCollaborationPage(t.Context(), "editor", doc.ID, before.Version, changed)
+	if err != nil || saved.Content != changed {
+		t.Fatalf("saved body: %q %v", saved.Content, err)
+	}
+	disk, err := os.ReadFile(file)
+	if err != nil || !strings.HasPrefix(string(disk), "\ufeff---\r\n") || !strings.HasSuffix(string(disk), "---\r\n"+changed) {
+		t.Fatalf("on disk: %q %v", disk, err)
+	}
 }
 
 func TestCollaborationBodyPreservesMetadataAssetsAndHistory(t *testing.T) {

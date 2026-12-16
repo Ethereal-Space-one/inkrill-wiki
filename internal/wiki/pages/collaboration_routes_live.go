@@ -36,15 +36,23 @@ type collaborationRoom struct {
 	presencePending bool
 }
 
+// Old connections can still be draining while restored users sign in. Keep
+// both membership and queued messages isolated even for identical page IDs.
+type collaborationRoomKey struct {
+	id             string
+	restoreStarted <-chan struct{}
+}
+
 // PUT may race the last client leaving. Keep exactly one room for that page
 // until all outstanding requests and sockets have finished.
-func (h *collaborationRoutes) acquire(id string) (*collaborationRoom, func()) {
+func (h *collaborationRoutes) acquire(id string, restoreStarted <-chan struct{}) (*collaborationRoom, func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	room := h.rooms[id]
+	key := collaborationRoomKey{id, restoreStarted}
+	room := h.rooms[key]
 	if room == nil {
 		room = &collaborationRoom{id: id, clients: make(map[string]*liveClient)}
-		h.rooms[id] = room
+		h.rooms[key] = room
 	}
 	room.refs++
 	return room, func() {
@@ -52,7 +60,7 @@ func (h *collaborationRoutes) acquire(id string) (*collaborationRoom, func()) {
 		defer h.mu.Unlock()
 		room.refs--
 		if room.refs == 0 {
-			delete(h.rooms, id)
+			delete(h.rooms, key)
 		}
 	}
 }
@@ -97,6 +105,7 @@ type pageEvent struct {
 	Page            CollaborationPage `json:"page"`
 	ClientID        string            `json:"clientId"`
 	PreviousVersion string            `json:"previousVersion,omitempty"`
+	Username        string            `json:"username,omitempty"`
 }
 
 func (r *collaborationRoom) broadcast(event any) {
@@ -108,7 +117,7 @@ func (r *collaborationRoom) broadcast(event any) {
 	}
 }
 
-func (r *collaborationRoom) publish(page CollaborationPage, clientID, previous string) {
+func (r *collaborationRoom) publish(page CollaborationPage, clientID, previous, username string) {
 	r.lastRead = time.Now()
 	if len(r.clients) == 0 {
 		return
@@ -122,7 +131,7 @@ func (r *collaborationRoom) publish(page CollaborationPage, clientID, previous s
 	}
 	// A history warning belongs to the writer's HTTP result, not the document.
 	page.RevisionFailed = false
-	r.broadcast(pageEvent{"page", page, clientID, previous})
+	r.broadcast(pageEvent{Type: "page", Page: page, ClientID: clientID, PreviousVersion: previous, Username: username})
 }
 
 // Coalesce cursor bursts across all tabs. Each client sees ordered page and
@@ -145,10 +154,13 @@ func (r *collaborationRoom) notifyPresence() {
 	})
 }
 
-func (r *collaborationRoom) join(pages *UpdatePageUseCase, cl *liveClient) websocket.StatusCode {
+func (r *collaborationRoom) join(pages *CollaborationPages, cl *liveClient) websocket.StatusCode {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	page, err := pages.ReadCollaborationPage(r.id)
+	if pages.restoring() {
+		return sessionEnded
+	}
 	if err != nil {
 		return pageUnavailable
 	}
@@ -160,9 +172,9 @@ func (r *collaborationRoom) join(pages *UpdatePageUseCase, cl *liveClient) webso
 	}
 	r.clients[cl.ClientID] = cl
 	if r.version != page.Version {
-		r.publish(page, "", "")
+		r.publish(page, "", "", "")
 	} else {
-		data, _ := json.Marshal(pageEvent{"page", page, "", ""})
+		data, _ := json.Marshal(pageEvent{Type: "page", Page: page})
 		cl.send(liveFrame{data, true})
 	}
 	r.notifyPresence()
@@ -180,7 +192,7 @@ func (r *collaborationRoom) leave(cl *liveClient) {
 
 // Only one disk read per room per interval, regardless of the number of tabs.
 // This also catches restores, regular editor saves and direct file changes.
-func (r *collaborationRoom) refresh(pages *UpdatePageUseCase) {
+func (r *collaborationRoom) refresh(pages *CollaborationPages) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if time.Since(r.lastRead) < collaborationPoll {
@@ -188,6 +200,9 @@ func (r *collaborationRoom) refresh(pages *UpdatePageUseCase) {
 	}
 	r.lastRead = time.Now()
 	page, err := pages.ReadCollaborationPage(r.id)
+	if pages.restoring() {
+		return
+	}
 	if err != nil {
 		for _, cl := range r.clients {
 			cl.disconnect(pageUnavailable)
@@ -195,7 +210,7 @@ func (r *collaborationRoom) refresh(pages *UpdatePageUseCase) {
 		return
 	}
 	if page.Version != r.version {
-		r.publish(page, "", "")
+		r.publish(page, "", "", "")
 	}
 }
 
@@ -244,7 +259,7 @@ func (cl *liveClient) validate(session browserSession) websocket.StatusCode {
 	return 0
 }
 
-func (r *collaborationRoom) stream(conn *websocket.Conn, cl *liveClient, session browserSession, pages *UpdatePageUseCase) websocket.StatusCode {
+func (r *collaborationRoom) stream(conn *websocket.Conn, cl *liveClient, session browserSession, pages *CollaborationPages) websocket.StatusCode {
 	go r.readCursors(conn, cl)
 	tick := time.NewTicker(collaborationPoll / 2)
 	defer tick.Stop()
@@ -252,6 +267,8 @@ func (r *collaborationRoom) stream(conn *websocket.Conn, cl *liveClient, session
 	defer ping.Stop()
 	for {
 		select {
+		case <-pages.restoreStarted:
+			return sessionEnded
 		case code := <-cl.stop:
 			return code
 		case <-tick.C:
@@ -273,6 +290,8 @@ func (r *collaborationRoom) stream(conn *websocket.Conn, cl *liveClient, session
 				}
 			}
 			select {
+			case <-pages.restoreStarted:
+				return sessionEnded
 			case code := <-cl.stop:
 				return code
 			default:
@@ -288,13 +307,18 @@ func (r *collaborationRoom) stream(conn *websocket.Conn, cl *liveClient, session
 }
 
 // @Summary Subscribe to live page snapshots and presence
-// @Description Same-origin WebSocket for authenticated browser sessions. Editors may submit cursor offsets only. Use PUT for writes.
+// @Description Same-origin WebSocket for authenticated browser sessions. Editors may submit cursor offsets only. Use PUT for writes. Save events include the authenticated username. A site restore closes existing connections with 4401.
 // @Tags pages
 // @Param id path string true "Page ID"
 // @Param clientId query string true "Per-tab UUID"
 // @Success 101 "WebSocket upgrade"
+// @Failure 503 {object} CollaborationFailure "Site restore in progress"
 // @Router /pages/{id}/collaboration/live [get]
 func (h *collaborationRoutes) live(c *gin.Context) {
+	pages := h.enter(c)
+	if pages == nil {
+		return
+	}
 	session, id, ok := h.session(c)
 	if !ok {
 		return
@@ -319,15 +343,15 @@ func (h *collaborationRoutes) live(c *gin.Context) {
 		return
 	}
 	defer func() { _ = conn.CloseNow() }()
-	room, release := h.acquire(c.Param("id"))
+	room, release := h.acquire(c.Param("id"), pages.restoreStarted)
 	defer release()
 	cl := &liveClient{
 		liveMember: liveMember{collaborationIdentity: id, ClientID: clientID},
 		messages:   make(chan liveFrame, 16), stop: make(chan websocket.StatusCode, 1),
 	}
-	code := room.join(h.pages, cl)
+	code := room.join(pages, cl)
 	if code == 0 {
-		code = room.stream(conn, cl, session, h.pages)
+		code = room.stream(conn, cl, session, pages)
 		room.leave(cl)
 	}
 	_ = conn.Close(code, "")

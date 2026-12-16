@@ -18,6 +18,7 @@ import (
 	httpinternal "github.com/perber/wiki/internal/http"
 	authmw "github.com/perber/wiki/internal/http/middleware/auth"
 	"github.com/perber/wiki/internal/http/middleware/security"
+	"github.com/perber/wiki/internal/restore"
 	"github.com/perber/wiki/internal/wiki/pages"
 )
 
@@ -27,9 +28,10 @@ type liveFixture struct {
 	router         http.Handler
 	page           pages.CollaborationPage
 	url            string
-	update         *pages.UpdatePageUseCase
+	update         *pages.CollaborationPages
 	editor, viewer *auth.AuthToken
 	apiKey         string
+	gate           *restore.WriteGate
 }
 
 func setupLive(t *testing.T) *liveFixture {
@@ -78,14 +80,20 @@ func setupLive(t *testing.T) *liveFixture {
 	}
 	engine := gin.New()
 	engine.Use(authmw.InjectAPIKeyUser(authmw.APIKeyConfig{Service: api}))
-	routes := pages.NewRoutes(pages.RoutesConfig{UpdatePage: update, AuthService: service})
+	gate := restore.NewWriteGate()
+	update = update.CollaborationPages(service.CollaborationGeneration, gate.RestoreStarted())
+	page, err = update.ReadCollaborationPage(page.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := pages.NewRoutes(pages.RoutesConfig{UpdatePage: update.UpdatePageUseCase, AuthService: service})
 	routes.RegisterRoutes(httpinternal.RouterContext{
 		Engine: engine, Base: engine.Group("/wiki"),
 		AuthCookies: authmw.NewAuthCookies(true, time.Hour, 24*time.Hour),
 		CSRFCookie:  security.NewCSRFCookie(true, time.Hour),
-		Opts:        httpinternal.RouterOptions{EnableCollaboration: true},
+		Opts:        httpinternal.RouterOptions{EnableCollaboration: true, WriteGate: gate},
 	})
-	return &liveFixture{deps, service, engine, page, "/wiki/api/pages/" + page.ID + "/collaboration", update, editor, viewer, key}
+	return &liveFixture{deps, service, engine, page, "/wiki/api/pages/" + page.ID + "/collaboration", update, editor, viewer, key, gate}
 }
 
 func liveHeaders(token *auth.AuthToken) http.Header {
@@ -176,9 +184,9 @@ func TestCollaborationHTTPGuards(t *testing.T) {
 }
 
 type collaborationEvent struct {
-	Type, ClientID, PreviousVersion string
-	Page                            pages.CollaborationPage
-	Members                         []struct {
+	Type, ClientID, PreviousVersion, Username string
+	Page                                      pages.CollaborationPage
+	Members                                   []struct {
 		UserID, Username, Version string
 		CanEdit                   bool
 		Anchor, Head              *int
@@ -230,7 +238,7 @@ func (f *liveFixture) connect(t *testing.T, origin string, user *auth.AuthToken,
 	}
 	t.Cleanup(func() { _ = conn.CloseNow() })
 	first := readLiveEvent(t, conn, "page")
-	if first.Page != f.page || first.PreviousVersion != "" {
+	if first.Page != f.page || first.PreviousVersion != "" || first.Username != "" {
 		t.Fatalf("initial snapshot: %+v", first)
 	}
 	return conn
@@ -252,7 +260,7 @@ func TestCollaborationBroadcastAndExternalChanges(t *testing.T) {
 	saved := f.request(t, liveHeaders(f.editor), f.writeBody(f.editor.User.ID, tab), 200).Page
 	for _, conn := range []*websocket.Conn{editor, viewer} {
 		ev := readLiveEvent(t, conn, "page")
-		if ev.ClientID != tab || ev.Page != saved || ev.Page.Content != "👋墨溪" || ev.PreviousVersion != f.page.Version {
+		if ev.ClientID != tab || ev.Page != saved || ev.Page.Content != "👋墨溪" || ev.PreviousVersion != f.page.Version || ev.Username != f.editor.User.Username {
 			t.Fatalf("save broadcast: %+v", ev)
 		}
 		// Joining and saving can coalesce into a single presence snapshot.
@@ -299,7 +307,7 @@ func TestCollaborationBroadcastAndExternalChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev := readLiveEvent(t, viewer, "page")
-	if ev.ClientID != "" || ev.PreviousVersion != "" || ev.Page.Content != content {
+	if ev.ClientID != "" || ev.PreviousVersion != "" || ev.Page.Content != content || ev.Username != "" {
 		t.Fatalf("external broadcast: %+v", ev)
 	}
 	if err := f.tree.DeleteNode(f.editor.User.ID, current.ID, false, updated.Page.Version()); err != nil {
@@ -307,6 +315,77 @@ func TestCollaborationBroadcastAndExternalChanges(t *testing.T) {
 	}
 	expectLiveClose(t, viewer, 4404)
 	f.request(t, liveHeaders(f.editor), "", 404)
+}
+
+func TestCollaborationRestoreClosesLiveRoomsAndFencesPendingWork(t *testing.T) {
+	f := setupLive(t)
+	server := httptest.NewServer(f.router)
+	t.Cleanup(server.Close)
+	tab := uuid.NewString()
+	editor := f.connect(t, server.URL, f.editor, tab)
+	viewer := f.connect(t, server.URL, f.viewer, uuid.NewString())
+	headers := liveHeaders(f.editor)
+	body := f.writeBody(f.editor.User.ID, tab)
+	// The same credentials remain valid in this test: neither a one-second
+	// poll nor a revoked cookie should be needed to end an old connection.
+	f.gate.Engage()
+	f.request(t, headers, "", 503)
+	f.request(t, headers, body, 503)
+	headers.Set("Origin", server.URL)
+	_, resp, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(server.URL, "http")+f.url+"/live?clientId="+tab, &websocket.DialOptions{HTTPHeader: headers})
+	if err == nil || resp == nil || resp.StatusCode != 503 {
+		t.Fatalf("upgrade during restore: %v, %v", resp, err)
+	}
+	f.gate.Disengage()
+	// Even after a quick rollback the old request's signal stays closed.
+	if _, err := f.update.ReadCollaborationPage(f.page.ID); err == nil {
+		t.Fatal("pre-restore reader obtained a new snapshot")
+	}
+	if _, err := f.update.SaveCollaborationPage(t.Context(), f.editor.User.ID, f.page.ID, f.page.Version, "late"); err == nil {
+		t.Fatal("in-flight save crossed a restore")
+	}
+	saved := f.request(t, headers, body, 200).Page
+	if saved.Generation != f.page.Generation || saved.Version == f.page.Version {
+		t.Fatalf("post-rollback write: %+v", saved)
+	}
+	expectLiveClose(t, editor, 4401)
+	expectLiveClose(t, viewer, 4401)
+}
+
+func TestCollaborationSameFileRequiresFreshVersionAfterEveryRestore(t *testing.T) {
+	f := setupLive(t)
+	before := f.page
+	editor := f.editor
+	for range 2 {
+		f.page = before
+		stale := f.writeBody(editor.User.ID, uuid.NewString())
+		f.gate.Engage()
+		resume, err := f.PauseSessionsForRestore()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.CollaborationGeneration(); err == nil {
+			t.Fatal("generation available while sessions suspended")
+		}
+		resume()
+		f.gate.Disengage()
+		f.request(t, liveHeaders(editor), "", 401)
+		editor, err = f.IssueSessionForUser(editor.User.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		headers := liveHeaders(editor)
+		after := f.request(t, headers, "", 200).Page
+		if len(after.Generation) != 32 || after.Generation == before.Generation || after.Version == before.Version ||
+			after.PageVersion != before.PageVersion || after.Content != before.Content {
+			t.Fatalf("same-file restore reused old tokens: %+v / %+v", before, after)
+		}
+		f.request(t, headers, stale, 409)
+		if got := f.request(t, headers, "", 200).Page; got != after {
+			t.Fatalf("old write changed restored document: %+v", got)
+		}
+		before = after
+	}
 }
 
 func TestCollaborationRechecksRolesAndLogout(t *testing.T) {

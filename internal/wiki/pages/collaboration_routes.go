@@ -13,14 +13,15 @@ import (
 	coreauth "github.com/perber/wiki/internal/core/auth"
 	"github.com/perber/wiki/internal/core/tree"
 	authmw "github.com/perber/wiki/internal/http/middleware/auth"
+	"github.com/perber/wiki/internal/restore"
 )
 
 // All durable writes use the normal HTTP write gate, CSRF, and editor guard.
 // The upgraded connection only carries server snapshots and transient presence.
-func (r *Routes) registerCollaboration(group *gin.RouterGroup, cookies *authmw.AuthCookies) {
+func (r *Routes) registerCollaboration(group *gin.RouterGroup, cookies *authmw.AuthCookies, gate *restore.WriteGate) {
 	h := &collaborationRoutes{
-		pages: r.updatePage, auth: r.authService, cookies: cookies,
-		rooms: make(map[string]*collaborationRoom),
+		pages: r.updatePage, auth: r.authService, cookies: cookies, gate: gate,
+		rooms: make(map[collaborationRoomKey]*collaborationRoom),
 	}
 	g := group.Group(pagesIdRoutePath+"/collaboration", authmw.RequireCookieSession())
 	g.GET("", h.get)
@@ -32,8 +33,20 @@ type collaborationRoutes struct {
 	pages   *UpdatePageUseCase
 	auth    *coreauth.AuthService
 	cookies *authmw.AuthCookies
+	gate    *restore.WriteGate
 	mu      sync.Mutex
-	rooms   map[string]*collaborationRoom
+	rooms   map[collaborationRoomKey]*collaborationRoom
+}
+
+// The HTTP write gate does not cover GET or upgraded sockets. Capture its
+// signal before validating credentials and retain it across any lock waits.
+func (h *collaborationRoutes) enter(c *gin.Context) *CollaborationPages {
+	pages := h.pages.CollaborationPages(h.auth.CollaborationGeneration, h.gate.RestoreStarted())
+	if pages.restoring() {
+		collaborationError(c, errCollaborationRestoring)
+		return nil
+	}
+	return pages
 }
 
 type collaborationIdentity struct {
@@ -92,6 +105,8 @@ func (h *collaborationRoutes) session(c *gin.Context) (browserSession, collabora
 
 func collaborationError(c *gin.Context, err error) {
 	switch {
+	case errors.Is(err, errCollaborationRestoring):
+		c.JSON(http.StatusServiceUnavailable, CollaborationFailure{"Collaboration paused during site restore."})
 	case errors.Is(err, ErrCollaborationConflict):
 		c.JSON(http.StatusConflict, CollaborationFailure{"Page changed. Reload before saving."})
 	case errors.Is(err, ErrCollaborationUnsupported):
@@ -110,13 +125,18 @@ func collaborationError(c *gin.Context, err error) {
 // @Param id path string true "Page ID"
 // @Success 200 {object} CollaborationResponse
 // @Failure 404,422 {object} CollaborationFailure
+// @Failure 503 {object} CollaborationFailure "Site restore in progress"
 // @Router /pages/{id}/collaboration [get]
 func (h *collaborationRoutes) get(c *gin.Context) {
+	pages := h.enter(c)
+	if pages == nil {
+		return
+	}
 	_, id, ok := h.session(c)
 	if !ok {
 		return
 	}
-	page, err := h.pages.ReadCollaborationPage(c.Param("id"))
+	page, err := pages.ReadCollaborationPage(c.Param("id"))
 	if err != nil {
 		collaborationError(c, err)
 		return
@@ -129,7 +149,7 @@ func validClientID(id string) bool {
 }
 
 // @Summary Save a Markdown collaboration snapshot
-// @Description Local browser editors only. The expected user ID guards against account switches. Empty content clears the body.
+// @Description Local browser editors only. The expected user ID guards against account switches. The version binds the site generation and expires across restores. Empty content clears the body.
 // @Tags pages
 // @Accept json
 // @Produce json
@@ -138,8 +158,13 @@ func validClientID(id string) bool {
 // @Param input body CollaborationWrite true "Versioned page body"
 // @Success 200 {object} CollaborationResponse
 // @Failure 400,404,409,422 {object} CollaborationFailure
+// @Failure 503 {object} object "Site restore in progress"
 // @Router /pages/{id}/collaboration [put]
 func (h *collaborationRoutes) put(c *gin.Context) {
+	pages := h.enter(c)
+	if pages == nil {
+		return
+	}
 	var input CollaborationWrite
 	dec := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 16<<20))
 	dec.DisallowUnknownFields()
@@ -149,7 +174,7 @@ func (h *collaborationRoutes) put(c *gin.Context) {
 		return
 	}
 
-	room, release := h.acquire(c.Param("id"))
+	room, release := h.acquire(c.Param("id"), pages.restoreStarted)
 	defer release()
 	room.mu.Lock()
 	// Re-read the current user after decoding the request and waiting for any
@@ -165,9 +190,9 @@ func (h *collaborationRoutes) put(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Editor session changed"})
 		return
 	}
-	page, err := h.pages.SaveCollaborationPage(c.Request.Context(), id.UserID, room.id, input.Version, *input.Content)
+	page, err := pages.SaveCollaborationPage(c.Request.Context(), id.UserID, room.id, input.Version, *input.Content)
 	if err == nil {
-		room.publish(page, input.ClientID, input.Version)
+		room.publish(page, input.ClientID, input.Version, id.Username)
 	}
 	room.mu.Unlock()
 	if err != nil {

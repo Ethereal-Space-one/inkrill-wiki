@@ -561,6 +561,11 @@ definitions:
     properties:
       content:
         type: string
+      generation:
+        description: |-
+          Generation scopes drafts to this site's current data. A site restore
+          invalidates it even when the restored file is identical.
+        type: string
       id:
         type: string
       pageVersion:
@@ -577,6 +582,7 @@ definitions:
         type: string
     required:
     - content
+    - generation
     - id
     - pageVersion
     - path
@@ -1584,6 +1590,10 @@ paths:
           description: Unprocessable Entity
           schema:
             $ref: '#/definitions/pages.CollaborationFailure'
+        "503":
+          description: Site restore in progress
+          schema:
+            $ref: '#/definitions/pages.CollaborationFailure'
       summary: Read a Markdown collaboration snapshot
       tags:
       - pages
@@ -1591,7 +1601,8 @@ paths:
       consumes:
       - application/json
       description: Local browser editors only. The expected user ID guards against
-        account switches. Empty content clears the body.
+        account switches. The version binds the site generation and expires across
+        restores. Empty content clears the body.
       parameters:
       - description: Page ID
         in: path
@@ -1632,13 +1643,18 @@ paths:
           description: Unprocessable Entity
           schema:
             $ref: '#/definitions/pages.CollaborationFailure'
+        "503":
+          description: Site restore in progress
+          schema:
+            type: object
       summary: Save a Markdown collaboration snapshot
       tags:
       - pages
   /pages/{id}/collaboration/live:
     get:
       description: Same-origin WebSocket for authenticated browser sessions. Editors
-        may submit cursor offsets only. Use PUT for writes.
+        may submit cursor offsets only. Use PUT for writes. Save events include the
+        authenticated username. A site restore closes existing connections with 4401.
       parameters:
       - description: Page ID
         in: path
@@ -1653,6 +1669,10 @@ paths:
       responses:
         "101":
           description: WebSocket upgrade
+        "503":
+          description: Site restore in progress
+          schema:
+            $ref: '#/definitions/pages.CollaborationFailure'
       summary: Subscribe to live page snapshots and presence
       tags:
       - pages

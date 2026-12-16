@@ -18,12 +18,37 @@ var (
 	ErrCollaborationConflict = errors.New("collaboration document changed")
 	// ErrCollaborationUnsupported excludes sections, including section indexes.
 	ErrCollaborationUnsupported = errors.New("collaboration requires a Markdown page")
+	errCollaborationRestoring   = errors.New("a site restore interrupted collaboration")
 )
+
+// CollaborationPages binds a request or socket to the restore gate it entered
+// under. Resolve generation under the content lock, never from the client.
+type CollaborationPages struct {
+	*UpdatePageUseCase
+	generation     func() (string, error)
+	restoreStarted <-chan struct{}
+}
+
+func (uc *UpdatePageUseCase) CollaborationPages(generation func() (string, error), restoreStarted <-chan struct{}) *CollaborationPages {
+	return &CollaborationPages{UpdatePageUseCase: uc, generation: generation, restoreStarted: restoreStarted}
+}
+
+func (uc *CollaborationPages) restoring() bool {
+	select {
+	case <-uc.restoreStarted:
+		return true
+	default:
+		return false
+	}
+}
 
 // CollaborationPage exposes only the editable body. Version identifies the
 // exact collaboration baseline, PageVersion is the normal page API's version.
 type CollaborationPage struct {
-	ID             string `json:"id"`
+	ID string `json:"id"`
+	// Generation scopes drafts to this site's current data. A site restore
+	// invalidates it even when the restored file is identical.
+	Generation     string `json:"generation"`
 	Version        string `json:"version"`
 	PageVersion    string `json:"pageVersion"`
 	Content        string `json:"content"`
@@ -33,7 +58,7 @@ type CollaborationPage struct {
 	RevisionFailed bool   `json:"revisionFailed,omitempty"`
 }
 
-func collaborationPage(page *tree.Page) (CollaborationPage, error) {
+func collaborationPage(page *tree.Page, generation string) (CollaborationPage, error) {
 	if page.Kind != tree.NodeKindPage {
 		return CollaborationPage{}, ErrCollaborationUnsupported
 	}
@@ -41,31 +66,38 @@ func collaborationPage(page *tree.Page) (CollaborationPage, error) {
 	// The tree version alone misses edits made on disk. Bind the bytes of
 	// the entire file (including YAML) to the node metadata and ancestor path.
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%s %q ", page.Hash(), path)
+	_, _ = fmt.Fprintf(h, "%s %s %q ", generation, page.Hash(), path)
 	_, _ = h.Write([]byte(page.RawContent))
 	return CollaborationPage{
-		ID: page.ID, Version: hex.EncodeToString(h.Sum(nil)), PageVersion: page.Version(),
-		Content: page.Content, Title: page.Title, Slug: page.Slug, Path: path,
+		ID: page.ID, Generation: generation, Version: hex.EncodeToString(h.Sum(nil)), PageVersion: page.Version(),
+		Content: markdown.OriginalBody(page.RawContent), Title: page.Title, Slug: page.Slug, Path: path,
 	}, nil
 }
 
 // ReadCollaborationPage returns a detached snapshot or the underlying page
 // lookup error. The caller must authorize the account before reading.
-func (uc *UpdatePageUseCase) ReadCollaborationPage(id string) (CollaborationPage, error) {
+func (uc *CollaborationPages) ReadCollaborationPage(id string) (CollaborationPage, error) {
 	lock := uc.tree.ContentLock()
 	lock.Lock()
 	defer lock.Unlock()
+	if uc.restoring() {
+		return CollaborationPage{}, errCollaborationRestoring
+	}
+	generation, err := uc.generation()
+	if err != nil {
+		return CollaborationPage{}, err
+	}
 	page, err := uc.tree.GetPage(id)
 	if err != nil {
 		return CollaborationPage{}, err
 	}
-	return collaborationPage(page)
+	return collaborationPage(page, generation)
 }
 
 // SaveCollaborationPage accepts the authenticated editor ID from the server.
 // Hold the same lock as normal edits, revisions and restores from the baseline
 // read through history and indexing. An unchanged body creates no revision.
-func (uc *UpdatePageUseCase) SaveCollaborationPage(ctx context.Context, userID, id, version, content string) (CollaborationPage, error) {
+func (uc *CollaborationPages) SaveCollaborationPage(ctx context.Context, userID, id, version, content string) (CollaborationPage, error) {
 	if strings.TrimSpace(userID) == "" {
 		return CollaborationPage{}, errors.New("collaboration editor is required")
 	}
@@ -75,11 +107,18 @@ func (uc *UpdatePageUseCase) SaveCollaborationPage(ctx context.Context, userID, 
 	if err := ctx.Err(); err != nil {
 		return CollaborationPage{}, err
 	}
+	if uc.restoring() {
+		return CollaborationPage{}, errCollaborationRestoring
+	}
+	generation, err := uc.generation()
+	if err != nil {
+		return CollaborationPage{}, err
+	}
 	before, err := uc.tree.GetPage(id)
 	if err != nil {
 		return CollaborationPage{}, collaborationSaveError(err)
 	}
-	current, err := collaborationPage(before)
+	current, err := collaborationPage(before, generation)
 	if err != nil {
 		return CollaborationPage{}, err
 	}
@@ -100,7 +139,7 @@ func (uc *UpdatePageUseCase) SaveCollaborationPage(ctx context.Context, userID, 
 	if err != nil {
 		return CollaborationPage{}, collaborationSaveError(err)
 	}
-	saved, err := collaborationPage(out.Page)
+	saved, err := collaborationPage(out.Page, generation)
 	saved.RevisionFailed = revisionFailed
 	return saved, err
 }

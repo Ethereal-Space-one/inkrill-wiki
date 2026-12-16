@@ -215,6 +215,19 @@ func (f *NodeStore) replacePageBody(updated *PageNode, expectedRaw, content stri
 	if err != nil {
 		return err
 	}
+	// Render emits an LF header. Retain the old header's BOM and newline
+	// convention, without translating any byte of the submitted body.
+	original := strings.TrimPrefix(expectedRaw, "\ufeff")
+	if strings.HasPrefix(original, "---\r\n") || strings.HasPrefix(original, "---\r") {
+		eol := "\r"
+		if strings.HasPrefix(original, "---\r\n") {
+			eol = "\r\n"
+		}
+		raw = strings.ReplaceAll(strings.TrimSuffix(raw, content), "\n", eol) + content
+	}
+	if original != expectedRaw && strings.HasPrefix(original, "---") {
+		raw = "\ufeff" + raw
+	}
 	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return ErrVersionConflict

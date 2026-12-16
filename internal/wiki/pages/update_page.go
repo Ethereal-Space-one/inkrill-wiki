@@ -102,6 +102,9 @@ func (uc *UpdatePageUseCase) updateLocked(in UpdatePageInput, before *tree.Page,
 	// Snapshot mutable fields before UpdateNode mutates the live tree node.
 	oldTitle := before.Title
 	oldContent := before.Content
+	if before.RawContent != "" {
+		oldContent = markdown.OriginalBody(before.RawContent)
+	}
 	frontmatterSubmitted := in.Tags != nil || in.Properties != nil || len(in.FrontmatterChanges) > 0 || in.PreserveFrontmatter && in.Content != nil
 	if in.Content == nil && (in.Tags != nil || in.Properties != nil) {
 		in.Content = &oldContent
@@ -136,7 +139,11 @@ func (uc *UpdatePageUseCase) updateLocked(in UpdatePageInput, before *tree.Page,
 		return nil, err
 	}
 
-	contentChanged := oldContent != after.Content
+	newContent := after.Content
+	if after.RawContent != "" {
+		newContent = markdown.OriginalBody(after.RawContent)
+	}
+	contentChanged := oldContent != newContent
 	titleChanged := oldTitle != after.Title
 
 	event := pagesave.PageSaveEvent{
