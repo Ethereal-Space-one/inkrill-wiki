@@ -4,13 +4,14 @@ import { keymap } from 'prosemirror-keymap'
 import { DOMParser, type Node, type ParseOptions } from 'prosemirror-model'
 import { EditorState, TextSelection, type Transaction } from 'prosemirror-state'
 import { goToNextCell, tableEditing } from 'prosemirror-tables'
+import { ReplaceStep } from 'prosemirror-transform'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
 import 'prosemirror-view/style/prosemirror.css'
 import 'prosemirror-tables/style/tables.css'
 import {
   createVisualDraftWriter,
-  readVisualDraft,
   visualSchema,
+  type VisualDraft,
 } from '../editor/visual/model'
 import {
   backspaceListItem,
@@ -25,6 +26,13 @@ import {
   preserveInlineInput,
 } from '../editor/visual/visualInlineInput'
 import { markdownSlice } from '../editor/visual/visualInput'
+import { editedTable } from './liveTable'
+import {
+  isProtected,
+  readLiveDraft,
+  retainedProtected,
+  touchesProtected,
+} from './protectedMarkdown'
 import './liveEditor.css'
 
 type LiveOptions = {
@@ -44,7 +52,7 @@ type Peer = {
   color: string
 }
 
-const { nodes, marks } = visualSchema
+const { marks } = visualSchema
 
 // Preserve soft line breaks when the browser reparses an edited text block.
 class LiveDOMParser extends DOMParser {
@@ -63,15 +71,6 @@ const domParser = new LiveDOMParser(
   DOMParser.fromSchema(visualSchema).rules,
 )
 
-function read(markdown: string) {
-  const draft = readVisualDraft(markdown)
-  // The ordinary visual editor assigns protected blocks local identities.
-  // Re-reading those as new nodes on every remote edit breaks protection.
-  if (draft.blocks.some(({ node }) => node.type === nodes.protected_block))
-    throw new Error('Protected Markdown requires the regular editor')
-  return draft
-}
-
 function patchContent(
   tr: Transaction,
   before: Node,
@@ -83,11 +82,39 @@ function patchContent(
   const end = before.content.findDiffEnd(after.content)!
   // A repeated substring can be both the common prefix and common suffix.
   const overlap = Math.max(0, start - Math.min(end.a, end.b))
-  tr.replace(
-    offset + start,
-    offset + end.a + overlap,
-    after.slice(start, end.b + overlap),
+  // The slice already fits this exact document. Clipboard-style fitting
+  // can split a table when the same update also adds another block.
+  tr.step(
+    new ReplaceStep(
+      offset + start,
+      offset + end.a + overlap,
+      after.slice(start, end.b + overlap),
+    ),
   )
+}
+
+// A slice spanning two table cells crosses isolating boundaries. Apply the
+// changes inside each cell instead, keeping selections in untouched cells.
+function patchBlock(tr: Transaction, before: Node, after: Node, pos: number) {
+  if (before.eq(after)) return
+  const tableNode = before.type.spec.tableRole
+  if (
+    !before.sameMarkup(after) ||
+    (tableNode && before.childCount !== after.childCount)
+  ) {
+    tr.replaceWith(pos, pos + before.nodeSize, after)
+    return
+  }
+  if (!tableNode) {
+    patchContent(tr, before, after, pos + 1)
+    return
+  }
+  let end = pos + 1 + before.content.size
+  for (let i = before.childCount - 1; i >= 0; i--) {
+    const child = before.child(i)
+    end -= child.nodeSize
+    patchBlock(tr, child, after.child(i), end)
+  }
 }
 
 function patchDocument(state: EditorState, doc: Node) {
@@ -100,8 +127,7 @@ function patchDocument(state: EditorState, doc: Node) {
       const before = state.doc.child(i)
       const after = doc.child(i)
       pos -= before.nodeSize
-      if (before.sameMarkup(after)) patchContent(tr, before, after, pos + 1)
-      else tr.replaceWith(pos, pos + before.nodeSize, after)
+      patchBlock(tr, before, after, pos)
     }
   } else patchContent(tr, state.doc, doc, 0)
   if (!tr.docChanged) return state
@@ -161,7 +187,7 @@ function pasteText(state: EditorState, text: string) {
   )
     return state.tr.insertText(text)
   const slice = markdownSlice(text)
-  if (slice.content.content.some((node) => node.type === nodes.protected_block))
+  if (slice.content.content.some(isProtected))
     throw new Error('Unsupported clipboard Markdown')
   if (
     slice.content.childCount === 1 &&
@@ -172,12 +198,22 @@ function pasteText(state: EditorState, text: string) {
   return state.tr.replaceSelection(slice)
 }
 
+// The writer relies on object identity to preserve unchanged bytes. Rebind
+// reparsed source spans to the actual nodes retained by the editor.
+function writerFor(draft: VisualDraft, doc: Node) {
+  return createVisualDraftWriter({
+    ...draft,
+    doc,
+    blocks: draft.blocks.map((block, i) => ({ ...block, node: doc.child(i) })),
+  })
+}
+
 export function openLiveEditor(
   host: HTMLElement,
   initial: string,
   options: LiveOptions,
 ) {
-  const draft = read(initial)
+  const draft = readLiveDraft(initial)
   let write = createVisualDraftWriter(draft)
   let markdown = initial
   let editable = options.editable
@@ -225,8 +261,13 @@ export function openLiveEditor(
   function commit(previous: EditorState, next: EditorState) {
     let content = markdown
     if (previous.doc !== next.doc) {
+      if (!retainedProtected(previous.doc, next.doc)) return reject(previous)
       try {
-        content = write(next.doc)
+        const table = editedTable(markdown, previous.doc, next.doc)
+        if (table) {
+          content = table.markdown
+          write = writerFor(table, next.doc)
+        } else content = write(next.doc)
       } catch {
         return reject(previous)
       }
@@ -245,6 +286,7 @@ export function openLiveEditor(
   function dispatch(tr: Transaction) {
     const previous = view.state
     if (!editable && tr.docChanged) return
+    if (tr.docChanged && touchesProtected(tr)) return reject(previous)
     let next: EditorState
     try {
       if (!composing) preserveInlineInput(previous, tr)
@@ -365,20 +407,11 @@ export function openLiveEditor(
       if (view.isDestroyed || composing || view.composing) return false
       if (content === markdown) return true
       try {
-        const incoming = read(content)
+        const incoming = readLiveDraft(content, view.state.doc)
         const patched = patchDocument(view.state, incoming.doc)
         if (!patched.doc.eq(incoming.doc)) return false
         const next = guardHistory(patched)
-        // The writer uses object identity to keep the exact Markdown bytes
-        // of untouched blocks. Rebind source spans to the retained PM nodes.
-        const rebased = createVisualDraftWriter({
-          ...incoming,
-          doc: next.doc,
-          blocks: incoming.blocks.map((block, i) => ({
-            ...block,
-            node: next.doc.child(i),
-          })),
-        })
+        const rebased = writerFor(incoming, next.doc)
         decorations = DecorationSet.empty
         view.updateState(next)
         write = rebased

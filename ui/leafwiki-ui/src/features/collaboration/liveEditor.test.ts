@@ -3,6 +3,8 @@ import { undo } from 'prosemirror-history'
 import { TextSelection } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
 import { openLiveEditor } from './liveEditor'
+import { tableGrid } from './liveTable'
+import { readLiveDraft, sameProtectedBlocks } from './protectedMarkdown'
 
 let view: EditorView
 let editor: ReturnType<typeof openLiveEditor> | undefined
@@ -49,6 +51,15 @@ function select(from: number, to = from) {
   view.dispatch(
     view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)),
   )
+}
+
+function positionOf(value: string) {
+  let result = -1
+  view.state.doc.descendants((node, pos) => {
+    if (node.isText && node.text === value) result = pos
+  })
+  expect(result).toBeGreaterThan(0)
+  return result
 }
 
 beforeEach(() => {
@@ -191,17 +202,316 @@ describe('live Markdown editor', () => {
     expect(view.state.doc.textContent).toBe('**text**\n# title\none')
   })
 
-  it('refuses protected initial documents, remote content and clipboard input without losing the current draft', () => {
+  it('refuses new protected clipboard blocks without losing the current draft', () => {
     const source = '~~~mermaid\ngraph TD\n~~~'
-    expect(() => start(source)).toThrow()
-    expect(document.querySelector('.live-editor')).toBeNull()
-    const { live, onChange, onInvalid } = start('preserved')
-    expect(live.applyRemote(source)).toBe(false)
+    const { onChange, onInvalid } = start('preserved')
     select(1, 10)
     paste('<script>bad()</script>')
-    expect(onInvalid).toHaveBeenCalledTimes(1)
+    paste(source)
+    expect(onInvalid).toHaveBeenCalledTimes(2)
     expect(onChange).not.toHaveBeenCalled()
     expect(view.state.doc.textContent).toBe('preserved')
+  })
+
+  it.each([
+    ['mermaid', '  ~~~mermaid\r\nflowchart LR\r\nA --> B\r\n~~~'],
+    ['math', '$$\nE = mc^2\n$$'],
+    ['math', 'A $$x$$ followed by text.'],
+    [
+      'html',
+      '<section><img src="/assets/x.png"><script>bad()</script></section>',
+    ],
+    ['reference', '[Guide]:  </assets/1/旧 手册.pdf> "下载"'],
+    ['reference', '[^note]:  原始说明'],
+    ['special', ':::future-block Title\n\n# Heading inside\n\nBody\n\n:::'],
+    ['special', '> [!NOTE]\n> Body'],
+  ])(
+    'keeps %s as inert source during nearby local and remote edits',
+    (kind, source) => {
+      const original = '上文\n\n' + source + '\n\n下文\n'
+      const { live, onChange, onInvalid } = start(original)
+      const atom = view.dom.querySelector('[data-protected-kind]')
+      expect(atom).toHaveAttribute('contenteditable', 'false')
+      expect(atom).toHaveAttribute('data-protected-kind', kind)
+      expect(atom?.textContent).toBe(source)
+      expect(atom?.childElementCount).toBe(0)
+      expect(view.dom.querySelector('script, img')).toBeNull()
+      select(positionOf('下文') + 2)
+      view.dispatch(view.state.tr.insertText('甲'))
+      const local = original.replace('下文', '下文甲')
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(local)
+      const remote = local.replace('上文', '上文乙')
+      expect(live.applyRemote(remote)).toBe(true)
+      expect(view.dom.querySelector('[data-protected-kind]')).toBe(atom)
+      expect(view.state.selection.head).toBe(positionOf('下文甲') + 3)
+      expect(undo(view.state, view.dispatch)).toBe(true)
+      expect(onChange).toHaveBeenLastCalledWith(
+        remote.replace('下文甲', '下文'),
+      )
+      expect(onInvalid).not.toHaveBeenCalled()
+    },
+  )
+
+  it('rejects deletion, drag moves, source edits, duplication and cross-block paste without discarding valid edits', () => {
+    const { onChange, onInvalid } = start('left\n\n$$x$$\n\nright')
+    view.dispatch(view.state.tr.insertText('A', 1))
+    const doc = view.state.doc
+    const pos = doc.child(0).nodeSize
+    const atom = doc.child(1)
+    view.dispatch(view.state.tr.delete(pos, pos + 1))
+    view.dispatch(view.state.tr.delete(pos, pos + 1).insert(0, atom))
+    view.dispatch(view.state.tr.setNodeAttribute(pos, 'source', '$$y$$'))
+    view.dispatch(view.state.tr.insert(0, atom))
+    select(2, positionOf('right') + 1)
+    paste('replacement')
+    expect(onInvalid).toHaveBeenCalledTimes(5)
+    expect(view.state.doc).toBe(doc)
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('Aleft\n\n$$x$$\n\nright')
+    select(positionOf('right') + 5)
+    paste('B')
+    expect(onChange).toHaveBeenLastCalledWith('Aleft\n\n$$x$$\n\nrightB')
+  })
+
+  it('binds a restored reference definition to the new document, retaining later edits and peer positions', () => {
+    const previous = 'top\n\n[附件][Doc]\n\n[Doc]: /assets/p/old.pdf\n\nbottom'
+    const { live, onChange } = start(previous)
+    const restored = previous.replace('old.pdf', 'new.pdf')
+    expect(live.applyRemote(restored)).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    const pos = positionOf('附件')
+    expect(view.state.doc.nodeAt(pos)?.marks[0].attrs.href).toBe(
+      '/assets/p/new.pdf',
+    )
+    const head = positionOf('bottom')
+    live.setPeers([
+      { username: 'Sam', clientId: 's', color: '#2563eb', anchor: pos, head },
+    ])
+    expect(view.dom.querySelector('.live-peer-caret')).toHaveTextContent('Sam')
+    expect(view.dom.querySelector('[data-protected-kind]')?.textContent).toBe(
+      '[Doc]: /assets/p/new.pdf',
+    )
+    view.dispatch(view.state.tr.insertText('Z', head))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      restored.replace('bottom', 'Zbottom'),
+    )
+  })
+
+  it('preserves duplicate blocks by occurrence through an inserted paragraph and an edit', () => {
+    const repeated = '$$x$$\n\nmiddle\n\n$$x$$\n\nend'
+    const { live, onChange } = start(repeated)
+    const before = view.state.doc
+    const next = 'added\n\n' + repeated
+    expect(live.applyRemote(next)).toBe(true)
+    expect(view.state.doc.child(1)).toBe(before.child(0))
+    expect(view.state.doc.child(3)).toBe(before.child(2))
+    view.dispatch(view.state.tr.insertText('X', positionOf('middle')))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      next.replace('middle', 'Xmiddle'),
+    )
+  })
+
+  it.each([
+    ['\n', ''],
+    ['\n', '\n'],
+    ['\r\n', ''],
+    ['\r\n', '\r\n'],
+  ])(
+    'preserves mixed legacy source with %j separators and %j tail',
+    (eol, tail) => {
+      const original =
+        [
+          '\uFEFF  # 标题 ##',
+          '',
+          '上文',
+          '',
+          '7) 检查',
+          '  + [X] 已核对',
+          '  + [ ] 待核对',
+          '',
+          '| 栏目 | 比例 |',
+          '| :--- | ---: |',
+          '| 数值 | 35% |',
+          '<!-- leafwiki:table-widths=160,0 -->',
+          '',
+          '~~~js title="例子"',
+          '  if (a < b) return true',
+          '~~~',
+          '',
+          '下载 [**新版**](</assets/p/手册%20甲.pdf#审批> "初稿") 和 [旧版][ Guide ]',
+          '',
+          '![细节](</assets/p/花 %23.png> "图注"){width=62.50%}',
+          '',
+          "[GUIDE]:  </assets/p/旧手册%23.pdf> '留档'",
+          '',
+          '  ~~~mermaid',
+          'flowchart LR',
+          'A --> B',
+          '~~~',
+          '',
+          '下文',
+        ].join(eol) + tail
+      const { live, onChange, onInvalid } = start(original)
+      expect(view.dom.querySelector('table')).not.toBeNull()
+      expect(view.dom.querySelector('pre code')).toHaveTextContent(
+        'if (a < b) return true',
+      )
+      expect(view.dom.querySelector('img[alt="细节"]')).toHaveAttribute(
+        'src',
+        expect.stringContaining('花 %23.png'),
+      )
+      view.dispatch(view.state.tr.insertText('前', positionOf('上文')))
+      const local = original.replace('上文', '前上文')
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(local)
+      const next = local.replace('下文', '后下文')
+      expect(live.applyRemote(next)).toBe(true)
+      view.dispatch(view.state.tr.insertText('A', positionOf('前上文')))
+      expect(onChange).toHaveBeenLastCalledWith(
+        next.replace('前上文', 'A前上文'),
+      )
+      expect(onInvalid).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(['editor', 'native DOM'])(
+    'replaces the selected stock value via %s without changing any other table bytes',
+    async (input) => {
+      const original =
+        '| Item | Stock | Date |\n| --- | --- | --- |\n| Tea | 48 | 12/16 |\n| Coffee | 80 | 12/17 |'
+      const { onChange, onInvalid } = start(original)
+      const pos = positionOf('48')
+      view.focus()
+      select(pos + 2, pos)
+      if (input === 'editor') view.dispatch(view.state.tr.insertText('24'))
+      else {
+        const selection = window.getSelection()!
+        expect(selection.toString()).toBe('48')
+        const text = selection.anchorNode as Text
+        text.replaceData(0, 2, '24')
+        selection.collapse(text, 2)
+        await waitFor(() => expect(onChange).toHaveBeenCalled())
+      }
+      expect(onInvalid).not.toHaveBeenCalled()
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(
+        original.replace('48', '24'),
+      )
+    },
+  )
+
+  it('writes only the edited cell, preserving escaped pipes, empty cells, widths, and remote changes', () => {
+    const source = [
+      '上文',
+      '',
+      '| 项目| 原值 |目标| 备注 |',
+      '|:---| ---: |---:|:---:|',
+      '| A| 48 |20| __重点__ |',
+      '| B| 21 || `a\\|b` |',
+      '<!-- leafwiki:table-widths=160,0,0,230 -->',
+      '',
+      '$$\r\nx\r\n$$',
+      '',
+      '下文',
+    ].join('\r\n')
+    const { live, onChange, onInvalid } = start(source)
+    const pos = positionOf('48')
+    view.dispatch(view.state.tr.insertText('12345', pos, pos + 2))
+    const first = source.replace('48', '12345')
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(first)
+    const next = first.replace('|20|', '|40|')
+    expect(live.applyRemote(next)).toBe(true)
+    const at = positionOf('21')
+    view.dispatch(view.state.tr.insertText('a|b', at, at + 2))
+    const changed = next.replace('21', 'a\\|b')
+    expect(onChange).toHaveBeenLastCalledWith(changed)
+    view.dispatch(view.state.tr.insertText('前', positionOf('上文')))
+    expect(onChange).toHaveBeenLastCalledWith(changed.replace('上文', '前上文'))
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])(
+    'receives a multi-row change without echoing or overwriting it (editable=%s)',
+    (editable) => {
+      const source = [
+        '## 资料清点',
+        '',
+        '| 资料 | 篇数 | 审核日期 |',
+        '| --- | --- | --- |',
+        '| 使用说明 | 12 | 12/16 |',
+        '| 常见问题 | 20 | 12/17 |',
+        '',
+        '备注：按归档时间统计。',
+      ].join('\n')
+      const { live, onChange } = start(source, editable)
+      select(positionOf('12/16') + 2)
+      const next = source.replace('12 |', '24 |').replace('20 |', '25 |')
+      expect(live.applyRemote(next)).toBe(true)
+      expect(view.state.doc.eq(readLiveDraft(next).doc)).toBe(true)
+      expect(view.state.selection.head).toBe(positionOf('12/16') + 2)
+      expect(onChange).not.toHaveBeenCalled()
+      if (!editable) return
+      view.dispatch(view.state.tr.insertText('前', positionOf('常见问题')))
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(
+        next.replace('常见问题', '前常见问题'),
+      )
+      expect(undo(view.state, view.dispatch)).toBe(true)
+      expect(onChange).toHaveBeenLastCalledWith(next)
+    },
+  )
+
+  it('receives a changed table together with a newly appended paragraph', () => {
+    const source = '|A|B|\n|---|---|\n|x|1|\n|y|2|'
+    const { live, onChange } = start(source)
+    const next = source.replace('|1|', '|3|') + '\n\nNew note'
+    expect(live.applyRemote(next)).toBe(true)
+    expect(view.state.doc.eq(readLiveDraft(next).doc)).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('fills an empty cell and undoes it without changing surrounding spaces', () => {
+    const source = '|A|B|C|\n|---|---|---|\n|x|    ||'
+    const { onChange } = start(source)
+    let pos = -1
+    view.state.doc.descendants((node, start) => {
+      if (pos < 0 && node.isTextblock && !node.content.size) pos = start + 1
+    })
+    expect(pos).toBeGreaterThan(0)
+    view.dispatch(view.state.tr.insertText('12', pos))
+    const result = source.replace('    ', '  12  ')
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(result)
+    expect(tableGrid(result)?.structure).toBe(tableGrid(source)?.structure)
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith(source)
+  })
+
+  it('refuses ambiguous table rewrites and leaves tables containing formulas as inert source', () => {
+    const table = '|A|B|C|\n|---|---|---|\n|x| 12 |'
+    const formula = '|A|B|\n|---|---|\n|y| $$x^2$$ |'
+    const source = [table, formula, '下文'].join('\n\n')
+    const { onChange, onInvalid } = start(source)
+    const pos = positionOf('12')
+    view.dispatch(view.state.tr.insertText('3', pos))
+    expect(onInvalid).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(
+      view.dom.querySelector('[data-protected-kind="math"]')?.textContent,
+    ).toBe(formula)
+    view.dispatch(view.state.tr.insertText('后', positionOf('下文')))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      source.replace('下文', '后下文'),
+    )
+  })
+
+  it('checks exact protected order, multiplicity and CRLF in a candidate merge', () => {
+    const a = '$$\r\nx\r\n$$'
+    const b = '[Doc]: /assets/p/file.pdf'
+    const body = [a, b, a].join('\n\n')
+    expect(sameProtectedBlocks(body, '前\n\n' + body, body + '\n\n后')).toBe(
+      true,
+    )
+    expect(sameProtectedBlocks(body, [b, a, a].join('\n\n'))).toBe(false)
+    expect(sameProtectedBlocks(body, [a, b].join('\n\n'))).toBe(false)
+    expect(sameProtectedBlocks(body, body.replace(/\r\n/g, '\n'))).toBe(false)
+    expect(sameProtectedBlocks(body, body.replace('file', 'other'))).toBe(false)
+    expect(readLiveDraft(body).doc.childCount).toBe(3)
   })
 
   it('does not replace selected text with the file name of an unsupported attachment', () => {

@@ -8,6 +8,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog'
+import { ConflictReview } from './ConflictReview'
 import { joinDocument, type LiveState } from './session'
 
 function download(content: string) {
@@ -36,6 +37,7 @@ function DocumentBody({
   const [state, setState] = useState<LiveState>({
     title,
     status: 'connecting',
+    connected: false,
     members: [],
     dirty: false,
     storageFailed: false,
@@ -56,7 +58,10 @@ function DocumentBody({
     session.current = connection
     return () => connection.destroy()
   }, [id, userId, label, rejected, dirty])
-  const denied = state.status === 'denied' || state.status === 'unavailable'
+  const denied =
+    state.status === 'denied' ||
+    state.status === 'unavailable' ||
+    state.status === 'restored'
   return (
     <>
       <div className="border-b px-5 py-4 pr-12">
@@ -110,7 +115,7 @@ function DocumentBody({
             <Button
               size="sm"
               data-testid="live-resume"
-              disabled={state.dirty}
+              disabled={state.dirty || !state.connected}
               onClick={() => session.current?.restore(d)}
             >
               {t('resume')}
@@ -134,26 +139,17 @@ function DocumentBody({
             </Button>
           </div>
         ))}
-        {state.conflict !== undefined && (
-          <div className="space-y-2 border-b bg-slate-50 px-5 py-4 text-sm dark:bg-slate-900">
-            <p>{t('compare')}</p>
-            <pre
-              className="bg-background max-h-48 overflow-auto rounded-md border p-3 whitespace-pre-wrap"
-              data-testid="live-remote"
-            >
-              {state.conflict}
-            </pre>
-            <Button
-              size="sm"
-              onClick={() => {
-                if (window.confirm(t('discardConfirm')))
-                  session.current?.adopt()
-              }}
-              data-testid="live-adopt"
-            >
-              {t('adopt')}
-            </Button>
-          </div>
+        {state.review && state.conflict !== undefined && (
+          <ConflictReview
+            key={state.review.version}
+            review={state.review}
+            remote={state.conflict}
+            online={state.connected}
+            onResolve={(choices) =>
+              session.current?.resolve(state.review!.version, choices)
+            }
+            onAdopt={() => session.current?.adopt(state.review!.version)}
+          />
         )}
         <div ref={host} className="mx-auto max-w-3xl px-6 py-10 sm:px-10" />
       </div>
@@ -167,7 +163,9 @@ function DocumentBody({
             {t('download')}
           </Button>
         )}
-        {(state.status === 'failed' || state.status === 'offline') && (
+        {(state.status === 'failed' ||
+          state.status === 'offline' ||
+          (state.review && !state.connected)) && (
           <Button
             size="sm"
             variant="secondary"

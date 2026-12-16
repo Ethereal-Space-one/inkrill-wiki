@@ -2,22 +2,30 @@ import { BASE_PATH } from '@/lib/config'
 
 export type Draft = {
   key: string
+  original: string
   content: string
   version: string
   savedAt: number
 }
 
 // Keep each tab's unconfirmed text separate, even for the same account.
-export function draftStore(userId: string, pageId: string, clientId: string) {
+export function draftStore(
+  userId: string,
+  pageId: string,
+  clientId: string,
+  generation: string,
+) {
   const prefix =
-    'inkrill:live:v1:' + JSON.stringify([BASE_PATH, userId, pageId]) + ':'
+    'inkrill:live:v2:' +
+    JSON.stringify([BASE_PATH, generation, userId, pageId]) +
+    ':'
   const key = prefix + clientId
   return {
-    write(content: string, version: string) {
+    write(content: string, version: string, original: string) {
       try {
         localStorage.setItem(
           key,
-          JSON.stringify({ content, version, savedAt: Date.now() }),
+          JSON.stringify({ content, version, original, savedAt: Date.now() }),
         )
         return true
       } catch {
@@ -35,10 +43,12 @@ export function draftStore(userId: string, pageId: string, clientId: string) {
             if (
               typeof d?.content === 'string' &&
               typeof d?.version === 'string' &&
+              typeof d?.original === 'string' &&
               Number.isFinite(d.savedAt)
             ) {
               drafts.push({
                 key: k,
+                original: d.original,
                 content: d.content,
                 version: d.version,
                 savedAt: d.savedAt,
@@ -56,12 +66,15 @@ export function draftStore(userId: string, pageId: string, clientId: string) {
     remove(draft?: Draft) {
       try {
         if (!draft) localStorage.removeItem(key)
-        else if (
-          draft.key.startsWith(prefix) &&
-          JSON.parse(localStorage.getItem(draft.key) ?? 'null')?.savedAt ===
-            draft.savedAt
-        )
-          localStorage.removeItem(draft.key)
+        else if (draft.key.startsWith(prefix)) {
+          const current = JSON.parse(localStorage.getItem(draft.key) ?? 'null')
+          if (
+            current?.savedAt === draft.savedAt &&
+            current.version === draft.version &&
+            current.content === draft.content
+          )
+            localStorage.removeItem(draft.key)
+        }
       } catch {
         /* Keep the backup if another tab changed it. */
       }

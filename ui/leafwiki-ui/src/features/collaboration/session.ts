@@ -2,7 +2,8 @@ import { fetchWithAuth, ApiError } from '@/lib/api/auth'
 import { API_BASE_URL } from '@/lib/config'
 import { draftStore, type Draft } from './draft'
 import { openLiveEditor } from './liveEditor'
-import { mergeParagraphs } from './merge'
+import { planMerge, type Choice, type MergePlan } from './merge'
+import { sameProtectedBlocks } from './protectedMarkdown'
 
 type Snapshot = {
   id: string
@@ -10,6 +11,7 @@ type Snapshot = {
   path: string
   content: string
   version: string
+  generation: string
   revisionFailed?: boolean
 }
 type Session = {
@@ -31,9 +33,17 @@ type Update = {
   page: Snapshot
   clientId?: string
   previousVersion?: string
+  username?: string
 }
 type LiveEvent = Update | { type: 'presence'; members: Member[] }
+export type Review = {
+  version: string
+  username?: string
+  plan: MergePlan | null
+}
 export type LiveState = {
+  connected: boolean
+  review?: Review
   title: string
   status:
     | 'connecting'
@@ -46,6 +56,7 @@ export type LiveState = {
     | 'conflict'
     | 'unavailable'
     | 'invalid'
+    | 'restored'
     | 'denied'
     | 'failed'
   members: (Member & { color: string })[]
@@ -99,7 +110,7 @@ export function joinDocument(
 ) {
   const clientId = sessionId()
   const endpoint = '/api/pages/' + encodeURIComponent(id) + '/collaboration'
-  const drafts = draftStore(userId, id, clientId)
+  let drafts: ReturnType<typeof draftStore> | undefined
   let editor: ReturnType<typeof openLiveEditor> | undefined
   let socket: WebSocket | undefined
   let base: Snapshot | undefined
@@ -110,8 +121,13 @@ export function joinDocument(
   let composing = false
   let stopped = false
   let conflict: Snapshot | undefined
+  let review: Review | undefined
+  // When a response is lost, the submitted version may already be on disk.
+  // Even an undo back to the old base must survive until the next handshake.
+  let uncertain = false
+  let handshakeTimer: number | undefined
   let buffered: Update | undefined
-  let fatal: 'denied' | 'unavailable' | 'invalid' | undefined
+  let fatal: 'denied' | 'unavailable' | 'invalid' | 'restored' | undefined
   let failed = false
   let storageFailed = false
   let members: LiveState['members'] = []
@@ -125,7 +141,9 @@ export function joinDocument(
   let generation = 0
 
   function dirty() {
-    return !!base && (content !== base.content || writing)
+    return (
+      !!base && (content !== base.content || writing || uncertain || !!conflict)
+    )
   }
   function status(): LiveState['status'] {
     if (fatal) return fatal
@@ -145,13 +163,16 @@ export function joinDocument(
       dirty: dirty(),
       members,
       storageFailed,
+      connected: online,
+      review,
       conflict: conflict?.content,
       drafts: previous,
     })
   }
   function backup() {
-    if (!base) return
-    if (dirty()) storageFailed = !drafts.write(content, base.version)
+    if (!base || !drafts) return
+    if (dirty())
+      storageFailed = !drafts.write(content, base.version, base.content)
     else {
       drafts.remove()
       storageFailed = false
@@ -204,10 +225,13 @@ export function joinDocument(
     generation++
     online = false
     window.clearTimeout(reconnectTimer)
+    window.clearTimeout(handshakeTimer)
+    reconnectTimer = undefined
     window.clearTimeout(saveTimer)
     window.clearTimeout(cursorTimer)
-    socket?.close()
+    const oldSocket = socket
     socket = undefined
+    oldSocket?.close()
     members = []
     presence()
   }
@@ -215,11 +239,20 @@ export function joinDocument(
     fatal = reason
     disconnect()
     editor?.setEditable(false)
-    if (reason === 'denied' || reason === 'unavailable') {
+    if (
+      reason === 'denied' ||
+      reason === 'unavailable' ||
+      reason === 'restored'
+    ) {
       editor?.destroy()
       editor = undefined
       previous = []
       conflict = undefined
+      review = undefined
+      buffered = undefined
+      base = undefined
+      content = ''
+      storageFailed = false
     }
     refresh()
   }
@@ -255,42 +288,70 @@ export function joinDocument(
       freeze('invalid')
     }
   }
+  function pauseForReview(
+    next: Snapshot,
+    plan: MergePlan | null,
+    username?: string,
+  ) {
+    conflict = next
+    review = { version: next.version, username, plan }
+    editor?.setEditable(false)
+    backup()
+  }
   function receive(event: Update) {
     if (stopped || fatal || !base || !editor || event.page.id !== id) return
-    if (event.page.version === base.version && !conflict) {
-      if (event.page.revisionFailed && !base.revisionFailed) {
-        base = event.page
-        refresh()
-      }
+    const next = event.page
+    if (next.generation !== base.generation) {
+      freeze('restored')
       return
     }
+    if (next.version === base.version && !conflict && !uncertain) return
     if (writing || composing) {
       buffered = event
       return
     }
-    const next = event.page
-    // Rebase only when the server attests to the exact parent. In particular
-    // never put the latest version on top of a stale offline edit.
-    let merged: string | null = next.content
-    if (conflict) merged = null
-    else if (dirty() && content !== next.content) {
-      merged =
-        event.previousVersion === base.version
-          ? mergeParagraphs(base.content, content, next.content)
-          : null
-    }
-    if (merged === null) {
-      conflict = next
-      editor.setEditable(false)
-    } else if (merged !== content && !editor.applyRemote(merged)) {
-      freeze('invalid')
+    if (conflict?.version === next.version) return
+    if (next.version === base.version && !conflict) {
+      if (uncertain) {
+        uncertain = false
+        backup()
+        schedule()
+      }
       return
-    } else {
-      base = next
-      content = merged
-      selection = undefined
-      backup()
     }
+    const localChanges = dirty()
+    uncertain = false
+    if (localChanges && content !== next.content) {
+      const plan = planMerge(base.content, content, next.content)
+      // A new connection, a history restore, or a missed event requires a
+      // human decision, even if all visible changes are in different blocks.
+      const candidate =
+        !conflict && event.previousVersion === base.version
+          ? plan?.resolve([])
+          : null
+      if (
+        candidate == null ||
+        (candidate !== content && !editor.applyRemote(candidate))
+      ) {
+        pauseForReview(next, plan, event.username)
+        presence()
+        schedule()
+        return
+      }
+      content = candidate
+    } else if (next.content !== content) {
+      if (!editor.applyRemote(next.content)) {
+        freeze('invalid')
+        return
+      }
+      content = next.content
+    }
+    conflict = undefined
+    review = undefined
+    base = next
+    editor.setEditable(editable)
+    selection = undefined
+    backup()
     presence()
     schedule()
   }
@@ -351,6 +412,7 @@ export function joinDocument(
     firstChange = undefined
     writing = true
     const sent = content
+    const ticket = generation
     refresh()
     try {
       const response = await fetchWithAuth<Session>(endpoint, {
@@ -372,10 +434,19 @@ export function joinDocument(
         freeze('denied')
         return
       }
+      if (response.page.generation !== base.generation) {
+        freeze('restored')
+        return
+      }
+      if (ticket !== generation) {
+        uncertain = true
+        return
+      }
       if (response.page.content !== sent) {
         freeze('invalid')
         return
       }
+      uncertain = false
       base = response.page
       writing = false
       backup()
@@ -384,6 +455,10 @@ export function joinDocument(
       schedule()
     } catch (error) {
       if (stopped || fatal) return
+      if (ticket !== generation) {
+        uncertain = true
+        return
+      }
       // A simultaneous save may return 409 before its matching broadcast
       // arrives. Only that ordered event can prove a common base for rebase.
       if (error instanceof ApiError && error.status === 409 && online) {
@@ -398,11 +473,12 @@ export function joinDocument(
       }
       writing = false
       buffered = undefined
+      uncertain = !(error instanceof ApiError) || error.status >= 500
       handleError(error)
     } finally {
       writing = false
       if (!stopped && !fatal && !online && reconnectTimer === undefined)
-        reconnect()
+        reconnect(navigator.onLine !== false)
     }
   }
   function reconnect(immediate = false) {
@@ -430,11 +506,20 @@ export function joinDocument(
         freeze('denied')
         return
       }
+      if (
+        !session.page.generation ||
+        (base && session.page.generation !== base.generation)
+      ) {
+        freeze('restored')
+        return
+      }
       editable = session.canEdit
       if (!base) {
+        drafts = draftStore(userId, id, clientId, session.page.generation)
         if (editable) previous = drafts.read()
         mount(session.page)
       } else {
+        if (!editable) previous = []
         if (!editable && dirty()) {
           freeze('denied')
           return
@@ -448,10 +533,24 @@ export function joinDocument(
       url.searchParams.set('clientId', clientId)
       const ws = new WebSocket(url)
       socket = ws
+      handshakeTimer = window.setTimeout(() => {
+        if (socket === ws && !online) reconnect()
+      }, 12000)
       ws.onmessage = ({ data }) => {
         if (socket !== ws) return
-        const event: LiveEvent = JSON.parse(data)
+        let event: LiveEvent
+        try {
+          event = JSON.parse(data)
+        } catch {
+          reconnect()
+          return
+        }
         if (event.type === 'page') {
+          if (!event.page || event.page.id !== id) {
+            reconnect()
+            return
+          }
+          window.clearTimeout(handshakeTimer)
           const joined = !online
           online = true
           attempt = 0
@@ -470,7 +569,7 @@ export function joinDocument(
         if (socket !== ws) return
         if (code === 4403) freeze('denied')
         else if (code === 4404) freeze('unavailable')
-        else reconnect(code === 4401)
+        else reconnect(code === 4401 && attempt++ === 0)
       }
       refresh()
     } catch (error) {
@@ -482,39 +581,99 @@ export function joinDocument(
     event.preventDefault()
     event.returnValue = true
   }
+  function offline() {
+    if (stopped || fatal) return
+    disconnect()
+    buffered = undefined
+    backup()
+    refresh()
+  }
+  function onPageShow(event: PageTransitionEvent) {
+    if (event.persisted) retry()
+  }
   function retry() {
     failed = false
     reconnect(true)
   }
   window.addEventListener('beforeunload', warn)
   window.addEventListener('online', retry)
+  window.addEventListener('offline', offline)
+  window.addEventListener('pageshow', onPageShow)
   void connect()
   return {
     retry,
     text: () => content,
     dirty,
-    adopt() {
-      if (!conflict || fatal || !online) return
+    adopt(version: string) {
+      if (!conflict || conflict.version !== version || fatal || !online) return
       const next = conflict
       conflict = undefined
+      review = undefined
       mount(next)
       if (!fatal) backup()
       refresh()
     },
+    resolve(version: string, choices: Choice[]) {
+      if (
+        !conflict ||
+        conflict.version !== version ||
+        !review?.plan ||
+        fatal ||
+        !online ||
+        !editable ||
+        !editor
+      )
+        return
+      const merged = review.plan.resolve(choices)
+      if (merged === null || !sameProtectedBlocks(conflict.content, merged))
+        return rejected()
+      // A decision starts a new undo history. Only a guarded save against
+      // the reviewed version may publish it. A later change is checked again.
+      const target = conflict
+      if (!editor.applyRemote(merged)) return rejected()
+      conflict = undefined
+      review = undefined
+      mount({ ...target, content: merged })
+      if (fatal) return
+      base = target
+      backup()
+      schedule()
+    },
     restore(draft: Draft) {
-      if (!editor || fatal || !editable || dirty() || conflict || !base) return
-      if (!editor.applyRemote(draft.content)) return rejected()
+      if (
+        !editor ||
+        fatal ||
+        !editable ||
+        dirty() ||
+        conflict ||
+        !base ||
+        !drafts ||
+        !previous.includes(draft)
+      )
+        return
+      if (
+        !sameProtectedBlocks(base.content, draft.content) ||
+        !editor.applyRemote(draft.content)
+      )
+        return rejected()
       content = draft.content
-      if (draft.version !== base.version && content !== base.content) {
-        conflict = base
-        editor.setEditable(false)
+      if (
+        (draft.version !== base.version || draft.original !== base.content) &&
+        content !== base.content
+      ) {
+        const current = base
+        base = { ...current, content: draft.original, version: draft.version }
+        pauseForReview(
+          current,
+          planMerge(draft.original, content, current.content),
+        )
       }
       backup()
       if (!storageFailed) this.forget(draft)
       schedule()
     },
     forget(draft: Draft) {
-      drafts.remove(draft)
+      drafts?.remove(draft)
       previous = previous.filter((d) => d.key !== draft.key)
       refresh()
     },
@@ -524,6 +683,8 @@ export function joinDocument(
       editor?.destroy()
       window.removeEventListener('beforeunload', warn)
       window.removeEventListener('online', retry)
+      window.removeEventListener('offline', offline)
+      window.removeEventListener('pageshow', onPageShow)
     },
   }
 }
