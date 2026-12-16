@@ -10,7 +10,11 @@ import { useTreeStore } from '@/stores/tree'
 import { useConfigStore } from '@/stores/config'
 import { useLinkStatusStore } from '../links/linkStatusStore'
 import { confirmPageRefactor } from '../page/pageRefactorDialogState'
-import { isDirtyState, usePageEditorStore } from './pageEditorStore'
+import {
+  isDirtyState,
+  prepareOverwrite,
+  usePageEditorStore,
+} from './pageEditorStore'
 
 vi.mock('@/lib/api/pages', async () => {
   const actual =
@@ -133,6 +137,88 @@ describe('pageEditorStore.savePage', () => {
     useTreeStore.setState({ patchNodeVersion: vi.fn(), reloadTree: vi.fn() })
     useConfigStore.setState({ enableLinkRefactor: false })
     useLinkStatusStore.setState({ fetchLinkStatusForPage: vi.fn() })
+  })
+
+  describe('one-time overwrite approval', () => {
+    const server = { ...pageA, version: 'a2' }
+    async function prepare() {
+      editPage(pageA, 'Draft')
+      vi.mocked(getPageByPath).mockResolvedValueOnce(server)
+      const approval = await prepareOverwrite(
+        usePageEditorStore.getState(),
+        () => true,
+      )
+      expect(approval?.version).toBe('a2')
+      return approval!
+    }
+
+    it('uses the approved version once, while allowing continued typing in this visit', async () => {
+      const approval = await prepare()
+      usePageEditorStore.getState().setContent('Latest draft')
+      vi.mocked(updatePage).mockResolvedValueOnce({
+        ...server,
+        content: 'Latest draft',
+        version: 'a3',
+      })
+      await approval.confirm()
+      await approval.confirm()
+      expect(updatePage).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(updatePage).mock.calls[0].slice(0, 5)).toEqual([
+        pageA.id,
+        'a2',
+        'A',
+        'a',
+        'Latest draft',
+      ])
+      expect(getPageByPath).toHaveBeenCalledTimes(1)
+      expect(usePageEditorStore.getState().page?.version).toBe('a3')
+    })
+
+    it.each([pageA, pageB])(
+      'cannot authorize a different visit to $id',
+      async (next) => {
+        const approval = await prepare()
+        usePageEditorStore.getState().resetEditorState()
+        editPage(next, 'Unrelated draft')
+        await approval.confirm()
+        expect(updatePage).not.toHaveBeenCalled()
+        expect(usePageEditorStore.getState().content).toBe('Unrelated draft')
+      },
+    )
+
+    it('rejects a changed local baseline even in the original visit', async () => {
+      const approval = await prepare()
+      usePageEditorStore.getState().setPage({ ...pageA, version: 'a4' })
+      await approval.confirm()
+      expect(updatePage).not.toHaveBeenCalled()
+    })
+
+    it('does not advance the baseline or silently retry after a second remote edit', async () => {
+      const approval = await prepare()
+      vi.mocked(updatePage).mockRejectedValueOnce(new Error('conflict'))
+      await expect(approval.confirm()).rejects.toThrow('conflict')
+      await approval.confirm()
+      expect(updatePage).toHaveBeenCalledTimes(1)
+      expect(usePageEditorStore.getState().page?.version).toBe('a1')
+      expect(usePageEditorStore.getState().content).toBe('Draft')
+      vi.mocked(updatePage).mockRejectedValueOnce(new Error('conflict'))
+      await expect(
+        usePageEditorStore.getState().savePage({ silent: true }),
+      ).rejects.toThrow('conflict')
+      expect(vi.mocked(updatePage).mock.calls[1][1]).toBe('a1')
+    })
+
+    it('does not offer a confirmation if the target changes during lookup', async () => {
+      editPage(pageA, 'Draft')
+      vi.mocked(getPageByPath).mockResolvedValueOnce(server)
+      const pending = prepareOverwrite(
+        usePageEditorStore.getState(),
+        () => true,
+      )
+      editPage(pageB, 'New draft')
+      expect(await pending).toBeNull()
+      expect(updatePage).not.toHaveBeenCalled()
+    })
   })
 
   it('omits untouched metadata on body saves', async () => {
@@ -628,7 +714,7 @@ describe('pageEditorStore.savePage', () => {
       })
 
       await expect(
-        usePageEditorStore.getState().forceOverwrite(),
+        prepareOverwrite(usePageEditorStore.getState(), () => true),
       ).rejects.toThrow()
       expect(usePageEditorStore.getState().page?.version).toBe(pageA.version)
       expect(updatePage).not.toHaveBeenCalled()

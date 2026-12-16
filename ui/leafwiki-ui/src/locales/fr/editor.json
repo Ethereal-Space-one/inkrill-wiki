@@ -95,6 +95,8 @@
   "pageEditor": {
     "savedToast": "Page enregistrée avec succès",
     "saveErrorFallback": "Erreur lors de l'enregistrement de la page",
+    "confirmOverwriteVersion": "La page a changé. Remplacer la version {{version}} de « {{title}} » par votre brouillon actuel ?",
+    "overwriteUnavailable": "Impossible de vérifier la version actuelle. Votre brouillon est conservé. Réessayez d’enregistrer.",
     "saveAnyway": "Enregistrer quand même",
     "conflictAgainMessage": "La page a été modifiée à nouveau pendant l'enregistrement. Veuillez recharger la page et réappliquer vos modifications.",
     "errorPrefix": "Erreur : {{error}}",

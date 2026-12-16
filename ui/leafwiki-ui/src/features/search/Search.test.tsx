@@ -1,6 +1,6 @@
 import { HotKeyHandler } from '@/components/HotKeyHandler'
 import { ApiLocalizedError } from '@/lib/api/errors'
-import { searchPages } from '@/lib/api/search'
+import { getSearchStatus, searchPages } from '@/lib/api/search'
 import { useHotKeysStore } from '@/stores/hotkeys'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, useNavigate } from 'react-router'
@@ -17,12 +17,20 @@ import Search from './Search'
 
 vi.mock('@/lib/api/search', () => ({
   searchPages: vi.fn(),
+  getSearchStatus: vi.fn(),
 }))
 
 vi.mock('@/lib/api/tags', () => ({
   fetchTags: vi.fn(() => Promise.resolve([])),
 }))
 
+const ready = {
+  active: false,
+  indexed: 5,
+  failed: 0,
+  finished_at: '2026-12-15T00:00:00Z',
+}
+const statusMock = vi.mocked(getSearchStatus)
 const searchPagesMock = vi.mocked(searchPages)
 
 // Longer than the search input's debounce, so a request that is going to
@@ -97,6 +105,7 @@ describe('Search', () => {
     vi.useFakeTimers()
     // jsdom has no layout; the result list scrolls the active card into view.
     Element.prototype.scrollIntoView = vi.fn()
+    statusMock.mockReset().mockResolvedValue(ready)
     searchPagesMock.mockReset()
     useHotKeysStore.setState({ registeredHotkeys: {} })
     searchPagesMock.mockResolvedValue({
@@ -439,7 +448,7 @@ describe('Search', () => {
       expect(screen.getByText('Raspberry Pi')).toBeInTheDocument()
     })
 
-    it('still logs and shows no results for other search errors', async () => {
+    it('distinguishes an unavailable search service from an empty result', async () => {
       const consoleError = vi
         .spyOn(console, 'error')
         .mockImplementation(() => {})
@@ -457,9 +466,198 @@ describe('Search', () => {
       await typeQuery('pi')
 
       expect(screen.queryByTestId('search-query-limit-hint')).toBeNull()
-      expect(screen.getByText('No results found.')).toBeInTheDocument()
+      expect(screen.queryByText('No results found.')).toBeNull()
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Search is unavailable.',
+      )
       expect(consoleError).toHaveBeenCalled()
     })
+  })
+
+  it.each([
+    [{ ...ready, active: true }, 'being rebuilt'],
+    [{ ...ready, failed: 1 }, 'may be incomplete'],
+  ] as const)(
+    'checks text index status before claiming an empty result (%o)',
+    async (status, hint) => {
+      statusMock.mockResolvedValueOnce(status)
+      const { container } = renderSearch('/?tags=notes&q=pi')
+      await act(async () => {})
+      expect(screen.getByRole('status')).toHaveTextContent(hint)
+      expect(screen.queryByText('No results found.')).toBeNull()
+      expect(
+        container.querySelector('.browse-results__summary-count'),
+      ).toBeNull()
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('search-retry'))
+      })
+      expect(searchPagesMock).toHaveBeenLastCalledWith('pi', 0, 10, ['notes'])
+      expect(screen.getByText('No results found.')).toBeInTheDocument()
+    },
+  )
+
+  it('retains query, tags and offset across a failed request and retry', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => log.mockRestore())
+    searchPagesMock
+      .mockResolvedValueOnce({ ...twoResults, count: 12 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ...twoResults, offset: 10, count: 12 })
+    renderSearch('/?tags=notes&q=pi')
+    await act(async () => {})
+    await act(async () => {
+      fireEvent.click(screen.getByText('Next →'))
+    })
+    expect(screen.queryByText('No results found.')).toBeNull()
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('search-retry'))
+    })
+    expect(searchPagesMock).toHaveBeenLastCalledWith('pi', 10, 10, ['notes'])
+    expect(screen.getByText('Raspberry Pi')).toBeInTheDocument()
+    expect(screen.getByTestId('search-input')).toHaveFocus()
+    expect(statusMock).not.toHaveBeenCalled()
+  })
+
+  it('returns to page one when a failed second page now has fewer matches', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => log.mockRestore())
+    searchPagesMock
+      .mockResolvedValueOnce({ ...twoResults, count: 12 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ...twoResults, count: 2, offset: 10, items: [] })
+      .mockResolvedValueOnce(twoResults)
+    renderSearch('/?tags=notes&q=pi')
+    await act(async () => {})
+    const input = screen.getByTestId('search-input')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    await act(async () => {
+      fireEvent.click(screen.getByText('Next →'))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('search-retry'))
+    })
+    expect(searchPagesMock.mock.calls).toEqual(
+      [0, 10, 10, 0].map((offset) => ['pi', offset, 10, ['notes']]),
+    )
+    expect(screen.getByTestId('search-result-card-p1')).toHaveClass(
+      'search-result-card--selected',
+    )
+    expect(screen.getByText('Raspberry Pi')).toBeInTheDocument()
+    expect(screen.queryByText('Next →')).toBeNull()
+    expect(screen.queryByText('No results found.')).toBeNull()
+    expect(input).toHaveFocus()
+    expect(statusMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps the corrected page selected when matching pages grow again during fallback', async () => {
+    searchPagesMock
+      .mockResolvedValueOnce({ ...twoResults, count: 12 })
+      .mockResolvedValueOnce({ ...twoResults, count: 2, offset: 10, items: [] })
+      .mockResolvedValueOnce({ ...twoResults, count: 12 })
+      .mockResolvedValueOnce({ ...twoResults, count: 12, offset: 10 })
+    renderSearch('/?q=pi')
+    await act(async () => {})
+    await act(async () => {
+      fireEvent.click(screen.getByText('Next →'))
+    })
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+    await act(async () => {
+      fireEvent.click(screen.getByText('Next →'))
+    })
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+    expect(searchPagesMock.mock.calls.map(([, offset]) => offset)).toEqual([
+      0, 10, 0, 10,
+    ])
+  })
+
+  it('stops after one inconsistent fallback response instead of retrying indefinitely', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => log.mockRestore())
+    searchPagesMock
+      .mockResolvedValueOnce({ ...twoResults, count: 12 })
+      .mockResolvedValueOnce({ ...twoResults, count: 2, offset: 10, items: [] })
+      .mockResolvedValue({ ...twoResults, count: 2, offset: 0, items: [] })
+    renderSearch('/?q=pi')
+    await act(async () => {})
+    await act(async () => {
+      fireEvent.click(screen.getByText('Next →'))
+    })
+    expect(searchPagesMock).toHaveBeenCalledTimes(3)
+    expect(screen.getByTestId('search-issue')).toHaveTextContent(
+      'Search is unavailable.',
+    )
+    expect(screen.getByTestId('search-retry')).toBeInTheDocument()
+    expect(screen.queryByText('No results found.')).toBeNull()
+  })
+
+  it('never retries a late out-of-range page response for an abandoned query', async () => {
+    let finish!: (response: typeof twoResults) => void
+    searchPagesMock
+      .mockResolvedValueOnce({ ...twoResults, count: 12 })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      .mockResolvedValueOnce(twoResults)
+    renderSearch('/?q=pi')
+    await act(async () => {})
+    await act(async () => {
+      fireEvent.click(screen.getByText('Next →'))
+    })
+    await typeQuery('pine')
+    await act(async () => {
+      finish({ ...twoResults, count: 2, offset: 10, items: [] })
+    })
+    expect(
+      searchPagesMock.mock.calls.map(([query, offset]) => [query, offset]),
+    ).toEqual([
+      ['pi', 0],
+      ['pi', 10],
+      ['pine', 0],
+    ])
+    expect(screen.getByText('Raspberry Pi')).toBeInTheDocument()
+    expect(screen.queryByTestId('search-issue')).toBeNull()
+  })
+
+  it('does not depend on the text index for a tag-only empty result', async () => {
+    renderSearch('/?tags=notes')
+    await act(async () => {})
+    expect(screen.getByText('No results found.')).toBeInTheDocument()
+    expect(statusMock).not.toHaveBeenCalled()
+  })
+
+  it('ignores a late status reply when a newer search succeeded', async () => {
+    let finish!: (status: typeof ready) => void
+    statusMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    renderSearch()
+    await typeQuery('none')
+    searchPagesMock.mockResolvedValueOnce(twoResults)
+    await typeQuery('pi')
+    await act(async () => {
+      finish({ ...ready, active: true })
+    })
+    expect(screen.queryByTestId('search-issue')).toBeNull()
+    expect(screen.getByText('Raspberry Pi')).toBeInTheDocument()
+  })
+
+  it('does not mistake a failed index lookup for a rebuild or a verified zero', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => log.mockRestore())
+    statusMock.mockRejectedValueOnce(new Error('offline'))
+    renderSearch()
+    await typeQuery('pi')
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Search is unavailable.',
+    )
+    expect(screen.queryByText('No results found.')).toBeNull()
+    expect(screen.getByTestId('search-retry')).toBeInTheDocument()
   })
 
   // jsdom computes no layout, so this only proves the class survives

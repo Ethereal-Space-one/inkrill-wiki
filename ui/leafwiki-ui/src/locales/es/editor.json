@@ -95,6 +95,8 @@
   "pageEditor": {
     "savedToast": "Página guardada correctamente",
     "saveErrorFallback": "Error al guardar la página",
+    "confirmOverwriteVersion": "La página cambió. ¿Sobrescribir la versión {{version}} de «{{title}}» con tu borrador actual?",
+    "overwriteUnavailable": "No se pudo verificar la versión actual. Se conserva el borrador. Vuelve a guardar.",
     "saveAnyway": "Guardar de todos modos",
     "conflictAgainMessage": "La página se modificó de nuevo mientras se guardaba. Recarga la página y vuelve a aplicar los cambios.",
     "errorPrefix": "Error: {{error}}",

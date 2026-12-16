@@ -327,6 +327,13 @@ export function getShortcutDefinition(id: ShortcutId): ShortcutDefinition {
   return definition
 }
 
+// Allow panel switching from the sidebar toggle and the search field
+// without bypassing the global input/button guard for other shortcuts.
+export const SIDEBAR_OPEN_HOTKEYS = [
+  getShortcutDefinition('sidebar.explorer.open').keyCombo,
+  getShortcutDefinition('sidebar.search.open').keyCombo,
+].join(' ')
+
 export function getVisibleShortcutsForMode(
   mode: AppMode,
 ): ShortcutDefinition[] {
