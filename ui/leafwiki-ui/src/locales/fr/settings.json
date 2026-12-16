@@ -11,7 +11,7 @@
       "sectionDescription": "Téléversez une photo pour personnaliser votre compte.",
       "currentLabel": "Image actuelle :",
       "uploadButton": "Téléverser une photo",
-      "deleteButton": "Supprimer l'image",
+      "deleteButton": "Retirer la photo de profil",
       "hint": "Formats autorisés : {{exts}}. Taille max. : {{size}}.",
       "uploadSuccess": "Photo de profil téléversée",
       "uploadFailed": "Impossible de téléverser la photo de profil",

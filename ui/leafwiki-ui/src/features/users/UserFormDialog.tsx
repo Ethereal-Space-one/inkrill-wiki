@@ -36,9 +36,7 @@ export function UserFormDialog({ user }: UserFormDialogProps) {
   const [username, setUsername] = useState(user?.username || '')
   const [email, setEmail] = useState(user?.email || '')
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState<'admin' | 'editor' | 'viewer'>(
-    user?.role || 'editor',
-  )
+  const [role, setRole] = useState<User['role']>(user?.role ?? 'viewer')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
 
@@ -175,11 +173,11 @@ export function UserFormDialog({ user }: UserFormDialogProps) {
           disabled={isOwnUser}
           value={role}
           onValueChange={(role) => {
-            setRole(role as 'admin' | 'editor' | 'viewer')
+            setRole(role as User['role'])
             setFieldErrors((prev) => ({ ...prev, role: '' }))
           }}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label={t('columns.role')}>
             <SelectValue placeholder={t('userForm.rolePlaceholder')} />
           </SelectTrigger>
           <SelectContent>

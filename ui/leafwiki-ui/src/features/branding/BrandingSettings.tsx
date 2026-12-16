@@ -138,7 +138,7 @@ export default function BrandingSettings() {
             {t('logo.description')}
           </p>
 
-          <div className="settings__preview">
+          <div className="settings__preview flex-wrap">
             <span className="settings__preview-label">
               {t('logo.currentLabel')}
             </span>
@@ -152,10 +152,12 @@ export default function BrandingSettings() {
                 <Button
                   variant="destructive"
                   size="sm"
+                  className="h-auto max-w-full whitespace-normal"
                   onClick={handleLogoDelete}
                   disabled={isLoading}
                 >
-                  <TrashIcon />
+                  <TrashIcon aria-hidden />
+                  {t('logo.deleteButton')}
                 </Button>
               </>
             ) : (
@@ -197,7 +199,7 @@ export default function BrandingSettings() {
             {t('favicon.description')}
           </p>
 
-          <div className="settings__preview">
+          <div className="settings__preview flex-wrap">
             <span className="settings__preview-label">
               {t('favicon.currentLabel')}
             </span>
@@ -212,10 +214,12 @@ export default function BrandingSettings() {
                 <Button
                   variant="destructive"
                   size="sm"
+                  className="h-auto max-w-full whitespace-normal"
                   onClick={handleFaviconDelete}
                   disabled={isLoading}
                 >
-                  <TrashIcon />
+                  <TrashIcon aria-hidden />
+                  {t('favicon.deleteButton')}
                 </Button>
               </>
             ) : (

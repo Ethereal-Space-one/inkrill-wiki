@@ -11,7 +11,7 @@
       "sectionDescription": "Sube una foto para personalizar tu cuenta.",
       "currentLabel": "Foto actual:",
       "uploadButton": "Subir foto",
-      "deleteButton": "Eliminar foto",
+      "deleteButton": "Quitar foto de perfil",
       "hint": "Formatos permitidos: {{exts}}. Tamaño máximo: {{size}}.",
       "uploadSuccess": "Foto de perfil subida",
       "uploadFailed": "No se pudo subir la foto de perfil",

@@ -11,7 +11,7 @@
       "sectionDescription": "Laden Sie ein Bild hoch, um Ihr Konto zu personalisieren.",
       "currentLabel": "Aktuelles Bild:",
       "uploadButton": "Bild hochladen",
-      "deleteButton": "Bild entfernen",
+      "deleteButton": "Profilbild entfernen",
       "hint": "Erlaubte Formate: {{exts}}. Maximale Größe: {{size}}.",
       "uploadSuccess": "Profilbild hochgeladen",
       "uploadFailed": "Profilbild konnte nicht hochgeladen werden",

@@ -11,7 +11,7 @@
       "sectionDescription": "上传一张图片以个性化你的账户。",
       "currentLabel": "当前头像：",
       "uploadButton": "上传图片",
-      "deleteButton": "移除图片",
+      "deleteButton": "移除头像",
       "hint": "允许格式：{{exts}}。最大尺寸：{{size}}。",
       "uploadSuccess": "头像已上传",
       "uploadFailed": "头像上传失败",

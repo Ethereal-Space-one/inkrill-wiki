@@ -52,14 +52,14 @@ describe('UserFormDialog invite mode', () => {
     expect(screen.queryByPlaceholderText('password')).not.toBeInTheDocument()
   })
 
-  it('calls inviteUser (not createUser) when submitting in invite mode', async () => {
+  it('invites a viewer by default', async () => {
     useConfigStore.setState({ smtpEnabled: true })
     ;(userAPI.inviteUser as ReturnType<typeof vi.fn>).mockResolvedValue({
       user: {
         id: 'u2',
         username: 'bob',
         email: 'bob@example.com',
-        role: 'editor',
+        role: 'viewer',
         totpEnabled: false,
         mustSetPassword: true,
       },
@@ -78,7 +78,7 @@ describe('UserFormDialog invite mode', () => {
       expect(userAPI.inviteUser).toHaveBeenCalledWith({
         username: 'bob',
         email: 'bob@example.com',
-        role: 'editor',
+        role: 'viewer',
       }),
     )
     expect(userAPI.createUser).not.toHaveBeenCalled()
@@ -92,7 +92,7 @@ describe('UserFormDialog invite mode', () => {
         id: 'u2',
         username: 'bob',
         email: 'bob@example.com',
-        role: 'editor',
+        role: 'viewer',
         totpEnabled: false,
         mustSetPassword: true,
       },
@@ -112,7 +112,7 @@ describe('UserFormDialog invite mode', () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 
-  it('calls createUser (not inviteUser) when submitting in the default password mode', async () => {
+  it('creates a viewer by default when setting a password', async () => {
     useConfigStore.setState({ smtpEnabled: true })
     ;(userAPI.createUser as ReturnType<typeof vi.fn>).mockResolvedValue({})
 
@@ -124,7 +124,43 @@ describe('UserFormDialog invite mode', () => {
     await user.type(screen.getByPlaceholderText('password'), 'a-password')
     await user.click(screen.getByTestId('user-form-dialog-button-confirm'))
 
-    await waitFor(() => expect(userAPI.createUser).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(userAPI.createUser).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'viewer' }),
+      ),
+    )
     expect(userAPI.inviteUser).not.toHaveBeenCalled()
   })
+
+  it.each(['viewer', 'editor', 'admin'] as const)(
+    'keeps the existing %s role when editing the email address',
+    async (role) => {
+      const current = {
+        id: 'u3',
+        username: 'chris',
+        email: 'chris@example.com',
+        role,
+        totpEnabled: false,
+        mustSetPassword: false,
+      }
+      const user = userEvent.setup({ delay: null })
+      render(<UserFormDialog user={current} />)
+      expect(screen.getByRole('combobox', { name: 'Role' })).toHaveTextContent(
+        new RegExp(role, 'i'),
+      )
+      const email = screen.getByPlaceholderText('email')
+      await user.clear(email)
+      await user.type(email, 'new@example.com')
+      await user.click(screen.getByTestId('user-form-dialog-button-confirm'))
+      await waitFor(() =>
+        expect(userAPI.updateUser).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: current.id,
+            role,
+            email: 'new@example.com',
+          }),
+        ),
+      )
+    },
+  )
 })

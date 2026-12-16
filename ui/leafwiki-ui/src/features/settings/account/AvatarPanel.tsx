@@ -8,7 +8,7 @@ import { useAvatarStore } from '@/stores/avatar'
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
 import { TrashIcon, UploadIcon } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -23,6 +23,7 @@ export function AvatarPanel() {
   const avatarAllowedExts = useConfigStore((s) => s.avatarAllowedExts)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [hasAvatar, setHasAvatar] = useState(false)
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -50,7 +51,7 @@ export function AvatarPanel() {
 
   return (
     <div data-testid="account-avatar-panel">
-      <div className="settings__preview">
+      <div className="settings__preview flex-wrap">
         <span className="settings__preview-label">
           {t('account.avatar.currentLabel')}
         </span>
@@ -58,17 +59,24 @@ export function AvatarPanel() {
           <AvatarImage
             src={avatarUrl(user.id, avatarVersion)}
             alt={user.username}
+            onLoadingStatusChange={(status) =>
+              setHasAvatar(status === 'loaded')
+            }
           />
           <AvatarFallback>{user.username[0].toUpperCase()}</AvatarFallback>
         </Avatar>
-        <Button
-          variant="destructive"
-          size="sm"
-          onClick={handleDelete}
-          disabled={isLoading}
-        >
-          <TrashIcon />
-        </Button>
+        {hasAvatar && (
+          <Button
+            variant="destructive"
+            size="sm"
+            className="h-auto max-w-full whitespace-normal"
+            onClick={handleDelete}
+            disabled={isLoading}
+          >
+            <TrashIcon aria-hidden />
+            {t('account.avatar.deleteButton')}
+          </Button>
+        )}
       </div>
 
       <div className="settings__field">

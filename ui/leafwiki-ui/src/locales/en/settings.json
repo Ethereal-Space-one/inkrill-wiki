@@ -11,7 +11,7 @@
       "sectionDescription": "Upload a picture to personalize your account.",
       "currentLabel": "Current picture:",
       "uploadButton": "Upload picture",
-      "deleteButton": "Remove picture",
+      "deleteButton": "Remove profile picture",
       "hint": "Allowed formats: {{exts}}. Max size: {{size}}.",
       "uploadSuccess": "Profile picture uploaded",
       "uploadFailed": "Could not upload profile picture",

@@ -9,7 +9,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { mapApiError } from '@/lib/api/errors'
 import { useConfigStore } from '@/stores/config'
 import { Globe, Loader2, Lock } from 'lucide-react'
@@ -70,6 +70,7 @@ export default function PublicAccessSettings() {
           ) : publicAccess ? (
             <Button
               variant="outline"
+              className="h-auto max-w-full whitespace-normal"
               disabled={saving}
               onClick={() => void apply(false)}
               data-testid="public-access-disable"
@@ -80,7 +81,13 @@ export default function PublicAccessSettings() {
           ) : (
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button disabled={saving} data-testid="public-access-enable">
+                <Button
+                  variant="outline"
+                  className="h-auto max-w-full whitespace-normal"
+                  disabled={saving}
+                  data-testid="public-access-enable"
+                >
+                  <Globe aria-hidden />
                   {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {t('enableButton')}
                 </Button>
@@ -95,6 +102,7 @@ export default function PublicAccessSettings() {
                 <AlertDialogFooter>
                   <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                   <AlertDialogAction
+                    className={buttonVariants({ variant: 'destructive' })}
                     onClick={() => void apply(true)}
                     data-testid="public-access-confirm"
                   >

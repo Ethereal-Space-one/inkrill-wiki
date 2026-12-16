@@ -20,6 +20,7 @@
     "currentLabel": "Logo actuel :",
     "noLogo": "Aucun logo téléversé",
     "uploadLabel": "Téléverser un logo",
+    "deleteButton": "Supprimer le logo du site",
     "uploadButton": "Téléverser une image",
     "hint": "Formats acceptés : {{exts}}, taille max. {{size}} Mo"
   },
@@ -29,6 +30,7 @@
     "currentLabel": "Favicon actuel :",
     "noFavicon": "Favicon par défaut utilisé",
     "uploadLabel": "Téléverser un favicon",
+    "deleteButton": "Supprimer l’icône du site",
     "uploadButton": "Téléverser un favicon",
     "hint": "Formats acceptés : {{exts}}, taille max. {{size}} Mo"
   },
