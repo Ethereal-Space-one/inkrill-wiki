@@ -8,11 +8,17 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RetryIndexButton } from './RetryIndexButton'
 import TreeView from './TreeView'
 
 vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, counts?: { indexed: number; failed: number }) =>
+      key === 'toolbar.indexPartial'
+        ? `${key} ${counts?.indexed}/${counts?.failed}`
+        : key,
+  }),
 }))
 
 vi.mock('@/components/TooltipWrapper', () => ({
@@ -100,6 +106,14 @@ vi.mock('@/lib/sleep', () => ({
 
 vi.mock('sonner', () => ({ toast: toastMock }))
 
+const admin = {
+  id: '1',
+  username: 'admin',
+  email: 'admin@example.com',
+  role: 'admin',
+  totpEnabled: false,
+} as const
+
 const rootNode: PageNode = {
   id: 'root',
   title: 'root',
@@ -168,13 +182,7 @@ describe('TreeView explorer refresh button', () => {
 
   it('pulls, resyncs and reloads for admins when git backup is enabled', async () => {
     useSessionStore.setState({
-      user: {
-        id: '1',
-        username: 'admin',
-        email: 'admin@example.com',
-        role: 'admin',
-        totpEnabled: false,
-      },
+      user: admin,
     })
     useConfigStore.setState({ gitBackupEnabled: true })
     renderTreeView()
@@ -191,13 +199,7 @@ describe('TreeView explorer refresh button', () => {
 
   it('skips the pull step for admins when git backup is disabled, but still resyncs', async () => {
     useSessionStore.setState({
-      user: {
-        id: '1',
-        username: 'admin',
-        email: 'admin@example.com',
-        role: 'admin',
-        totpEnabled: false,
-      },
+      user: admin,
     })
     useConfigStore.setState({ gitBackupEnabled: false })
     renderTreeView()
@@ -213,13 +215,7 @@ describe('TreeView explorer refresh button', () => {
 
   it('shows an error toast but still resyncs when the pull fails', async () => {
     useSessionStore.setState({
-      user: {
-        id: '1',
-        username: 'admin',
-        email: 'admin@example.com',
-        role: 'admin',
-        totpEnabled: false,
-      },
+      user: admin,
     })
     useConfigStore.setState({ gitBackupEnabled: true })
     triggerPullMock.mockRejectedValue(new Error('pull conflict'))
@@ -238,13 +234,7 @@ describe('TreeView explorer refresh button', () => {
 
   it('shows an info toast when a resync is already running', async () => {
     useSessionStore.setState({
-      user: {
-        id: '1',
-        username: 'admin',
-        email: 'admin@example.com',
-        role: 'admin',
-        totpEnabled: false,
-      },
+      user: admin,
     })
     useConfigStore.setState({ gitBackupEnabled: false })
     triggerResyncMock.mockRejectedValue(
@@ -276,13 +266,7 @@ describe('TreeView explorer refresh button', () => {
       }),
     })
     useSessionStore.setState({
-      user: {
-        id: '1',
-        username: 'admin',
-        email: 'admin@example.com',
-        role: 'admin',
-        totpEnabled: false,
-      },
+      user: admin,
     })
     useConfigStore.setState({ gitBackupEnabled: false })
     renderTreeView()
@@ -293,5 +277,74 @@ describe('TreeView explorer refresh button', () => {
       expect(toastMock.error).toHaveBeenCalledWith('toolbar.refreshError'),
     )
     expect(toastMock.success).not.toHaveBeenCalled()
+  })
+
+  it('reports per-document failures, reloads the partial tree and never shows raw storage errors', async () => {
+    useSessionStore.setState({ user: admin })
+    useConfigStore.setState({ authDisabled: false })
+    getResyncStatusMock.mockResolvedValue({
+      done: true,
+      running: false,
+      phase: 'search',
+      indexed: 99,
+      failed: 1,
+      error: '/private/document.md: bad metadata',
+    })
+    renderTreeView()
+
+    fireEvent.click(screen.getByTestId('tree-view-action-button-refresh'))
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith('toolbar.indexPartial 99/1'),
+    )
+    expect(toastMock.success).not.toHaveBeenCalled()
+    expect(useTreeStore.getState().reloadTree).toHaveBeenCalledTimes(1)
+    expect(useResyncStore.getState().isLoading).toBe(false)
+  })
+
+  it('limits index retries to authenticated admins', () => {
+    useConfigStore.setState({ authDisabled: false })
+    const { rerender } = render(<RetryIndexButton />)
+    expect(screen.queryByTestId('retry-search-index')).toBeNull()
+    useSessionStore.setState({ user: { ...admin, role: 'editor' } })
+    rerender(<RetryIndexButton />)
+    expect(screen.queryByTestId('retry-search-index')).toBeNull()
+    useConfigStore.setState({ authDisabled: true })
+    useSessionStore.setState({ user: admin })
+    rerender(<RetryIndexButton />)
+    expect(screen.queryByTestId('retry-search-index')).toBeNull()
+  })
+
+  it('retries only the local scan, cannot be double-triggered, and reports completion', async () => {
+    useSessionStore.setState({ user: admin })
+    useConfigStore.setState({ authDisabled: false, gitBackupEnabled: true })
+    render(<RetryIndexButton />)
+    const retry = screen.getByTestId('retry-search-index')
+    fireEvent.click(retry)
+    fireEvent.click(retry)
+    await waitFor(() =>
+      expect(toastMock.success).toHaveBeenCalledWith('toolbar.indexSuccess'),
+    )
+    expect(triggerPullMock).not.toHaveBeenCalled()
+    expect(triggerResyncMock).toHaveBeenCalledTimes(1)
+    expect(useTreeStore.getState().reloadTree).toHaveBeenCalledTimes(1)
+  })
+
+  it('finishes a failed retry without disclosing raw errors', async () => {
+    useSessionStore.setState({ user: admin })
+    useConfigStore.setState({ authDisabled: false })
+    getResyncStatusMock.mockResolvedValue({
+      done: true,
+      running: false,
+      phase: 'tree',
+      error: '/private/document.md: permission denied',
+    })
+    render(<RetryIndexButton />)
+    fireEvent.click(screen.getByTestId('retry-search-index'))
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith('toolbar.refreshError'),
+    )
+    expect(toastMock.success).not.toHaveBeenCalled()
+    expect(useTreeStore.getState().reloadTree).not.toHaveBeenCalled()
+    expect(useResyncStore.getState().isLoading).toBe(false)
   })
 })

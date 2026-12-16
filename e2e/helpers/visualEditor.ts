@@ -62,3 +62,28 @@ export async function openLineMenu(page: Page, line: Locator) {
 export async function loginEditor(page: Page) {
   await new LoginPage(page).loginViaApi(user, password);
 }
+
+// Chromium exposes the native candidate sequence. Exercise the same committed
+// Chinese character with ordinary text input on the other browser engines.
+export async function typeChineseCharacter(page: Page) {
+  if (page.context().browser()?.browserType().name() !== 'chromium') {
+    await page.keyboard.insertText('改');
+    return;
+  }
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    for (const text of ['g', 'ga', 'gai']) {
+      await cdp.send('Input.imeSetComposition', {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      });
+      await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+      );
+    }
+    await cdp.send('Input.insertText', { text: '改' });
+  } finally {
+    await cdp.detach();
+  }
+}

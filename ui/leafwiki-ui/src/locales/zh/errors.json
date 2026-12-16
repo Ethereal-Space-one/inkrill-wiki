@@ -1,4 +1,6 @@
 {
+  "a draft attachment is missing or unavailable": "草稿中引用的附件已缺失或无法读取。请检查附件后重试。",
+  "failed to copy attachments": "复制附件失败。请检查存储空间和访问权限。",
   "admin user cannot be deleted": "管理员账户不能被删除",
   "api key not found": "未找到 API 密钥",
   "api key request failed": "API 密钥请求失败",

@@ -1,4 +1,4 @@
-import { useDesignModeStore } from '@/features/designtoggle/designmode'
+import { useResolvedDesignMode } from '@/useApplyDesignMode'
 import { normalizeAssetSrc } from '@/lib/assetSrc'
 import {
   buildWikiTitleIndex,
@@ -22,7 +22,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { JSX } from 'react/jsx-runtime'
@@ -43,7 +42,10 @@ import { MarkdownPdfEmbed } from './MarkdownPdfEmbed'
 import './markdownPreviewCodeTheme.css'
 import MermaidBlock from './MermaidBlock'
 import { normalizeMarkdownListIndentation } from '@/lib/normalizeMarkdownListIndentation'
-import { normalizeMarkdownBlocks } from './normalizeMarkdownBlocks'
+import {
+  normalizeMarkdownBlocks,
+  remarkAlertParagraphs,
+} from './normalizeMarkdownBlocks'
 import { rehypeCodeFenceLineNumbers } from './rehypeCodeFenceLineNumbers'
 import { rehypeLineNumber } from './rehypeLineNumber'
 import { rehypeOrderedListNumbers } from './rehypeOrderedListNumbers'
@@ -89,31 +91,10 @@ export default function MarkdownPreview({
   onStickyTocChange,
 }: Props) {
   const treeById = useTreeStore((s) => s.byId)
-  const designMode = useDesignModeStore((state) => state.mode)
-  const prefersLight = useSyncExternalStore(
-    (onStoreChange) => {
-      if (typeof window === 'undefined' || designMode !== 'system') {
-        return () => {}
-      }
-
-      const mediaQuery = window.matchMedia('(prefers-color-scheme: light)')
-      mediaQuery.addEventListener('change', onStoreChange)
-      return () => {
-        mediaQuery.removeEventListener('change', onStoreChange)
-      }
-    },
-    () => {
-      if (typeof window === 'undefined') return true
-      return window.matchMedia('(prefers-color-scheme: light)').matches
-    },
-    () => true,
-  )
+  const resolvedMode = useResolvedDesignMode()
 
   // Where mermaid measures labels before the SVG goes into its block.
   const mermaidSandboxRef = useRef<HTMLDivElement>(null)
-
-  const resolvedMode =
-    designMode === 'system' ? (prefersLight ? 'light' : 'dark') : designMode
 
   const markdownLink = useCallback(
     ({
@@ -242,6 +223,7 @@ export default function MarkdownPreview({
 
         return <li {...props}>{children}</li>
       },
+      u: ({ children }: HTMLAttributes<HTMLElement>) => <u>{children}</u>,
       blockquote: ({
         children,
         node,
@@ -499,6 +481,7 @@ export default function MarkdownPreview({
             remarkPlugins={[
               [remarkMath, { singleDollarTextMath: false }],
               remarkGfm,
+              remarkAlertParagraphs,
               remarkCollectTableWidths,
               remarkFlexibleMarkers,
               remarkImageSize,

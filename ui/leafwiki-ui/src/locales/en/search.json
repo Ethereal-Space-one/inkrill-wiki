@@ -15,7 +15,26 @@
     "error": "Failed to load tags.",
     "clearFilter": "Clear tag filter"
   },
+  "filters": {
+    "title": "Filters",
+    "section": "Section",
+    "all": "All sections",
+    "missing": "Section unavailable",
+    "owner": "Owner",
+    "status": "Status",
+    "review_date": "Review date",
+    "reset": "Reset",
+    "apply": "Apply"
+  },
+  "index": {
+    "building": "Indexing pages ({{indexed}} indexed). Results may be incomplete.",
+    "partial": "Indexed {{indexed}} pages, {{failed}} failed. Results may be incomplete.",
+    "aborted": "Indexing stopped early. Results may be incomplete.",
+    "unavailable": "Index status unavailable."
+  },
   "results": {
+    "error": "Search failed.",
+    "retry": "Retry",
     "loading": "Loading results...",
     "noResults": "No results found.",
     "resultSummary_one": "Found <bold>{{count}}</bold> result for",

@@ -3157,6 +3157,9 @@ Paragraph outside the list.
 
     await notfoundPage.expectVisible();
     await notfoundPage.expectCreatePageButtonVisible();
+    await expect(page.getByTestId('edit-page-button')).toHaveCount(0);
+    await expect(page.getByTestId('page-permalink-button')).toHaveCount(0);
+    await expect(page.getByTestId('toolbar-overflow-button')).toHaveCount(0);
 
     await notfoundPage.clickCreatePageButton();
     const createPageByPathDialog = new CreatePageByPathDialog(page);

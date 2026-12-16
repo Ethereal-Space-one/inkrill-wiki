@@ -29,27 +29,19 @@ func TestExtractPropertiesFromContent_MultipleStringValues(t *testing.T) {
 	assertEntry(t, got, "environment", PropertyEntry{Value: "staging", Type: "text"})
 }
 
-func TestExtractPropertiesFromContent_SkipsNumberValues(t *testing.T) {
+func TestExtractPropertiesFromContent_IndexesNumberValues(t *testing.T) {
 	content := "---\nscore: 42\nrating: 4.5\nstatus: draft\n---\n"
 	got := ExtractPropertiesFromContent(content)
-	if _, ok := got["score"]; ok {
-		t.Error("integer value must not be stored as a property")
-	}
-	if _, ok := got["rating"]; ok {
-		t.Error("float value must not be stored as a property")
-	}
+	assertEntry(t, got, "score", PropertyEntry{Value: "42", Type: "number"})
+	assertEntry(t, got, "rating", PropertyEntry{Value: "4.5", Type: "number"})
 	assertEntry(t, got, "status", PropertyEntry{Value: "draft", Type: "text"})
 }
 
-func TestExtractPropertiesFromContent_SkipsBooleanValues(t *testing.T) {
+func TestExtractPropertiesFromContent_IndexesBooleanValues(t *testing.T) {
 	content := "---\nfeatured: true\narchived: false\nstatus: draft\n---\n"
 	got := ExtractPropertiesFromContent(content)
-	if _, ok := got["featured"]; ok {
-		t.Error("boolean true must not be stored as a property")
-	}
-	if _, ok := got["archived"]; ok {
-		t.Error("boolean false must not be stored as a property")
-	}
+	assertEntry(t, got, "featured", PropertyEntry{Value: "true", Type: "boolean"})
+	assertEntry(t, got, "archived", PropertyEntry{Value: "false", Type: "boolean"})
 	assertEntry(t, got, "status", PropertyEntry{Value: "draft", Type: "text"})
 }
 
@@ -160,22 +152,11 @@ func TestExtractPropertiesFromContent_SkipsLeafwikiPrefixCaseInsensitive(t *test
 	}
 }
 
-// ─── Non-scalar values must be skipped ───────────────────────────────────────
-
-func TestExtractPropertiesFromContent_SkipsListValues(t *testing.T) {
-	content := "---\nkeywords: [go, testing]\nstatus: draft\n---\n"
-	got := ExtractPropertiesFromContent(content)
-	if _, ok := got["keywords"]; ok {
-		t.Error("list values must not be stored as properties")
-	}
-	assertEntry(t, got, "status", PropertyEntry{Value: "draft", Type: "text"})
-}
-
-func TestExtractPropertiesFromContent_SkipsBlockListValues(t *testing.T) {
-	content := "---\nkeywords:\n  - go\n  - testing\nstatus: draft\n---\n"
-	got := ExtractPropertiesFromContent(content)
-	if _, ok := got["keywords"]; ok {
-		t.Error("block list values must not be stored as properties")
+func TestExtractPropertiesFromContent_Lists(t *testing.T) {
+	for _, list := range []string{"[go, testing]", "\n  - go\n  - testing"} {
+		got := ExtractPropertiesFromContent("---\nkeywords: " + list + "\nstatus: draft\n---\n")
+		assertEntry(t, got, "keywords", PropertyEntry{Value: `[{"value":"go","type":"text"},{"value":"testing","type":"text"}]`, Type: "list"})
+		assertEntry(t, got, "status", PropertyEntry{Value: "draft", Type: "text"})
 	}
 }
 
@@ -211,11 +192,10 @@ func TestExtractPropertiesFromContent_OnlyReservedKeysReturnsNil(t *testing.T) {
 	}
 }
 
-func TestExtractPropertiesFromContent_OnlyNonStringValuesReturnsNil(t *testing.T) {
-	content := "---\nscore: 42\nfeatured: true\nrating: 4.5\n---\n"
-	got := ExtractPropertiesFromContent(content)
-	if got != nil {
-		t.Errorf("expected nil when all values are non-string, got %v", got)
+func TestExtractPropertiesFromContent_OnlyNonStringValues(t *testing.T) {
+	got := ExtractPropertiesFromContent("---\nscore: 42\nfeatured: true\nrating: 4.5\n---\n")
+	if len(got) != 3 {
+		t.Errorf("expected all three typed properties, got %v", got)
 	}
 }
 
@@ -256,12 +236,10 @@ func TestExtractPropertiesFromContent_MixedFlatAndNestedKeys(t *testing.T) {
 	assertEntry(t, got, "a.b", PropertyEntry{Value: "nested", Type: "text"})
 }
 
-func TestExtractPropertiesFromContent_NestedMapSkipsNonStringLeaves(t *testing.T) {
+func TestExtractPropertiesFromContent_NestedMapIndexesNonStringLeaves(t *testing.T) {
 	content := "---\na:\n  b: 42\n  c: value\n---\n"
 	got := ExtractPropertiesFromContent(content)
-	if _, ok := got["a.b"]; ok {
-		t.Error("nested integer value must not be stored as a property")
-	}
+	assertEntry(t, got, "a.b", PropertyEntry{Value: "42", Type: "number"})
 	assertEntry(t, got, "a.c", PropertyEntry{Value: "value", Type: "text"})
 }
 
@@ -286,7 +264,7 @@ func TestExtractPropertiesFromContent_NestedMapSkipsLeafwikiChildSegment(t *test
 }
 
 func TestExtractPropertiesFromContent_NestedMapDepthLimitNotPanics(t *testing.T) {
-	// Build YAML that is deeper than maxNestedPropertyDepth. extractFlatEntry
+	// Build YAML that is deeper than maxNestedPropertyDepth. extractMapping
 	// must return without crashing or producing an unboundedly long key.
 	depth := maxNestedPropertyDepth + 5
 	yaml := "---\n"
@@ -434,7 +412,7 @@ func TestPropertiesService_IndexAllPages_SkipsSystemKeys(t *testing.T) {
 	}
 }
 
-func TestPropertiesService_IndexAllPages_SkipsListValues(t *testing.T) {
+func TestPropertiesService_IndexAllPages_IndexesListValues(t *testing.T) {
 	svc, ts := setupPropertiesService(t)
 	createPageWithContent(t, ts, "Page A", "page-a",
 		"---\nkeywords: [go, testing]\nstatus: draft\n---\n# A")
@@ -445,10 +423,8 @@ func TestPropertiesService_IndexAllPages_SkipsListValues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAllPropertyKeys: %v", err)
 	}
-	for _, kc := range keys {
-		if kc.Key == "keywords" {
-			t.Errorf("list-valued property 'keywords' must not be indexed")
-		}
+	if len(keys) != 2 || keys[0] != (PropertyKeyCount{Key: "keywords", Count: 1}) {
+		t.Errorf("expected a single count for the list property, got %v", keys)
 	}
 }
 

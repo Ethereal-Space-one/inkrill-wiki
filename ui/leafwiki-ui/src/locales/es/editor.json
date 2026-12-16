@@ -92,6 +92,24 @@
     "autoSave": "Autoguardado",
     "autoSavePaused": "pausado"
   },
+  "draft": {
+    "found": "Borrador sin guardar en este dispositivo · {{time}}",
+    "changed": "La versión del servidor ha cambiado.",
+    "restore": "Restaurar borrador",
+    "discard": "Descartar borrador",
+    "paused": "Borrador restaurado. El guardado automático se reanudará al guardar manualmente.",
+    "unavailable": "No se puede guardar el borrador localmente. Guarda los cambios antes de salir.",
+    "compare": "Comparar cambios",
+    "explain": "Revisa ambas versiones. Guardar una copia conserva tus cambios en otra página y mantiene el original intacto.",
+    "server": "Servidor",
+    "local": "Tu borrador",
+    "edit": "Seguir editando",
+    "overwrite": "Sobrescribir original",
+    "copy": "Guardar como copia",
+    "copied": "Borrador guardado como copia",
+    "copyTitle": "{{title}} (borrador)",
+    "retry": "Reintentar"
+  },
   "pageEditor": {
     "savedToast": "Página guardada correctamente",
     "saveErrorFallback": "Error al guardar la página",
@@ -189,6 +207,9 @@
     "contentHint": "Escribe / para ver los formatos",
     "toolbarLabel": "Formato del documento",
     "blockFormats": "Formatos de bloque",
+    "selectionFormats": "Formato de la selección",
+    "mixedFormats": "Varios formatos",
+    "unlink": "Quitar enlace",
     "textColor": {
       "label": "Color de texto",
       "hint": "Cambia el color del texto seleccionado o del que escribas a continuación.",

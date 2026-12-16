@@ -1,4 +1,6 @@
 {
+  "a draft attachment is missing or unavailable": "Ein Anhang des Entwurfs fehlt oder ist nicht verfügbar. Bitte prüfe die Anhänge und versuche es erneut.",
+  "failed to copy attachments": "Anhänge konnten nicht kopiert werden. Bitte prüfe Speicherplatz und Zugriffsrechte.",
   "admin user cannot be deleted": "Der Administrator-Benutzer kann nicht gelöscht werden",
   "api key not found": "API-Schlüssel nicht gefunden",
   "api key request failed": "API-Schlüssel-Anfrage fehlgeschlagen",

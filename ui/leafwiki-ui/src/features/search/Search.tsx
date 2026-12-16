@@ -10,7 +10,17 @@ import {
 } from '@/components/ui/accordion'
 import { Input } from '@/components/ui/input'
 import { asApiLocalizedError, mapApiError } from '@/lib/api/errors'
-import { searchPages, SearchResultItem, SearchTagFacet } from '@/lib/api/search'
+import { RetryIndexButton } from '@/features/tree/RetryIndexButton'
+import { SearchFiltersPanel } from './SearchFiltersPanel'
+import { useSearchIndex } from './useSearchIndex'
+import {
+  readSearchFilters,
+  searchFilterKeys,
+  type SearchFilters,
+  searchPages,
+  SearchResultItem,
+  SearchTagFacet,
+} from '@/lib/api/search'
 import { deferStateUpdate } from '@/lib/deferState'
 import { MIN_SEARCH_QUERY_LENGTH as MIN_QUERY_LENGTH } from '@/lib/scrollToSearchQuery'
 import { fetchTags, TagCount } from '@/lib/api/tags'
@@ -22,6 +32,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -69,12 +80,23 @@ export default function Search({ active = false }: SearchProps) {
   const activeTagsKey = activeTags.join('\n')
   const debouncedActiveTagsKey = useDebounce(activeTagsKey, 180)
 
+  const filterKey = JSON.stringify(readSearchFilters(searchParams))
+  const filters = useMemo(
+    () => JSON.parse(filterKey) as SearchFilters,
+    [filterKey],
+  )
+  const hasFilters = filterKey !== '{}'
+  const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(
-    () => isSearchableQuery(urlQuery) || activeTags.length > 0,
+    () => isSearchableQuery(urlQuery) || activeTags.length > 0 || hasFilters,
   )
   const [results, setResults] = useState<SearchResultItem[]>([])
   const [totalCount, setTotalCount] = useState(0)
-  const [page, setPage] = useState(0)
+  const pageNumber = Number(searchParams.get('searchPage'))
+  const page =
+    Number.isInteger(pageNumber) && pageNumber > 0 && pageNumber <= 1001
+      ? pageNumber - 1
+      : 0
   const [activeIndex, setActiveIndex] = useState(0)
   const [availableTags, setAvailableTags] = useState<TagCount[]>([])
   const [availableTagsError, setAvailableTagsError] = useState(false)
@@ -122,18 +144,32 @@ export default function Search({ active = false }: SearchProps) {
     : hasSearchQuery
       ? debouncedQuery
       : trimmedQuery
-  const isIdleMode = trimmedQuery === '' && activeTags.length === 0
+  const isIdleMode =
+    trimmedQuery === '' && activeTags.length === 0 && !hasFilters
   // A too-short query on its own filters nothing; the hint replaces the
   // result list instead of an empty or stale one.
   const hasImmediateFilters =
-    !isIdleMode && (!isQueryTooShort || activeTags.length > 0)
-  const hasDebouncedFilters = hasSearchQuery || debouncedActiveTags.length > 0
+    !isIdleMode && (!isQueryTooShort || activeTags.length > 0 || hasFilters)
+  const hasDebouncedFilters =
+    hasSearchQuery || debouncedActiveTags.length > 0 || hasFilters
+  const { status, unavailable, revision, retry, building } = useSearchIndex(
+    active,
+    JSON.stringify([debouncedQuery, debouncedActiveTagsKey, filterKey]),
+  )
+  const incomplete =
+    building || status?.aborted || !!status?.failed || unavailable
+  const showError = failed && !loading && hasImmediateFilters
   const hasResults = results.length > 0
   const queryLimitMessage =
     queryLimitError?.query === inputQuery ? queryLimitError.message : null
   // A rejected over-long query shows its limit in the status region instead.
   const showNoResults =
-    !loading && hasImmediateFilters && !queryLimitMessage && !hasResults
+    !loading &&
+    hasImmediateFilters &&
+    !queryLimitMessage &&
+    !hasResults &&
+    !incomplete &&
+    !failed
   const clampedActiveIndex =
     results.length === 0 ? 0 : Math.min(activeIndex, results.length - 1)
   const visibleTags = isIdleMode ? availableTags : facetTags
@@ -154,11 +190,38 @@ export default function Search({ active = false }: SearchProps) {
     if (activeTags.length === 1) {
       return t('results.filterTagged', { tag: activeTags[0] })
     }
-    return t('results.filterTaggedWith', { count: activeTags.length })
+    return activeTags.length
+      ? t('results.filterTaggedWith', { count: activeTags.length })
+      : ''
   }, [activeQueryLabel, activeTags])
 
   const invalidatePendingRequests = () => {
     latestRequestIdRef.current += 1
+    setFailed(false)
+  }
+
+  const applyFilters = (values: SearchFilters) => {
+    const next = new URLSearchParams(searchParams)
+    for (const key of searchFilterKeys) {
+      const value = values[key]
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    next.delete('searchPage')
+    if (next.toString() === searchParams.toString()) return
+    invalidatePendingRequests()
+    setActiveIndex(0)
+    const searching =
+      isSearchableQuery(inputQuery) ||
+      activeTags.length > 0 ||
+      Object.keys(values).length > 0
+    setLoading(searching)
+    if (!searching) {
+      setResults([])
+      setTotalCount(0)
+      setFacetTags([])
+    }
+    setSearchParams(next, { replace: true })
   }
 
   const toggleActiveTag = useCallback(
@@ -168,6 +231,7 @@ export default function Search({ active = false }: SearchProps) {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev)
+          next.delete('searchPage')
           const current = next.getAll('tags')
           next.delete('tags')
           if (current.includes(tag)) {
@@ -183,7 +247,7 @@ export default function Search({ active = false }: SearchProps) {
         },
         { replace: true },
       )
-      setPage(0)
+
       setActiveIndex(0)
     },
     [setSearchParams],
@@ -194,20 +258,21 @@ export default function Search({ active = false }: SearchProps) {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
+        next.delete('searchPage')
         next.delete('tags')
         return next
       },
       { replace: true },
     )
-    setPage(0)
+
     setActiveIndex(0)
-    if (!isSearchableQuery(urlQuery)) {
+    if (!isSearchableQuery(urlQuery) && !hasFilters) {
       setResults([])
       setTotalCount(0)
       setFacetTags([])
       setLoading(false)
     }
-  }, [setSearchParams, urlQuery])
+  }, [setSearchParams, urlQuery, hasFilters])
 
   useEffect(() => {
     if (active) {
@@ -264,6 +329,17 @@ export default function Search({ active = false }: SearchProps) {
     })
   }, [clampedActiveIndex, hasResults])
 
+  const resetEmptyPage = useEffectEvent(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('searchPage')
+        return next
+      },
+      { replace: true },
+    )
+  })
+
   useEffect(() => {
     if (!hasDebouncedFilters) {
       return
@@ -273,10 +349,15 @@ export default function Search({ active = false }: SearchProps) {
     latestRequestIdRef.current = requestId
 
     const sentQuery = hasSearchQuery ? debouncedQuery : ''
-    searchPages(sentQuery, page * limit, limit, debouncedActiveTags)
+    searchPages(sentQuery, page * limit, limit, debouncedActiveTags, filters)
       .then((data) => {
         if (latestRequestIdRef.current !== requestId) return
         setQueryLimitError(null)
+        setFailed(false)
+        if (page > 0 && data.count <= page * limit) {
+          resetEmptyPage()
+          return
+        }
         setResults(data.items || [])
         setTotalCount(data.count)
         setFacetTags(data.tag_facets || [])
@@ -292,6 +373,8 @@ export default function Search({ active = false }: SearchProps) {
             message: mapApiError(localized, localized.message).message,
           })
         } else {
+          setFailed(true)
+          setQueryLimitError(null)
           console.error('Search failed', err)
         }
         setResults([])
@@ -309,6 +392,8 @@ export default function Search({ active = false }: SearchProps) {
     hasSearchQuery,
     page,
     retypedQueryCount,
+    revision,
+    filters,
   ])
 
   const clearSearch = () => {
@@ -318,15 +403,16 @@ export default function Search({ active = false }: SearchProps) {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev)
+          next.delete('searchPage')
           next.delete('q')
           return next
         },
         { replace: true },
       )
     })
-    setPage(0)
+
     setActiveIndex(0)
-    if (activeTags.length === 0) {
+    if (activeTags.length === 0 && !hasFilters) {
       setResults([])
       setTotalCount(0)
       setFacetTags([])
@@ -365,6 +451,7 @@ export default function Search({ active = false }: SearchProps) {
                 setSearchParams(
                   (prev) => {
                     const next = new URLSearchParams(prev)
+                    next.delete('searchPage')
                     if (nextQuery) {
                       next.set('q', nextQuery)
                     } else {
@@ -375,10 +462,14 @@ export default function Search({ active = false }: SearchProps) {
                   { replace: true },
                 )
               })
-              setPage(0)
+
               setActiveIndex(0)
 
-              if (isSearchableQuery(nextQuery) || activeTags.length > 0) {
+              if (
+                isSearchableQuery(nextQuery) ||
+                activeTags.length > 0 ||
+                hasFilters
+              ) {
                 setLoading(true)
                 if (nextQuery === debouncedQuery) {
                   setRetypedQueryCount((count) => count + 1)
@@ -439,7 +530,41 @@ export default function Search({ active = false }: SearchProps) {
       </div>
       <SearchSyntaxHelpPanel id={syntaxHelpPanelId} open={syntaxHelpOpen} />
 
-      {(visibleTags.length > 0 || availableTagsError) && (
+      <SearchFiltersPanel
+        key={filterKey}
+        filters={filters}
+        onChange={applyFilters}
+      />
+      {incomplete && (
+        <div
+          className="border-surface-border bg-surface-alt mt-2 rounded-md border p-2 text-sm"
+          role="status"
+          data-testid="search-index-status"
+        >
+          {building
+            ? t('index.building', { indexed: status?.indexed ?? 0 })
+            : unavailable
+              ? t('index.unavailable')
+              : status?.aborted
+                ? t('index.aborted')
+                : t('index.partial', {
+                    indexed: status?.indexed,
+                    failed: status?.failed,
+                  })}
+          {!building &&
+            (unavailable ? (
+              <button className="ml-1 underline" type="button" onClick={retry}>
+                {t('results.retry')}
+              </button>
+            ) : (
+              <RetryIndexButton />
+            ))}
+        </div>
+      )}
+
+      {(visibleTags.length > 0 ||
+        availableTagsError ||
+        activeTags.length > 0) && (
         <Accordion
           type="single"
           collapsible
@@ -474,7 +599,12 @@ export default function Search({ active = false }: SearchProps) {
                   className="browse-tags__tag-list"
                   data-testid="search-tags-list"
                 >
-                  {visibleTags.map(({ tag, count }) => {
+                  {[
+                    ...visibleTags,
+                    ...activeTags
+                      .filter((tag) => !visibleTags.some((f) => f.tag === tag))
+                      .map((tag) => ({ tag, count: 0 })),
+                  ].map(({ tag, count }) => {
                     const isActive = activeTags.includes(tag)
                     return (
                       <button
@@ -518,37 +648,60 @@ export default function Search({ active = false }: SearchProps) {
           )}
         </p>
 
-        {hasImmediateFilters && (
-          <div className="browse-results__toolbar">
-            <ListViewStatus className="search__result-summary">
-              <span className="browse-results__summary">
-                <span className="browse-results__summary-count">
-                  <Trans
-                    i18nKey="results.resultSummary"
-                    count={totalCount}
-                    ns="search"
-                    components={{ bold: <strong /> }}
-                  />
-                </span>
-                <span className="browse-results__summary-text">
-                  {' '}
-                  <strong>{activeFilterLabel}</strong>
-                </span>
-              </span>
-            </ListViewStatus>
-            {activeTags.length > 0 && (
-              <button
-                type="button"
-                className="browse-results__clear"
-                onClick={clearActiveTags}
-                title={t('tags.clearFilter')}
-                data-testid="search-tags-clear-button"
-              >
-                <X size={12} />
-              </button>
-            )}
+        {showError && (
+          <div
+            role="alert"
+            data-testid="search-error"
+            className="text-interface-text text-sm"
+          >
+            {t('results.error')}{' '}
+            <button
+              type="button"
+              className="underline"
+              onClick={() => {
+                setLoading(true)
+                retry()
+              }}
+            >
+              {t('results.retry')}
+            </button>
           </div>
         )}
+
+        {hasImmediateFilters &&
+          !showError &&
+          !queryLimitMessage &&
+          (!incomplete || hasResults) && (
+            <div className="browse-results__toolbar">
+              <ListViewStatus className="search__result-summary">
+                <span className="browse-results__summary">
+                  <span className="browse-results__summary-count">
+                    <Trans
+                      i18nKey="results.resultSummary"
+                      count={totalCount}
+                      ns="search"
+                      components={{ bold: <strong /> }}
+                    />
+                  </span>
+                  <span className="browse-results__summary-text">
+                    {' '}
+                    <strong>{activeFilterLabel}</strong>
+                  </span>
+                </span>
+              </ListViewStatus>
+              {activeTags.length > 0 && (
+                <button
+                  type="button"
+                  className="browse-results__clear"
+                  onClick={clearActiveTags}
+                  title={t('tags.clearFilter')}
+                  data-testid="search-tags-clear-button"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          )}
 
         {loading && hasImmediateFilters && (
           <ListView
@@ -574,7 +727,7 @@ export default function Search({ active = false }: SearchProps) {
           </ListView>
         )}
 
-        {!loading && results.length > 0 && (
+        {!loading && hasImmediateFilters && results.length > 0 && (
           <ListView
             as="div"
             className="search__results-view"
@@ -589,7 +742,16 @@ export default function Search({ active = false }: SearchProps) {
                   onPageChange={(newPage) => {
                     invalidatePendingRequests()
                     setLoading(true)
-                    setPage(newPage)
+                    setSearchParams(
+                      (prev) => {
+                        const next = new URLSearchParams(prev)
+                        if (newPage > 0)
+                          next.set('searchPage', String(newPage + 1))
+                        else next.delete('searchPage')
+                        return next
+                      },
+                      { replace: true },
+                    )
                     setActiveIndex(0)
                   }}
                 />

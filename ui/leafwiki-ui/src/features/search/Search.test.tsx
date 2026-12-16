@@ -1,6 +1,6 @@
 import { HotKeyHandler } from '@/components/HotKeyHandler'
 import { ApiLocalizedError } from '@/lib/api/errors'
-import { searchPages } from '@/lib/api/search'
+import { getSearchStatus, searchPages } from '@/lib/api/search'
 import { useHotKeysStore } from '@/stores/hotkeys'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, useNavigate } from 'react-router'
@@ -15,8 +15,10 @@ import {
 } from 'vitest'
 import Search from './Search'
 
-vi.mock('@/lib/api/search', () => ({
+vi.mock('@/lib/api/search', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/search')>()),
   searchPages: vi.fn(),
+  getSearchStatus: vi.fn(),
 }))
 
 vi.mock('@/lib/api/tags', () => ({
@@ -97,6 +99,12 @@ describe('Search', () => {
     vi.useFakeTimers()
     // jsdom has no layout; the result list scrolls the active card into view.
     Element.prototype.scrollIntoView = vi.fn()
+    vi.mocked(getSearchStatus).mockReset().mockResolvedValue({
+      active: false,
+      indexed: 10,
+      failed: 0,
+      finished_at: '2026-12-14T11:10:00Z',
+    })
     searchPagesMock.mockReset()
     useHotKeysStore.setState({ registeredHotkeys: {} })
     searchPagesMock.mockResolvedValue({
@@ -124,7 +132,7 @@ describe('Search', () => {
 
     await typeQuery(query)
 
-    expect(searchPagesMock).toHaveBeenCalledWith(query, 0, 10, [])
+    expect(searchPagesMock).toHaveBeenCalledWith(query, 0, 10, [], {})
     expect(screen.queryByTestId('search-min-length-hint')).toBeNull()
   })
 
@@ -204,7 +212,7 @@ describe('Search', () => {
     })
 
     expect(searchPagesMock).toHaveBeenCalledTimes(1)
-    expect(searchPagesMock).toHaveBeenCalledWith('Ping', 0, 10, [])
+    expect(searchPagesMock).toHaveBeenCalledWith('Ping', 0, 10, [], {})
   })
 
   it('keeps filtering by tag and shows the hint when a tag is combined with a too-short query', async () => {
@@ -213,7 +221,7 @@ describe('Search', () => {
     await typeQuery('a')
 
     expect(screen.getByTestId('search-min-length-hint')).toBeInTheDocument()
-    expect(searchPagesMock).toHaveBeenLastCalledWith('', 0, 10, ['howto'])
+    expect(searchPagesMock).toHaveBeenLastCalledWith('', 0, 10, ['howto'], {})
   })
 
   it.each([
@@ -241,7 +249,7 @@ describe('Search', () => {
       new URLSearchParams(url.slice(1)).get('q'),
     )
     if (sent) {
-      expect(searchPagesMock).toHaveBeenCalledWith('ab', 0, 10, [])
+      expect(searchPagesMock).toHaveBeenCalledWith('ab', 0, 10, [], {})
       expect(screen.queryByTestId('search-min-length-hint')).toBeNull()
     } else {
       expect(searchPagesMock).not.toHaveBeenCalled()
@@ -307,6 +315,56 @@ describe('Search', () => {
     expect(screen.getByTestId('search-result-card-p1')).not.toHaveClass(
       'search-result-card--selected',
     )
+  })
+
+  it('retains filter-only pagination and reports incomplete indexing separately', async () => {
+    vi.mocked(getSearchStatus).mockResolvedValue({
+      active: false,
+      indexed: 99,
+      failed: 1,
+      finished_at: '2026-12-14T11:10:00Z',
+    })
+    searchPagesMock.mockResolvedValue({ ...twoResults, count: 12 })
+    renderSearch(
+      '/?section=store&owner=Alice&status=approved&review_date=2026-12-14&searchPage=2',
+    )
+    await act(async () => {
+      vi.advanceTimersByTime(PAST_DEBOUNCE_MS)
+    })
+    expect(searchPagesMock).toHaveBeenCalledWith('', 10, 10, [], {
+      section: 'store',
+      owner: 'Alice',
+      status: 'approved',
+      review_date: '2026-12-14',
+    })
+    expect(screen.getByTestId('search-index-status')).toHaveTextContent(
+      /99.*1 failed/,
+    )
+    expect(screen.getByTestId('search-results-list')).toBeInTheDocument()
+    expect(screen.queryByTestId('retry-search-index')).toBeNull()
+  })
+
+  it('does not announce an empty result while indexing, then refreshes the query', async () => {
+    vi.mocked(getSearchStatus).mockResolvedValueOnce({
+      active: true,
+      indexed: 3,
+      failed: 0,
+      finished_at: '',
+    })
+    renderSearch('/?q=sample')
+    await act(async () => {
+      vi.advanceTimersByTime(400)
+    })
+    expect(screen.getByTestId('search-index-status')).toHaveTextContent(
+      'Indexing',
+    )
+    expect(screen.queryByText('No results found.')).toBeNull()
+    searchPagesMock.mockResolvedValue(twoResults)
+    await act(async () => {
+      vi.advanceTimersByTime(1600)
+    })
+    expect(screen.queryByTestId('search-index-status')).toBeNull()
+    expect(screen.getByTestId('search-results-list')).toBeInTheDocument()
   })
 
   describe('over-long query', () => {
@@ -439,7 +497,7 @@ describe('Search', () => {
       expect(screen.getByText('Raspberry Pi')).toBeInTheDocument()
     })
 
-    it('still logs and shows no results for other search errors', async () => {
+    it('shows a retry action instead of no results for other search errors', async () => {
       const consoleError = vi
         .spyOn(console, 'error')
         .mockImplementation(() => {})
@@ -457,7 +515,13 @@ describe('Search', () => {
       await typeQuery('pi')
 
       expect(screen.queryByTestId('search-query-limit-hint')).toBeNull()
-      expect(screen.getByText('No results found.')).toBeInTheDocument()
+      expect(screen.queryByText('No results found.')).toBeNull()
+      expect(screen.getByTestId('search-error')).toBeInTheDocument()
+      searchPagesMock.mockResolvedValue(twoResults)
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' })),
+      )
+      expect(screen.getByText('Raspberry Pi')).toBeInTheDocument()
       expect(consoleError).toHaveBeenCalled()
     })
   })

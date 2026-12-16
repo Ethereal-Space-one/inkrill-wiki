@@ -1,4 +1,6 @@
 {
+  "a draft attachment is missing or unavailable": "Falta un archivo adjunto del borrador o no está disponible. Revisa los adjuntos y vuelve a intentarlo.",
+  "failed to copy attachments": "No se pudieron copiar los adjuntos. Comprueba el espacio disponible y los permisos.",
   "admin user cannot be deleted": "No se puede eliminar al usuario administrador",
   "api key not found": "No se encontró la clave de API",
   "api key request failed": "La solicitud de la clave de API ha fallado",

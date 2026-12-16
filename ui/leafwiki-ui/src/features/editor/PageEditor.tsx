@@ -1,8 +1,9 @@
+import { Button } from '@/components/ui/button'
 import Page404 from '@/components/Page404'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { mapApiError, asApiLocalizedError } from '@/lib/api/errors'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
-import { buildBrowserEditUrl } from '@/lib/routePath'
+import { buildBrowserEditUrl, buildEditUrl } from '@/lib/routePath'
 import { DIALOG_ASSET_MANAGER, DIALOG_LINK_INSERT } from '@/lib/registries'
 import { getWikiTargetRoutePath } from '@/lib/wikiPath'
 import { useDialogsStore } from '@/stores/dialogs'
@@ -10,10 +11,14 @@ import { useTreeStore } from '@/stores/tree'
 import { useEditorStore } from '@/stores/editor'
 import { useSessionStore } from '@/stores/session'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import type { DocumentEditorHandle, EditorAssetKind } from './documentEditor'
+import { watchEditorSession } from './editorSession'
+import { ConflictReview } from './ConflictReview'
+import { DraftRecovery } from './DraftRecovery'
 import { EditorModeSurface } from './EditorModeSurface'
 import { DocumentHistory, type DocumentHistoryBridge } from './documentHistory'
 import {
@@ -56,7 +61,8 @@ export default function PageEditor() {
   const openDialog = useDialogsStore((s) => s.openDialog)
   const reloadTree = useTreeStore((s) => s.reloadTree)
   const savePage = usePageEditorStore((s) => s.savePage)
-  const forceOverwrite = usePageEditorStore((s) => s.forceOverwrite)
+  const review = usePageEditorStore((s) => s.review)
+  const [comparing, setComparing] = useState(false)
   const setContent = usePageEditorStore((s) => s.setContent)
   const setTags = usePageEditorStore((s) => s.setTags)
   const setFrontmatterFields = usePageEditorStore((s) => s.setFrontmatterFields)
@@ -126,12 +132,25 @@ export default function PageEditor() {
   useEffect(() => {
     if (!path) return
     loadPageData(path)
-  }, [path, loadPageData])
+  }, [path, loadPageData, userId])
 
   useEffect(() => {
+    skipNavigationGuardRef.current = false
     setSourceVisit(null)
+    setComparing(false)
     sourceSelection.current = null
   }, [pathname, userId])
+
+  useEffect(
+    () =>
+      watchEditorSession(userId, () => {
+        // Synchronously unmount the editor and flush only its local draft before
+        // the browser starts a new request with the other account's cookies.
+        flushSync(() => usePageEditorStore.getState().resetEditorState())
+        window.location.reload()
+      }),
+    [userId],
+  )
 
   // Open node
   useEffect(() => {
@@ -154,9 +173,16 @@ export default function PageEditor() {
   const handleSave = useCallback(() => {
     if (editorRef.current?.isComposing?.()) return
     const beforeSave = usePageEditorStore.getState()
+    if (beforeSave.review === 'conflict' && isDirtyState(beforeSave)) {
+      setComparing(true)
+      return
+    }
     savePage()
       .then(async (page) => {
-        if (page) {
+        if (
+          page &&
+          usePageEditorStore.getState().initialPage === beforeSave.initialPage
+        ) {
           window.history.replaceState(
             null,
             '',
@@ -180,52 +206,15 @@ export default function PageEditor() {
           )
         }
         const localized = asApiLocalizedError(err)
+        if (current.initialPage !== beforeSave.initialPage) return
         if (localized?.code === 'page_version_conflict') {
-          const mapped = mapApiError(err, t('pageEditor.saveErrorFallback'))
-          toast.error(mapped.message, {
-            duration: 10000,
-            testId: 'page-save-version-conflict-toast',
-            action: {
-              label: (
-                <span data-testid="page-save-version-conflict-action">
-                  {t('pageEditor.saveAnyway')}
-                </span>
-              ),
-              onClick: () => {
-                forceOverwrite()
-                  .then((page) => {
-                    if (page) {
-                      window.history.replaceState(
-                        null,
-                        '',
-                        buildBrowserEditUrl(`/${page.path}`),
-                      )
-                      toast.success(t('pageEditor.savedToast'))
-                    }
-                  })
-                  .catch((overwriteErr) => {
-                    const overwriteLocalized = asApiLocalizedError(overwriteErr)
-                    if (overwriteLocalized?.code === 'page_version_conflict') {
-                      toast.error(t('pageEditor.conflictAgainMessage'), {
-                        duration: 8000,
-                      })
-                    } else {
-                      const overwriteMapped = mapApiError(
-                        overwriteErr,
-                        t('pageEditor.saveErrorFallback'),
-                      )
-                      toast.error(overwriteMapped.message)
-                    }
-                  })
-              },
-            },
-          })
+          setComparing(true)
         } else {
           const mapped = mapApiError(err, t('pageEditor.saveErrorFallback'))
           toast.error(mapped.message)
         }
       })
-  }, [savePage, forceOverwrite, t])
+  }, [savePage, t])
 
   const handleClose = useCallback(() => {
     const state = usePageEditorStore.getState()
@@ -253,6 +242,7 @@ export default function PageEditor() {
     if (!origin) return
     openDialog(DIALOG_LINK_INSERT, {
       selectedText: origin.getSelectedText(),
+      selectedHref: origin.getSelectedLinkHref?.(),
       onInsertLink: (text: string, href: string) => {
         if (editorRef.current === origin) origin.insertLink(text, href)
       },
@@ -289,8 +279,13 @@ export default function PageEditor() {
       }
       documentHistory.capture(editorRef.current?.captureHistory?.())
       focusOnConnect.current = true
+      const range =
+        sourceRange ??
+        editorRef.current?.getSourceSelection?.(
+          usePageEditorStore.getState().content,
+        )
+      sourceSelection.current = range ? { ...range, pathname, userId } : null
       if (sourceRange) {
-        sourceSelection.current = { ...sourceRange, pathname, userId }
         setSourceVisit({ pathname, userId })
         return
       }
@@ -391,6 +386,54 @@ export default function PageEditor() {
       <div className="page-editor">
         {initialPage && (
           <>
+            <DraftRecovery
+              key={JSON.stringify([userId, initialPage.id])}
+              visit={initialPage}
+              userId={userId}
+              onRestore={() => {
+                // Restoring replaces the active editor. Inactive modes must
+                // also forget the document they were editing before recovery.
+                documentHistory.reset()
+                setHistoryRevision((revision) => revision + 1)
+                if (usePageEditorStore.getState().review === 'conflict')
+                  setComparing(true)
+              }}
+            />
+            {dirty && review === 'conflict' && (
+              <div
+                className="bg-muted flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm"
+                role="status"
+              >
+                {t('draft.changed')}
+                <Button size="sm" onClick={() => setComparing(true)}>
+                  {t('draft.compare')}
+                </Button>
+                {comparing && (
+                  <ConflictReview
+                    visit={initialPage}
+                    close={() => setComparing(false)}
+                    onSaved={(page, copy) => {
+                      setComparing(false)
+                      toast.success(
+                        t(copy ? 'draft.copied' : 'pageEditor.savedToast'),
+                      )
+                      if (copy) {
+                        skipNavigationGuardRef.current = true
+                        navigate(buildEditUrl('/' + page.path), {
+                          state: createNavigationVisitState(),
+                        })
+                      } else {
+                        window.history.replaceState(
+                          null,
+                          '',
+                          buildBrowserEditUrl('/' + page.path),
+                        )
+                      }
+                    }}
+                  />
+                )}
+              </div>
+            )}
             <PageFrontmatterPanel
               tags={tags}
               fields={frontmatterFields}

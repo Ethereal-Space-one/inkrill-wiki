@@ -21,6 +21,7 @@ export default function Sidebar() {
   // on language change keeps them in sync with the app-wide default language.
   const { i18n } = useTranslation()
   const appMode = useAppMode()
+  const sidebarVisible = useSidebarStore((s) => s.sidebarVisible)
   const sidebarMode = useSidebarStore((state) => state.sidebarMode)
   const setSidebarMode = useSidebarStore((state) => state.setSidebarMode)
   const setSidebarVisible = useSidebarStore((state) => state.setSidebarVisible)
@@ -156,7 +157,9 @@ export default function Sidebar() {
           {items.map((item) => (
             <ScrollableContainer key={item.id} hidden={sidebarMode !== item.id}>
               <Suspense fallback={null}>
-                {item.render({ active: sidebarMode === item.id })}
+                {item.render({
+                  active: sidebarVisible && sidebarMode === item.id,
+                })}
               </Suspense>
             </ScrollableContainer>
           ))}

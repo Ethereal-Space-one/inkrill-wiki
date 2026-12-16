@@ -1,4 +1,6 @@
 {
+  "a draft attachment is missing or unavailable": "A draft attachment is missing or unavailable. Check the attachments and try again.",
+  "failed to copy attachments": "Could not copy attachments. Check storage space and permissions.",
   "admin user cannot be deleted": "Admin user cannot be deleted",
   "api key not found": "API key not found",
   "api key request failed": "API key request failed",

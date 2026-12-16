@@ -129,7 +129,8 @@ test('hiding every group keeps the history action available', async ({ page }) =
   await page.goto(toAppPath(`/${slug}`));
   await expect(page.locator('article mark', { hasText: 'marked text' })).toBeVisible();
   await expect(page.getByTestId('toc-side-panel-list').locator('li')).toHaveCount(0);
-  await expect(page.getByTestId('toc-version-history')).toBeVisible();
+  await expect(page.getByTestId('toc-side-panel')).toHaveCount(0);
+  await expect(page.getByTestId('toc-dropdown-version-history')).toBeVisible();
 
   await page.setViewportSize({ width: 1024, height: 800 });
   await expect(

@@ -213,8 +213,8 @@ func TestImporterService_ExecuteCurrentPlan_IndexesTagsAndPropertiesImmediately(
 	if err != nil {
 		t.Fatalf("GetAllPropertyKeys err: %v", err)
 	}
-	if len(keys) != 2 {
-		t.Fatalf("expected 2 indexed string properties, got %#v", keys)
+	if len(keys) != 4 {
+		t.Fatalf("expected 4 indexed scalar/list properties, got %#v", keys)
 	}
 
 	statusPageIDs, err := propsStore.GetPageIDsByProperty("status", "published")
@@ -237,8 +237,12 @@ func TestImporterService_ExecuteCurrentPlan_IndexesTagsAndPropertiesImmediately(
 	if err != nil {
 		t.Fatalf("GetPageIDsByProperty(priority) err: %v", err)
 	}
-	if len(priorityPageIDs) != 0 {
-		t.Fatalf("expected numeric property to be skipped, got %v", priorityPageIDs)
+	if len(priorityPageIDs) != 1 || priorityPageIDs[0] != statusPageIDs[0] {
+		t.Fatalf("expected numeric property to match imported page, got %v", priorityPageIDs)
+	}
+	owners, err := propsStore.GetPageIDsByProperty("owners", "alice")
+	if err != nil || len(owners) != 1 || owners[0] != statusPageIDs[0] {
+		t.Fatalf("expected owner list to match imported page, got %v, err=%v", owners, err)
 	}
 }
 

@@ -1,6 +1,7 @@
 package search
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -8,7 +9,7 @@ import (
 
 func buildSearchWhereClause(ftsQuery string, pageIDs []string) (string, []interface{}) {
 	clauses := make([]string, 0, 2)
-	args := make([]interface{}, 0, 1+len(pageIDs))
+	args := make([]interface{}, 0, 2)
 
 	if ftsQuery != "" {
 		clauses = append(clauses, "pages MATCH ?")
@@ -24,14 +25,10 @@ func buildSearchWhereClause(ftsQuery string, pageIDs []string) (string, []interf
 	return strings.Join(clauses, " AND "), args
 }
 
-// pageIDList returns the placeholders of an SQL IN list of pageIDs and its
-// arguments.
+// Bind one JSON array so large subtrees cannot exceed SQLite's variable limit.
 func pageIDList(pageIDs []string) (string, []interface{}) {
-	args := make([]interface{}, len(pageIDs))
-	for i, pageID := range pageIDs {
-		args[i] = pageID
-	}
-	return strings.TrimSuffix(strings.Repeat("?,", len(pageIDs)), ","), args
+	ids, _ := json.Marshal(pageIDs) // []string is always encodable
+	return "SELECT value FROM json_each(?)", []interface{}{string(ids)}
 }
 
 func searchTitleExpr(hasQuery bool) string {
@@ -186,7 +183,7 @@ func titleSubstringTier(q searchQuery) (searchTier, bool) {
 	}
 	t := searchTier{
 		cond:      "rowid IN (SELECT rowid FROM pages_trigram WHERE pages_trigram MATCH ?)",
-		args:      []interface{}{"title : (" + quoteWords(long, "") + ")"},
+		args:      []interface{}{"title : (" + trigramQuery(long) + ")"},
 		substring: true,
 	}
 	if len(short) > 0 {
@@ -198,13 +195,14 @@ func titleSubstringTier(q searchQuery) (searchTier, bool) {
 
 // titleSubstringWords splits the literal words of q into those that may
 // match a title as a substring (minTitleSubstringRunes or more) and the rest,
-// which have to match as a token prefix. An operator query has none.
+// which have to match as a token prefix. Adjacent Han characters count as
+// a title substring even for two-character words. An operator query has none.
 func titleSubstringWords(q searchQuery) (long, short []string) {
 	if !q.literalOnly {
 		return nil, nil
 	}
 	for _, w := range q.literalWords {
-		if utf8.RuneCountInString(w) >= minTitleSubstringRunes {
+		if utf8.RuneCountInString(w) >= minTitleSubstringRunes || trigramText(w) != w {
 			long = append(long, w)
 		} else {
 			short = append(short, w)
@@ -275,7 +273,7 @@ var substringRankExpr = fmt.Sprintf("bm25(pages_trigram, %.1f, %.1f, %.1f)", tit
 // arguments, for the pages that a literal-only query q matches only as
 // substrings, and false when q has no substring part (ADR-0025).
 //
-// Each word of at least minSubstringTermRunes runes must occur anywhere in
+// Each word of at least minSubstringTermRunes encoded runes must occur in
 // the page's text (pages_trigram MATCH); a shorter word still has to match
 // as a token prefix, since a trigram index can't match it. Pages that q
 // matches as tokens are left out: they already rank above, from the pages
@@ -297,7 +295,7 @@ func substringOnlyWhere(q searchQuery, pageIDs []string) (string, []interface{},
 		return "", nil, false
 	}
 	clauses := []string{"pages_trigram MATCH ?"}
-	args := []interface{}{quoteWords(q.substringTerms, "")}
+	args := []interface{}{trigramQuery(q.substringTerms)}
 	if len(q.shortTerms) > 0 {
 		clauses = append(clauses, "+rowid IN (SELECT rowid FROM pages WHERE pages MATCH ?)")
 		args = append(args, quoteWords(q.shortTerms, "*"))

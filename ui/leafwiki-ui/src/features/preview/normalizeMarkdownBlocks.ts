@@ -1,3 +1,6 @@
+import type { Root } from 'mdast'
+import { visit } from 'unist-util-visit'
+
 const blockOpenPattern =
   /^(?<indent> {0,3}):::\s*(?<type>[A-Za-z][\w-]*)(?:\s+(?<title>\S.*))?\s*$/
 const blockClosePattern = /^(?<indent> {0,3}):::\s*$/
@@ -68,6 +71,27 @@ function getNextFenceState(line: string, currentFence: FenceState | null) {
   return currentFence
 }
 
+// A soft line break after a GitHub alert marker leaves its body in the
+// same paragraph. Split only the marker, keeping the parsed inline nodes.
+export function remarkAlertParagraphs() {
+  return (tree: Root) => {
+    visit(tree, 'blockquote', (quote) => {
+      const paragraph = quote.children[0]
+      if (paragraph?.type !== 'paragraph') return
+      const first = paragraph.children[0]
+      if (first?.type !== 'text') return
+      const marker = first.value.match(/^(\[![A-Z][A-Z0-9_-]*\])[ \t]*\n/)
+      if (!marker) return
+      first.value = first.value.slice(marker[0].length)
+      if (!first.value) paragraph.children.shift()
+      quote.children.unshift({
+        type: 'paragraph',
+        children: [{ type: 'text', value: marker[1] }],
+      })
+    })
+  }
+}
+
 export function normalizeMarkdownBlocks(content: string) {
   const normalizedContent = content.replace(/\r\n/g, '\n')
   const lines = normalizedContent.split('\n')
@@ -91,6 +115,9 @@ export function normalizeMarkdownBlocks(content: string) {
     const blockLines: string[] = []
     let closingIndex = index + 1
     let innerFence: FenceState | null = null
+    const disclosure = blockType === 'collapsible' || blockType === 'collapsed'
+    let innerAlert: { indent: string; type: string; lines: string[] } | null =
+      null
     let nestedDepth = 1
     let isMalformed = false
 
@@ -99,23 +126,48 @@ export function normalizeMarkdownBlocks(content: string) {
       originalBlockLines.push(candidateLine)
 
       if (!innerFence) {
-        if (blockOpenPattern.test(candidateLine)) {
+        const nested = candidateLine.match(blockOpenPattern)?.groups
+        if (nested) {
           nestedDepth += 1
-          isMalformed = true
+          const kind = nested.type.toLowerCase()
+          if (
+            !disclosure ||
+            nestedDepth !== 2 ||
+            !Object.hasOwn(shoutoutTypeMap, kind)
+          ) {
+            isMalformed = true
+          } else {
+            innerAlert = {
+              indent: nested.indent,
+              type: normalizeBlockType(kind),
+              lines: [],
+            }
+            if (nested.title) innerAlert.lines.push(nested.title.trim(), '')
+          }
           continue
         }
 
         if (blockClosePattern.test(candidateLine)) {
           nestedDepth -= 1
-          if (nestedDepth === 0) {
-            break
+          if (nestedDepth === 0) break
+          if (innerAlert && !isMalformed) {
+            blockLines.push('')
+            appendShoutoutBlock(
+              blockLines,
+              innerAlert.indent,
+              innerAlert.type,
+              innerAlert.lines,
+            )
+            blockLines.push('')
+            innerAlert = null
           }
           continue
         }
       }
 
       if (!isMalformed) {
-        blockLines.push(candidateLine)
+        if (innerAlert) innerAlert.lines.push(candidateLine)
+        else blockLines.push(candidateLine)
       }
       innerFence = getNextFenceState(candidateLine, innerFence)
     }
@@ -130,7 +182,7 @@ export function normalizeMarkdownBlocks(content: string) {
       output.push('')
     }
 
-    if (blockType === 'collapsible' || blockType === 'collapsed') {
+    if (disclosure) {
       appendCollapsibleBlock(output, indent, blockType, blockLines, title)
     } else {
       appendShoutoutBlock(output, indent, blockType, blockLines)

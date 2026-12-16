@@ -28,7 +28,7 @@ import {
   type EditorState,
   type Selection,
 } from 'prosemirror-state'
-import { CellSelection, cellAround } from 'prosemirror-tables'
+import { CellSelection, cellAround, isInTable } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -43,6 +43,7 @@ import {
   visualLineInsertions,
 } from './visualLineCommands'
 import type { openVisualSession } from './visualSession'
+import { insertedCellSelection } from './visualTableCommands'
 
 type Session = ReturnType<typeof openVisualSession>
 const sizeChoices = Array.from({ length: 8 }, (_, index) => index + 1)
@@ -124,6 +125,57 @@ export function VisualTableSizePicker({ session }: { session: Session }) {
         <output>{label(preview.rows, preview.columns)}</output>
       </DialogContent>
     </Dialog>
+  )
+}
+
+const quickActions = ['addRow', 'addColumn'] as const
+
+export function VisualTableQuickActions({
+  session,
+  editor,
+  composing,
+}: {
+  session: Session
+  editor: EditorState
+  composing: boolean
+}) {
+  const { t } = useTranslation('editor')
+  if (!isInTable(editor)) return null
+
+  function insert(action: (typeof quickActions)[number]) {
+    const { view } = session
+    const before = view.state
+    session.run(action)
+    const next = insertedCellSelection(before, view.state, action)
+    if (next) view.dispatch(view.state.tr.setSelection(next).scrollIntoView())
+  }
+
+  return (
+    <>
+      <span className="visual-editor__divider" />
+      {quickActions.map((action) => {
+        const Icon = formatIcons[action]
+        const label = t(`visual.command.${action}`)
+        return (
+          <Button
+            key={action}
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="gap-1.5 px-2"
+            title={label}
+            aria-label={label}
+            disabled={composing || !isVisualActionAvailable(editor, action)}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => insert(action)}
+          >
+            <Icon aria-hidden="true" />
+            <span className="hidden md:inline">{label}</span>
+          </Button>
+        )
+      })}
+      <span className="visual-editor__divider" />
+    </>
   )
 }
 

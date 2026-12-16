@@ -18,6 +18,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import MarkdownCodeEditor from './MarkdownCodeEditor'
+import type { MarkdownFormats } from './markdownFormats'
 import MarkdownToolbar from './MarkdownToolbar'
 import {
   getSourceLinkText,
@@ -81,9 +82,11 @@ const MarkdownEditor = (
 
   const path = usePageEditorStore((s) => s.page?.path)
   const editorViewRef = useRef<EditorView | null>(null)
+  const composingRef = useRef(false)
   const toolbarEditorRef = useRef<MarkdownEditorRef>(null)
   const [assetVersion, setAssetVersion] = useState(() => Date.now()) // Initial version based on current timestamp
 
+  const [formats, setFormats] = useState<MarkdownFormats>({})
   const [markdown, setMarkdown] = useState(initialValue)
   const debouncedPreview = useDebounce(markdown, 100)
   const isMobile = useIsMobile()
@@ -120,6 +123,7 @@ const MarkdownEditor = (
   // parent — the step every programmatic edit below ends with.
   const syncFromView = useCallback(
     (view: EditorView) => {
+      if (composingRef.current) return
       const newDoc = view.state.doc.toString()
       setMarkdown(newDoc)
       onChange(newDoc)
@@ -298,12 +302,27 @@ const MarkdownEditor = (
           editorViewRef.current?.hasFocus ||
           editorViewRef.current?.dom.contains(document.activeElement),
         ),
-      isComposing: () => Boolean(editorViewRef.current?.composing),
+      isComposing: () =>
+        composingRef.current || Boolean(editorViewRef.current?.composing),
       dismissEscape: () => {
         const view = editorViewRef.current
         if (!view) return false
         if (view.composing || completionStatus(view.state) !== null) return true
         return searchPanelOpen(view.state) && closeSearchPanel(view)
+      },
+      getSourceSelection: (source) => {
+        const selection = editorViewRef.current?.state.selection.main
+        if (!selection) return
+        // CodeMirror counts a line separator as one character, even for CRLF.
+        const raw = (offset: number) => {
+          let index = source.indexOf('\r\n')
+          while (index >= 0 && index < offset) {
+            offset++
+            index = source.indexOf('\r\n', index + 2)
+          }
+          return offset
+        }
+        return { from: raw(selection.anchor), to: raw(selection.head) }
       },
       selectSourceRange: (from, to) => {
         const view = editorViewRef.current
@@ -350,8 +369,7 @@ const MarkdownEditor = (
           annotations: isolateHistory.of('full'),
         })
 
-        setMarkdown(updatedText)
-        onChange(updatedText)
+        syncFromView(view)
       },
       editorViewRef: editorViewRef,
       getMarkdown: () => editorViewRef.current?.state.doc.toString() || '',
@@ -399,7 +417,6 @@ const MarkdownEditor = (
       historyBridge,
       initialValue,
       insertSource,
-      onChange,
       pastePlain,
       pasteRich,
       syncFromView,
@@ -422,6 +439,7 @@ const MarkdownEditor = (
     return (
       <MarkdownToolbar
         editorRef={toolbarEditorRef}
+        formats={formats}
         pageId={pageId}
         onTogglePreview={togglePreview}
         onTogglePreviewLayout={togglePreviewLayout}
@@ -431,6 +449,7 @@ const MarkdownEditor = (
       />
     )
   }, [
+    formats,
     onAssetVersionChange,
     pageId,
     showPreview,
@@ -450,7 +469,9 @@ const MarkdownEditor = (
             historyBridge={historyBridge}
             onChange={handleEditorChange}
             onCursorLineChange={onCursorLineChange}
+            onFormatsChange={setFormats}
             editorViewRef={editorViewRef}
+            composingRef={composingRef}
             lineWrap={lineWrap}
             spellcheck={spellcheck}
             onPasteRich={pasteRich}

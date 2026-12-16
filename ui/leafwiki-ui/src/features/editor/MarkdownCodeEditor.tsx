@@ -5,6 +5,7 @@ import {
 } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { syntaxTree } from '@codemirror/language'
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState, Prec, Transaction } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
@@ -12,7 +13,8 @@ import { EditorView, keymap } from '@codemirror/view'
 import { githubLight } from '@fsegurai/codemirror-theme-github-light'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useDesignModeStore } from '../designtoggle/designmode'
+import { shallow } from 'zustand/shallow'
+import { useResolvedDesignMode } from '@/useApplyDesignMode'
 import {
   insertHeadingAtStart,
   insertWrappedText,
@@ -26,6 +28,7 @@ import {
 } from './internalLinkCompletion'
 import { listBackspaceKeyBinding } from './markdownListCommands'
 import type { DocumentHistoryBridge } from './documentHistory'
+import { markdownFormats, type MarkdownFormats } from './markdownFormats'
 import { moveMarkdownHistory } from './markdownHistory'
 import { spellcheck as spellcheckExtension } from './spellcheck'
 
@@ -54,7 +57,9 @@ type MarkdownCodeEditorProps = {
   historyBridge?: DocumentHistoryBridge
   onChange: (value: string) => void
   onCursorLineChange?: (line: number) => void
+  onFormatsChange?: (state: MarkdownFormats) => void
   editorViewRef: React.RefObject<EditorView | null>
+  composingRef?: React.RefObject<boolean>
   lineWrap?: boolean
   spellcheck?: boolean
   // Rich paste (HTML → Markdown) is intentionally not wired to plain Ctrl/Cmd+V
@@ -87,8 +92,10 @@ export default function MarkdownCodeEditor({
   resetKey,
   historyBridge,
   editorViewRef,
+  composingRef,
   onChange,
   onCursorLineChange,
+  onFormatsChange,
   lineWrap = true,
   spellcheck = true,
   onPasteRich,
@@ -99,7 +106,6 @@ export default function MarkdownCodeEditor({
   const onChangeRef = useRef(onChange)
   const bridgeRef = useRef(historyBridge)
   const onPasteRichRef = useRef(onPasteRich)
-  const valueRef = useRef(initialValue)
   // Always tracks the latest initialValue so the setup effect can read it
   // without having it in the dependency array (which would reinitialize on every keystroke).
   const initialValueRef = useRef(initialValue)
@@ -108,7 +114,7 @@ export default function MarkdownCodeEditor({
     bridgeRef.current = historyBridge
   })
 
-  const designMode = useDesignModeStore((state) => state.mode)
+  const designMode = useResolvedDesignMode()
   const [themeCompartment] = useState(() => new Compartment())
   const [lineWrapCompartment] = useState(() => new Compartment())
   const [spellcheckCompartment] = useState(() => new Compartment())
@@ -135,22 +141,48 @@ export default function MarkdownCodeEditor({
   useEffect(() => {
     if (!editorRef.current) return
 
+    // CodeMirror applies each IME candidate to its own document. Keep those
+    // changes local so even a previously scheduled save sees committed text.
+    const composing = composingRef ?? { current: false }
+    let clearRedo = false
+    let finishTimer: ReturnType<typeof setTimeout> | undefined
+    const publish = (doc: EditorState['doc']) => {
+      if (!doc.eq(published)) {
+        if (clearRedo) bridgeRef.current?.clearRedo()
+        published = doc
+        onChangeRef.current(doc.toString())
+      }
+      clearRedo = false
+    }
+
+    let activeFormats: MarkdownFormats | undefined
+    const reportFormats = (state: EditorState) => {
+      if (!onFormatsChange) return
+      const next = markdownFormats(state)
+      if (activeFormats && shallow(activeFormats, next)) return
+      activeFormats = next
+      onFormatsChange(next)
+    }
+
     const updateListener = EditorView.updateListener.of((update) => {
+      // CodeMirror can finish parsing the visible text after a jump.
+      if (
+        onFormatsChange &&
+        (update.selectionSet ||
+          update.docChanged ||
+          syntaxTree(update.startState) !== syntaxTree(update.state))
+      )
+        reportFormats(update.state)
+
       if (update.docChanged) {
-        if (
-          bridgeRef.current &&
-          update.transactions.some(
-            (tr) =>
-              tr.docChanged &&
-              !tr.isUserEvent('undo') &&
-              !tr.isUserEvent('redo') &&
-              tr.annotation(Transaction.addToHistory) !== false,
-          )
+        clearRedo ||= update.transactions.some(
+          (tr) =>
+            tr.docChanged &&
+            !tr.isUserEvent('undo') &&
+            !tr.isUserEvent('redo') &&
+            tr.annotation(Transaction.addToHistory) !== false,
         )
-          bridgeRef.current.clearRedo()
-        const newValue = update.state.doc.toString()
-        valueRef.current = newValue // Update internal tracker
-        onChangeRef.current(newValue)
+        if (!composing.current) publish(update.state.doc)
       }
 
       if (update.selectionSet && onCursorLineChange) {
@@ -436,20 +468,73 @@ export default function MarkdownCodeEditor({
       parent: editorRef.current,
     })
 
+    let published = view.state.doc
+    // Android may send composition events to EditContext instead of the DOM.
+    const content = view.contentDOM as HTMLElement & {
+      editContext?: EventTarget
+    }
+    const input = content.editContext ?? content
+    let replacing: EditorState | undefined
+    const startComposition = () => {
+      const { selection } = view.state
+      replacing =
+        selection.ranges.length === 1 && !selection.main.empty
+          ? view.state
+          : undefined
+      clearTimeout(finishTimer)
+      composing.current = true
+    }
+    const endComposition = (event: Event) => {
+      const cancelled = (event as CompositionEvent).data === ''
+      // The final mutation can reach CodeMirror before or after compositionend.
+      clearTimeout(finishTimer)
+      finishTimer = setTimeout(() => {
+        const before = replacing
+        replacing = undefined
+        // A cancelled IME replacement can leave the source selection deleted.
+        // Discard the candidate's undo steps along with this exact deletion.
+        if (cancelled && before) {
+          const { from, to } = before.selection.main
+          if (
+            before.changes({ from, to }).apply(before.doc).eq(view.state.doc)
+          ) {
+            view.setState(before)
+            reportFormats(before)
+          }
+        }
+        composing.current = false
+        publish(view.state.doc)
+      }, 0)
+    }
+    input.addEventListener('compositionstart', startComposition, true)
+    input.addEventListener('compositionend', endComposition)
+
     viewRef.current = view
     editorViewRef.current = view
+    reportFormats(view.state)
 
     requestAnimationFrame(() => {
       view.focus()
     })
 
     return () => {
+      input.removeEventListener('compositionstart', startComposition, true)
+      input.removeEventListener('compositionend', endComposition)
+      clearTimeout(finishTimer)
+      composing.current = false
       view.destroy()
       viewRef.current = null
       editorViewRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetKey, onCursorLineChange, editorViewRef, themeCompartment])
+  }, [
+    resetKey,
+    onCursorLineChange,
+    onFormatsChange,
+    editorViewRef,
+    composingRef,
+    themeCompartment,
+  ])
 
   useEffect(() => {
     const view = viewRef.current

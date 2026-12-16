@@ -6,6 +6,7 @@ import {
 import { normalizeTextColor } from '@/lib/markdownTextColor'
 import type {
   BlockContent,
+  Delete,
   ImageData,
   ListItem,
   PhrasingContent,
@@ -14,7 +15,11 @@ import type {
   Table,
 } from 'mdast'
 import { gfmToMarkdown } from 'mdast-util-gfm'
-import { defaultHandlers, toMarkdown } from 'mdast-util-to-markdown'
+import {
+  defaultHandlers,
+  toMarkdown,
+  type Handle,
+} from 'mdast-util-to-markdown'
 import { type Mark, type Node } from 'prosemirror-model'
 import { writeHighlight } from './highlightMarkers'
 import { imageWidth, persistedInline } from './schema'
@@ -36,9 +41,29 @@ export class VisualMarkdownError extends Error {
   }
 }
 
+// A GFM strike has the same flanking rules as **. Use mdast's delimiter
+// encoding for spaces, Chinese punctuation and adjacent nested markup, then
+// replace just the outer markers. The stock GFM writer wraps with ~~ only.
+const writeStrike: Handle & { peek?: () => string } = (
+  node: Delete,
+  parent,
+  state,
+  info,
+) => {
+  const wrapped = defaultHandlers.strong(
+    { type: 'strong', children: node.children },
+    parent,
+    state,
+    info,
+  )
+  return '~~' + wrapped.slice(2, -2) + '~~'
+}
+writeStrike.peek = () => '~'
+
 const options: NonNullable<Parameters<typeof toMarkdown>[1]> = {
   bullet: '-' as const,
   fences: true,
+  rule: '-',
   extensions: [
     gfmToMarkdown({ stringLength: (cell) => Math.max(3, cell.length) }),
   ],
@@ -52,6 +77,7 @@ const options: NonNullable<Parameters<typeof toMarkdown>[1]> = {
   ],
   handlers: {
     mark: writeHighlight,
+    delete: writeStrike,
     textColor: writeTextColorSpan,
     image: (...args: Parameters<typeof defaultHandlers.image>) => {
       const data = args[0].data as SizedImageData | undefined
@@ -61,6 +87,12 @@ const options: NonNullable<Parameters<typeof toMarkdown>[1]> = {
     text: (...args: Parameters<typeof defaultHandlers.text>) =>
       defaultHandlers
         .text(...args)
+        // Markdown escapes opening brackets in normal text. Restore only
+        // complete Wiki links, leaving partial input and cell pipes escaped.
+        .replace(
+          /\\\[\\\[(?!\s)([^\][#|\n]+(?:\|[^\]\n]+)?)\]\]/g,
+          (_, body: string) => '[[' + body.replace(/\\_/g, '_') + ']]',
+        )
         // Bare autolinks are plain text in the visual model, and remain
         // autolinks in Markdown renderers that only recognize raw URLs.
         .replace(/(https?)\\:(?=\/\/)/gi, '$1:')
@@ -74,10 +106,12 @@ export function writeMarkdownBlock(
   newline: string,
   alignLists: boolean,
   alternateMarker?: ')' | '+',
+  alternateEmphasis = false,
 ): string {
   const root: Root = { type: 'root', children: writeBlocks(node) }
   return toMarkdown(root, {
     ...options,
+    emphasis: alternateEmphasis ? '_' : '*',
     bullet: alternateMarker === '+' ? '+' : options.bullet,
     bulletOrdered: alternateMarker === ')' ? ')' : undefined,
     // Try wider markers and continuation indents for complex list edits.
@@ -183,7 +217,7 @@ function writeTable(table: Node, widths: number[]): Table {
         throw new VisualMarkdownError('unrepresentable')
       return {
         type: 'tableCell' as const,
-        children: writeInline(cell.child(0)),
+        children: writeInline(cell.child(0), true),
       }
     })
     return { type: 'tableRow' as const, children }
@@ -191,10 +225,10 @@ function writeTable(table: Node, widths: number[]): Table {
   return { type: 'table', align, children }
 }
 
-function writeInline(parent: Node): PhrasingContent[] {
+function writeInline(parent: Node, inCell = false): PhrasingContent[] {
   const root: PhrasingContent[] = []
   const wrappers: { mark: Mark; syntax: MarkedContent }[] = []
-  const inline = persistedInline(parent)
+  const inline = inCell ? parent.children : persistedInline(parent)
   for (const [index, node] of inline.entries()) {
     const applied = inlineMarks(
       inline,
@@ -233,7 +267,9 @@ function writeInline(parent: Node): PhrasingContent[] {
         children.push({ type: 'image', url: src, alt, title, data })
       }
     } else if (node.type.name === 'hard_break') {
-      children.push({ type: 'break' })
+      children.push(
+        inCell ? { type: 'html', value: '<br>' } : { type: 'break' },
+      )
     } else {
       throw new VisualMarkdownError('unrepresentable')
     }
@@ -243,11 +279,24 @@ function writeInline(parent: Node): PhrasingContent[] {
 
 function inlineMarks(inline: readonly Node[], index: number, open: Mark[]) {
   const marks = inline[index].marks.filter((mark) => mark.type.name !== 'code')
-  if (!marks.some((mark) => mark.type.name === 'highlight')) return marks
+  const highlight = marks.find((mark) => mark.type.name === 'highlight')
+  if (
+    !highlight &&
+    !(
+      marks.some((mark) => mark.type.name === 'em') &&
+      marks.some((mark) => mark.type.name === 'strong')
+    )
+  )
+    return marks
 
-  // Keep an enclosing link or highlight open when a nested run starts. If
-  // both start together, open the one that extends further first.
-  const retained = open.filter((mark) => mark.isInSet(marks))
+  // Keep bold open around nested italic to avoid five adjacent asterisks.
+  // A new highlight may extend beyond the current style. Order it by span
+  // length so that an internal space never starts a new == highlight.
+  const startingHighlight = highlight && !highlight.isInSet(open)
+  const retained = open.filter(
+    (mark) =>
+      mark.isInSet(marks) && (!startingHighlight || mark.type.name === 'link'),
+  )
   const added = marks.filter((mark) => !mark.isInSet(retained))
   let ordered = [...retained, ...added]
   if (added.length > 1) {

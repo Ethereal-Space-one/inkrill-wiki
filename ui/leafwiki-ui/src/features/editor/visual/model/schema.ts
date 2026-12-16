@@ -222,5 +222,16 @@ export function persistedInline(node: Node): readonly Node[] {
   let end = node.childCount
   while (end > 0 && node.child(end - 1).type === visualSchema.nodes.hard_break)
     end--
-  return end === node.childCount ? node.children : node.children.slice(0, end)
+  const inline =
+    end === node.childCount ? node.children : node.children.slice(0, end)
+  // A hard break immediately before a soft newline would create a blank
+  // paragraph in Markdown. As at the end of the paragraph, keep it in the
+  // editor until the user types on the new line.
+  if (!inline.some((child) => child.type === visualSchema.nodes.hard_break))
+    return inline
+  return inline.filter(
+    (child, i) =>
+      child.type !== visualSchema.nodes.hard_break ||
+      !inline[i + 1]?.text?.startsWith('\n'),
+  )
 }

@@ -15,7 +15,26 @@
     "error": "No se pudieron cargar las etiquetas.",
     "clearFilter": "Borrar filtro de etiquetas"
   },
+  "filters": {
+    "title": "Filtros",
+    "section": "Sección",
+    "all": "Todas las secciones",
+    "missing": "Sección no disponible",
+    "owner": "Responsable",
+    "status": "Estado",
+    "review_date": "Fecha de revisión",
+    "reset": "Restablecer",
+    "apply": "Aplicar"
+  },
+  "index": {
+    "building": "Indexación en curso ({{indexed}} páginas). Los resultados pueden estar incompletos.",
+    "partial": "{{indexed}} páginas indexadas, {{failed}} con errores. Los resultados pueden estar incompletos.",
+    "aborted": "Indexación interrumpida. Los resultados pueden estar incompletos.",
+    "unavailable": "Estado del índice no disponible."
+  },
   "results": {
+    "error": "Error en la búsqueda.",
+    "retry": "Reintentar",
     "loading": "Cargando resultados...",
     "noResults": "No se encontraron resultados.",
     "resultSummary_one": "Se encontró <bold>{{count}}</bold> resultado para",

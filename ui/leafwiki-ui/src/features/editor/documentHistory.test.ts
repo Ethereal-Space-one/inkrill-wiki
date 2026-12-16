@@ -42,6 +42,19 @@ describe('document history across editor modes', () => {
     expect(history.restore('undo', 'second')).toBe('first')
   })
 
+  it('drops both old branches on draft recovery and accepts new edits', () => {
+    const history = new DocumentHistory()
+    history.capture({ undo: nativeSteps('old'), redo: nativeSteps('other') })
+    history.reset()
+    expect(history.canRestore('undo')).toBe(false)
+    expect(history.canRestore('redo')).toBe(false)
+    expect(history.restore('redo', 'recovered')).toBeUndefined()
+    history.capture({ undo: nativeSteps('recovered') })
+    expect(history.restore('undo', 'edited')).toBe('recovered')
+    expect(history.restore('undo', 'recovered')).toBeUndefined()
+    expect(history.restore('redo', 'recovered')).toBe('edited')
+  })
+
   it('skips transient native states whose Markdown matches the current draft', () => {
     const history = new DocumentHistory()
     history.capture({ undo: nativeSteps('draft', 'draft', 'original') })

@@ -134,7 +134,7 @@ export default function PageViewer() {
   )
 
   const actions = {
-    pageKind: page?.kind,
+    pageKind: !loading && !notFound && !error ? page?.kind : undefined,
     printPage: useCallback(() => {
       window.print()
     }, []),
@@ -263,8 +263,8 @@ export default function PageViewer() {
       ),
     [headingsSection, highlightsSection, attachments, openDialog, pageDisplay],
   )
-  const showRightPane =
-    canOpenHistory || visiblePanelSections(panelSections).length > 0
+  // Keep history in the subheader when there is no outline to browse.
+  const showRightPane = visiblePanelSections(panelSections).length > 0
   const historyAction = canOpenHistory && !loading ? openHistory : undefined
 
   const toggleTocCollapsed = useTocPanelStore((state) => state.toggleCollapsed)
@@ -328,8 +328,12 @@ export default function PageViewer() {
                   />
                 )}
               </div>
-              {showRightPane && (
-                <div className="page-viewer__toc-button">
+              {(showRightPane || (canOpenHistory && !loading)) && (
+                <div
+                  className={
+                    showRightPane ? 'page-viewer__toc-button' : 'shrink-0'
+                  }
+                >
                   <TocDropdownButton
                     sections={panelSections}
                     onOpenHistory={historyAction}

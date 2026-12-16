@@ -1,4 +1,10 @@
-import { Selection, type Command, type EditorState } from 'prosemirror-state'
+import type { Node } from 'prosemirror-model'
+import {
+  Selection,
+  type Command,
+  type EditorState,
+  type Transaction,
+} from 'prosemirror-state'
 import {
   addColumnAfter,
   addColumnBefore,
@@ -13,7 +19,9 @@ import {
   moveTableColumn,
   moveTableRow,
   selectedRect,
+  TableMap,
 } from 'prosemirror-tables'
+import { ReplaceStep } from 'prosemirror-transform'
 import { visualSchema } from './model'
 
 const { nodes } = visualSchema
@@ -78,6 +86,59 @@ function tableSelection(state: EditorState) {
 
 function tableRect(state: EditorState) {
   return tableSelection(state) ? selectedRect(state) : null
+}
+
+const quickTargets = new WeakSet<Node>()
+
+// A quick insert lets the user start typing straight away. Use the old
+// rectangle because a full-row or full-column selection can grow on insert.
+export function insertedCellSelection(
+  before: EditorState,
+  after: EditorState,
+  action: 'addRow' | 'addColumn',
+) {
+  if (before.doc === after.doc) return null
+  const rect = tableRect(before)
+  if (!rect) return null
+  const table = after.doc.nodeAt(rect.tableStart - 1)
+  if (table?.type !== nodes.table) return null
+  const map = TableMap.get(table)
+  const row = action === 'addRow' ? rect.bottom : rect.top
+  const col = action === 'addColumn' ? rect.right : rect.left
+  if (row >= map.height || col >= map.width) return null
+  const offset = map.positionAt(row, col, table)
+  const selection = Selection.near(
+    after.doc.resolve(rect.tableStart + offset + 1),
+  )
+  quickTargets.add(selection.$head.parent)
+  return selection
+}
+
+// Native redo puts the cursor after the last inserted cell. Only restore the
+// specific blank paragraph created by a quick insert, never another cell.
+export function restoreQuickInsertCaret(tr: Transaction) {
+  for (const [i, step] of tr.steps.entries()) {
+    if (!(step instanceof ReplaceStep) || step.from !== step.to) continue
+    const inserted = step.slice.content.firstChild
+    if (
+      !inserted ||
+      ![nodes.table_row, nodes.table_cell, nodes.table_header].includes(
+        inserted.type,
+      )
+    )
+      continue
+    let target: number | undefined
+    step.slice.content.descendants((node, offset) => {
+      if (quickTargets.has(node)) target = step.from + offset + 1
+    })
+    if (target !== undefined) {
+      const pos = tr.mapping.slice(i + 1).map(target)
+      const point = tr.doc.resolve(pos)
+      if (quickTargets.has(point.parent))
+        return tr.setSelection(Selection.near(point))
+    }
+  }
+  return tr
 }
 
 function addTableRow(before: boolean): Command {

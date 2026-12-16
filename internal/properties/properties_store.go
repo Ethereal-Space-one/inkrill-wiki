@@ -1,7 +1,9 @@
 package properties
 
 import (
+	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -14,8 +16,8 @@ import (
 
 // PropertyEntry is a single property value with its type.
 type PropertyEntry struct {
-	Value string
-	Type  string // currently always "text"
+	Value string `json:"value"`
+	Type  string `json:"type"`
 }
 
 // PropertyKeyCount carries a property key and the number of pages that have it.
@@ -66,12 +68,13 @@ func (s *PropertiesStore) ensureSchema() error {
 		);
 		CREATE INDEX IF NOT EXISTS idx_page_properties_key       ON page_properties(key);
 		CREATE INDEX IF NOT EXISTS idx_page_properties_key_value ON page_properties(key, value);
+		CREATE INDEX IF NOT EXISTS idx_page_properties_lists     ON page_properties(key) WHERE type = 'list';
 	`)
 	return err
 }
 
 // SetPropertiesForPage replaces all properties for the given page atomically.
-// Keys and values are stored as-is — filtering of reserved keys (tags, title, leafwiki_*)
+// Keys and values are stored as-is — filtering of reserved keys (tags, leafwiki_*)
 // and type coercion are the caller's responsibility. All write paths go through
 // PropertiesService.SetPropertiesForPage or ExtractPropertiesFromContent, which enforce this.
 func (s *PropertiesStore) SetPropertiesForPage(pageID string, props map[string]PropertyEntry) error {
@@ -157,21 +160,51 @@ func (s *PropertiesStore) GetAllPropertyKeys(filter string, limit int) ([]Proper
 	return result, rows.Err()
 }
 
-// GetPageIDsByProperty returns page IDs where key = key AND value = value (exact match).
+// GetPageIDsByProperty matches a scalar or an exact list item.
 func (s *PropertiesStore) GetPageIDsByProperty(key, value string) ([]string, error) {
+	return s.GetPageIDsByProperties(context.Background(), map[string]string{key: value})
+}
+
+// GetPageIDsByProperties intersects matches in a single read snapshot. The
+// scalar branch can seek by (key, value). Only lists with the requested keys
+// need JSON expansion. EXISTS counts a repeated item once per page and key.
+func (s *PropertiesStore) GetPageIDsByProperties(ctx context.Context, filters map[string]string) ([]string, error) {
+	if len(filters) == 0 {
+		return []string{}, nil
+	}
+	requested, err := json.Marshal(filters)
+	if err != nil {
+		return nil, err
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, sql.ErrConnDone
+	}
 
-	rows, err := s.db.Query(`
-		SELECT page_id FROM page_properties
-		WHERE key = ? AND value = ?
-	`, key, value)
+	rows, err := s.db.QueryContext(ctx, `
+		WITH requested AS (SELECT key, value FROM json_each(?)),
+		matches AS (
+			SELECT p.page_id
+			FROM requested r JOIN page_properties p ON p.key = r.key AND p.value = r.value
+			WHERE p.type <> 'list'
+			UNION ALL
+			SELECT p.page_id
+			FROM requested r JOIN page_properties p ON p.key = r.key
+			WHERE p.type = 'list' AND EXISTS (
+				SELECT 1 FROM json_each(p.value) item
+				WHERE json_extract(item.value, '$.value') = r.value
+			)
+		)
+		SELECT page_id FROM matches GROUP BY page_id HAVING count(*) = ? ORDER BY page_id
+	`, string(requested), len(filters))
 	if err != nil {
 		return nil, err
 	}
 	defer shared.LogClose(rows.Close, logCloseRowsFailed)
 
-	var pageIDs []string
+	pageIDs := []string{}
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {

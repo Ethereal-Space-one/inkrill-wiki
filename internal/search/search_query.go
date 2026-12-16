@@ -6,8 +6,7 @@ import (
 	"unicode/utf8"
 )
 
-// minSubstringTermRunes is the shortest literal word that also counts as a
-// substring term: a trigram index cannot match anything shorter.
+// A trigram needs three code points after trigramText encoding.
 const minSubstringTermRunes = 3
 
 // searchQuery is raw user search input parsed into an FTS5 MATCH argument
@@ -21,8 +20,7 @@ type searchQuery struct {
 	// no trusted operator, keyword, quoted phrase, column filter or NEAR
 	// call. An empty query is not literalOnly.
 	literalOnly bool
-	// substringTerms are the literal words of at least
-	// minSubstringTermRunes runes, in query order.
+	// substringTerms hold the original words, so highlighting uses source text.
 	substringTerms []string
 	// shortTerms are the literal words shorter than that, in query order.
 	shortTerms []string
@@ -133,7 +131,7 @@ func parseSearchQuery(q string) searchQuery {
 		}
 		parsed.literalWords = append(parsed.literalWords, r.words...)
 		for _, w := range r.words {
-			if utf8.RuneCountInString(w) >= minSubstringTermRunes {
+			if utf8.RuneCountInString(trigramText(w)) >= minSubstringTermRunes {
 				parsed.substringTerms = append(parsed.substringTerms, w)
 			} else {
 				parsed.shortTerms = append(parsed.shortTerms, w)

@@ -189,14 +189,14 @@ func (w *Wiki) initShareLinks(options *WikiOptions) error {
 
 // bootstrapTagsAndProperties clears and rebuilds tag and property indexes in a single
 // parallel GetPages pass — avoids two sequential ReadPageRaw loops at startup.
-func (w *Wiki) bootstrapTagsAndProperties() {
+func (w *Wiki) bootstrapTagsAndProperties() pagesave.FilterIndexFailures {
 	if err := w.tags.ClearIndex(); err != nil {
 		w.log.Warn("failed to clear tags index before bootstrap", "error", err)
-		return
+		return pagesave.FilterIndexFailures{Aborted: true}
 	}
 	if err := w.props.ClearIndex(); err != nil {
 		w.log.Warn("failed to clear properties index before bootstrap", "error", err)
-		return
+		return pagesave.FilterIndexFailures{Aborted: true}
 	}
 	var ids []string
 	if err := w.tree.WalkNodes(func(id string) error {
@@ -204,30 +204,40 @@ func (w *Wiki) bootstrapTagsAndProperties() {
 		return nil
 	}); err != nil {
 		w.log.Warn("failed to walk pages for tags/properties bootstrap", "error", err)
-		return
+		return pagesave.FilterIndexFailures{Aborted: true}
 	}
+	failures := pagesave.FilterIndexFailures{Pages: make(map[string]bool)}
 	pages, errs := w.tree.GetPages(ids)
 	for i, page := range pages {
 		if errs[i] != nil {
+			failures.Pages[ids[i]] = true
 			w.log.Warn("skipping page during bootstrap", "pageID", ids[i], "error", errs[i])
 			continue
 		}
 		if err := w.tags.IndexPageContent(page.ID, page.RawContent); err != nil {
+			failures.Pages[page.ID] = true
 			w.log.Warn("failed to index tags", "pageID", page.ID, "error", err)
 		}
 		if err := w.props.IndexPageContent(page.ID, page.RawContent); err != nil {
+			failures.Pages[page.ID] = true
 			w.log.Warn("failed to index properties", "pageID", page.ID, "error", err)
 		}
 	}
+	return failures
 }
 
-func (w *Wiki) initSearch() error {
+func (w *Wiki) initSearch(filters pagesave.FilterIndexFailures) error {
 	var err error
 	w.searchIndex, err = search.NewSQLiteIndex(w.storageDir)
 	if err != nil {
 		return fmt.Errorf("failed to init search index: %w", err)
 	}
 	w.status = search.NewIndexingStatus()
+	// Acquire before launching so a fast resync cannot overtake the initial
+	// scan and then have its counters overwritten by an older bootstrap.
+	lock := w.ContentLock()
+	lock.Lock()
+	w.status.Start()
 	searchEffect := pagesave.NewSearchIndexSideEffect(w.searchIndex, w.tree, w.log, w.metrics)
 	w.log.Info("search indexing started")
 	w.reloadWG.Add(1)
@@ -235,17 +245,12 @@ func (w *Wiki) initSearch() error {
 		defer w.reloadWG.Done()
 		// GetPages returns live tree nodes. Serialize the full rebuild with
 		// page writes so the bootstrap cannot race or overwrite a newer edit.
-		lock := w.ContentLock()
-		lock.Lock()
 		defer lock.Unlock()
-		w.status.Start()
-		defer w.status.Finish()
-		if err := searchEffect.IndexAllPagesContext(w.shutdownCtx); err != nil {
+		defer w.status.AbortIfActive()
+		if err := searchEffect.Rebuild(w.shutdownCtx, w.status, filters); err != nil {
 			w.log.Warn("search bootstrap failed", "error", err)
-			w.status.Fail()
 		} else {
 			w.log.Info("search indexing completed")
-			w.status.Success()
 		}
 	}()
 	return nil

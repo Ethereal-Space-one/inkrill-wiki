@@ -159,7 +159,7 @@ func (s *SQLiteIndex) withDBRead(fn func(db *sql.DB) error) error {
 // whenever the columns of a search table change, or the text written into
 // them does, so an existing search.db is rebuilt instead of read in a shape
 // or normalisation this binary doesn't expect (ADR-0022).
-const searchSchemaVersion = 3
+const searchSchemaVersion = 4
 
 // searchSchema creates every table of search.db. ensureSchema compares the
 // schema SQLite stores for it against the one in the file, so it is the
@@ -567,7 +567,7 @@ func (s *SQLiteIndex) IndexPages(inputs []IndexPageInput) ([]IndexFailure, error
 			// pages holds headings and content HTML-escaped for snippet();
 			// the substring index gets the text itself, so a query never
 			// matches inside an entity ("amp" in "&amp;").
-			if _, err := trigramStmt.Exec(rowid, p.title, html.UnescapeString(p.headings), html.UnescapeString(p.sanitizedBody)); err != nil {
+			if _, err := trigramStmt.Exec(rowid, trigramText(p.title), trigramText(html.UnescapeString(p.headings)), trigramText(html.UnescapeString(p.sanitizedBody))); err != nil {
 				return err
 			}
 		}

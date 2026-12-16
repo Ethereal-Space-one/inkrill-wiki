@@ -43,7 +43,7 @@ func setupSearchUseCaseForTags(t *testing.T) (*SearchUseCase, *coretags.TagsServ
 	t.Cleanup(func() { test_utils.WrapCloseWithErrorCheck(tagsStore.Close, t) })
 
 	tagsSvc := coretags.NewTagsService(tagsStore)
-	return NewSearchUseCase(index, tagsSvc, treeSvc, slog.Default()), tagsSvc, treeSvc
+	return NewSearchUseCase(index, tagsSvc, treeSvc, nil, slog.Default()), tagsSvc, treeSvc
 }
 
 func TestSearchUseCase_Execute_TagOnlySearchEscapesTitle(t *testing.T) {
@@ -105,7 +105,7 @@ func TestSearchUseCase_Execute_RejectsOverLongQueries(t *testing.T) {
 		{name: "boolean keywords don't count", query: "a OR b OR c OR d OR e OR f OR g OR h OR i OR j OR k OR l", wantCode: ErrCodeSearchUnavailable},
 		{name: "over-long query with tags is still rejected", query: strings.Repeat("pi ", 13), tags: []string{"docs"}, wantCode: ErrCodeSearchQueryTooLong},
 	}
-	uc := NewSearchUseCase(nil, nil, nil, slog.Default())
+	uc := NewSearchUseCase(nil, nil, nil, nil, slog.Default())
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := uc.Execute(context.Background(), SearchInput{Query: tc.query, Tags: tc.tags, Limit: 10})
@@ -198,7 +198,7 @@ func TestSearchUseCase_Execute_ContextEnds(t *testing.T) {
 				t.Fatalf("IndexPage: %v", err)
 			}
 			logs := captureLogs(t)
-			uc = NewSearchUseCase(uc.index, uc.tags, uc.tree, slog.Default())
+			uc = NewSearchUseCase(uc.index, uc.tags, uc.tree, uc.props, slog.Default())
 
 			out, err := uc.Execute(tc.ctx(t), SearchInput{Query: query, Limit: 10})
 
@@ -350,7 +350,7 @@ func TestSearchUseCase_Execute_EndedContextLeavesNoGoroutine(t *testing.T) {
 		t.Fatalf("IndexPage: %v", err)
 	}
 	logs := captureLogs(t)
-	uc = NewSearchUseCase(uc.index, uc.tags, uc.tree, slog.Default())
+	uc = NewSearchUseCase(uc.index, uc.tags, uc.tree, uc.props, slog.Default())
 
 	// Warm the pool so its goroutines are counted in the baseline.
 	if _, err := uc.Execute(t.Context(), SearchInput{Query: "secret", Limit: 10}); err != nil {

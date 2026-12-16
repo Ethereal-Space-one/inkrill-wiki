@@ -146,6 +146,82 @@
                 }
             }
         },
+        "/pages/copy/{id}": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For a draft, supply the reviewed source version, the local body, and optional tags and typed property changes. Only the new page is written. Omitting draft keeps the ordinary copy behavior.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Copy a page or save a draft as a new page",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Source page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Destination and optional local edits",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.CopyPageRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request or field validation errors",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Source changed since review",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/pages/{id}": {
             "get": {
                 "description": "Returns legacy string properties. Editors and administrators also receive structured YAML property descriptors.",
@@ -1328,7 +1404,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists the frontmatter property keys with the number of pages carrying each, ordered by count (descending), then by key. Nested properties use dot-joined keys such as `a.b`.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
+                "description": "Lists the frontmatter property keys with the number of pages carrying each, ordered by count (descending), then by key. Nested properties use dot-joined keys such as `a.b`. Escape literal dots and backslashes within each segment as `a\\.b` and `\\\\`.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -1401,7 +1477,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists the pages whose property `key` has exactly the value `value`. Key and value are matched as given (not trimmed or lowercased); each must contain a non-space character.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
+                "description": "Lists the pages whose property `key` has exactly the scalar value `value` or contains it as a list item. Use the escaped key returned by GET /properties. List values are JSON strings containing an array of typed scalar entries. Key and value are matched as given (not trimmed or lowercased); each must contain a non-space character.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -1475,7 +1551,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Full-text search over page titles and content, or a tag-only listing when `tags` is given without `q`. With both, the text hits are filtered to pages carrying every given tag. Each hit carries a rank and an excerpt; the result also lists the tags of the matching pages as facets. A `limit` below 1 means 20 and a `limit` above 100 means 100; a negative `offset` means 0 and an `offset` above 10000 means 10000, for text and tag-only searches alike. The result echoes the values that were applied; a tag-only search also lowers an `offset` beyond the hit count to that count.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
+                "description": "Search titles and content, optionally restricted to a section and its descendants, all given tags and exact frontmatter values. Adjacent Han pairs also match within words in literal searches. Without text, list pages matching every filter. Each hit carries a rank and an excerpt; the result also lists the tags of the matching pages as facets. A `limit` below 1 means 20 and a `limit` above 100 means 100; a negative `offset` means 0 and an `offset` above 10000 means 10000, for text and filter-only searches alike. The result echoes the values that were applied; a filter-only search also lowers an `offset` beyond the hit count to that count.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -1486,7 +1562,7 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Search text; required unless `tags` is given. At most 256 characters (after trimming surrounding whitespace) and 12 search terms; AND, OR and NOT don't count as terms",
+                        "description": "Search text; required unless a filter is given. At most 256 characters (after trimming surrounding whitespace) and 12 search terms; AND, OR and NOT don't count as terms",
                         "name": "q",
                         "in": "query"
                     },
@@ -1498,6 +1574,30 @@
                         "collectionFormat": "multi",
                         "description": "Tags a page must all carry; repeat the parameter or separate tags with commas",
                         "name": "tags",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Section ID, including the section itself and descendants",
+                        "name": "section",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact owner property or list member",
+                        "name": "owner",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact status property",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact review_date property (YYYY-MM-DD)",
+                        "name": "review_date",
                         "in": "query"
                     },
                     {
@@ -1523,7 +1623,7 @@
                         }
                     },
                     "400": {
-                        "description": "Neither `q` nor a tag given, a `q` of only whitespace counts as not given (code search_missing_query), `q` longer than 256 characters or 12 terms (code search_query_too_long), or `offset` or `limit` is not an integer (codes search_invalid_offset, search_invalid_limit)",
+                        "description": "Neither `q` nor a filter given, a `q` of only whitespace counts as not given (code search_missing_query), `q` longer than 256 characters or 12 terms (code search_query_too_long), or `offset` or `limit` is not an integer (codes search_invalid_offset, search_invalid_limit)",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -1562,7 +1662,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reports whether the search index is being (re)built, how many pages were indexed and how many failed in the current or last run, and when the last run finished. `finished_at` is `0001-01-01T00:00:00Z` until the first run has finished.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
+                "description": "Reports the current or last rebuild. During a run, `active` is true and `finished_at` is `0001-01-01T00:00:00Z`. `indexed` and `failed` count documents, with each failed document counted once across indexes. A nonzero `failed` count means results may be incomplete. `aborted` is present and true if rebuilding stopped early, even when `failed` is zero.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -2463,6 +2563,9 @@
                 "indexed"
             ],
             "properties": {
+                "aborted": {
+                    "type": "boolean"
+                },
                 "active": {
                     "type": "boolean"
                 },
@@ -2746,7 +2849,7 @@
             ],
             "properties": {
                 "type": {
-                    "description": "currently always \"text\"",
+                    "description": "text, number, boolean, date or list (value holds a JSON array of scalar entries)",
                     "type": "string"
                 },
                 "value": {
@@ -2985,6 +3088,55 @@
                 },
                 "status": {
                     "description": "Status is \"ok\" when every check passes, otherwise \"degraded\".",
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CopyDraftRequest": {
+            "type": "object",
+            "required": [
+                "content",
+                "version"
+            ],
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "frontmatterChanges": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.FrontmatterChange"
+                    }
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CopyPageRequest": {
+            "type": "object",
+            "required": [
+                "slug",
+                "targetParentId",
+                "title"
+            ],
+            "properties": {
+                "draft": {
+                    "$ref": "#/definitions/pages.CopyDraftRequest"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "targetParentId": {
+                    "type": "string"
+                },
+                "title": {
                     "type": "string"
                 }
             }

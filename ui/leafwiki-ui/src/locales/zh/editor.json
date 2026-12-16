@@ -92,6 +92,24 @@
     "autoSave": "自动保存",
     "autoSavePaused": "已暂停"
   },
+  "draft": {
+    "found": "此设备有未保存的草稿 · {{time}}",
+    "changed": "服务器上的文档已更新。",
+    "restore": "恢复草稿",
+    "discard": "丢弃草稿",
+    "paused": "已恢复草稿，自动保存已暂停。请核对后手动保存。",
+    "unavailable": "本地草稿存储不可用。离开前请先保存。",
+    "compare": "对比修改",
+    "explain": "请核对双方的修改。另存副本会把你的修改保存到新页面，保留原文档。",
+    "server": "服务器版本",
+    "local": "我的草稿",
+    "edit": "继续编辑",
+    "overwrite": "覆盖原文档",
+    "copy": "另存副本",
+    "copied": "草稿已另存为副本",
+    "copyTitle": "{{title}}（草稿）",
+    "retry": "重试"
+  },
   "pageEditor": {
     "savedToast": "页面保存成功",
     "saveErrorFallback": "保存页面出错",
@@ -189,6 +207,9 @@
     "contentHint": "输入 / 查看可用格式",
     "toolbarLabel": "正文格式工具栏",
     "blockFormats": "段落格式",
+    "selectionFormats": "选区格式",
+    "mixedFormats": "多种格式",
+    "unlink": "移除链接",
     "textColor": {
       "label": "字体颜色",
       "hint": "为选中的文字或接下来输入的文字设置颜色。",

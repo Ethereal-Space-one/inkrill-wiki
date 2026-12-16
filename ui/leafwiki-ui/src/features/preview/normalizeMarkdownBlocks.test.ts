@@ -166,6 +166,14 @@ describe('normalizeMarkdownBlocks', () => {
       expect(normalizeMarkdownBlocks(input)).toBe(input)
     })
 
+    it.each([
+      ':::collapsible Outer\n:::warning\nUnclosed\n:::',
+      ':::collapsible Outer\n:::collapsed Inner\nNested\n:::\n:::',
+      ':::collapsed Outer\n:::warning\n:::info\nToo deep\n:::\n:::\n:::',
+    ])('preserves malformed or unsupported nesting in %s', (input) => {
+      expect(normalizeMarkdownBlocks(input)).toBe(input)
+    })
+
     it('leaves an unclosed block at end of file untouched, without duplicating its last line', () => {
       const input = ':::info\nUnclosed content'
 

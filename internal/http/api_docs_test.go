@@ -528,6 +528,7 @@ func TestAPIDocs_Properties_DescribeReadOperations(t *testing.T) {
 func TestAPIDocs_Search_DescribeReadOperations(t *testing.T) {
 	search := apiReadGroupGET("/search", "search")
 	search.query = map[string]queryParam{
+		"section": {"string", false}, "owner": {"string", false}, "status": {"string", false}, "review_date": {"string", false},
 		"q": {"string", false}, "tags": {"array", false}, "offset": {"integer", false}, "limit": {"integer", false},
 	}
 	search.okRef = "SearchResult"
@@ -541,7 +542,7 @@ func TestAPIDocs_Search_DescribeReadOperations(t *testing.T) {
 	// authentication middleware.
 	status := apiReadGroupGET("/search/status", "search")
 	status.okRef = "IndexingStatus"
-	status.okProps = map[string]string{"active": "boolean", "indexed": "integer", "failed": "integer", "finished_at": "string"}
+	status.okProps = map[string]string{"active": "boolean", "aborted": "boolean", "indexed": "integer", "failed": "integer", "finished_at": "string"}
 	status.descriptionMentions = append(status.descriptionMentions, "finished_at")
 	delete(status.refs, "400")
 	status.absent = append(status.absent, "400")
@@ -888,6 +889,8 @@ var documentedModels = map[string]reflect.Type{
 	"dto.TaggedPage":                       reflect.TypeFor[dto.TaggedPage](),
 	"dto.UserLabel":                        reflect.TypeFor[dto.UserLabel](),
 	"health.HealthResponse":                reflect.TypeFor[health.HealthResponse](),
+	"pages.CopyPageRequest":                reflect.TypeFor[pages.CopyPageRequest](),
+	"pages.CopyDraftRequest":               reflect.TypeFor[pages.CopyDraftRequest](),
 	"pages.DeletePageResponse":             reflect.TypeFor[pages.DeletePageResponse](),
 	"pages.DeletePreviewResponse":          reflect.TypeFor[pages.DeletePreviewResponse](),
 	"pages.PageErrorDetail":                reflect.TypeFor[pages.PageErrorDetail](),

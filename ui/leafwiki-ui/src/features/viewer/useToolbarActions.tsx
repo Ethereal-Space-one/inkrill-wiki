@@ -36,7 +36,7 @@ export interface ToolbarActionsOptions {
 }
 
 export function useToolbarActions({
-  pageKind = NODE_KIND_PAGE,
+  pageKind,
   printPage,
   editPage,
   showHistory,
@@ -62,7 +62,7 @@ export function useToolbarActions({
     /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 
   useEffect(() => {
-    if (readOnlyMode || appMode !== 'view') {
+    if (!pageKind || readOnlyMode || appMode !== 'view') {
       setButtons([])
       return
     }
@@ -182,6 +182,7 @@ export function useToolbarActions({
     }
   }, [
     appMode,
+    pageKind,
     readOnlyMode,
     enableRevision,
     setButtons,
