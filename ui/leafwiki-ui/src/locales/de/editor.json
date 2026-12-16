@@ -95,6 +95,8 @@
   "pageEditor": {
     "savedToast": "Seite erfolgreich gespeichert",
     "saveErrorFallback": "Fehler beim Speichern der Seite",
+    "confirmOverwriteVersion": "Die Seite wurde geändert. Version {{version}} von „{{title}}“ mit Ihrem aktuellen Entwurf überschreiben?",
+    "overwriteUnavailable": "Die aktuelle Version konnte nicht geprüft werden. Ihr Entwurf bleibt erhalten. Speichern Sie erneut.",
     "saveAnyway": "Trotzdem speichern",
     "conflictAgainMessage": "Die Seite wurde während des Speicherns erneut geändert. Bitte laden Sie die Seite neu und wenden Sie Ihre Änderungen erneut an.",
     "errorPrefix": "Fehler: {{error}}",

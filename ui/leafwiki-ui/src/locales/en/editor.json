@@ -95,6 +95,8 @@
   "pageEditor": {
     "savedToast": "Page saved successfully",
     "saveErrorFallback": "Error saving page",
+    "confirmOverwriteVersion": "The server has changed. Overwrite version {{version}} of “{{title}}” with your current draft?",
+    "overwriteUnavailable": "Could not verify the current version. Your draft is unchanged. Save again to retry.",
     "saveAnyway": "Save anyway",
     "conflictAgainMessage": "The page was modified again while saving. Please reload the page and re-apply your changes.",
     "errorPrefix": "Error: {{error}}",

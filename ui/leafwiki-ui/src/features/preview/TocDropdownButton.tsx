@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { ChevronDown, History } from 'lucide-react'
-import { Fragment } from 'react'
+import { Fragment, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   panelTitleKey,
@@ -21,6 +21,7 @@ import {
 type Props = {
   sections: PagePanelSection[]
   onOpenHistory?: () => void
+  historyTriggerRef?: React.Ref<HTMLButtonElement>
   historyOpen?: boolean
 }
 
@@ -44,8 +45,10 @@ export function TocDropdownButton({
   sections,
   onOpenHistory,
   historyOpen,
+  historyTriggerRef,
 }: Props) {
   const { t } = useTranslation(['viewer', 'history'])
+  const openingHistory = useRef(false)
   const visibleSections = visiblePanelSections(sections)
   const historyLabel = t('history:list.title')
 
@@ -54,10 +57,11 @@ export function TocDropdownButton({
       <Button
         variant="outline"
         size="sm"
+        ref={historyTriggerRef}
         onClick={onOpenHistory}
         aria-haspopup="dialog"
         aria-expanded={historyOpen}
-        data-testid="toc-dropdown-version-history"
+        data-testid="toc-version-history"
       >
         <History size={14} aria-hidden="true" />
         {historyLabel}
@@ -68,13 +72,18 @@ export function TocDropdownButton({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button ref={historyTriggerRef} variant="outline" size="sm">
           {t(panelTitleKey(sections))}
           <ChevronDown size={12} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
+        onCloseAutoFocus={(event) => {
+          // Radix would otherwise steal focus back from the new drawer.
+          if (openingHistory.current) event.preventDefault()
+          openingHistory.current = false
+        }}
         className="max-h-[70vh] max-w-96 min-w-48 overflow-y-auto"
       >
         {visibleSections.map((section, index) => (
@@ -95,7 +104,10 @@ export function TocDropdownButton({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onSelect={onOpenHistory}
+              onSelect={() => {
+                openingHistory.current = true
+                onOpenHistory()
+              }}
               data-testid="toc-dropdown-version-history"
               aria-haspopup="dialog"
               aria-expanded={historyOpen}

@@ -22,6 +22,7 @@ export default function Sidebar() {
   const { i18n } = useTranslation()
   const appMode = useAppMode()
   const sidebarMode = useSidebarStore((state) => state.sidebarMode)
+  const sidebarVisible = useSidebarStore((state) => state.sidebarVisible)
   const setSidebarMode = useSidebarStore((state) => state.setSidebarMode)
   const setSidebarVisible = useSidebarStore((state) => state.setSidebarVisible)
   const requestSearchFocus = useSidebarStore(
@@ -156,7 +157,9 @@ export default function Sidebar() {
           {items.map((item) => (
             <ScrollableContainer key={item.id} hidden={sidebarMode !== item.id}>
               <Suspense fallback={null}>
-                {item.render({ active: sidebarMode === item.id })}
+                {item.render({
+                  active: sidebarVisible && sidebarMode === item.id,
+                })}
               </Suspense>
             </ScrollableContainer>
           ))}

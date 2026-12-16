@@ -95,6 +95,8 @@
   "pageEditor": {
     "savedToast": "页面保存成功",
     "saveErrorFallback": "保存页面出错",
+    "confirmOverwriteVersion": "服务器内容有更新。用当前草稿覆盖《{{title}}》的版本 {{version}} 吗？",
+    "overwriteUnavailable": "暂时无法核实当前版本，草稿已保留。请重新保存。",
     "saveAnyway": "仍要保存",
     "conflictAgainMessage": "保存时页面又被修改了。请刷新页面并重新应用你的修改。",
     "errorPrefix": "错误：{{error}}",

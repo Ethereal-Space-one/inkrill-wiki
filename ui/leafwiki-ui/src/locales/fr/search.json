@@ -17,6 +17,10 @@
   },
   "results": {
     "loading": "Chargement des résultats…",
+    "unavailable": "Recherche indisponible. Vos filtres sont conservés.",
+    "rebuilding": "Réindexation en cours. Réessayez dans un instant.",
+    "incomplete": "L’index de recherche est peut-être incomplet. Réessayez plus tard.",
+    "retry": "Réessayer",
     "noResults": "Aucun résultat.",
     "resultSummary_one": "<bold>{{count}}</bold> résultat trouvé pour",
     "resultSummary_other": "<bold>{{count}}</bold> résultats trouvés pour",

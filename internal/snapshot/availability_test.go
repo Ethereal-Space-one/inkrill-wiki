@@ -85,11 +85,12 @@ func TestArchivePresence(t *testing.T) {
 				t.Fatal(present, err)
 			}
 			_, err = m.SnapshotZipPath(id)
-			if tt.want == "missing" {
+			switch {
+			case tt.want == "missing":
 				assertLocalizedErrorCode(t, err, "snapshot_not_found")
-			} else if tt.want != "" {
+			case tt.want != "":
 				assertLocalizedErrorCode(t, err, "snapshot_unavailable")
-			} else if err != nil {
+			case err != nil:
 				t.Fatal(err)
 			}
 		})

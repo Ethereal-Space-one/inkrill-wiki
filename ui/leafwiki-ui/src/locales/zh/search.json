@@ -17,6 +17,10 @@
   },
   "results": {
     "loading": "正在加载结果…",
+    "unavailable": "搜索暂不可用，已保留筛选条件。",
+    "rebuilding": "搜索索引正在重建，请稍后重试。",
+    "incomplete": "搜索索引可能不完整，请稍后重试。",
+    "retry": "重试",
     "noResults": "未找到结果。",
     "resultSummary_one": "为 <bold>{{count}}</bold> 个结果",
     "resultSummary_other": "为 <bold>{{count}}</bold> 个结果",
