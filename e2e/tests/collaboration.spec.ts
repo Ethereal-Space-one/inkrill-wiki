@@ -3,6 +3,7 @@ import { browserFetch, expectOk } from '../helpers/api';
 import { adminPassword, adminUser } from '../helpers/apiContext';
 import { toAppPath } from '../pages/appPath';
 import LoginPage from '../pages/LoginPage';
+import SnapshotSettingsPage from '../pages/SnapshotSettingsPage';
 import ViewPage from '../pages/ViewPage';
 
 const enabled = process.env.E2E_COLLABORATION === '1';
@@ -19,7 +20,7 @@ type Snapshot = {
   canEdit: boolean;
 };
 type Revision = { id: string; authorId: string; assetManifestHash: string };
-async function setup(p: Page) {
+async function setup(p: Page, content = initial) {
   await new LoginPage(p).loginViaApi(adminUser, adminPassword);
   await new ViewPage(p).expectUserLoggedIn();
   const slug = 'live-' + Date.now();
@@ -38,14 +39,14 @@ async function setup(p: Page) {
       title: slug,
       slug,
       version: page.version,
-      content: initial,
+      content,
       tags: ['release'],
       properties: {},
     }),
     'initialize',
   );
   await p.goto(toAppPath('/' + slug));
-  await expect(p.locator('.page-viewer__content')).toContainText('Stock 48');
+  await expect(p.locator('.page-viewer__content')).toBeVisible();
   return { slug, api, url: api + '/collaboration' };
 }
 
@@ -341,5 +342,278 @@ test.describe('real-time documents', () => {
     expect(expectOk(await request<Snapshot>(page, url), 'current').page.content.trim()).toBe(
       initial + ' external',
     );
+  });
+
+  test('a disconnection while typing resumes once without duplicating the revision', async ({
+    page,
+  }) => {
+    const { api, url } = await setup(page);
+    await join(page);
+    const revisions = async () =>
+      expectOk(await request<{ revisions: Revision[] }>(page, api + '/revisions'), 'history')
+        .revisions.length;
+    const count = await revisions();
+    const context = page.context();
+    try {
+      await context.setOffline(true);
+      await expect(status(page)).toHaveAttribute('data-status', 'offline');
+      await append(page, ' — 断网编辑');
+      await expect(body(page)).toContainText('断网编辑');
+    } finally {
+      await context.setOffline(false);
+    }
+    await expect(status(page)).toHaveAttribute('data-status', 'saved', { timeout: 12000 });
+    expect(expectOk(await request<Snapshot>(page, url), 'current').page.content.trim()).toBe(
+      initial + ' — 断网编辑',
+    );
+    expect(await revisions()).toBe(count + 1);
+    await page.reload();
+    await join(page);
+    await expect(page.getByTestId('live-resume')).toHaveCount(0);
+  });
+
+  test('long offline edits renew once or wait for the same account to recover the draft', async ({
+    page,
+    browser,
+  }) => {
+    const { slug, url } = await setup(page);
+    const { p, id, data } = await account(browser, page, slug, 'editor');
+    const context = p.context();
+    const writes: number[] = [];
+    const renewals: number[] = [];
+    p.on('response', (response) => {
+      if (response.url().endsWith('/api/auth/refresh-token')) renewals.push(response.status());
+      if (response.url().endsWith(url) && response.request().method() === 'PUT')
+        writes.push(response.status());
+    });
+    try {
+      await Promise.all([join(page), join(p)]);
+      await p.clock.install();
+      await context.setOffline(true);
+      await expect(status(p)).toHaveAttribute('data-status', 'offline');
+      await append(p, ' first');
+      // Model a suspended device. The server clock stays real, so expire the
+      // browser access cookie explicitly and restore local time before resuming.
+      await p.clock.fastForward(12 * 60 * 60 * 1000);
+      await context.clearCookies({ name: /^(?:__Host-)?leafwiki_at$/ });
+      await p.clock.setSystemTime(new Date());
+      await context.setOffline(false);
+      await expect(status(p)).toHaveAttribute('data-status', 'saved', { timeout: 12000 });
+      await expect(body(page)).toContainText('Final review first');
+      expect(renewals).toEqual([200]);
+      expect(writes).toEqual([200]);
+
+      await context.setOffline(true);
+      await expect(status(p)).toHaveAttribute('data-status', 'offline');
+      await append(p, ' second');
+      await expect(body(p)).toContainText('Final review first second');
+      await context.clearCookies({ name: /^(?:__Host-)?leafwiki_(?:at|rt)$/ });
+      await context.setOffline(false);
+      await expect(body(p)).toHaveCount(0, { timeout: 12000 });
+      expect(writes).toEqual([200]);
+      await expect(body(page)).not.toContainText('second');
+      await new LoginPage(p).loginViaApi(data.username, password);
+      await new ViewPage(p).expectUserLoggedIn();
+      await p.goto(toAppPath('/' + slug));
+      await join(p);
+      await p.getByTestId('live-resume').click();
+      await expect(body(page)).toContainText('Final review first second');
+      await expect(status(p)).toHaveAttribute('data-status', 'saved');
+      expect(writes).toEqual([200, 200]);
+    } finally {
+      await context.setOffline(false);
+      await p.close();
+      await request(page, '/api/users/' + id, 'DELETE');
+    }
+  });
+
+  test('after reconnect, reviewed decisions expire if the server changes again', async ({
+    page,
+    browser,
+  }) => {
+    const { slug, url } = await setup(page);
+    const editor = await account(browser, page, slug, 'editor');
+    try {
+      await Promise.all([join(page), join(editor.p)]);
+      await editor.p.context().setOffline(true);
+      await expect(status(editor.p)).toHaveAttribute('data-status', 'offline');
+      await append(editor.p, ' local');
+      await append(page, ' online');
+      await expect(status(page)).toHaveAttribute('data-status', 'saved');
+      await editor.p.context().setOffline(false);
+      await expect(status(editor.p)).toHaveAttribute('data-status', 'conflict');
+      await editor.p.getByTestId('live-local-0').check();
+      await expect(editor.p.getByTestId('live-preview')).toContainText('Final review local');
+      const stock = body(page).locator('p').first();
+      await stock.click();
+      await page.keyboard.press('End');
+      await page.keyboard.insertText(' verified');
+      await expect(editor.p.getByTestId('live-remote')).toContainText('48 verified');
+      await expect(editor.p.getByTestId('live-apply')).toBeDisabled();
+      await expect(editor.p.getByTestId('live-local-0')).not.toBeChecked();
+      await editor.p.getByTestId('live-local-0').check();
+      await expect(editor.p.getByTestId('live-preview')).toContainText('48 verified');
+      await editor.p.getByTestId('live-apply').click();
+      await expect(body(page)).toContainText('Final review local');
+      await expect(status(editor.p)).toHaveAttribute('data-status', 'saved');
+      expect(expectOk(await request<Snapshot>(page, url), 'result').page.content.trim()).toBe(
+        initial.replace('48', '48 verified') + ' local',
+      );
+    } finally {
+      await editor.p.context().setOffline(false);
+      await editor.p.close();
+      await request(page, '/api/users/' + editor.id, 'DELETE');
+    }
+  });
+
+  test('separate cells merge, overlapping edits need a decision and keep the independent row', async ({
+    page,
+    browser,
+  }) => {
+    const table =
+      '| Item | Stock | Date |\n| --- | --- | --- |\n| Tea | 48 | 12/16 |\n| Coffee | 80 | 12/17 |';
+    const { slug, url } = await setup(page, table);
+    const editor = await account(browser, page, slug, 'editor');
+    const reader = await account(browser, page, slug, 'viewer');
+    const read = async () =>
+      expectOk(await request<Snapshot>(page, url), 'current').page.content.trim();
+    async function cell(p: Page, index: number, value: string) {
+      const target = body(p).locator('td').nth(index);
+      await target.click({ timeout: 5000 });
+      await p.keyboard.press('End');
+      const before = await target.innerText();
+      for (let i = 0; i < before.length; i++) await p.keyboard.press('Shift+ArrowLeft');
+      expect(await p.evaluate(() => window.getSelection()?.toString())).toBe(before);
+      await p.keyboard.insertText(value);
+      await expect(target).toHaveText(value);
+    }
+    try {
+      await Promise.all([join(page), join(editor.p), join(reader.p, 'viewer')]);
+      await Promise.all([cell(page, 1, '24'), cell(editor.p, 2, '11/30')]);
+      const baseline = table.replace('48', '24').replace('12/16', '11/30');
+      await expect.poll(read).toBe(baseline);
+      await expect(body(page).locator('td').nth(2)).toHaveText('11/30');
+      await expect(body(editor.p).locator('td').nth(1)).toHaveText('24');
+      await editor.p.context().setOffline(true);
+      await expect(status(editor.p)).toHaveAttribute('data-status', 'offline');
+      await cell(editor.p, 1, '63');
+      await cell(editor.p, 4, '95');
+      await cell(page, 1, '39');
+      await expect.poll(read).toBe(baseline.replace('24', '39'));
+      await editor.p.context().setOffline(false);
+      await expect(editor.p.getByTestId('live-review')).toBeVisible();
+      await expect(editor.p.getByTestId('live-review').locator('legend')).toHaveText(/1.*2.*2/);
+      await editor.p.getByTestId('live-local-0').check();
+      await editor.p.getByTestId('live-apply').click();
+      const resolved = baseline.replace('24', '63').replace('80', '95');
+      await expect.poll(read).toBe(resolved);
+      for (const participant of [page, editor.p, reader.p]) {
+        const cells = body(participant).locator('td');
+        await expect(cells.nth(1)).toHaveAccessibleName('63');
+        await expect(cells.nth(4)).toHaveAccessibleName('95');
+        await expect(status(participant)).toHaveAttribute(
+          'data-status',
+          participant === reader.p ? 'viewer' : 'saved',
+        );
+      }
+      // The admin's earlier edit must not undo the accepted remote values.
+      await body(page).locator('td').nth(1).click();
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect(body(page).locator('td').nth(1)).toHaveAccessibleName('63');
+      await expect(status(page)).toHaveAttribute('data-status', 'saved');
+      expect(await read()).toBe(resolved);
+    } finally {
+      await editor.p.context().setOffline(false);
+      await reader.p.close();
+      await request(page, '/api/users/' + reader.id, 'DELETE');
+      await editor.p.close();
+      await request(page, '/api/users/' + editor.id, 'DELETE');
+    }
+  });
+
+  test('protected legacy Markdown stays literal through two live edits and a refused cross-block deletion', async ({
+    page,
+    browser,
+  }) => {
+    const fixture =
+      '上文\r\n\r\n  ~~~mermaid\r\nflowchart LR\r\nA --> B\r\n~~~\r\n\r\n[附件][Guide]\r\n\r\n[Guide]: </assets/p/文件.pdf> "原件"\r\n\r\n下文\r\n';
+    const { slug, url } = await setup(page, fixture);
+    const read = async () => expectOk(await request<Snapshot>(page, url), 'current').page.content;
+    const baseline = await read();
+    expect(baseline).toContain('flowchart LR\r\nA --> B');
+    const editor = await account(browser, page, slug, 'editor');
+    try {
+      await Promise.all([join(page), join(editor.p)]);
+      const source = body(page).locator('[data-protected-kind="mermaid"]');
+      await expect(source).toContainText('flowchart LR');
+      await expect(source).toHaveAttribute('contenteditable', 'false');
+      await body(page).locator('p').first().click();
+      await page.keyboard.press('End');
+      await page.keyboard.insertText('甲');
+      await expect(body(editor.p)).toContainText('上文甲');
+      await append(editor.p, '乙');
+      const intended = baseline.replace('上文', '上文甲').replace('下文', '下文乙');
+      await expect(body(page)).toContainText('下文乙');
+      await expect.poll(read).toBe(intended);
+      await body(page).locator('p').first().click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      await expect(body(page)).toContainText('上文甲');
+      await expect(source).toContainText('flowchart LR');
+      await expect(status(page)).toHaveAttribute('data-status', 'saved');
+      expect(await read()).toBe(intended);
+    } finally {
+      await editor.p.close();
+      await request(page, '/api/users/' + editor.id, 'DELETE');
+    }
+  });
+
+  test('a full site restore isolates the browser draft even if the exact same page returns', async ({
+    page,
+    browser,
+  }) => {
+    const { slug, url } = await setup(page);
+    const other = await browser.newPage();
+    try {
+      await new LoginPage(other).loginViaApi(adminUser, adminPassword);
+      await new ViewPage(other).expectUserLoggedIn();
+      const backups = new SnapshotSettingsPage(other);
+      await backups.goto();
+      await backups.createBackup();
+      const before = expectOk(await request<Snapshot>(page, url), 'before');
+      await join(page);
+      await page.context().setOffline(true);
+      await expect(status(page)).toHaveAttribute('data-status', 'offline');
+      await append(page, ' previous generation');
+      await backups.restoreLatest();
+      await page.context().setOffline(false);
+      await expect(body(page)).toHaveCount(0, { timeout: 12000 });
+      await new LoginPage(page).loginViaApi(adminUser, adminPassword);
+      await new ViewPage(page).expectUserLoggedIn();
+      await page.goto(toAppPath('/' + slug));
+      await join(page);
+      await expect(page.getByTestId('live-resume')).toHaveCount(0);
+      const restored = expectOk(await request<Snapshot>(page, url), 'restored');
+      expect(restored.page.content).toBe(before.page.content);
+      expect(restored.page.version).not.toBe(before.page.version);
+      expect(
+        (
+          await request(page, url, 'PUT', {
+            userId: before.userId,
+            clientId: crypto.randomUUID(),
+            version: before.page.version,
+            content: 'stale',
+          })
+        ).status,
+      ).toBe(409);
+      await append(page, ' fresh');
+      await expect(status(page)).toHaveAttribute('data-status', 'saved');
+      expect(expectOk(await request<Snapshot>(page, url), 'after').page.content.trim()).toBe(
+        initial + ' fresh',
+      );
+    } finally {
+      await page.context().setOffline(false);
+      await other.close();
+    }
   });
 });

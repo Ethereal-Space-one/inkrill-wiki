@@ -138,9 +138,11 @@ Purged items can no longer be restored from Trash. Existing backups remain uncha
 
 This branch leaves collaboration off by default. For a single instance with local accounts, start with `--enable-collaboration` or set `LEAFWIKI_ENABLE_COLLABORATION=true`. Forward same-origin WebSocket upgrades through the reverse proxy, preserving the host and scheme. Anonymous access, disabled authentication, header-based sign-in and API keys cannot join.
 
-Choose **Collaborate** on a regular page. Editors and administrators can write. Viewers can follow live. Changes save after about 650 ms of inactivity or every three seconds during continuous typing. The server checks the version and writes Markdown before broadcasting the result. History follows the site settings. The writer sees a warning if recording a revision fails. Use the regular editor for protected Markdown.
+Choose **Collaborate** on a regular page. Editors and administrators can write. Viewers can follow live. Changes save after about 650 ms of inactivity or every three seconds during continuous typing. The server checks the version and writes Markdown before broadcasting the result. History follows the site settings. The writer sees a warning if recording a revision fails. Edit around protected Markdown blocks without changing their source. Use the regular editor to change those blocks.
 
-Simple changes in separate paragraphs can merge automatically. Overlapping edits and divergent offline drafts pause saving. Download your draft before adopting the server version. Drafts stay in this browser, scoped by site, account and page. To turn the feature off, have participants confirm saves or download drafts, then remove the flag and restart. Regular editing remains available.
+Independent online edits to separate blocks or table cells can merge automatically. Overlapping changes and divergent offline drafts pause saving. Choose which changes to keep and check the preview before confirming. Review again if the server version changes. If the structure is ambiguous, download your draft and reconcile the changes manually.
+
+Unconfirmed drafts stay in this browser, scoped by site, account, page and site restore generation. Reconnecting checks the latest version first. After a site restore, sign in again. Earlier drafts remain separate. Before upgrading an experimental build, restoring a site or disabling collaboration, ask participants to confirm saves or download drafts. Drafts from early builds without a restore generation will no longer appear. To turn collaboration off, remove the flag and restart. Regular editing remains available.
 
 ## Backup and restore
 
