@@ -321,3 +321,91 @@ test('the dropdown below the panel breakpoint lists the highlights and scrolls t
   await menu.getByTestId('toc-dropdown-highlight-1').click();
   await expect(mark).toBeInViewport();
 });
+
+test('history alone leaves the reading column free and returns keyboard focus', async ({
+  page,
+}) => {
+  const slug = await createPage('reader-plain', 'Plain page', '# Plain page\n\nA short page.');
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await new LoginPage(page).loginViaApi(user, password);
+  await new ViewPage(page).expectUserLoggedIn();
+  await page.goto(toAppPath(`/${slug}`));
+  await expect(page.locator('article>h1')).toHaveText('Plain page');
+  await expect(page.getByTestId('sidebar-toggle-button')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('toc-side-panel')).toHaveCount(0);
+  await expect.poll(() => page.locator('article').evaluate((node) => node.clientWidth)).toBe(680);
+
+  const history = page.getByTestId('toc-dropdown-version-history');
+  const drawer = page.getByTestId('page-history-drawer');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 820 });
+    await history.press('Enter');
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(history).toBeFocused();
+  }
+});
+
+test('a hidden sidebar skips Tab and reopening search restores the query and focus', async ({
+  page,
+}) => {
+  const slug = await createPage('reader-focus', 'Reader', '# Reader\n\nA short page.');
+  await new LoginPage(page).loginViaApi(user, password);
+  await new ViewPage(page).expectUserLoggedIn();
+  await page.goto(toAppPath(`/${slug}`));
+  await expect(page.locator('article>h1')).toHaveText('Reader');
+
+  const toggle = page.getByTestId('sidebar-toggle-button');
+  const sidebar = page.locator('#sidebar-container');
+  await toggle.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(sidebar).toHaveJSProperty('inert', true);
+  // Tab backwards from the first action after the sidebar, across its DOM boundary.
+  await page.locator('.page-viewer__favorite-toggle').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(sidebar.locator(':focus')).toHaveCount(0);
+
+  const input = page.getByTestId('search-input');
+  await toggle.press('ControlOrMeta+Shift+f');
+  await expect(input).toBeFocused();
+  await input.fill('Reader');
+  await toggle.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.press('ControlOrMeta+Shift+f');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('Reader');
+
+  await page.setViewportSize({ width: 390, height: 820 });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toBeFocused();
+});
+
+test('history returns to the visible menu or rail even if the viewport changed', async ({
+  page,
+}) => {
+  const slug = await createPage('reader-sections', 'Reader', 'Text with ==one mark==.');
+  await page.setViewportSize({ width: 390, height: 820 });
+  await new LoginPage(page).loginViaApi(user, password);
+  await new ViewPage(page).expectUserLoggedIn();
+  await page.goto(toAppPath(`/${slug}`));
+  const trigger = page.getByRole('button', { name: 'Highlights', exact: true });
+  const history = page.getByTestId('toc-version-history');
+  const drawer = page.getByTestId('page-history-drawer');
+  for (const width of [390, 1440]) {
+    await trigger.click();
+    await page.getByTestId('toc-dropdown-version-history').click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(drawer.locator('h2').first()).toBeFocused();
+    await page.setViewportSize({ width, height: 820 });
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(width === 390 ? trigger : history).toBeFocused();
+  }
+
+  await history.press('Enter');
+  await expect(drawer).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+});

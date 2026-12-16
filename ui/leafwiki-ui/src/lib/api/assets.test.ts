@@ -5,6 +5,7 @@ vi.mock('./auth', () => ({
   fetchWithAuth: (...args: unknown[]) => mockFetchWithAuth(...args),
 }))
 
+import { restoreRevision } from './revisions'
 import {
   getPageAttachments,
   invalidatePageAttachments,
@@ -35,6 +36,12 @@ describe('listPageAttachments', () => {
     ])
   })
 })
+
+const baseline = {
+  version: 'v1',
+  latestRevisionId: 'r2',
+  assetManifestHash: 'current-hash',
+}
 
 describe('getPageAttachments — caching', () => {
   beforeEach(() => {
@@ -87,5 +94,53 @@ describe('getPageAttachments — caching', () => {
     expect(await getPageAttachments('p1')).toEqual([
       { name: 'notes.pdf', url: '/assets/p1/notes.pdf' },
     ])
+  })
+
+  it('invalidates the list only after a successful restore', async () => {
+    mockFetchWithAuth
+      .mockResolvedValueOnce({ files: ['old.pdf'] })
+      .mockRejectedValueOnce(new Error('conflict'))
+      .mockResolvedValueOnce({ id: 'p1' })
+      .mockResolvedValueOnce({ files: ['restored.pdf'] })
+    const cached = await getPageAttachments('p1')
+    await expect(restoreRevision('p1', 'r1', baseline)).rejects.toThrow(
+      'conflict',
+    )
+    expect(await getPageAttachments('p1')).toBe(cached)
+    await restoreRevision('p1', 'r1', baseline)
+    expect(mockFetchWithAuth).toHaveBeenLastCalledWith(
+      '/api/pages/p1/revisions/r1/restore',
+      { method: 'POST', body: JSON.stringify(baseline) },
+    )
+    expect((await getPageAttachments('p1'))[0].name).toBe('restored.pdf')
+  })
+
+  it('does not let a superseded response replace or evict a fresh request', async () => {
+    let old!: (value: { files: string[] }) => void
+    let fresh!: (value: { files: string[] }) => void
+    mockFetchWithAuth
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            old = resolve
+          }),
+      )
+      .mockResolvedValueOnce({ id: 'p1' })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            fresh = resolve
+          }),
+      )
+    const previous = getPageAttachments('p1')
+    await restoreRevision('p1', 'r1', baseline)
+    const current = getPageAttachments('p1')
+    old({ files: ['old.pdf'] })
+    await previous
+    const shared = getPageAttachments('p1')
+    fresh({ files: ['restored.pdf'] })
+    expect(await shared).toBe(await current)
+    expect((await shared)[0].name).toBe('restored.pdf')
+    expect(mockFetchWithAuth).toHaveBeenCalledTimes(3)
   })
 })

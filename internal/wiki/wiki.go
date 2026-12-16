@@ -188,8 +188,7 @@ func (w *Wiki) boot(options *WikiOptions) error {
 	if err := w.initUserSettingsService(); err != nil {
 		return err
 	}
-	filterFailures := w.bootstrapTagsAndProperties()
-	if err := w.initSearch(filterFailures); err != nil {
+	if err := w.initSearch(); err != nil {
 		return err
 	}
 	if err := w.initBranding(); err != nil {

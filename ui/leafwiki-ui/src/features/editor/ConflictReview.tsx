@@ -9,10 +9,14 @@ import {
 } from '@/components/ui/dialog'
 import { buildLineDiff } from '@/features/history/lineDiff'
 import { asApiLocalizedError, mapApiError } from '@/lib/api/errors'
-import { getPageById, type Page } from '@/lib/api/pages'
+import type { Page } from '@/lib/api/pages'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { usePageEditorStore, type PageEditorState } from './pageEditorStore'
+import {
+  prepareConflictReview,
+  usePageEditorStore,
+  type PageEditorState,
+} from './pageEditorStore'
 import { toEditorPropertyFields } from './typedFrontmatter'
 
 function comparable({
@@ -57,7 +61,8 @@ function Changes({ server }: { server: Page }) {
     >
       <p className="bg-background sticky top-0 flex flex-wrap gap-4 border-b px-3 py-2">
         <span>
-          − {t('draft.server')} ({diff.summary.removedLines})
+          − {t('draft.server')} ({diff.summary.removedLines}){' '}
+          <code>{server.version}</code>
         </span>
         <span>
           + {t('draft.local')} ({diff.summary.addedLines})
@@ -105,7 +110,9 @@ export function ConflictReview({
   onSaved: (page: Page, copy: boolean) => void
 }) {
   const { t } = useTranslation('editor')
-  const [server, setServer] = useState<Page>()
+  const [review, setReview] =
+    useState<Awaited<ReturnType<typeof prepareConflictReview>>>()
+  const server = review?.server
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -113,12 +120,10 @@ export function ConflictReview({
 
   useEffect(() => {
     const controller = new AbortController()
-    getPageById(visit.id, controller.signal)
-      .then((fresh) => {
-        if (controller.signal.aborted) return
-        if (fresh.id !== visit.id)
-          throw new Error(t('pageEditor.conflictAgainMessage'))
-        setServer(fresh)
+    setReview(undefined)
+    prepareConflictReview(visit, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setReview(result)
       })
       .catch((err) => {
         if (!controller.signal.aborted)
@@ -130,22 +135,23 @@ export function ConflictReview({
   }, [attempt, visit, t])
 
   const save = async (copy: boolean) => {
-    const state = usePageEditorStore.getState()
-    if (busy || !server || state.initialPage !== visit) return
+    if (busy || !review) return
     setBusy(true)
     setError('')
     try {
-      const page = copy
-        ? await state.saveCopy(server, t('draft.copyTitle', { title }))
-        : await state.savePage({ reviewed: server })
+      const page = await review.save(
+        copy ? t('draft.copyTitle', { title }) : undefined,
+      )
+      if (!page && !copy) setAttempt((i) => i + 1)
       if (page && usePageEditorStore.getState().initialPage === visit)
         onSaved(page, copy)
     } catch (err) {
       if (asApiLocalizedError(err)?.code === 'page_version_conflict') {
-        setServer(undefined)
+        setReview(undefined)
         setAttempt((i) => i + 1)
         setError(t('draft.changed'))
       } else {
+        if (!copy) setReview(undefined)
         setError(mapApiError(err, t('pageEditor.saveErrorFallback')).message)
       }
     } finally {

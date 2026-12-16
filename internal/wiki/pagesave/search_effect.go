@@ -83,7 +83,7 @@ func buildIndexInput(page *tree.Page) search.IndexPageInput {
 	}
 }
 
-// IndexAllPages clears the search index and rebuilds it from the current tree state.
+// IndexAllPages replaces the search index from one complete tree snapshot.
 // Call this once at startup; runtime updates are handled via Apply.
 func (e *SearchIndexSideEffect) IndexAllPages() error {
 	return e.IndexAllPagesContext(context.Background())
@@ -100,58 +100,93 @@ type FilterIndexFailures struct {
 	Aborted bool
 }
 
-// Rebuild completes a status started before the filesystem scan. The caller
-// defers status.AbortIfActive under the content lock for interrupted runs.
-// A partial rebuild continues past bad pages and returns only counts.
+// SearchSnapshot holds detached text and metadata for one scan. Reading each
+// file once keeps tag and property filters in sync with full-text results
+// even if a file on disk changes between passes.
+type SearchSnapshot struct {
+	Inputs     []search.IndexPageInput
+	Unreadable int
+	Filters    FilterIndexFailures
+}
+
+func ReadSearchSnapshot(ctx context.Context, svc *tree.TreeService, log *slog.Logger) (SearchSnapshot, error) {
+	if err := ctx.Err(); err != nil {
+		return SearchSnapshot{}, err
+	}
+	var ids []string
+	if err := svc.WalkNodes(func(id string) error {
+		ids = append(ids, id)
+		return ctx.Err()
+	}); err != nil {
+		return SearchSnapshot{}, err
+	}
+	pages, errs := svc.GetPages(ids)
+	snapshot := SearchSnapshot{Inputs: make([]search.IndexPageInput, 0, len(pages)), Unreadable: svc.UnreadablePages()}
+	for i, page := range pages {
+		if err := ctx.Err(); err != nil {
+			return SearchSnapshot{}, err
+		}
+		if errs[i] != nil {
+			log.Warn("skipping page during search bootstrap", "pageID", ids[i], "error", errs[i])
+			snapshot.Unreadable++
+			continue
+		}
+		snapshot.Inputs = append(snapshot.Inputs, buildIndexInput(page))
+	}
+	return snapshot, nil
+}
+
+// Rebuild is the standalone path for callers without a shared snapshot.
 func (e *SearchIndexSideEffect) Rebuild(ctx context.Context, status *search.IndexingStatus, filters FilterIndexFailures) error {
 	if e.index == nil {
 		return nil
 	}
+	snapshot, err := ReadSearchSnapshot(ctx, e.tree, e.log)
+	if err != nil {
+		return err
+	}
+	snapshot.Filters = filters
+	return e.Publish(ctx, status, snapshot)
+}
+
+// Publish completes a status started before the filesystem scan. The caller
+// defers status.AbortIfActive under the content lock for interrupted runs.
+// A partial scan counts all readable pages but never replaces a usable
+// index. On first boot without an index, offer the readable subset and the
+// same retryable failure status as on subsequent scans.
+func (e *SearchIndexSideEffect) Publish(ctx context.Context, status *search.IndexingStatus, snapshot SearchSnapshot) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := e.index.Clear(); err != nil {
-		return err
+	if snapshot.Filters.Aborted {
+		return errors.New("search filter rebuild aborted")
 	}
-
-	for range e.tree.UnreadablePages() {
+	for range snapshot.Unreadable {
 		status.Fail()
 	}
-	var ids []string
-	if err := e.tree.WalkNodes(func(id string) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		ids = append(ids, id)
-		return nil
-	}); err != nil {
-		return err
-	}
-
-	pages, errs := e.tree.GetPages(ids)
-	for i, page := range pages {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if errs[i] != nil {
-			e.log.Warn("skipping page during search bootstrap", "pageID", ids[i], "error", errs[i])
-			status.Fail()
-			continue
-		}
-		if err := e.writeToIndex(page); err != nil || filters.Pages[page.ID] {
+	for _, page := range snapshot.Inputs {
+		if snapshot.Filters.Pages[page.PageID] {
 			status.Fail()
 		} else {
 			status.Success()
 		}
 	}
-	if err := ctx.Err(); err != nil {
-		return err
+	result := status.Snapshot()
+	keepPrevious := false
+	if result.Failed > 0 {
+		var err error
+		keepPrevious, err = e.index.HasPages(ctx)
+		if err != nil {
+			return err
+		}
 	}
-	if filters.Aborted {
-		return errors.New("search filter rebuild aborted")
+	if !keepPrevious {
+		if err := e.index.Rebuild(ctx, snapshot.Inputs); err != nil {
+			return err
+		}
 	}
 	status.Finish()
-	if result := status.Snapshot(); result.Failed > 0 {
+	if result.Failed > 0 {
 		return &search.PartialIndexError{Indexed: result.Indexed, Failed: result.Failed}
 	}
 	return nil

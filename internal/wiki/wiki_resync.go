@@ -94,11 +94,11 @@ func (w *Wiki) runReloadPhases(ctx context.Context, job *wikiresync.ResyncJob) e
 	}
 
 	job.SetPhase(wikiresync.PhaseTags)
-	filters := w.bootstrapTagsAndProperties()
+	snapshot := w.bootstrapTagsAndProperties(ctx)
 
 	job.SetPhase(wikiresync.PhaseSearch)
 	searchEffect := pagesave.NewSearchIndexSideEffect(w.searchIndex, w.tree, w.log, w.metrics)
-	if err := searchEffect.Rebuild(ctx, w.status, filters); err != nil {
+	if err := searchEffect.Publish(ctx, w.status, snapshot); err != nil {
 		w.log.Warn("search re-index failed during reload", "error", err)
 		// The admin endpoint must not return filesystem or database errors.
 		var partial *search.PartialIndexError

@@ -28,12 +28,12 @@
   },
   "index": {
     "building": "Indexation en cours ({{indexed}} pages). Les résultats peuvent être incomplets.",
-    "partial": "{{indexed}} pages indexées, {{failed}} échecs. Les résultats peuvent être incomplets.",
+    "partial": "{{indexed}} pages traitées, {{failed}} échecs. L’index précédent, s’il existe, reste utilisé. Les résultats peuvent être obsolètes ou incomplets.",
     "aborted": "Indexation interrompue. Les résultats peuvent être incomplets.",
     "unavailable": "État de l’index indisponible."
   },
   "results": {
-    "error": "Échec de la recherche.",
+    "error": "Recherche indisponible. Vos filtres sont conservés.",
     "retry": "Réessayer",
     "loading": "Chargement des résultats…",
     "noResults": "Aucun résultat.",

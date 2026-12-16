@@ -12,6 +12,7 @@ import Sidebar from '@/features/sidebar/Sidebar'
 import SettingsNav from '@/features/settings/SettingsNav'
 import { Toolbar } from '@/features/toolbar/Toolbar'
 import { withBasePath } from '@/lib/routePath'
+import { SIDEBAR_OPEN_HOTKEYS } from '@/lib/shortcuts/shortcutCatalog'
 import { useAppMode } from '@/lib/useAppMode'
 import { useAutoCloseSidebarOnMobile } from '@/lib/useAutoCloseSidebarOnMobile'
 import { useIsMobile } from '@/lib/useIsMobile'
@@ -63,10 +64,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const { siteName, logoFile, logoVersion } = useBrandingStore()
 
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null)
   const sidebarContainerRef = useRef<HTMLDivElement | null>(null)
   const sidebarPanelRef = useRef<HTMLDivElement | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const liveSidebarWidthRef = useRef(sidebarWidth)
+
+  // A breakpoint or navigation can close the sidebar while focus is inside.
+  // Leave the tree mounted for the slide animation and retained search state.
+  useLayoutEffect(() => {
+    if (
+      !sidebarVisible &&
+      sidebarContainerRef.current?.contains(document.activeElement)
+    ) {
+      sidebarToggleRef.current?.focus({ preventScroll: true })
+    }
+  }, [sidebarVisible])
 
   const handleSidebarResize = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!sidebarVisible || isMobile) return
@@ -239,7 +252,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               className="app-layout__sidebar-toggle-button"
               onClick={() => setSidebarVisible(!sidebarVisible)}
               aria-label={t('layout.toggleSidebar')}
+              ref={sidebarToggleRef}
               aria-controls="sidebar-container"
+              data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
               aria-expanded={sidebarVisible}
               data-testid="sidebar-toggle-button"
             >
@@ -345,7 +360,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             className="app-layout__sidebar-overlay-mobile"
-            onClick={() => setSidebarVisible(false)}
+            onClick={() => {
+              setSidebarVisible(false)
+              sidebarToggleRef.current?.focus({ preventScroll: true })
+            }}
             aria-label={t('layout.closeSidebar')}
           />
         )}

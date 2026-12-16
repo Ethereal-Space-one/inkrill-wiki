@@ -1,5 +1,11 @@
 import { ApiLocalizedError } from '@/lib/api/errors'
-import { copyPage, type Page, suggestSlug, updatePage } from '@/lib/api/pages'
+import {
+  copyPage,
+  getPageById,
+  type Page,
+  suggestSlug,
+  updatePage,
+} from '@/lib/api/pages'
 import { useSessionStore } from '@/stores/session'
 import { useTreeStore } from '@/stores/tree'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -11,6 +17,7 @@ import {
   trackDraft,
 } from './localDraft'
 import {
+  prepareConflictReview,
   fieldsForPage,
   isDirtyState,
   usePageEditorStore,
@@ -19,6 +26,7 @@ import {
 vi.mock('@/lib/api/pages', async (original) => ({
   ...(await original<typeof import('@/lib/api/pages')>()),
   copyPage: vi.fn(),
+  getPageById: vi.fn(),
   suggestSlug: vi.fn(),
   updatePage: vi.fn(),
 }))
@@ -276,4 +284,57 @@ it('does not advance a draft to an unseen third revision after a second conflict
   expect(editor.getState().content).toBe('local')
   await editor.getState().savePage({ silent: true })
   expect(updatePage).toHaveBeenCalledTimes(2)
+})
+
+function startReview(fresh = server, signal = new AbortController().signal) {
+  editor.setState({ review: 'conflict', content: 'local' })
+  vi.mocked(getPageById).mockResolvedValueOnce(fresh)
+  return prepareConflictReview(page, signal)
+}
+
+it('rejects a late comparison after navigating even to the same document', async () => {
+  const pending = startReview()
+  visit({ ...page })
+  await expect(pending).rejects.toThrow()
+})
+
+it.each([
+  { ...server, version: '' },
+  { ...server, id: 'other' },
+])('rejects an incomplete or unrelated comparison', async (fresh) => {
+  await expect(startReview(fresh)).rejects.toThrow()
+  expect(updatePage).not.toHaveBeenCalled()
+})
+
+it('binds the conflict action to the current baseline, session and open dialog', async () => {
+  const controller = new AbortController()
+  const closed = await startReview(server, controller.signal)
+  controller.abort()
+  await expect(closed.save()).rejects.toThrow()
+  const stale = await startReview()
+  editor.setState({ page: { ...page, version: 'changed' } })
+  await expect(stale.save()).rejects.toThrow()
+  const changedUser = await startReview()
+  useSessionStore.getState().setUser({ ...user, id: 'bob' })
+  await expect(changedUser.save()).rejects.toThrow()
+  await expect(changedUser.save('copy')).rejects.toThrow()
+  expect(updatePage).not.toHaveBeenCalled()
+  expect(copyPage).not.toHaveBeenCalled()
+})
+
+it('consumes the compared version once, even when the write fails', async () => {
+  const action = await startReview()
+  editor.getState().setContent('continued typing')
+  vi.mocked(updatePage).mockRejectedValueOnce(new Error('write failed'))
+  await expect(action.save()).rejects.toThrow('write failed')
+  await expect(action.save()).rejects.toThrow()
+  expect(updatePage).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(updatePage).mock.calls[0].slice(0, 5)).toEqual([
+    page.id,
+    server.version,
+    page.title,
+    page.slug,
+    'continued typing',
+  ])
+  expect(editor.getState().page?.version).toBe(page.version)
 })

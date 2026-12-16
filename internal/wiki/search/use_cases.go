@@ -70,15 +70,16 @@ type SearchOutput struct {
 }
 
 type SearchUseCase struct {
-	props *properties.PropertiesService
-	index *coresearch.SQLiteIndex
-	tags  *coretags.TagsService
-	tree  *tree.TreeService
-	log   *slog.Logger
+	props  *properties.PropertiesService
+	index  *coresearch.SQLiteIndex
+	status *coresearch.IndexingStatus
+	tags   *coretags.TagsService
+	tree   *tree.TreeService
+	log    *slog.Logger
 }
 
-func NewSearchUseCase(idx *coresearch.SQLiteIndex, tags *coretags.TagsService, tree *tree.TreeService, props *properties.PropertiesService, log *slog.Logger) *SearchUseCase {
-	return &SearchUseCase{index: idx, props: props, tags: tags, tree: tree, log: log.With("component", "SearchUseCase")}
+func NewSearchUseCase(idx *coresearch.SQLiteIndex, tags *coretags.TagsService, tree *tree.TreeService, props *properties.PropertiesService, status *coresearch.IndexingStatus, log *slog.Logger) *SearchUseCase {
+	return &SearchUseCase{index: idx, status: status, props: props, tags: tags, tree: tree, log: log.With("component", "SearchUseCase")}
 }
 
 // Paging bounds for a search. The text index treats a negative limit as "all

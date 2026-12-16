@@ -28,12 +28,12 @@
   },
   "index": {
     "building": "Indexierung läuft ({{indexed}} Seiten). Ergebnisse können unvollständig sein.",
-    "partial": "{{indexed}} Seiten indexiert, {{failed}} fehlgeschlagen. Ergebnisse können unvollständig sein.",
+    "partial": "{{indexed}} Seiten verarbeitet, {{failed}} fehlgeschlagen. Ein vorhandener Index bleibt aktiv. Ergebnisse können veraltet oder unvollständig sein.",
     "aborted": "Indexierung abgebrochen. Ergebnisse können unvollständig sein.",
     "unavailable": "Indexstatus nicht verfügbar."
   },
   "results": {
-    "error": "Suche fehlgeschlagen.",
+    "error": "Suche nicht verfügbar. Ihre Filter bleiben erhalten.",
     "retry": "Erneut versuchen",
     "loading": "Ergebnisse werden geladen...",
     "noResults": "Keine Ergebnisse gefunden.",
