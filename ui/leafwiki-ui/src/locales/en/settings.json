@@ -12,6 +12,7 @@
       "currentLabel": "Current picture:",
       "uploadButton": "Upload picture",
       "deleteButton": "Remove profile picture",
+      "retryCheck": "Could not check profile picture. Retry",
       "hint": "Allowed formats: {{exts}}. Max size: {{size}}.",
       "uploadSuccess": "Profile picture uploaded",
       "uploadFailed": "Could not upload profile picture",

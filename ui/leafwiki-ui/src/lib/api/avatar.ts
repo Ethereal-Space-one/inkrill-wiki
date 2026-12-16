@@ -28,3 +28,21 @@ export function avatarUrl(userId: string, version?: number): string {
   const path = withBasePath(`/avatars/${userId}`)
   return version !== undefined ? `${path}?v=${version}` : path
 }
+
+// A failed image load can mean a blocked or undecodable preview. Only the
+// avatar endpoint's 404 confirms that there is no picture to remove.
+export async function checkAvatar(src: string, signal: AbortSignal) {
+  try {
+    const response = await fetch(src, {
+      method: 'HEAD',
+      cache: 'no-store',
+      redirect: 'error',
+      signal,
+    })
+    if (response.status === 200) return 'present'
+    if (response.status === 404) return 'missing'
+  } catch {
+    // Connection failures leave the picture's existence unknown.
+  }
+  return 'unknown'
+}

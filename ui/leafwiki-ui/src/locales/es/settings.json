@@ -12,6 +12,7 @@
       "currentLabel": "Foto actual:",
       "uploadButton": "Subir foto",
       "deleteButton": "Quitar foto de perfil",
+      "retryCheck": "No se pudo comprobar la foto de perfil. Reintentar",
       "hint": "Formatos permitidos: {{exts}}. Tamaño máximo: {{size}}.",
       "uploadSuccess": "Foto de perfil subida",
       "uploadFailed": "No se pudo subir la foto de perfil",

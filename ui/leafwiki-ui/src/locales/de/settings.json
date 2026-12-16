@@ -12,6 +12,7 @@
       "currentLabel": "Aktuelles Bild:",
       "uploadButton": "Bild hochladen",
       "deleteButton": "Profilbild entfernen",
+      "retryCheck": "Profilbild konnte nicht geprüft werden. Erneut versuchen",
       "hint": "Erlaubte Formate: {{exts}}. Maximale Größe: {{size}}.",
       "uploadSuccess": "Profilbild hochgeladen",
       "uploadFailed": "Profilbild konnte nicht hochgeladen werden",

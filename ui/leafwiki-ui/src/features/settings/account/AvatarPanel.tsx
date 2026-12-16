@@ -1,16 +1,64 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { avatarUrl } from '@/lib/api/avatar'
+import { avatarUrl, checkAvatar } from '@/lib/api/avatar'
 import { mapApiError } from '@/lib/api/errors'
 import { formatBytes } from '@/lib/config'
 import { useAvatarStore } from '@/stores/avatar'
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
 import { TrashIcon, UploadIcon } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+
+function AvatarPreview({
+  src,
+  username,
+  children,
+}: React.PropsWithChildren<{ src: string; username: string }>) {
+  const { t } = useTranslation('settings')
+  const [attempt, setAttempt] = useState(0)
+  const [preview, setPreview] = useState('idle')
+  const [check, setCheck] = useState<Awaited<ReturnType<typeof checkAvatar>>>()
+
+  useEffect(() => {
+    if (preview !== 'error') return
+    const controller = new AbortController()
+    void checkAvatar(src, controller.signal).then((result) => {
+      if (!controller.signal.aborted) setCheck(result)
+    })
+    return () => controller.abort()
+  }, [src, preview])
+
+  return (
+    <>
+      <Avatar key={attempt} className="h-16 w-16">
+        <AvatarImage
+          src={src}
+          alt={username}
+          onLoadingStatusChange={setPreview}
+        />
+        <AvatarFallback>{username[0].toUpperCase()}</AvatarFallback>
+      </Avatar>
+      {(preview === 'loaded' || check === 'present') && children}
+      {check === 'unknown' && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-auto max-w-full whitespace-normal"
+          onClick={() => {
+            setPreview('idle')
+            setCheck(undefined)
+            setAttempt((current) => current + 1)
+          }}
+        >
+          {t('account.avatar.retryCheck')}
+        </Button>
+      )}
+    </>
+  )
+}
 
 export function AvatarPanel() {
   const { t } = useTranslation('settings')
@@ -23,7 +71,6 @@ export function AvatarPanel() {
   const avatarAllowedExts = useConfigStore((s) => s.avatarAllowedExts)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [hasAvatar, setHasAvatar] = useState(false)
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -48,6 +95,7 @@ export function AvatarPanel() {
   }
 
   if (!user) return null
+  const src = avatarUrl(user.id, avatarVersion)
 
   return (
     <div data-testid="account-avatar-panel">
@@ -55,17 +103,7 @@ export function AvatarPanel() {
         <span className="settings__preview-label">
           {t('account.avatar.currentLabel')}
         </span>
-        <Avatar className="h-16 w-16">
-          <AvatarImage
-            src={avatarUrl(user.id, avatarVersion)}
-            alt={user.username}
-            onLoadingStatusChange={(status) =>
-              setHasAvatar(status === 'loaded')
-            }
-          />
-          <AvatarFallback>{user.username[0].toUpperCase()}</AvatarFallback>
-        </Avatar>
-        {hasAvatar && (
+        <AvatarPreview key={src} src={src} username={user.username}>
           <Button
             variant="destructive"
             size="sm"
@@ -76,7 +114,7 @@ export function AvatarPanel() {
             <TrashIcon aria-hidden />
             {t('account.avatar.deleteButton')}
           </Button>
-        )}
+        </AvatarPreview>
       </div>
 
       <div className="settings__field">

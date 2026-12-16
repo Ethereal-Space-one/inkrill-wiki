@@ -41,10 +41,29 @@ test('a new account starts as a viewer and can remove its own picture by keyboar
       .setInputFiles(path.resolve(__dirname, '../assets/upload-test.png'));
     await expect(remove).toBeVisible();
     expect((await remove.boundingBox())?.height).toBeGreaterThanOrEqual(32);
+
+    // Block only the preview. The real HEAD request should still find the
+    // picture, then report 404 for the next version after keyboard removal.
+    const avatarPath = toAppPath('/avatars/' + id);
+    await viewer.route(
+      (url) => url.pathname === avatarPath,
+      (route) => (route.request().method() === 'GET' ? route.abort() : route.continue()),
+    );
+    const checkAvatar = () =>
+      viewer.waitForResponse(
+        (resp) => resp.request().method() === 'HEAD' && new URL(resp.url()).pathname === avatarPath,
+      );
+    const present = checkAvatar();
+    await viewer.reload();
+    expect((await present).status()).toBe(200);
+    await expect(remove).toBeVisible();
+    await expect(panel.getByRole('img')).toHaveCount(0);
     await panel.getByRole('button', { name: 'Upload picture' }).focus();
     await viewer.keyboard.press('Shift+Tab');
     await expect(remove).toBeFocused();
+    const missing = checkAvatar();
     await viewer.keyboard.press('Enter');
+    expect((await missing).status()).toBe(404);
     await expect(remove).toHaveCount(0);
     await expect(panel.getByRole('img')).toHaveCount(0);
 
