@@ -37,6 +37,19 @@ export function HotKeyHandler() {
         comboString ===
         getShortcutDefinition('page.quickSwitcher.open').keyCombo
       const target = e.target instanceof HTMLElement ? e.target : null
+      // Radix Select renders its options in a portal. Let the listbox
+      // select or dismiss before capture can submit or cancel its dialog.
+      // During focus transfer the expanded trigger may still own the key.
+      if (
+        currentMode === 'dialog' &&
+        (comboString === 'Enter' || comboString === 'Escape') &&
+        (target ?? document.activeElement)?.closest(
+          '[role="listbox"][data-state="open"], button[role="combobox"][aria-expanded="true"]',
+        )
+      ) {
+        return
+      }
+
       const inlineHistory =
         currentMode === 'view' &&
         comboString === getShortcutDefinition('viewer.page.history').keyCombo &&

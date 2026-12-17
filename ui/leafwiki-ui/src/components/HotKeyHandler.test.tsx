@@ -4,8 +4,16 @@ import { useDialogsStore } from '@/stores/dialogs'
 import { useHotKeysStore } from '@/stores/hotkeys'
 import { useSidebarStore } from '@/stores/sidebar'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select'
 import { HotKeyHandler } from './HotKeyHandler'
 
 vi.mock('@/features/tree/TreeView', () => ({
@@ -68,6 +76,71 @@ describe('HotKeyHandler', () => {
     useSidebarStore.setState({ sidebarVisible: true, sidebarMode: 'search' })
     useHotKeysStore.setState({ registeredHotkeys: {} })
     useDialogsStore.setState({ dialogType: null, dialogProps: null })
+  })
+
+  it('lets the open role selector handle Enter and Escape before the dialog', async () => {
+    // Radix scrolls the selected option into view when the portal opens.
+    window.HTMLElement.prototype.scrollIntoView = vi.fn()
+    const user = userEvent.setup({ delay: null })
+    const confirm = vi.fn()
+    const cancel = vi.fn()
+    const onChange = vi.fn()
+    useDialogsStore.setState({ dialogType: 'user-form' })
+    const { registerHotkey } = useHotKeysStore.getState()
+    registerHotkey({
+      keyCombo: 'Enter',
+      mode: ['dialog'],
+      enabled: true,
+      action: confirm,
+    })
+    registerHotkey({
+      keyCombo: 'Escape',
+      mode: ['dialog'],
+      enabled: true,
+      action: cancel,
+    })
+    render(
+      <MemoryRouter>
+        <HotKeyHandler />
+        <input aria-label="Name" data-allow-hotkeys="Enter" />
+        <Select defaultValue="viewer" onValueChange={onChange}>
+          <SelectTrigger aria-label="Role">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="viewer">Viewer</SelectItem>
+            <SelectItem value="editor">Editor</SelectItem>
+          </SelectContent>
+        </Select>
+      </MemoryRouter>,
+    )
+
+    const trigger = screen.getByRole('combobox')
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    const editor = await screen.findByRole('option', { name: 'Editor' })
+    await user.keyboard('{ArrowDown}')
+    await waitFor(() => expect(editor).toHaveFocus())
+    await user.keyboard('{Enter}')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(onChange).toHaveBeenCalledWith('editor')
+    await waitFor(() => expect(trigger).toHaveFocus())
+
+    await user.keyboard('{Enter}')
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: 'Editor' })).toHaveFocus(),
+    )
+    await user.keyboard('{Escape}')
+    expect(cancel).not.toHaveBeenCalled()
+    await waitFor(() => expect(trigger).toHaveFocus())
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await user.keyboard('{Escape}')
+    expect(cancel).toHaveBeenCalledTimes(1)
+    screen.getByRole('textbox').focus()
+    await user.keyboard('{Shift>}{Enter}{/Shift}')
+    expect(confirm).not.toHaveBeenCalled()
+    await user.keyboard('{Enter}')
+    expect(confirm).toHaveBeenCalledTimes(1)
   })
 
   it('registers the keydown listener in the capture phase', () => {
