@@ -360,6 +360,87 @@ async function joinInline(canEdit = true) {
   return onSelectionTools
 }
 
+it('removes a withdrawn recovery choice before a queued storage event can arrive', async () => {
+  const other = draftStore('author', 'page', 'tab', 'epoch')
+  other.write('withdrawn', original.version, original.content)
+  await joinInline()
+  const offered = state.drafts[0]
+  other.remove()
+  connection.restore(offered)
+  expect(state.drafts).toEqual([])
+  expect(connection.text()).toBe(original.content)
+  expect(connection.dirty()).toBe(false)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('tracks changed and cleared candidates without importing live typing or stale event data', async () => {
+  const other = draftStore('author', 'page', 'tab', 'epoch')
+  other.write('first', original.version, original.content)
+  await joinInline()
+  const offered = state.drafts[0]
+  const active = draftStore('author', 'page', 'active', 'epoch')
+  active.write('typing', original.version, original.content)
+  const key = other.read()[0].key
+  window.dispatchEvent(new StorageEvent('storage', { key }))
+  expect(state.drafts).toEqual([offered])
+  other.write('latest', original.version, original.content)
+  window.dispatchEvent(
+    new StorageEvent('storage', { key: offered.key, newValue: null }),
+  )
+  expect(state.drafts.map((d) => d.content)).toEqual(['latest'])
+  connection.restore(offered)
+  connection.forget(offered)
+  expect(connection.text()).toBe(original.content)
+  expect(active.read()[0].content).toBe('latest')
+  localStorage.clear()
+  window.dispatchEvent(new StorageEvent('storage', { key: null }))
+  expect(state.drafts).toEqual([])
+})
+
+it('will not discard a replacement with a different base but identical content and timestamp', async () => {
+  const other = draftStore('author', 'page', 'tab', 'epoch')
+  other.write('same', original.version, original.content)
+  await joinInline()
+  const offered = state.drafts[0]
+  other.write('same', original.version, 'new base')
+  connection.forget(offered)
+  expect(state.drafts[0]).toEqual({ ...offered, original: 'new base' })
+  connection.forget(state.drafts[0])
+  expect(state.drafts).toEqual([])
+  expect(localStorage.getItem(offered.key)).toBeNull()
+})
+
+it('accepts a valid recovery only for this account, page and site generation', async () => {
+  for (const [user, id, generation] of [
+    ['other', 'page', 'epoch'],
+    ['author', 'other', 'epoch'],
+    ['author', 'page', 'restored'],
+  ]) {
+    draftStore(user, id, 'tab', generation).write(
+      'unrelated',
+      original.version,
+      original.content,
+    )
+  }
+  draftStore('author', 'page', 'tab', 'epoch').write(
+    'valid',
+    original.version,
+    original.content,
+  )
+  await joinInline()
+  expect(state.drafts.map((d) => d.content)).toEqual(['valid'])
+  const offered = state.drafts[0]
+  connection.restore(offered)
+  expect(connection.text()).toBe('valid')
+  expect(connection.dirty()).toBe(true)
+  expect(state.drafts).toEqual([])
+  expect(localStorage.getItem(offered.key)).toBeNull()
+  expect(draftStore('author', 'page', 'other', 'epoch').read()[0].content).toBe(
+    'valid',
+  )
+})
+
 it('follows confirmed snapshots in the reading view without mounting a hidden editor', async () => {
   await joinInline(false)
   expect(state).toMatchObject({

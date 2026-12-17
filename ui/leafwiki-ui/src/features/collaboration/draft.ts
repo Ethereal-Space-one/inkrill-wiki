@@ -20,7 +20,45 @@ export function draftStore(
     JSON.stringify([BASE_PATH, generation, userId, pageId]) +
     ':'
   const key = prefix + clientId
+  function readOther(k: string): Draft | undefined {
+    if (!k.startsWith(prefix) || k === key) return
+    try {
+      const d = JSON.parse(localStorage.getItem(k) ?? 'null')
+      if (
+        typeof d?.content === 'string' &&
+        typeof d?.version === 'string' &&
+        typeof d?.original === 'string' &&
+        Number.isFinite(d.savedAt)
+      ) {
+        return {
+          key: k,
+          original: d.original,
+          content: d.content,
+          version: d.version,
+          savedAt: d.savedAt,
+        }
+      }
+    } catch {
+      // Storage may be unavailable or the record incomplete.
+    }
+  }
+
+  // Preserve the reference only for the exact draft the user was offered.
+  // An edit in another tab can have the same timestamp as its predecessor.
+  function recheck(draft: Draft) {
+    const current = readOther(draft.key)
+    if (
+      current &&
+      current.savedAt === draft.savedAt &&
+      current.original === draft.original &&
+      current.version === draft.version &&
+      current.content === draft.content
+    )
+      return draft
+    return current
+  }
   return {
+    recheck,
     write(content: string, version: string, original: string) {
       try {
         localStorage.setItem(
@@ -37,26 +75,8 @@ export function draftStore(
       try {
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i)
-          if (!k?.startsWith(prefix) || k === key) continue
-          try {
-            const d = JSON.parse(localStorage.getItem(k) ?? 'null')
-            if (
-              typeof d?.content === 'string' &&
-              typeof d?.version === 'string' &&
-              typeof d?.original === 'string' &&
-              Number.isFinite(d.savedAt)
-            ) {
-              drafts.push({
-                key: k,
-                original: d.original,
-                content: d.content,
-                version: d.version,
-                savedAt: d.savedAt,
-              })
-            }
-          } catch {
-            /* An incomplete record cannot be restored. */
-          }
+          const draft = k && readOther(k)
+          if (draft) drafts.push(draft)
         }
       } catch {
         /* Storage may be disabled. */
@@ -66,15 +86,7 @@ export function draftStore(
     remove(draft?: Draft) {
       try {
         if (!draft) localStorage.removeItem(key)
-        else if (draft.key.startsWith(prefix)) {
-          const current = JSON.parse(localStorage.getItem(draft.key) ?? 'null')
-          if (
-            current?.savedAt === draft.savedAt &&
-            current.version === draft.version &&
-            current.content === draft.content
-          )
-            localStorage.removeItem(draft.key)
-        }
+        else if (recheck(draft) === draft) localStorage.removeItem(draft.key)
       } catch {
         /* Keep the backup if another tab changed it. */
       }

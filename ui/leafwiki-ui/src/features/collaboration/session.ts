@@ -205,6 +205,27 @@ export function joinDocument(
       storageFailed = false
     }
   }
+  // Only track recovery candidates found on entry. Another active tab's
+  // first keystroke must not create a recovery prompt in this editor.
+  function refreshDrafts(key: string | null) {
+    const store = drafts
+    if (stopped || fatal || !editable || !store || !previous.length) return
+    if (key !== null && !previous.some((draft) => draft.key === key)) return
+    const next = previous.flatMap((draft) =>
+      key === null || draft.key === key ? (store.recheck(draft) ?? []) : draft,
+    )
+    if (
+      next.length === previous.length &&
+      next.every((d, i) => d === previous[i])
+    )
+      return
+    previous = next.sort((a, b) => b.savedAt - a.savedAt)
+    refresh()
+  }
+  function onStorage(event: StorageEvent) {
+    // The event may be queued behind a later update. Read storage itself.
+    refreshDrafts(event.key)
+  }
   function currentCursor(peer: LiveState['members'][number]) {
     if (
       stopped ||
@@ -698,6 +719,7 @@ export function joinDocument(
   window.addEventListener('online', retry)
   window.addEventListener('offline', offline)
   window.addEventListener('pageshow', onPageShow)
+  window.addEventListener('storage', onStorage)
   void connect()
   function commandView() {
     if (!stopped && !fatal && !conflict && editable && !composing)
@@ -769,7 +791,10 @@ export function joinDocument(
       schedule()
     },
     restore(draft: Draft) {
+      // An action can run before the cross-tab storage notification.
+      refreshDrafts(draft.key)
       if (
+        stopped ||
         !editor ||
         fatal ||
         !editable ||
@@ -803,9 +828,9 @@ export function joinDocument(
       schedule()
     },
     forget(draft: Draft) {
+      if (stopped || fatal || !editable || !previous.includes(draft)) return
       drafts?.remove(draft)
-      previous = previous.filter((d) => d.key !== draft.key)
-      refresh()
+      refreshDrafts(draft.key)
     },
     destroy() {
       stopped = true
@@ -815,6 +840,7 @@ export function joinDocument(
       window.removeEventListener('online', retry)
       window.removeEventListener('offline', offline)
       window.removeEventListener('pageshow', onPageShow)
+      window.removeEventListener('storage', onStorage)
     },
   }
 }
