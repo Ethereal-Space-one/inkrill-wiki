@@ -127,6 +127,8 @@ test.describe('direct editing on the reading route', () => {
   test('stays on a document with unsent changes when navigation is declined, and retries on reconnect', async ({
     page,
   }) => {
+    const title = 'Exit-' + randomUUID();
+    await createPage(page, { slug: title.toLowerCase(), title, content: 'Other body' });
     const { read } = await fixture(page);
     const url = '**/collaboration';
     await page.route(url, (route) => route.abort());
@@ -137,7 +139,9 @@ test.describe('direct editing on the reading route', () => {
       prompted = true;
       await d.dismiss();
     });
-    await page.getByTestId('edit-page-button').click();
+    const tree = new TreeView(page);
+    await tree.getNumberOfTreeNodes();
+    await (await tree.findPageByTitle(title)).click();
     await expect.poll(() => prompted).toBe(true);
     await expect(body(page)).toContainText('暂存');
     await page.unroute(url);

@@ -39,9 +39,11 @@ async function checkRole(p: Page, role: Role) {
   if (writable) {
     await expect(editor(p)).toBeVisible();
     await expect(editor(p)).toHaveAttribute('contenteditable', 'true');
-    await expect(p.getByTestId('edit-page-button')).toBeVisible();
+    await expect(p.getByTestId('edit-page-button')).toBeHidden();
+    await expect(p.getByTestId('live-commands')).toBeVisible();
   } else {
     await expect(editor(p)).toBeHidden();
+    await expect(p.getByTestId('live-commands')).toBeHidden();
     await expect(article(p).locator('[contenteditable=true]')).toHaveCount(0);
     await expect(article(p).getByRole('heading', { name: 'Release notes' })).toBeVisible();
     await expect(p.getByTestId('edit-page-button')).toBeHidden();
