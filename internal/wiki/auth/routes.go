@@ -234,6 +234,7 @@ func (r *Routes) handleConfig(ctx httpinternal.RouterContext) gin.HandlerFunc {
 // baseConfig returns the built-in /api/config fields, before the page
 // display settings are merged in.
 func baseConfig(opts httpinternal.RouterOptions) gin.H {
+	collaboration := opts.EnableCollaboration && !opts.AuthDisabled && !opts.HTTPRemoteUser.Enabled
 	return gin.H{
 		"publicAccess":            opts.PublicAccess.Enabled(),
 		"publicAccessEnvManaged":  opts.PublicAccess.EnvManaged(),
@@ -251,7 +252,8 @@ func baseConfig(opts httpinternal.RouterOptions) gin.H {
 		"enableRevision":           opts.EnableRevision,
 		"enableLinkRefactor":       opts.EnableLinkRefactor,
 		"enableVisualEditor":       opts.EnableVisualEditor,
-		"enableCollaboration":      opts.EnableCollaboration && !opts.AuthDisabled && !opts.HTTPRemoteUser.Enabled,
+		"enableCollaboration":      collaboration,
+		"enableInlineEditing":      collaboration && opts.EnableInlineEditing,
 		"enableApiKeyManagement":   opts.EnableAPIKeyManagement,
 		"gitBackupEnabled":         opts.GitBackupEnabled,
 		"gitBackupEnvManaged":      opts.GitBackupEnvManaged,

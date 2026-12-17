@@ -33,6 +33,7 @@ type ConfigStore = {
   enableLinkRefactor: boolean
   enableVisualEditor: boolean
   enableCollaboration: boolean
+  enableInlineEditing: boolean
   enableApiKeyManagement: boolean
   gitBackupEnabled: boolean
   gitBackupEnvManaged: boolean
@@ -91,6 +92,7 @@ export const useConfigStore = create<ConfigStore>((set) => ({
   enableLinkRefactor: false,
   enableVisualEditor: false,
   enableCollaboration: false,
+  enableInlineEditing: false,
   enableApiKeyManagement: false,
   gitBackupEnabled: false,
   gitBackupEnvManaged: false,
@@ -157,6 +159,7 @@ export const useConfigStore = create<ConfigStore>((set) => ({
           enableLinkRefactor: config.enableLinkRefactor ?? false,
           enableVisualEditor: config.enableVisualEditor ?? false,
           enableCollaboration: config.enableCollaboration ?? false,
+          enableInlineEditing: config.enableInlineEditing ?? false,
           enableApiKeyManagement: config.enableApiKeyManagement ?? false,
           gitBackupEnabled: config.gitBackupEnabled ?? false,
           gitBackupEnvManaged: config.gitBackupEnvManaged ?? false,

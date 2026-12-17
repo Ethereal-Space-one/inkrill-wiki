@@ -168,6 +168,7 @@ type RouterOptions struct {
 	MaxAssetUploadSizeBytes int64                    // Maximum body size for asset uploads; 0 is unlimited
 	EnableRevision          bool                     // Whether the revision / page history feature is enabled
 	EnableCollaboration     bool                     // Opt-in live editing for authenticated sessions
+	EnableInlineEditing     bool                     // Use the live editor in the page view when collaboration is available
 	EnableVisualEditor      bool                     // Whether document editors can choose the visual mode
 	EnableLinkRefactor      bool                     // Whether the link refactoring feature is enabled in the frontend
 	EnableAPIKeyManagement  bool                     // Whether the experimental API key management feature is enabled
