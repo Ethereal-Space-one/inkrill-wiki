@@ -5,6 +5,8 @@ import { createPage, NODE_KIND_PAGE } from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import i18next from '@/lib/i18n'
 import { DIALOG_ADD_PAGE } from '@/lib/registries'
+import { useConfigStore } from '@/stores/config'
+import { normalizeWikiRoutePath } from '@/lib/wikiPath'
 import { buildEditUrl } from '@/lib/routePath'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
@@ -102,7 +104,12 @@ export function AddPageDialog({
           // own close state, which can flash the dialog back open for a
           // frame.
           useDialogsStore.getState().closeDialog()
-          navigate(buildEditUrl(fullPath))
+          navigate(
+            useConfigStore.getState().enableInlineEditing &&
+              nodeKind === NODE_KIND_PAGE
+              ? normalizeWikiRoutePath(fullPath)
+              : buildEditUrl(fullPath),
+          )
         }
         return true
       } catch (err: unknown) {

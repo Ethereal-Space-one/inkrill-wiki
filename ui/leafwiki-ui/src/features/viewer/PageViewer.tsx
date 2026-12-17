@@ -120,8 +120,10 @@ export default function PageViewer() {
     !!historyPageId &&
     visit === historyVisit?.visit &&
     historyPageId === historyVisit.pageId
-  const openHistory = useCallback(() => {
+  const openHistory = useCallback(async () => {
     if (!historyPageId || loading) return
+    const prepare = useViewerStore.getState().beforePageAction
+    if (prepare && !(await prepare(historyPageId))) return
     setHistoryVisit({ visit, pageId: historyPageId })
   }, [historyPageId, loading, visit])
   const closeHistory = useCallback(() => {
@@ -149,12 +151,21 @@ export default function PageViewer() {
   )
 
   const actions = {
+    inline,
     pageKind: !loading && !notFound && !error ? page?.kind : undefined,
     printPage: useCallback(() => {
       window.print()
     }, []),
     editPage: useCallback(() => {
-      if (!inline) clearViewer()
+      if (inline) {
+        document
+          .querySelector<HTMLElement>(
+            '.inline-document:not([hidden]) .live-editor[contenteditable=true]',
+          )
+          ?.focus()
+        return
+      }
+      clearViewer()
       navigate(`/e/${page?.path || ''}`)
     }, [page, navigate, clearViewer, inline]),
     showHistory: useCallback(() => {
@@ -177,10 +188,14 @@ export default function PageViewer() {
       openDialog(DIALOG_COPY_PAGE, { sourcePage: page })
     }, [page, openDialog]),
     isPinned,
-    onPinToggle: useCallback(() => {
+    onPinToggle: useCallback(async () => {
       if (!page) return
+      const prepare = useViewerStore.getState().beforePageAction
+      if (prepare && !(await prepare(page.id))) return
+      const latest = useViewerStore.getState().page
+      if (prepare && latest?.id !== page.id) return
       const newPinned = !isPinned
-      pinPage(page.id, page.version, newPinned)
+      pinPage(page.id, latest?.version ?? page.version, newPinned)
         .then((updated) => {
           setPinnedLocally(page.id, newPinned, updated.version)
           toast.success(

@@ -1,0 +1,366 @@
+import { InlineSlashMenu } from './InlineSlashMenu'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { getHotkeyComboFromEvent } from '@/lib/hotkeys'
+import { DIALOG_LINK_INSERT } from '@/lib/registries'
+import { getShortcutDefinition } from '@/lib/shortcuts/shortcutCatalog'
+import { useDialogsStore } from '@/stores/dialogs'
+import { Baseline, ClipboardType, Plus, Unlink } from 'lucide-react'
+import type { EditorState } from 'prosemirror-state'
+import { isInTable } from 'prosemirror-tables'
+import type { EditorView } from 'prosemirror-view'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { visualSchema } from '../editor/visual/model'
+import {
+  formatIcons,
+  isVisualActionAvailable,
+  type VisualAction,
+} from '../editor/visual/visualCommands'
+import { visualFormatState } from '../editor/visual/visualFormatState'
+import { selectedLinkHref, visualLink } from '../editor/visual/visualLink'
+import {
+  VisualTableConfirmation,
+  VisualTableSizePicker,
+} from '../editor/visual/VisualTableControls'
+import { insertVisualTable } from '../editor/visual/visualTableCommands'
+import { VisualTextColor } from '../editor/visual/VisualTextColor'
+import {
+  canApplyVisualTextColor,
+  prepareVisualTextColor,
+  readVisualTextColor,
+} from '../editor/visual/visualTextColorCommands'
+import {
+  commandTarget,
+  dispatchInline,
+  runInlineCommand,
+  type CommandSession,
+} from './inlineCommandActions'
+
+const shortcuts = new Map<string, VisualAction>([
+  [getShortcutDefinition('editor.heading.one').keyCombo, 'heading1'],
+  [getShortcutDefinition('editor.heading.two').keyCombo, 'heading2'],
+  [getShortcutDefinition('editor.heading.three').keyCombo, 'heading3'],
+  [getShortcutDefinition('editor.format.inlineCode').keyCombo, 'inlineCode'],
+  [getShortcutDefinition('editor.link.insert').keyCombo, 'link'],
+])
+
+type SessionRef = { current: CommandSession | null }
+
+function insertLink(session: SessionRef, state: EditorState, rejected: string) {
+  const { from, to } = state.selection
+  useDialogsStore.getState().openDialog(DIALOG_LINK_INSERT, {
+    selectedText: state.doc.textBetween(from, to, '\n'),
+    selectedHref: selectedLinkHref(state),
+    onInsertLink(text: string, href: string) {
+      const view = commandTarget(session.current, state)
+      const tr = view && visualLink(state, text, href)
+      if (view && tr) dispatchInline(view, tr)
+      else toast.error(rejected)
+    },
+    onCloseFocus: () => session.current?.commandView()?.focus(),
+  })
+}
+
+export function InlineCommands({
+  session,
+  picker,
+  children,
+}: {
+  session: SessionRef
+  picker?: (kind: 'image' | 'attachment') => void
+  children?: ReactNode
+}) {
+  const { t } = useTranslation('editor')
+  const [state, setState] = useState<EditorState>()
+  const [dialog, setDialog] = useState<'table' | 'deleteTable' | 'color'>()
+  const returnFocus = useRef(false)
+  const label = t('visual.inlineCommands')
+  const rejected = t('visual.changeRejected')
+  const focus = () => session.current?.commandView()?.focus()
+
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        !(event.ctrlKey || event.metaKey)
+      )
+        return
+      const action = shortcuts.get(getHotkeyComboFromEvent(event))
+      if (!action) return
+      const view = session.current?.commandView()
+      if (!view?.hasFocus() || event.target !== view.dom) return
+      event.preventDefault()
+      if (!isVisualActionAvailable(view.state, action)) return
+      if (action === 'link') insertLink(session, view.state, rejected)
+      else runInlineCommand(view, action)
+    }
+    document.addEventListener('keydown', shortcut)
+    return () => document.removeEventListener('keydown', shortcut)
+  }, [session, rejected])
+
+  function target(): EditorView | undefined {
+    const view = state && commandTarget(session.current, state)
+    if (!view) toast.error(rejected)
+    return view
+  }
+
+  function run(action: VisualAction) {
+    const view = target()
+    if (!view) return
+    if (action === 'link') return insertLink(session, view.state, rejected)
+    if (action === 'table' || action === 'deleteTable') return setDialog(action)
+    returnFocus.current = true
+    runInlineCommand(view, action)
+  }
+
+  const format = state && visualFormatState(state)
+  const inTable = state && isInTable(state)
+  function item(action: VisualAction, iconOnly = false) {
+    const Icon = formatIcons[action]
+    const title = t(`visual.command.${action}`)
+    const current =
+      format &&
+      (format.block === action ||
+        (action in format.pressed &&
+          format.pressed[action as keyof typeof format.pressed] === true))
+    return (
+      <DropdownMenuItem
+        key={action}
+        data-testid={`live-command-${action}`}
+        title={title}
+        aria-label={title}
+        aria-current={current || undefined}
+        disabled={!state || !isVisualActionAvailable(state, action)}
+        className={iconOnly ? 'min-h-9 justify-center px-1' : 'min-h-9'}
+        onSelect={() => run(action)}
+      >
+        <Icon aria-hidden="true" />
+        {!iconOnly && title}
+      </DropdownMenuItem>
+    )
+  }
+  const icons = (...actions: VisualAction[]) =>
+    actions.map((action) => item(action, true))
+  const items = (...actions: VisualAction[]) =>
+    actions.map((action) => item(action))
+
+  return (
+    <>
+      <InlineSlashMenu
+        session={session}
+        open={(view, action) => {
+          if (action === 'link') insertLink(session, view.state, rejected)
+          if (action === 'image' || action === 'attachment') picker?.(action)
+          if (action === 'table') {
+            setState(view.state)
+            setDialog('table')
+          }
+        }}
+      />
+      <DropdownMenu
+        modal={false}
+        onOpenChange={(open) => {
+          if (!open) return
+          returnFocus.current = false
+          setState(session.current?.commandView()?.state)
+        }}
+      >
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="gap-1 px-2"
+            aria-label={label}
+            title={label}
+            data-testid="live-commands"
+          >
+            <Plus aria-hidden="true" />
+            <span className="hidden sm:inline">{label}</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          collisionPadding={8}
+          className="visual-editor__block-menu w-80 max-w-[calc(100vw-1rem)] overscroll-contain"
+          onCloseAutoFocus={(event) => {
+            if (returnFocus.current) {
+              event.preventDefault()
+              focus()
+            } else if (dialog || useDialogsStore.getState().isAnyDialogOpen())
+              event.preventDefault()
+          }}
+        >
+          <div className="grid grid-cols-7">
+            {icons(
+              'undo',
+              'redo',
+              'bold',
+              'italic',
+              'strikethrough',
+              'inlineCode',
+            )}
+            <DropdownMenuItem
+              data-testid="live-command-color"
+              aria-label={t('visual.textColor.label')}
+              title={t('visual.textColor.label')}
+              className="min-h-9 justify-center px-1"
+              disabled={!state || !canApplyVisualTextColor(state)}
+              onSelect={() => {
+                if (target()) setDialog('color')
+              }}
+            >
+              <Baseline aria-hidden="true" />
+            </DropdownMenuItem>
+          </div>
+          {!inTable && (
+            <div className="grid grid-cols-7">
+              {icons(
+                'paragraph',
+                'heading1',
+                'heading2',
+                'heading3',
+                'heading4',
+                'heading5',
+                'heading6',
+              )}
+            </div>
+          )}
+          <DropdownMenuSeparator />
+          <div className="grid grid-cols-2">
+            {inTable
+              ? items('addRow', 'addColumn')
+              : items(
+                  'bulletList',
+                  'orderedList',
+                  'taskList',
+                  'quote',
+                  'codeBlock',
+                  'table',
+                )}
+            {item('link')}
+            {state && format?.pressed.link && !state.selection.empty && (
+              <DropdownMenuItem
+                data-testid="live-command-unlink"
+                disabled={!isVisualActionAvailable(state, 'link')}
+                onSelect={() => {
+                  const view = target()
+                  if (!view) return
+                  returnFocus.current = true
+                  const { from, to } = state.selection
+                  dispatchInline(
+                    view,
+                    state.tr.removeMark(from, to, visualSchema.marks.link),
+                  )
+                }}
+              >
+                <Unlink aria-hidden="true" />
+                {t('visual.unlink')}
+              </DropdownMenuItem>
+            )}
+          </div>
+          {children}
+          <DropdownMenuItem
+            data-testid="live-command-pastePlain"
+            disabled={!state}
+            onSelect={() => {
+              if (!target()) return
+              returnFocus.current = true
+              session.current?.pastePlainOnce()
+              toast.info(t('visual.pastePlainHint'))
+            }}
+          >
+            <ClipboardType aria-hidden="true" />
+            {t('visual.pastePlainOnce')}
+          </DropdownMenuItem>
+          {inTable && (
+            <>
+              <DropdownMenuSeparator />
+              <div className="grid grid-cols-2">
+                {items(
+                  'addRowBefore',
+                  'addColumnBefore',
+                  'selectTableRow',
+                  'selectTableColumn',
+                  'moveRowUp',
+                  'moveColumnLeft',
+                  'moveRowDown',
+                  'moveColumnRight',
+                )}
+              </div>
+              <div className="grid grid-cols-3">
+                {icons(
+                  'alignColumnLeft',
+                  'alignColumnCenter',
+                  'alignColumnRight',
+                )}
+              </div>
+              {item('resetTableWidths')}
+              <DropdownMenuSeparator />
+              <div className="grid grid-cols-2">
+                {items('deleteRow', 'deleteColumn')}
+              </div>
+              {item('deleteTable')}
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {dialog === 'table' && (
+        <VisualTableSizePicker
+          session={{
+            handle: { focus },
+            closeTablePicker: () => setDialog(undefined),
+            createTable(rows, columns) {
+              setDialog(undefined)
+              const view = target()
+              if (view)
+                runInlineCommand(
+                  view,
+                  'table',
+                  insertVisualTable(rows, columns),
+                )
+            },
+          }}
+        />
+      )}
+      {dialog === 'deleteTable' && (
+        <VisualTableConfirmation
+          title={t('visual.command.deleteTable')}
+          description={t('visual.table.deleteHint')}
+          confirmLabel={t('visual.command.deleteTable')}
+          onConfirm={() => {
+            const view = target()
+            if (view) runInlineCommand(view, 'deleteTable')
+          }}
+          onClose={() => setDialog(undefined)}
+          onFocusEditor={focus}
+        />
+      )}
+      {dialog === 'color' && state && (
+        <VisualTextColor
+          composing={false}
+          onClose={() => setDialog(undefined)}
+          session={{
+            handle: { focus },
+            getTextColor: () => readVisualTextColor(state),
+            canSetTextColor: () => canApplyVisualTextColor(state),
+            setTextColor(color) {
+              const view = target()
+              const tr = view && prepareVisualTextColor(state, color)
+              return !!(view && tr && dispatchInline(view, tr))
+            },
+          }}
+        />
+      )}
+    </>
+  )
+}

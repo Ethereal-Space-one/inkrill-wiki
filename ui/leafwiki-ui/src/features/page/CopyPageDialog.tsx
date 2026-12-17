@@ -3,6 +3,9 @@ import { FormInput } from '@/components/FormInput'
 import { copyPage, NODE_KIND_PAGE, PageNode } from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_COPY_PAGE } from '@/lib/registries'
+import { useViewerStore } from '../viewer/viewer'
+import { useConfigStore } from '@/stores/config'
+import { normalizeWikiRoutePath } from '@/lib/wikiPath'
 import { buildEditUrl } from '@/lib/routePath'
 import { useTreeStore } from '@/stores/tree'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -105,12 +108,19 @@ export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
     setLoading(true)
     setFieldErrors({})
     try {
+      const prepare = useViewerStore.getState().beforePageAction
+      if (prepare && !(await prepare(sourcePage.id))) return false
       await copyPage(sourcePage.id, targetParentID, title, slug)
       toast.success(t('copyDialog.copiedToast', { item: itemLabelCapitalized }))
       await reloadTree()
       if (redirect) {
         const fullPath = parentPath !== '' ? `${parentPath}/${slug}` : slug
-        navigate(buildEditUrl(fullPath))
+        navigate(
+          useConfigStore.getState().enableInlineEditing &&
+            sourcePage.kind === NODE_KIND_PAGE
+            ? normalizeWikiRoutePath(fullPath)
+            : buildEditUrl(fullPath),
+        )
       }
       resetForm()
       return true

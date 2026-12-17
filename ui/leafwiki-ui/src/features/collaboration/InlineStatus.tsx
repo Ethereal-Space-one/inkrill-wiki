@@ -23,6 +23,7 @@ import type { LiveState } from './session'
 
 type Props = {
   state: LiveState
+  children?: React.ReactNode
   preview: boolean
   switchMode: () => void
   locate: (id: string) => boolean
@@ -40,7 +41,13 @@ function Avatar({ member }: { member: LiveState['members'][number] }) {
   )
 }
 
-export function InlineStatus({ state, preview, switchMode, locate }: Props) {
+export function InlineStatus({
+  state,
+  preview,
+  switchMode,
+  locate,
+  children,
+}: Props) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
   const [origin, setOrigin] = useState<number | null>(null)
   const { members, status, clientId, canEdit, dirty, connected, snapshot } =
@@ -181,6 +188,7 @@ export function InlineStatus({ state, preview, switchMode, locate }: Props) {
           <Undo2 aria-hidden />
         </Button>
       )}
+      {children}
       {canEdit && snapshot && !state.review && (
         <Button
           type="button"
@@ -188,13 +196,13 @@ export function InlineStatus({ state, preview, switchMode, locate }: Props) {
           variant="ghost"
           data-testid="live-mode"
           className="inline-mode"
-          aria-label={preview ? t('write') : t('read')}
-          title={preview ? t('write') : t('read')}
+          aria-label={preview ? t('closePreview') : t('pagePreview')}
+          title={preview ? t('closePreview') : t('pagePreview')}
           onClick={switchMode}
         >
           {preview ? <PencilLine aria-hidden /> : <Eye aria-hidden />}
-          <span className="hidden lg:inline">
-            {preview ? t('write') : t('read')}
+          <span className="hidden xl:inline">
+            {preview ? t('closePreview') : t('pagePreview')}
           </span>
         </Button>
       )}

@@ -12,6 +12,7 @@ interface ViewerState {
   isLoading: boolean
   notFound: boolean
   page: Page | null
+  beforePageAction?: (id: string) => Promise<boolean>
   setError: (error: string | null) => void
   clear: () => void
   loadPageData: (path: string) => Promise<void>

@@ -26,6 +26,7 @@ import { type ToolbarButton, useToolbarStore } from '../toolbar/toolbarStore'
 export interface ToolbarActionsOptions {
   pageKind?: Page['kind']
   printPage: () => void
+  inline?: boolean
   editPage: () => void
   showHistory: () => void
   showPermalink: () => void
@@ -37,6 +38,7 @@ export interface ToolbarActionsOptions {
 
 export function useToolbarActions({
   pageKind,
+  inline,
   printPage,
   editPage,
   showHistory,
@@ -129,7 +131,11 @@ export function useToolbarActions({
       })
     }
 
-    setButtons(toolbarButtons)
+    setButtons(
+      inline
+        ? toolbarButtons.filter((button) => button.id !== 'edit-page')
+        : toolbarButtons,
+    )
 
     const copyHotkey: HotKeyDefinition = createHotkeyDefinition(
       'viewer.page.copy',
@@ -182,6 +188,7 @@ export function useToolbarActions({
     }
   }, [
     appMode,
+    inline,
     pageKind,
     readOnlyMode,
     enableRevision,

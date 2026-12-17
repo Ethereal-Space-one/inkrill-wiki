@@ -1,9 +1,9 @@
+import { EditRoute } from './EditRoute'
 import { createBrowserRouter, Navigate, RouteObject } from 'react-router'
 import {
   AcceptInvitePage,
   ForgotPasswordForm,
   LoginForm,
-  PageEditor,
   PageHistoryPage,
   PageViewer,
   PermalinkRedirect,
@@ -123,7 +123,7 @@ export const createLeafWikiRouter = (
           <Navigate to="/" />
         ) : (
           <AuthWrapper>
-            <PageEditor />
+            <EditRoute />
           </AuthWrapper>
         ),
       },

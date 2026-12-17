@@ -68,6 +68,8 @@ export default function TreeNodeActionsMenu({
   const { t } = useTranslation('viewer')
   const { id: nodeId, kind: nodeKind, children, version: nodeVersion } = node
   const currentEditorPageId = usePageEditorStore((state) => state.page?.id)
+  const inline =
+    useConfigStore((s) => s.enableInlineEditing) && nodeKind === NODE_KIND_PAGE
   const enableLinkRefactor = useConfigStore((s) => s.enableLinkRefactor)
   const openDialog = useDialogsStore((state) => state.openDialog)
   const reloadTree = useTreeStore((state) => state.reloadTree)
@@ -299,15 +301,17 @@ export default function TreeNodeActionsMenu({
               {t('treeActions.menuAddSection')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="cursor-pointer"
-              onClick={() => {
-                navigate(`/e/${node.path}`)
-              }}
-            >
-              <Pencil size={18} className="tree-node__action-icon" />{' '}
-              {t('treeActions.menuEdit', { item: itemLabelCapitalized })}
-            </DropdownMenuItem>
+            {!inline && (
+              <DropdownMenuItem
+                className="cursor-pointer"
+                onClick={() => {
+                  navigate(`/e/${node.path}`)
+                }}
+              >
+                <Pencil size={18} className="tree-node__action-icon" />{' '}
+                {t('treeActions.menuEdit', { item: itemLabelCapitalized })}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               className="cursor-pointer"
               data-testid="tree-view-action-button-rename"

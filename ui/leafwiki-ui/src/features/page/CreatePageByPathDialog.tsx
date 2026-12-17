@@ -3,6 +3,8 @@ import { FormInput } from '@/components/FormInput'
 import { ensurePage, lookupPath, PathLookupResult } from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_CREATE_PAGE_BY_PATH } from '@/lib/registries'
+import { useConfigStore } from '@/stores/config'
+import { normalizeWikiRoutePath } from '@/lib/wikiPath'
 import { buildEditUrl } from '@/lib/routePath'
 import { useDebounce } from '@/lib/useDebounce'
 import { useTreeStore } from '@/stores/tree'
@@ -67,7 +69,11 @@ export function CreatePageByPathDialog({
       await reloadTree()
       // On success, close the dialog
       if (forwardToEditMode) {
-        navigate(buildEditUrl(path))
+        navigate(
+          useConfigStore.getState().enableInlineEditing
+            ? normalizeWikiRoutePath(path)
+            : buildEditUrl(path),
+        )
       }
 
       toast.success(t('createByPathDialog.createdToast'))
