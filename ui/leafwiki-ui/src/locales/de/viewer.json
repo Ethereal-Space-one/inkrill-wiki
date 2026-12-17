@@ -1,5 +1,14 @@
 {
   "collaboration": {
+    "members": "Online ({{count}})",
+    "you": "Sie",
+    "locate": "Zum Cursor",
+    "returnToPosition": "Zurück zur Position",
+    "write": "Direkt bearbeiten",
+    "read": "Lesen",
+    "placeholder": "Hier schreiben…",
+    "finishInput": "Bitte schließen Sie die Eingabe ab.",
+    "waitSave": "Bitte warten Sie, bis gespeichert wurde, oder lösen Sie den Konflikt.",
     "historyFailed": "Inhalt gespeichert, Version fehlt. Bitte den Administrator kontaktieren.",
     "rejected": "Änderung nicht konvertiert. Das Original wurde beibehalten.",
     "open": "Zusammenarbeiten",

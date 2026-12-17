@@ -1,0 +1,61 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { useTranslation } from 'react-i18next'
+import { joinDocument, type LiveState } from './session'
+
+export type LivePage = { id: string; userId: string; title: string }
+export function useDocumentSession(
+  { id, userId, title }: LivePage,
+  inline = false,
+  externalDirty?: { current: boolean },
+) {
+  const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
+  const label = t('body')
+  const rejected = t('rejected')
+  const host = useRef<HTMLDivElement>(null)
+  const session = useRef<ReturnType<typeof joinDocument> | null>(null)
+  const [state, setState] = useState<LiveState>({
+    title,
+    status: 'connecting',
+    connected: false,
+    members: [],
+    dirty: false,
+    storageFailed: false,
+    drafts: [],
+  })
+
+  const [tools, setTools] = useState<ReactNode>(null)
+  const localDirty = useRef(false)
+  const dirty = externalDirty ?? localDirty
+  const composing = useRef(false)
+  const messages = useRef({ label, rejected })
+  useEffect(() => {
+    messages.current = { label, rejected }
+  }, [label, rejected])
+  useEffect(() => {
+    const connection = joinDocument(
+      host.current!,
+      id,
+      userId,
+      messages.current.label,
+      (s) => {
+        dirty.current = s.dirty
+        composing.current = !!s.composing
+        setState(s)
+      },
+      () => toast.error(messages.current.rejected),
+      { inline, onSelectionTools: inline ? setTools : undefined },
+    )
+    session.current = connection
+    return () => {
+      session.current = null
+      connection.destroy()
+    }
+  }, [id, userId, inline, dirty])
+  const denied =
+    state.status === 'denied' ||
+    state.status === 'unavailable' ||
+    state.status === 'restored'
+
+  return { state, session, host, tools, dirty, composing, denied }
+}

@@ -67,6 +67,7 @@ import { useSetPageTitle } from './useSetPageTitle'
 import { useToolbarActions } from './useToolbarActions'
 import { useViewerStore } from './viewer'
 
+const InlineDocument = lazy(() => import('../collaboration/InlineDocument'))
 const CollaborationDialog = lazy(
   () => import('../collaboration/CollaborationDialog'),
 )
@@ -100,6 +101,9 @@ export default function PageViewer() {
   const enableCollaboration = useConfigStore((s) => s.enableCollaboration)
   const [liveId, setLiveId] = useState<string | null>(null)
   const canJoin = enableCollaboration && userId && page?.kind === 'page'
+  const enableInlineEditing = useConfigStore((s) => s.enableInlineEditing)
+  const inline = !!(canJoin && enableInlineEditing && !error && !notFound)
+  const [liveBar, setLiveBar] = useState<HTMLDivElement | null>(null)
   const authDisabled = useConfigStore((s) => s.authDisabled)
   const enableRevision = useConfigStore((s) => s.enableRevision)
   const canOpenHistory = enableRevision && (isLoggedIn || authDisabled)
@@ -150,9 +154,9 @@ export default function PageViewer() {
       window.print()
     }, []),
     editPage: useCallback(() => {
-      clearViewer()
+      if (!inline) clearViewer()
       navigate(`/e/${page?.path || ''}`)
-    }, [page, navigate, clearViewer]),
+    }, [page, navigate, clearViewer, inline]),
     showHistory: useCallback(() => {
       navigate(buildHistoryUrl(page?.path || pathname), {
         state: createNavigationVisitState(),
@@ -188,9 +192,12 @@ export default function PageViewer() {
   }
 
   useScrollRestoration(visit, loading)
-  useScrollToHeadline({ content: page?.content || '', isLoading: loading })
+  // Acknowledgements and presence updates must not restart scroll
+  // restoration while someone is typing later in a long document.
+  const scrollVisit = inline ? page?.id : page?.content
+  useScrollToHeadline({ content: scrollVisit || '', isLoading: loading })
   const searchLocationUnavailable = useScrollToSearchQuery({
-    content: page?.content,
+    content: scrollVisit,
     isLoading: loading,
   })
   useToolbarActions(actions)
@@ -339,7 +346,10 @@ export default function PageViewer() {
                   />
                 )}
               </div>
-              {canJoin && (
+              {inline && (
+                <div ref={setLiveBar} className="inline-bar print:hidden" />
+              )}
+              {canJoin && !inline && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -391,7 +401,7 @@ export default function PageViewer() {
     <>
       {subheader}
       {tocPane}
-      {canJoin && userId && !error && liveId === page.id && (
+      {canJoin && !inline && userId && !error && liveId === page.id && (
         <Suspense fallback={null}>
           <CollaborationDialog
             key={page.id}
@@ -438,7 +448,22 @@ export default function PageViewer() {
               </p>
             )}
             <article className="page-viewer__content">
-              <MarkdownPreview content={page.content} path={page.path} />
+              {inline && userId ? (
+                <Suspense
+                  fallback={
+                    <MarkdownPreview content={page.content} path={page.path} />
+                  }
+                >
+                  <InlineDocument
+                    key={JSON.stringify([page.id, userId])}
+                    page={page}
+                    userId={userId}
+                    bar={liveBar}
+                  />
+                </Suspense>
+              ) : (
+                <MarkdownPreview content={page.content} path={page.path} />
+              )}
               <EmptySectionChildrenList page={page} />
             </article>
             <BacklinkInfo />

@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import {
@@ -8,64 +7,24 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog'
-import { ConflictReview } from './ConflictReview'
-import { joinDocument, type LiveState } from './session'
 
-function download(content: string) {
-  const url = URL.createObjectURL(
-    new Blob([content], { type: 'text/markdown;charset=utf-8' }),
-  )
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'inkrill-draft.md'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
+import { useDocumentSession, type LivePage } from './useDocumentSession'
+import { RecoveryActions, RecoveryPanel } from './RecoveryPanel'
 
 function DocumentBody({
-  id,
-  userId,
-  title,
-  onClose,
   dirty,
-}: Props & { dirty: { current: boolean } }) {
+  close,
+  ...props
+}: LivePage & { dirty: { current: boolean }; close: () => void }) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
-  const label = t('body')
-  const rejected = t('rejected')
-  const host = useRef<HTMLDivElement>(null)
-  const session = useRef<ReturnType<typeof joinDocument> | null>(null)
-  const [state, setState] = useState<LiveState>({
-    title,
-    status: 'connecting',
-    connected: false,
-    members: [],
-    dirty: false,
-    storageFailed: false,
-    drafts: [],
-  })
-  useEffect(() => {
-    const connection = joinDocument(
-      host.current!,
-      id,
-      userId,
-      label,
-      (s) => {
-        dirty.current = s.dirty
-        setState(s)
-      },
-      () => toast.error(rejected),
-    )
-    session.current = connection
-    return () => connection.destroy()
-  }, [id, userId, label, rejected, dirty])
-  const denied =
-    state.status === 'denied' ||
-    state.status === 'unavailable' ||
-    state.status === 'restored'
+  const connection = useDocumentSession(props, false, dirty)
+  const { state, host } = connection
   return (
     <>
       <div className="border-b px-5 py-4 pr-12">
-        <DialogTitle className="truncate">{state.title || title}</DialogTitle>
+        <DialogTitle className="truncate">
+          {state.title || props.title}
+        </DialogTitle>
         <DialogDescription asChild>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <span
@@ -104,81 +63,16 @@ function DocumentBody({
         </DialogDescription>
       </div>
       <div className="min-h-0 overflow-auto overscroll-contain">
-        {state.drafts.map((d) => (
-          <div
-            key={d.key}
-            className="flex flex-wrap items-center gap-2 border-b bg-slate-50 px-5 py-2 text-sm dark:bg-slate-900"
-          >
-            <span>
-              {t('draft')} · {new Date(d.savedAt).toLocaleString()}
-            </span>
-            <Button
-              size="sm"
-              data-testid="live-resume"
-              disabled={state.dirty || !state.connected}
-              onClick={() => session.current?.restore(d)}
-            >
-              {t('resume')}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => download(d.content)}
-            >
-              {t('download')}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                if (window.confirm(t('discardConfirm')))
-                  session.current?.forget(d)
-              }}
-            >
-              {t('discard')}
-            </Button>
-          </div>
-        ))}
-        {state.review && state.conflict !== undefined && (
-          <ConflictReview
-            key={state.review.version}
-            review={state.review}
-            remote={state.conflict}
-            online={state.connected}
-            onResolve={(choices) =>
-              session.current?.resolve(state.review!.version, choices)
-            }
-            onAdopt={() => session.current?.adopt(state.review!.version)}
-          />
-        )}
+        <RecoveryPanel connection={connection} />
         <div ref={host} className="mx-auto max-w-3xl px-6 py-10 sm:px-10" />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
-        {state.dirty && !denied && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => download(session.current?.text() ?? '')}
-          >
-            {t('download')}
-          </Button>
-        )}
-        {(state.status === 'failed' ||
-          state.status === 'offline' ||
-          (state.review && !state.connected)) && (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => session.current?.retry()}
-          >
-            {t('retry')}
-          </Button>
-        )}
+        <RecoveryActions connection={connection} />
         <Button
           size="sm"
           variant="outline"
           data-testid="live-close"
-          onClick={onClose}
+          onClick={close}
         >
           {t('close')}
         </Button>
@@ -186,14 +80,15 @@ function DocumentBody({
     </>
   )
 }
-
-type Props = { id: string; userId: string; title: string; onClose: () => void }
-export default function CollaborationDialog(props: Props) {
+export default function CollaborationDialog({
+  onClose,
+  ...props
+}: LivePage & { onClose: () => void }) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
   const dirty = useRef(false)
   const close = () => {
     if (dirty.current && !window.confirm(t('leave'))) return
-    props.onClose()
+    onClose()
   }
   return (
     <Dialog
@@ -207,7 +102,7 @@ export default function CollaborationDialog(props: Props) {
         className="h-[min(94dvh,960px)] w-[min(96vw,1050px)] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0"
         data-testid="live-dialog"
       >
-        <DocumentBody {...props} dirty={dirty} onClose={close} />
+        <DocumentBody {...props} dirty={dirty} close={close} />{' '}
       </DialogContent>
     </Dialog>
   )

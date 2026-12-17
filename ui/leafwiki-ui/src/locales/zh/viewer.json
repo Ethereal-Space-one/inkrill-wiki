@@ -1,5 +1,14 @@
 {
   "collaboration": {
+    "members": "在线成员（{{count}}）",
+    "you": "我",
+    "locate": "定位光标",
+    "returnToPosition": "返回原位置",
+    "write": "直接编辑",
+    "read": "阅读模式",
+    "placeholder": "在这里开始写作…",
+    "finishInput": "请先完成当前输入。",
+    "waitSave": "请先确认保存或处理冲突。",
     "historyFailed": "正文已保存，版本历史未写入。请联系管理员。",
     "rejected": "这次操作无法安全转换，原文已保留。",
     "open": "实时协作",

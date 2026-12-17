@@ -1,5 +1,14 @@
 {
   "collaboration": {
+    "members": "En ligne ({{count}})",
+    "you": "Vous",
+    "locate": "Aller au curseur",
+    "returnToPosition": "Revenir à ma position",
+    "write": "Modifier sur place",
+    "read": "Lire",
+    "placeholder": "Commencez à écrire…",
+    "finishInput": "Terminez la saisie.",
+    "waitSave": "Attendez la sauvegarde ou résolvez le conflit.",
     "historyFailed": "Contenu enregistré sans historique. Contactez un administrateur.",
     "rejected": "Conversion impossible. L’original a été conservé.",
     "open": "Collaborer",

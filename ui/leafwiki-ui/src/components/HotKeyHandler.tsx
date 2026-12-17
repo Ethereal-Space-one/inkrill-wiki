@@ -31,7 +31,13 @@ export function HotKeyHandler() {
       }
 
       const target = e.target instanceof HTMLElement ? e.target : null
-      if (target?.closest('.cm-search')) {
+      // The reading route also hosts a live editor. Its input, IME and
+      // formatting shortcuts must never trigger viewer actions such as E.
+      if (
+        target?.closest(
+          '.cm-search, .live-editor, [data-testid="live-selection-tools"]',
+        )
+      ) {
         return
       }
 
