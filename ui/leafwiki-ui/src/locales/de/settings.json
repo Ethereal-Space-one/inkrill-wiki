@@ -27,7 +27,7 @@
       "sectionTitle": "Voreinstellungen",
       "sectionDescription": "Bearbeitungseinstellungen, geräteübergreifend synchronisiert.",
       "autoSaveLabel": "Automatisches Speichern aktivieren",
-      "autoSaveDescription": "Änderungen beim Bearbeiten einer Seite automatisch speichern.",
+      "autoSaveDescription": "Ist diese Option deaktiviert, bleiben Änderungen als lokaler Entwurf erhalten. Mit Speichern oder Strg / ⌘ + S teilst du sie mit anderen.",
       "savedToast": "Einstellung gespeichert",
       "autoSaveToggleError": "Einstellung für automatisches Speichern konnte nicht aktualisiert werden",
       "languageLabel": "Sprache",

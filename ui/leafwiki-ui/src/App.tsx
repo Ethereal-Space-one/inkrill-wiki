@@ -5,7 +5,7 @@ import { BASE_PATH } from '@/lib/config'
 import { useIsReadOnly } from '@/lib/useIsReadOnly'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useSessionStore } from '@/stores/session'
-import { useUserSettingsStore } from '@/stores/userSettings'
+import { useUserSettingsStore, watchAutoSave } from '@/stores/userSettings'
 import useApplyDesignMode from '@/useApplyDesignMode'
 import { Loader2 } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
@@ -59,7 +59,8 @@ function App() {
   useEffect(() => {
     if (!configHasLoaded) return
     if (userId) {
-      loadUserSettings()
+      void loadUserSettings()
+      return watchAutoSave(userId)
     } else {
       clearUserSettings()
     }

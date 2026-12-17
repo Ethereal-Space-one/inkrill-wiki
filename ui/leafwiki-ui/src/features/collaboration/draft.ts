@@ -6,6 +6,7 @@ export type Draft = {
   content: string
   version: string
   savedAt: number
+  manualSave?: boolean
 }
 
 // Keep each tab's unconfirmed text separate, even for the same account.
@@ -36,6 +37,7 @@ export function draftStore(
           content: d.content,
           version: d.version,
           savedAt: d.savedAt,
+          manualSave: d.manualSave === true,
         }
       }
     } catch {
@@ -50,6 +52,7 @@ export function draftStore(
     if (
       current &&
       current.savedAt === draft.savedAt &&
+      current.manualSave === draft.manualSave &&
       current.original === draft.original &&
       current.version === draft.version &&
       current.content === draft.content
@@ -59,11 +62,22 @@ export function draftStore(
   }
   return {
     recheck,
-    write(content: string, version: string, original: string) {
+    write(
+      content: string,
+      version: string,
+      original: string,
+      manualSave = false,
+    ) {
       try {
         localStorage.setItem(
           key,
-          JSON.stringify({ content, version, original, savedAt: Date.now() }),
+          JSON.stringify({
+            content,
+            version,
+            original,
+            manualSave,
+            savedAt: Date.now(),
+          }),
         )
         return true
       } catch {

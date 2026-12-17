@@ -31,6 +31,8 @@
     "read": "Leer",
     "placeholder": "Empieza a escribir…",
     "finishInput": "Termina de escribir primero.",
+    "localOnly": "Sin guardar en el servidor",
+    "saveFirst": "Guarda el documento antes de continuar.",
     "waitSave": "Espera a que se guarde o resuelve el conflicto.",
     "historyFailed": "Contenido guardado sin historial. Contacta al administrador.",
     "rejected": "No se pudo convertir el cambio. Se conservó el original.",

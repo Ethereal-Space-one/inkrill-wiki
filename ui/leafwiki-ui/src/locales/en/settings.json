@@ -27,7 +27,7 @@
       "sectionTitle": "Preferences",
       "sectionDescription": "Editing preferences, synced across your devices.",
       "autoSaveLabel": "Enable auto-save",
-      "autoSaveDescription": "Automatically save your changes while editing a page.",
+      "autoSaveDescription": "When off, edits stay in a local draft. Use Save or Ctrl / ⌘ + S to share changes with collaborators.",
       "savedToast": "Preference saved",
       "autoSaveToggleError": "Could not update auto-save setting",
       "languageLabel": "Language",

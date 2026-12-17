@@ -181,7 +181,9 @@ export default function InlineDocument({ page, userId, bar }: Props) {
           return true
         }
       }
-      toast.info(t('waitSave'))
+      toast.info(
+        t(current?.manualSave() && current.dirty() ? 'saveFirst' : 'waitSave'),
+      )
       return false
     }
     useViewerStore.setState({ beforePageAction })
@@ -227,7 +229,14 @@ export default function InlineDocument({ page, userId, bar }: Props) {
       }
       if (form) return toast.info(t('toolDraftPending'))
       if (!(await current.flush()) || current !== sessionRef.current) {
-        if (current === sessionRef.current) toast.info(t('waitSave'))
+        if (current === sessionRef.current)
+          toast.info(
+            t(
+              current.manualSave() && current.dirty()
+                ? 'saveFirst'
+                : 'waitSave',
+            ),
+          )
         return
       }
       const base = current.sourceSnapshot()
@@ -287,6 +296,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   const indicator = (
     <InlineStatus
       state={state}
+      onSave={() => void session.current?.saveNow()}
       locate={(id) => session.current?.locate(id) ?? false}
     >
       {editing && !state.review && (
@@ -407,7 +417,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
             e.key.toLowerCase() === 's'
           ) {
             e.preventDefault()
-            if (!e.nativeEvent.isComposing) void session.current?.flush()
+            if (!e.nativeEvent.isComposing) void session.current?.saveNow()
           }
         }}
       />

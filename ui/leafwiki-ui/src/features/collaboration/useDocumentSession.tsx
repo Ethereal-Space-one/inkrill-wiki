@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import i18next from '@/lib/i18n'
+import { useUserSettingsStore } from '@/stores/userSettings'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { joinDocument, type LiveState } from './session'
@@ -49,6 +50,15 @@ export function useDocumentSession(
     messages.current = { label, rejected }
   }, [label, rejected])
   useEffect(() => {
+    // Until this account's preferences arrive, keep edits local.
+    const autoSave = () => {
+      const preferences = useUserSettingsStore.getState()
+      return (
+        preferences.loadedFor === userId &&
+        preferences.autoSave &&
+        !preferences.autoSavePending
+      )
+    }
     const connection = joinDocument(
       host.current!,
       id,
@@ -62,13 +72,18 @@ export function useDocumentSession(
       () => toast.error(messages.current.rejected),
       {
         inline,
+        autoSave: autoSave(),
         onBlock: inline ? onBlock : undefined,
         offerPasteUndo: inline ? offerPasteUndo : undefined,
         onSelectionTools: inline ? setTools : undefined,
       },
     )
     session.current = connection
+    const unsubscribe = useUserSettingsStore.subscribe(() =>
+      connection.setAutoSave(autoSave()),
+    )
     return () => {
+      unsubscribe()
       session.current = null
       connection.destroy()
     }

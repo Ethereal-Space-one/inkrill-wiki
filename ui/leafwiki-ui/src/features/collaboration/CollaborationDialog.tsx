@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 
 import { useDocumentSession, type LivePage } from './useDocumentSession'
+import { ManualSave } from './ManualSave'
 import { RecoveryActions, RecoveryPanel } from './RecoveryPanel'
 
 function DocumentBody({
@@ -41,7 +42,9 @@ function DocumentBody({
                     : ''
               }
             >
-              {t(state.status)}
+              {state.manualSave && state.status === 'pending'
+                ? t('localOnly')
+                : t(state.status)}
               {state.storageFailed && ' · ' + t('noStorage')}
             </span>
             {state.members.map((m) => (
@@ -64,10 +67,29 @@ function DocumentBody({
       </div>
       <div className="min-h-0 overflow-auto overscroll-contain">
         <RecoveryPanel connection={connection} />
-        <div ref={host} className="mx-auto max-w-3xl px-6 py-10 sm:px-10" />
+        <div
+          ref={host}
+          onKeyDownCapture={(event) => {
+            if (
+              (event.metaKey || event.ctrlKey) &&
+              !event.altKey &&
+              !event.shiftKey &&
+              event.key.toLowerCase() === 's'
+            ) {
+              event.preventDefault()
+              if (!event.nativeEvent.isComposing)
+                void connection.session.current?.saveNow()
+            }
+          }}
+          className="mx-auto max-w-3xl px-6 py-10 sm:px-10"
+        />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
         <RecoveryActions connection={connection} />
+        <ManualSave
+          state={state}
+          onSave={() => void connection.session.current?.saveNow()}
+        />
         <Button
           size="sm"
           variant="outline"

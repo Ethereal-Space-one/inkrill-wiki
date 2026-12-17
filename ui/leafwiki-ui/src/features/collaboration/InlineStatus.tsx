@@ -18,11 +18,13 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
+import { ManualSave } from './ManualSave'
 import type { LiveState } from './session'
 
 type Props = {
   state: LiveState
   children?: React.ReactNode
+  onSave: () => void
   locate: (id: string) => boolean
 }
 
@@ -38,7 +40,7 @@ function Avatar({ member }: { member: LiveState['members'][number] }) {
   )
 }
 
-export function InlineStatus({ state, locate, children }: Props) {
+export function InlineStatus({ state, locate, children, onSave }: Props) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
   const [origin, setOrigin] = useState<number | null>(null)
   const { members, status, clientId, canEdit, dirty, connected, snapshot } =
@@ -73,7 +75,11 @@ export function InlineStatus({ state, locate, children }: Props) {
           : status === 'pending'
             ? CloudUpload
             : LoaderCircle
-  const description = state.storageFailed ? t('noStorage') : t(status)
+  const description = state.storageFailed
+    ? t('noStorage')
+    : state.manualSave && status === 'pending'
+      ? t('localOnly')
+      : t(status)
   return (
     <div className="inline-status not-prose print:hidden">
       <span
@@ -97,6 +103,7 @@ export function InlineStatus({ state, locate, children }: Props) {
         />
         <span className="truncate">{description}</span>
       </span>
+      <ManualSave state={state} onSave={onSave} compact />
       {members.length > 1 && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>

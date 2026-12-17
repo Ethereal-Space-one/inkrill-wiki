@@ -23,7 +23,7 @@ export function useAutoSave(): { status: AutoSaveStatus } {
     0,
   )
 
-  const autoSave = useUserSettingsStore((s) => s.autoSave)
+  const autoSave = useUserSettingsStore((s) => s.autoSave && !s.autoSavePending)
   const content = usePageEditorStore((s) => s.content)
   const tags = usePageEditorStore((s) => s.tags)
   const frontmatterFields = usePageEditorStore((s) => s.frontmatterFields)
@@ -286,6 +286,7 @@ export function useAutoSave(): { status: AutoSaveStatus } {
         )
         if (
           useUserSettingsStore.getState().autoSave &&
+          !useUserSettingsStore.getState().autoSavePending &&
           isDirtyState(pageEditorState) &&
           pageEditorState.page?.slug === pageEditorState.slug &&
           Object.keys(validationErrors).length === 0

@@ -27,7 +27,7 @@
       "sectionTitle": "Préférences",
       "sectionDescription": "Préférences d'édition, synchronisées sur tous vos appareils.",
       "autoSaveLabel": "Activer l'enregistrement automatique",
-      "autoSaveDescription": "Enregistre automatiquement vos modifications lors de l'édition d'une page.",
+      "autoSaveDescription": "Si cette option est désactivée, les modifications restent dans un brouillon local. Cliquez sur Enregistrer ou appuyez sur Ctrl / ⌘ + S pour les partager.",
       "savedToast": "Préférence enregistrée",
       "autoSaveToggleError": "Impossible de mettre à jour le paramètre d'enregistrement automatique",
       "languageLabel": "Langue",

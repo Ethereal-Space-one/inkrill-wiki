@@ -31,6 +31,8 @@
     "read": "Lire",
     "placeholder": "Commencez à écrire…",
     "finishInput": "Terminez la saisie.",
+    "localOnly": "Non enregistré sur le serveur",
+    "saveFirst": "Enregistrez le document avant de continuer.",
     "waitSave": "Attendez la sauvegarde ou résolvez le conflit.",
     "historyFailed": "Contenu enregistré sans historique. Contactez un administrateur.",
     "rejected": "Conversion impossible. L’original a été conservé.",

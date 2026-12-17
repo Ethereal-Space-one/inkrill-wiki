@@ -69,6 +69,7 @@ export type LiveState = {
     | 'failed'
   members: (Member & { color: string })[]
   dirty: boolean
+  manualSave?: boolean
   storageFailed: boolean
   conflict?: string
   drafts: Draft[]
@@ -117,6 +118,7 @@ export function joinDocument(
   rejected: () => void,
   options: {
     inline?: boolean
+    autoSave?: boolean
     onBlock?: RegisterInlineBlock
     offerPasteUndo?: (action: () => void) => () => void
     onSelectionTools?: (tools: ReactNode) => void
@@ -148,6 +150,9 @@ export function joinDocument(
   let members: LiveState['members'] = []
   let previous: Draft[] = []
   let reconnectTimer: number | undefined
+  let autoSave = options.autoSave ?? true
+  // Turning auto-save on in another tab must not publish a private draft.
+  let requireSave = false
   let saveTimer: number | undefined
   let cursorTimer: number | undefined
   let selection: { anchor: number; head: number } | undefined
@@ -162,6 +167,9 @@ export function joinDocument(
       !!base && (content !== base.content || writing || uncertain || !!conflict)
     )
   }
+  function manualSave() {
+    return !autoSave || requireSave
+  }
   function status(): LiveState['status'] {
     if (fatal) return fatal
     if (conflict) return 'conflict'
@@ -174,6 +182,7 @@ export function joinDocument(
   }
   function refresh() {
     if (stopped) return
+    if (!dirty()) requireSave = false
     if (flushes.size) {
       if (!canFlush()) settleFlushes(false)
       else if (!dirty()) settleFlushes(true)
@@ -188,6 +197,7 @@ export function joinDocument(
       title: base?.title ?? '',
       status: status(),
       dirty: dirty(),
+      manualSave: manualSave(),
       members,
       storageFailed,
       connected: online,
@@ -199,7 +209,12 @@ export function joinDocument(
   function backup() {
     if (!base || !drafts) return
     if (dirty())
-      storageFailed = !drafts.write(content, base.version, base.content)
+      storageFailed = !drafts.write(
+        content,
+        base.version,
+        base.content,
+        manualSave(),
+      )
     else {
       drafts.remove()
       storageFailed = false
@@ -468,11 +483,12 @@ export function joinDocument(
   function settleFlushes(ok: boolean) {
     for (const finish of flushes) finish(ok)
   }
-  // Navigation, blur and a keyboard save can all arrive while one PUT is
-  // in flight. Wait for the same acknowledgements as the normal autosaver.
+  // Page actions and navigation can wait for an automatic save. They must
+  // never act as consent to publish a local draft in manual mode.
   function flush() {
     if (!canFlush()) return Promise.resolve(false)
     if (!dirty()) return Promise.resolve(true)
+    if (manualSave()) return Promise.resolve(false)
     return new Promise<boolean>((resolve) => {
       function finish(ok: boolean) {
         flushes.delete(finish)
@@ -490,7 +506,7 @@ export function joinDocument(
     window.clearTimeout(saveTimer)
     if (!dirty()) firstChange = undefined
     refresh()
-    if (!canFlush() || writing || !dirty()) return
+    if (!canFlush() || writing || !dirty() || manualSave()) return
     if (flushes.size) {
       // Let the previous PUT's finally run before starting a follow-up.
       queueMicrotask(() => {
@@ -729,6 +745,24 @@ export function joinDocument(
   return {
     retry,
     flush,
+    manualSave,
+    setAutoSave(enabled: boolean) {
+      if (stopped || autoSave === enabled) return
+      if (enabled && dirty()) requireSave = true
+      autoSave = enabled
+      if (!enabled) {
+        settleFlushes(false)
+        if (dirty()) backup()
+        firstChange = undefined
+      }
+      schedule()
+    },
+    saveNow() {
+      if (!manualSave()) return flush()
+      // Only send what was present at the click. Later typing needs its own
+      // explicit save, even while this request is in flight.
+      return save()
+    },
     commandView,
     pastePlainOnce() {
       if (commandView()) editor?.pastePlainOnce()
@@ -812,6 +846,7 @@ export function joinDocument(
       )
         return rejected()
       content = draft.content
+      if (draft.manualSave) requireSave = true
       if (
         (draft.version !== base.version || draft.original !== base.content) &&
         content !== base.content

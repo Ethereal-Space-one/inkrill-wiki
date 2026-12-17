@@ -31,6 +31,8 @@
     "read": "Read",
     "placeholder": "Start writing…",
     "finishInput": "Finish typing first.",
+    "localOnly": "Not saved to server",
+    "saveFirst": "Save the document before continuing.",
     "waitSave": "Wait for saving or resolve the conflict first.",
     "historyFailed": "Body saved, but history was not recorded. Contact an administrator.",
     "rejected": "This change could not be converted safely. The original was kept.",

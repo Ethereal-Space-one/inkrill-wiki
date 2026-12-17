@@ -464,6 +464,88 @@ it('follows confirmed snapshots in the reading view without mounting a hidden ed
   expect(state.snapshot).toBeUndefined()
 })
 
+it('cancels scheduled writes, keeps a local copy and never flushes a manual draft on reconnect', async () => {
+  update('local')
+  connection.setAutoSave(false)
+  expect(state).toMatchObject({
+    manualSave: true,
+    status: 'pending',
+    dirty: true,
+  })
+  expect(await connection.flush()).toBe(false)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+  expect(
+    draftStore('author', 'page', 'another', 'epoch').read()[0].content,
+  ).toBe('local')
+  apiFetch.mockResolvedValueOnce(session)
+  connection.retry()
+  await vi.advanceTimersByTimeAsync(0)
+  socket.page(original)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+  expect(connection.text()).toBe('local')
+  expect(state.status).toBe('pending')
+})
+
+it('still requires consent when a manual draft is restored in a new auto-save session', async () => {
+  connection.setAutoSave(false)
+  update('private')
+  await joinInline()
+  expect(state.manualSave).toBe(false)
+  const draft = state.drafts[0]
+  expect(draft.manualSave).toBe(true)
+  connection.restore(draft)
+  expect(state).toMatchObject({ manualSave: true, status: 'pending' })
+  expect(await connection.flush()).toBe(false)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+  expect(connection.text()).toBe('private')
+})
+
+it('a manual save only sends the text present at the time of the click', async () => {
+  connection.setAutoSave(false)
+  update('ready')
+  let ack!: (value: unknown) => void
+  apiFetch.mockReturnValueOnce(
+    new Promise((resolve) => {
+      ack = resolve
+    }),
+  )
+  const saving = connection.saveNow()
+  expect(JSON.parse(apiFetch.mock.calls[1][1].body).content).toBe('ready')
+  update('ready and still editing')
+  ack({ ...session, page: { ...original, content: 'ready', version: 'v2' } })
+  await saving
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+  expect(connection.text()).toBe('ready and still editing')
+  expect(state).toMatchObject({ status: 'pending', manualSave: true })
+})
+
+it('enabling auto-save does not publish an existing private draft without consent', async () => {
+  connection.setAutoSave(false)
+  update('private')
+  connection.setAutoSave(true)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+  expect(state.manualSave).toBe(true)
+  apiFetch.mockResolvedValueOnce({
+    ...session,
+    page: { ...original, content: 'private', version: 'v2' },
+  })
+  await connection.saveNow()
+  expect(state).toMatchObject({ status: 'saved', manualSave: false })
+  update('auto')
+  apiFetch.mockResolvedValueOnce({
+    ...session,
+    page: { ...original, content: 'auto', version: 'v3' },
+  })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(apiFetch).toHaveBeenCalledTimes(3)
+  expect(state.status).toBe('saved')
+})
+
 it('joins a pending autosave and flushes further changes once against the acknowledged version', async () => {
   const onSelectionTools = await joinInline()
   expect(editor.mock.calls[0][2]).toMatchObject({
