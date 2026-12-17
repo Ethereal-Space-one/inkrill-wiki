@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +19,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/perber/wiki/internal/core/auth"
+	"github.com/perber/wiki/internal/core/markdown"
+	"github.com/perber/wiki/internal/core/revision"
+	"github.com/perber/wiki/internal/core/tree"
 	httpinternal "github.com/perber/wiki/internal/http"
 	authmw "github.com/perber/wiki/internal/http/middleware/auth"
 	"github.com/perber/wiki/internal/http/middleware/security"
@@ -35,6 +42,11 @@ type liveFixture struct {
 }
 
 func setupLive(t *testing.T) *liveFixture {
+	t.Helper()
+	return setupLiveMode(t, false)
+}
+
+func setupLiveMode(t *testing.T, inline bool) *liveFixture {
 	t.Helper()
 	deps, update, page := newCollaborationPage(t)
 	users, err := auth.NewUserStore(deps.storageDir)
@@ -91,7 +103,7 @@ func setupLive(t *testing.T) *liveFixture {
 		Engine: engine, Base: engine.Group("/wiki"),
 		AuthCookies: authmw.NewAuthCookies(true, time.Hour, 24*time.Hour),
 		CSRFCookie:  security.NewCSRFCookie(true, time.Hour),
-		Opts:        httpinternal.RouterOptions{EnableCollaboration: true, WriteGate: gate},
+		Opts:        httpinternal.RouterOptions{EnableCollaboration: true, EnableInlineEditing: inline, WriteGate: gate},
 	})
 	return &liveFixture{deps, service, engine, page, "/wiki/api/pages/" + page.ID + "/collaboration", update, editor, viewer, key, gate}
 }
@@ -145,6 +157,133 @@ func TestCollaborationRequiresLocalLoginMode(t *testing.T) {
 				t.Errorf("unexpected route %s in disabled or non-local mode", route.Path)
 			}
 		}
+	}
+}
+
+func TestCollaborationSectionRequiresInlineMode(t *testing.T) {
+	f := setupLive(t)
+	if err := f.tree.ConvertNode("owner", f.page.ID, tree.NodeKindSection, f.page.PageVersion); err != nil {
+		t.Fatal(err)
+	}
+	f.request(t, liveHeaders(f.editor), "", http.StatusUnprocessableEntity)
+	f.request(t, liveHeaders(f.editor), f.writeBody(f.editor.User.ID, uuid.NewString()), http.StatusUnprocessableEntity)
+}
+
+func TestCollaborationSectionGuardsAndLiveRead(t *testing.T) {
+	f := setupLiveMode(t, true)
+	tab := uuid.NewString()
+	headers := liveHeaders(f.editor)
+	old := f.writeBody(f.editor.User.ID, tab)
+	if err := f.tree.ConvertNode("owner", f.page.ID, tree.NodeKindSection, f.page.PageVersion); err != nil {
+		t.Fatal(err)
+	}
+	// A conversion retains the ID and path. The old page token cannot write
+	// the section index even when its body and frontmatter are unchanged.
+	f.request(t, headers, old, http.StatusConflict)
+	read := f.request(t, liveHeaders(f.viewer), "", http.StatusOK)
+	if read.CanEdit || read.Page.Version == f.page.Version || read.Page.Content != f.page.Content {
+		t.Fatalf("viewer snapshot after conversion: %+v", read)
+	}
+	f.page = read.Page
+	body := f.writeBody(f.editor.User.ID, tab)
+	f.request(t, liveHeaders(f.viewer), f.writeBody(f.viewer.User.ID, tab), http.StatusForbidden)
+	f.request(t, liveHeaders(nil), body, http.StatusUnauthorized)
+	noCSRF := headers.Clone()
+	noCSRF.Del("X-CSRF-Token")
+	f.request(t, noCSRF, body, http.StatusForbidden)
+	server := httptest.NewServer(f.router)
+	t.Cleanup(server.Close)
+	viewer := f.connect(t, server.URL, f.viewer, uuid.NewString())
+	saved := f.request(t, headers, body, http.StatusOK)
+	event := readLiveEvent(t, viewer, "page")
+	if !saved.CanEdit || event.Page != saved.Page || event.PreviousVersion != f.page.Version {
+		t.Fatalf("section broadcast: %+v, saved: %+v", event, saved)
+	}
+	f.request(t, headers, body, http.StatusConflict)
+	f.url = "/wiki/api/pages/root/collaboration"
+	f.request(t, headers, "", http.StatusUnprocessableEntity)
+	f.request(t, headers, body, http.StatusUnprocessableEntity)
+}
+
+func TestCollaborationSectionPreservesChildrenMetadataAndHistory(t *testing.T) {
+	f := setupLiveMode(t, true)
+	create := pages.NewCreatePageUseCase(f.tree, f.slug, f.orchestrator(), slog.Default(), nil)
+	section, err := create.Execute(t.Context(), pages.CreatePageInput{
+		UserID: "owner", Title: "Guides", Slug: "guides", Kind: sectionKind(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := section.Page.ID
+	f.url = "/wiki/api/pages/" + id + "/collaboration"
+	headers := liveHeaders(f.editor)
+	f.page = f.request(t, headers, "", http.StatusOK).Page
+	if f.page.ID != id || f.page.Path != "/guides" || f.page.Content != "" {
+		t.Fatalf("new section: %+v", f.page)
+	}
+	// A change only to the YAML on disk must invalidate the old baseline.
+	dir := filepath.Join(f.storageDir, "root", "guides")
+	index := filepath.Join(dir, "index.md")
+	raw, err := f.tree.ReadPageRaw(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = strings.Replace(raw, "---\n", "---\ntags: [guides]\nextra:\n  priority: 2\n  notes: [one, two]\n", 1)
+	meta, _, _, err := markdown.ParseFrontmatter(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(index, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.request(t, headers, f.writeBody(f.editor.User.ID, uuid.NewString()), http.StatusConflict)
+	f.page = f.request(t, headers, "", http.StatusOK).Page
+	child, err := create.Execute(t.Context(), pages.CreatePageInput{
+		UserID: "owner", Title: "Install", Slug: "install", ParentID: &id, Kind: pageKind(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.request(t, headers, "", http.StatusOK).Page; got != f.page {
+		t.Fatalf("creating a child invalidated the introduction: %+v", got)
+	}
+	orderFile := filepath.Join(dir, ".order.json")
+	order, err := os.ReadFile(orderFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := f.request(t, headers, f.writeBody(f.editor.User.ID, uuid.NewString()), http.StatusOK).Page
+	if saved.Content != "👋墨溪" || saved.Version == f.page.Version {
+		t.Fatalf("unexpected saved section: %+v", saved)
+	}
+	page, err := f.tree.GetPage(id)
+	if err != nil || page.Kind != tree.NodeKindSection || len(page.Children) != 1 || page.Children[0].ID != child.Page.ID {
+		t.Fatalf("section tree changed: %+v, %v", page, err)
+	}
+	stored, body, _, err := markdown.ParseFrontmatter(page.RawContent)
+	if err != nil || body != saved.Content || !reflect.DeepEqual(stored.ExtraFields, meta.ExtraFields) ||
+		stored.LeafWikiID != id || stored.LeafWikiTitle != "Guides" || stored.LeafWikiLastAuthorID != f.editor.User.ID {
+		t.Fatalf("unexpected section index: %s, %v", page.RawContent, err)
+	}
+	if after, err := os.ReadFile(orderFile); err != nil || string(after) != string(order) {
+		t.Fatalf("changed section order: %q, %v", after, err)
+	}
+	if after, err := f.tree.ReadPageRaw(child.Page.ID); err != nil || after != child.Page.RawContent {
+		t.Fatalf("changed child contents: %q, %v", after, err)
+	}
+	// Revisions decode integer-valued YAML fields from JSON as int64.
+	wantMeta := map[string]any{
+		"tags":  []any{"guides"},
+		"extra": map[string]any{"priority": int64(2), "notes": []any{"one", "two"}},
+	}
+	latest, err := f.revision.GetLatestRevision(id)
+	if err != nil || latest.Type != revision.RevisionTypeContentUpdate || latest.AuthorID != f.editor.User.ID ||
+		latest.Kind != string(tree.NodeKindSection) || !reflect.DeepEqual(latest.ExtraFrontmatter, wantMeta) {
+		t.Fatalf("section history: %+v, %v", latest, err)
+	}
+	snapshot, err := f.revision.GetRevisionSnapshot(id, latest.ID)
+	if err != nil || snapshot.Content != saved.Content {
+		t.Fatalf("section history body: %+v, %v", snapshot, err)
 	}
 }
 

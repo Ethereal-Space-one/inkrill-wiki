@@ -16,8 +16,8 @@ var (
 	// ErrCollaborationConflict means the client must re-read the document
 	// before writing. Never retry by substituting a newer version.
 	ErrCollaborationConflict = errors.New("collaboration document changed")
-	// ErrCollaborationUnsupported excludes sections, including section indexes.
-	ErrCollaborationUnsupported = errors.New("collaboration requires a Markdown page")
+	// Section introductions are editable only in the inline installation.
+	ErrCollaborationUnsupported = errors.New("this node cannot be edited live")
 	errCollaborationRestoring   = errors.New("a site restore interrupted collaboration")
 )
 
@@ -27,6 +27,7 @@ type CollaborationPages struct {
 	*UpdatePageUseCase
 	generation     func() (string, error)
 	restoreStarted <-chan struct{}
+	allowSections  bool
 }
 
 func (uc *UpdatePageUseCase) CollaborationPages(generation func() (string, error), restoreStarted <-chan struct{}) *CollaborationPages {
@@ -58,15 +59,21 @@ type CollaborationPage struct {
 	RevisionFailed bool   `json:"revisionFailed,omitempty"`
 }
 
-func collaborationPage(page *tree.Page, generation string) (CollaborationPage, error) {
-	if page.Kind != tree.NodeKindPage {
+func (uc *CollaborationPages) collaborationPage(page *tree.Page, generation string) (CollaborationPage, error) {
+	section := uc.allowSections && page.Kind == tree.NodeKindSection
+	if page.ID == "root" || (page.Kind != tree.NodeKindPage && !section) {
 		return CollaborationPage{}, ErrCollaborationUnsupported
 	}
 	path := page.CalculatePath()
+	// A section owns its index.md, not the content of its descendants.
+	// Keep a child edit from invalidating the introduction or its cursors,
+	// and avoid hashing the entire subtree on every live refresh.
+	node := *page.PageNode
+	node.Children = nil
 	// The tree version alone misses edits made on disk. Bind the bytes of
 	// the entire file (including YAML) to the node metadata and ancestor path.
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%s %s %q ", generation, page.Hash(), path)
+	_, _ = fmt.Fprintf(h, "%s %s %q ", generation, node.Hash(), path)
 	_, _ = h.Write([]byte(page.RawContent))
 	return CollaborationPage{
 		ID: page.ID, Generation: generation, Version: hex.EncodeToString(h.Sum(nil)), PageVersion: page.Version(),
@@ -91,7 +98,7 @@ func (uc *CollaborationPages) ReadCollaborationPage(id string) (CollaborationPag
 	if err != nil {
 		return CollaborationPage{}, err
 	}
-	return collaborationPage(page, generation)
+	return uc.collaborationPage(page, generation)
 }
 
 // SaveCollaborationPage accepts the authenticated editor ID from the server.
@@ -118,7 +125,7 @@ func (uc *CollaborationPages) SaveCollaborationPage(ctx context.Context, userID,
 	if err != nil {
 		return CollaborationPage{}, collaborationSaveError(err)
 	}
-	current, err := collaborationPage(before, generation)
+	current, err := uc.collaborationPage(before, generation)
 	if err != nil {
 		return CollaborationPage{}, err
 	}
@@ -139,7 +146,7 @@ func (uc *CollaborationPages) SaveCollaborationPage(ctx context.Context, userID,
 	if err != nil {
 		return CollaborationPage{}, collaborationSaveError(err)
 	}
-	saved, err := collaborationPage(out.Page, generation)
+	saved, err := uc.collaborationPage(out.Page, generation)
 	saved.RevisionFailed = revisionFailed
 	return saved, err
 }

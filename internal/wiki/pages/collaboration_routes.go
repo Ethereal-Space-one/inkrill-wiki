@@ -18,10 +18,10 @@ import (
 
 // All durable writes use the normal HTTP write gate, CSRF, and editor guard.
 // The upgraded connection only carries server snapshots and transient presence.
-func (r *Routes) registerCollaboration(group *gin.RouterGroup, cookies *authmw.AuthCookies, gate *restore.WriteGate) {
+func (r *Routes) registerCollaboration(group *gin.RouterGroup, cookies *authmw.AuthCookies, gate *restore.WriteGate, inline bool) {
 	h := &collaborationRoutes{
 		pages: r.updatePage, auth: r.authService, cookies: cookies, gate: gate,
-		rooms: make(map[collaborationRoomKey]*collaborationRoom),
+		inline: inline, rooms: make(map[collaborationRoomKey]*collaborationRoom),
 	}
 	g := group.Group(pagesIdRoutePath+"/collaboration", authmw.RequireCookieSession())
 	g.GET("", h.get)
@@ -34,6 +34,7 @@ type collaborationRoutes struct {
 	auth    *coreauth.AuthService
 	cookies *authmw.AuthCookies
 	gate    *restore.WriteGate
+	inline  bool
 	mu      sync.Mutex
 	rooms   map[collaborationRoomKey]*collaborationRoom
 }
@@ -42,6 +43,7 @@ type collaborationRoutes struct {
 // signal before validating credentials and retain it across any lock waits.
 func (h *collaborationRoutes) enter(c *gin.Context) *CollaborationPages {
 	pages := h.pages.CollaborationPages(h.auth.CollaborationGeneration, h.gate.RestoreStarted())
+	pages.allowSections = h.inline
 	if pages.restoring() {
 		collaborationError(c, errCollaborationRestoring)
 		return nil

@@ -309,7 +309,8 @@ type UpdateNodeInput struct {
 	Slug            string
 	Content         *string
 	ExpectedVersion string
-	// ExpectedRawContent requests a guarded, body-only page replacement.
+	// ExpectedRawContent requests a guarded, body-only replacement of a
+	// page or section index. Section children are never part of this write.
 	ExpectedRawContent  *string
 	Tags                []string
 	Properties          map[string]string
@@ -335,7 +336,8 @@ func (t *TreeService) UpdateNode(in UpdateNodeInput) error {
 		}
 
 		if in.ExpectedRawContent != nil {
-			if node.Kind != NodeKindPage || node.Title != in.Title || node.Slug != in.Slug {
+			if node.ID == "root" || (node.Kind != NodeKindPage && node.Kind != NodeKindSection) ||
+				node.Title != in.Title || node.Slug != in.Slug {
 				return ErrVersionConflict
 			}
 			if in.Content == nil || in.PreserveFrontmatter || in.Properties != nil || in.Tags != nil || len(in.FrontmatterChanges) > 0 {

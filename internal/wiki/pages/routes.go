@@ -122,7 +122,7 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 	// mode (writes, editor-gated reads, per-user favorites).
 	authGroup := ctx.APIAuthGroup(r.authService)
 	if opts.EnableCollaboration && !opts.AuthDisabled && !opts.HTTPRemoteUser.Enabled {
-		r.registerCollaboration(authGroup, ctx.AuthCookies, opts.WriteGate)
+		r.registerCollaboration(authGroup, ctx.AuthCookies, opts.WriteGate, opts.EnableInlineEditing)
 	}
 	trash := authGroup.Group("/trash", authmw.RequireAdmin(opts.AuthDisabled), authmw.RequireCookieSession())
 	trash.GET("", r.handleListTrash)
