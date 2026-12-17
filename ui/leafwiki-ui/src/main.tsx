@@ -2,6 +2,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './index.css'
+import './layout/navigation.css'
+import './features/tree/treeNavigation.css'
 import { isSSRPreview } from './lib/ssrPreview'
 
 import '@fontsource/inter/400.css'

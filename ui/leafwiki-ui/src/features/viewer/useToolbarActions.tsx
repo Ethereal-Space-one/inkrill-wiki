@@ -15,7 +15,7 @@ import {
   Eye,
   FileCode2,
   ListFilter,
-  Search,
+  TextSearch,
   History,
   Link2,
   Pencil,
@@ -163,7 +163,7 @@ export function useToolbarActions({
       actions.splice(
         1,
         0,
-        tool('find', t('collaboration.find'), <Search size={18} />),
+        tool('find', t('collaboration.find'), <TextSearch size={18} />),
         tool('details', t('collaboration.details'), <ListFilter size={18} />),
         tool('preview', t('collaboration.pagePreview'), <Eye size={18} />),
         tool('source', t('collaboration.source'), <FileCode2 size={18} />),

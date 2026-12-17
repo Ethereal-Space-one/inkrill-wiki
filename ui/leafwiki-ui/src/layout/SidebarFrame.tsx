@@ -1,3 +1,4 @@
+import { useHotKeysStore } from '@/stores/hotkeys'
 import {
   MAX_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
@@ -62,11 +63,38 @@ export function SidebarFrame({
     : Math.min(limit, Math.max(MIN_SIDEBAR_WIDTH, preview ?? preferred))
 
   // The panel stays mounted for the slide animation and retained search state.
+  const wasVisible = useRef(visible)
   useLayoutEffect(() => {
     if (!visible && frame.current?.contains(document.activeElement)) {
       toggleRef.current?.focus({ preventScroll: true })
     }
-  }, [visible, toggleRef])
+    if (isMobile && visible && !wasVisible.current) {
+      frame.current?.focus({ preventScroll: true })
+    }
+    wasVisible.current = visible
+  }, [visible, isMobile, toggleRef])
+
+  // Stack above the page's Escape command and below any menus, search help
+  // or dialogs opened from the drawer.
+  useLayoutEffect(() => {
+    if (!isMobile || !visible) return
+    const { registerHotkey, unregisterHotkey } = useHotKeysStore.getState()
+    const escape = {
+      keyCombo: 'Escape',
+      enabled: true,
+      mode: ['view', 'edit', 'history', 'settings'],
+      shouldHandle: () =>
+        !document.activeElement?.closest(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+        ),
+      action: () => {
+        useSidebarStore.getState().setSidebarVisible(false)
+        toggleRef.current?.focus({ preventScroll: true })
+      },
+    }
+    registerHotkey(escape)
+    return () => unregisterHotkey(escape)
+  }, [isMobile, visible, toggleRef])
 
   // The separator itself unmounts at the mobile breakpoint, before the panel closes.
   const gripRef = useCallback(
@@ -152,6 +180,7 @@ export function SidebarFrame({
     <div
       ref={frame}
       id="sidebar-container"
+      tabIndex={isMobile ? -1 : undefined}
       inert={!visible}
       className={
         'app-layout__sidebar-container ' +
@@ -159,6 +188,7 @@ export function SidebarFrame({
       }
       style={{
         width: visible ? width : 0,
+        maxWidth: isMobile ? '100vw' : undefined,
         pointerEvents: visible ? 'auto' : 'none',
         // Keep the border off screen while the mobile sidebar is closed.
         marginLeft: isMobile && !visible ? '-4px' : '',
@@ -195,6 +225,7 @@ export function SidebarFrame({
         className="app-layout__sidebar-panel transition-transform duration-200"
         style={{
           width,
+          maxWidth: isMobile ? '100vw' : undefined,
           transform: visible ? 'translateX(0)' : 'translateX(-100%)',
         }}
       >

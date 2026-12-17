@@ -1,6 +1,6 @@
 // stores/sidebar.ts
 // This store manages sidebar state: visibility and active mode (tree/search).
-// The state is persisted across sessions using localStorage.
+// Only desktop visibility is a preference. A mobile drawer always starts closed.
 
 import { SIDEBAR_TREE_PANEL_ID } from '@/lib/registries'
 import { create } from 'zustand'
@@ -16,6 +16,8 @@ type SidebarStore = {
 
   sidebarVisible: boolean
   setSidebarVisible: (visible: boolean) => void
+  desktopVisibility: boolean | null
+  setMobileLayout: (mobile: boolean) => void
 
   sidebarWidth: number
   setSidebarWidth: (width: number) => void
@@ -29,12 +31,22 @@ type SidebarStore = {
 
 export const useSidebarStore = create<SidebarStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       sidebarMode: SIDEBAR_TREE_PANEL_ID,
       setSidebarMode: (mode) => set({ sidebarMode: mode }),
 
       sidebarVisible: true,
       setSidebarVisible: (visible) => set({ sidebarVisible: visible }),
+      // A non-null snapshot means the shared controls are driving the drawer.
+      desktopVisibility: null,
+      setMobileLayout: (mobile) => {
+        const { desktopVisibility, sidebarVisible } = get()
+        if (mobile && desktopVisibility === null) {
+          set({ desktopVisibility: sidebarVisible, sidebarVisible: false })
+        } else if (!mobile && desktopVisibility !== null) {
+          set({ desktopVisibility: null, sidebarVisible: desktopVisibility })
+        }
+      },
 
       sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
       setSidebarWidth: (width) => {
@@ -54,7 +66,7 @@ export const useSidebarStore = create<SidebarStore>()(
     {
       name: 'leafwiki-sidebar', // localStorage key
       partialize: (state) => ({
-        sidebarVisible: state.sidebarVisible,
+        sidebarVisible: state.desktopVisibility ?? state.sidebarVisible,
         sidebarMode: state.sidebarMode,
         sidebarWidth: state.sidebarWidth,
       }),

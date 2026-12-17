@@ -95,6 +95,18 @@ function GitPullItem({
 
 export default function TreeView() {
   const { t } = useTranslation('viewer')
+  // Detect touch once per tree, including tablets wider than the mobile drawer.
+  const [touchActions, setTouchActions] = useState(false)
+  useEffect(() => {
+    const media = window.matchMedia?.(
+      '(max-width: 767px), (any-pointer: coarse)',
+    )
+    if (!media) return
+    const sync = () => setTouchActions(media.matches)
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
   const tree = useTreeStore((s) => s.tree)
   const loading = useTreeStore((s) => s.loading)
   const error = useTreeStore((s) => s.error)
@@ -354,7 +366,7 @@ export default function TreeView() {
         <TreeDndProvider enabled={!readOnlyMode}>
           <div className="tree-view__nodes">
             {tree?.children?.map((node) => (
-              <TreeNode key={node.id} node={node} />
+              <TreeNode key={node.id} node={node} touchActions={touchActions} />
             ))}
           </div>
         </TreeDndProvider>

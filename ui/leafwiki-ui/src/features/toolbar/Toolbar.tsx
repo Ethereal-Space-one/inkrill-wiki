@@ -4,10 +4,12 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuShortcut,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ToolbarButton } from '@/features/toolbar/ToolbarButton'
 import { cn } from '@/lib/utils'
+import { Fragment } from 'react'
 import { Check, MoreHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useToolbarStore } from './toolbarStore'
@@ -52,22 +54,28 @@ export function Toolbar() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
-            {overflowButtons.map((button) => (
-              <DropdownMenuItem
-                key={button.id}
-                onClick={button.action}
-                disabled={button.disabled}
-                className={cn(
-                  'cursor-pointer',
-                  button.destructive && 'text-red-600',
-                )}
-                data-testid={`${button.id}-menu-item`}
-              >
-                {button.icon}
-                <span>{button.label}</span>
-                {button.active && <Check size={14} className="ml-auto" />}
-                <DropdownMenuShortcut>{button.hotkey}</DropdownMenuShortcut>
-              </DropdownMenuItem>
+            {overflowButtons.map((button, index) => (
+              <Fragment key={button.id}>
+                {index > 0 &&
+                  (button.destructive ||
+                    overflowButtons[index - 1].id === 'live-download') && (
+                    <DropdownMenuSeparator />
+                  )}
+                <DropdownMenuItem
+                  onClick={button.action}
+                  disabled={button.disabled}
+                  className={cn(
+                    'cursor-pointer',
+                    button.destructive && 'text-red-600',
+                  )}
+                  data-testid={`${button.id}-menu-item`}
+                >
+                  {button.icon}
+                  <span>{button.label}</span>
+                  {button.active && <Check size={14} className="ml-auto" />}
+                  <DropdownMenuShortcut>{button.hotkey}</DropdownMenuShortcut>
+                </DropdownMenuItem>
+              </Fragment>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>

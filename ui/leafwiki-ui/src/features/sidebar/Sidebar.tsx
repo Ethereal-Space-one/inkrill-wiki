@@ -135,11 +135,19 @@ export default function Sidebar() {
                 <TooltipWrapper
                   label={tab.label}
                   key={tab.id}
-                  parentClassName="min-w-0"
+                  parentClassName="min-w-0 flex-1"
                 >
                   <button
                     data-testid={`sidebar-${tab.id}-tab-button`}
-                    onClick={() => setSidebarMode(tab.id)}
+                    aria-pressed={sidebarMode === tab.id}
+                    onClick={() => {
+                      if (
+                        tab.id === SIDEBAR_SEARCH_PANEL_ID &&
+                        sidebarMode === tab.id
+                      )
+                        requestSearchFocus()
+                      setSidebarMode(tab.id)
+                    }}
                     className={`sidebar__tab-button ${
                       sidebarMode === tab.id
                         ? 'sidebar__tab-button--active'

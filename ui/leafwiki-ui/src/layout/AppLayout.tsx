@@ -22,7 +22,7 @@ import { useBrandingStore } from '@/stores/branding'
 import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { useSidebarStore } from '@/stores/sidebar'
 import { useTocPanelStore } from '@/stores/tocPanel'
-import { MenuIcon } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -41,49 +41,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const setSubheaderRoot = useLayoutPortalsStore((s) => s.setSubheaderRoot)
   const setTocPaneRoot = useLayoutPortalsStore((s) => s.setTocPaneRoot)
   const isMobile = useIsMobile()
-  const isPrintCycleRef = useRef(false)
-  const sidebarVisibleBeforePrintRef = useRef<boolean | null>(null)
-
-  useAutoCloseSidebarOnMobile()
+  useAutoCloseSidebarOnMobile(isMobile)
 
   const { siteName, logoFile, logoVersion } = useBrandingStore()
 
   const sidebarToggleRef = useRef<HTMLButtonElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
-
-  useLayoutEffect(() => {
-    // Update sidebar visibility on mobile change
-    if (isMobile && !isPrintCycleRef.current) setSidebarVisible(false)
-  }, [isMobile, setSidebarVisible])
-
-  useEffect(() => {
-    const handleBeforePrint = () => {
-      isPrintCycleRef.current = true
-      sidebarVisibleBeforePrintRef.current = sidebarVisible
-    }
-
-    const handleAfterPrint = () => {
-      const sidebarVisibleBeforePrint = sidebarVisibleBeforePrintRef.current
-
-      if (sidebarVisibleBeforePrint !== null) {
-        setSidebarVisible(sidebarVisibleBeforePrint)
-      }
-
-      sidebarVisibleBeforePrintRef.current = null
-
-      requestAnimationFrame(() => {
-        isPrintCycleRef.current = false
-      })
-    }
-
-    window.addEventListener('beforeprint', handleBeforePrint)
-    window.addEventListener('afterprint', handleAfterPrint)
-
-    return () => {
-      window.removeEventListener('beforeprint', handleBeforePrint)
-      window.removeEventListener('afterprint', handleAfterPrint)
-    }
-  }, [setSidebarVisible, sidebarVisible])
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -138,52 +101,58 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <DialogManager />
       {/* Header */}
       <header className="app-layout__header">
-        <div className="app-layout__header-inner">
-          <div className="app-layout__sidebar-toggle-container">
-            {/* Sidebar Toggle Button */}
-            <Button
-              variant={'outline'}
-              className="app-layout__sidebar-toggle-button"
-              onClick={() => setSidebarVisible(!sidebarVisible)}
-              aria-label={t('layout.toggleSidebar')}
-              ref={sidebarToggleRef}
-              aria-controls="sidebar-container"
-              data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
-              aria-expanded={sidebarVisible}
-              data-testid="sidebar-toggle-button"
-            >
-              <MenuIcon className="app-layout__sidebar-toggle-button-icon" />
-            </Button>
-          </div>
-          <div className="app-layout__logo-n-title">
-            <h2>
-              <Link to="/" aria-label={siteName}>
-                {logoFile ? (
-                  <img
-                    src={`${withBasePath(`/branding/${logoFile}`)}?v=${logoVersion}`}
-                    alt={siteName}
-                    className="app-layout__logo-image"
-                  />
+        <div className="app-layout__header-inner" data-mode={appMode}>
+          <div className="app-layout__home">
+            <div className="app-layout__sidebar-toggle-container">
+              {/* Sidebar Toggle Button */}
+              <Button
+                variant="ghost"
+                className="app-layout__sidebar-toggle-button"
+                onClick={() => setSidebarVisible(!sidebarVisible)}
+                aria-label={t('layout.toggleSidebar')}
+                ref={sidebarToggleRef}
+                aria-controls="sidebar-container"
+                data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
+                aria-expanded={sidebarVisible}
+                data-testid="sidebar-toggle-button"
+              >
+                {sidebarVisible ? (
+                  <PanelLeftClose aria-hidden />
                 ) : (
-                  <img
-                    src={withBasePath('/favicon.svg')}
-                    alt=""
-                    className="app-layout__logo-image"
-                  />
-                )}{' '}
-                <span className="app-layout__site-name max-md:hidden">
-                  {siteName}
-                </span>
-              </Link>
-            </h2>
+                  <PanelLeftOpen aria-hidden />
+                )}
+              </Button>
+            </div>
+            <div className="app-layout__logo-n-title">
+              <h2>
+                <Link to="/" aria-label={siteName}>
+                  {logoFile ? (
+                    <img
+                      src={`${withBasePath(`/branding/${logoFile}`)}?v=${logoVersion}`}
+                      alt={siteName}
+                      className="app-layout__logo-image"
+                    />
+                  ) : (
+                    <img
+                      src={withBasePath('/favicon.svg')}
+                      alt=""
+                      className="app-layout__logo-image"
+                    />
+                  )}{' '}
+                  <span className="app-layout__site-name">{siteName}</span>
+                </Link>
+              </h2>
+            </div>
           </div>
           <div className="app-layout__editor-title-bar-container">
+            <PageQuickSwitcherTrigger />
             <EditorTitleBar />
           </div>
           <div className="app-layout__editor-toolbar-container">
-            <PageQuickSwitcherTrigger />
-            <DesignToggle />
-            <Toolbar />
+            <div className="app-layout__page-actions">
+              <DesignToggle />
+              <Toolbar />
+            </div>
             <BackupWarningIndicator />
             <UserMenu />
           </div>
@@ -211,7 +180,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             aria-label={t('layout.closeSidebar')}
           />
         )}
-        <div className="app-layout__main-column">
+        <div
+          className="app-layout__main-column"
+          inert={isMobile && sidebarVisible}
+        >
           <div
             id="app-subheader-root"
             ref={setSubheaderRoot}
