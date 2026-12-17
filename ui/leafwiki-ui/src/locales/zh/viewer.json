@@ -222,14 +222,26 @@
     "defaultTitle": "PDF"
   },
   "pageSwitcher": {
-    "trigger": "跳转到页面",
-    "triggerWithHotkey": "跳转到页面（{{hotkey}}）",
-    "dialogTitle": "跳转到页面",
-    "dialogDescription": "按标题、路径或面包屑搜索已有页面。",
-    "searchPlaceholder": "输入页面标题…",
-    "searchAriaLabel": "搜索页面",
+    "trigger": "搜索知识库",
+    "triggerWithHotkey": "搜索知识库（{{hotkey}}）",
+    "dialogTitle": "搜索知识库",
+    "dialogDescription": "按标题、路径或正文查找文档。",
+    "searchPlaceholder": "输入标题、路径或正文内容",
+    "searchAriaLabel": "搜索知识库",
     "noMatch": "未找到匹配的页面。",
-    "matchingPagesAriaLabel": "匹配的页面"
+    "matchingPagesAriaLabel": "匹配的页面",
+    "short": "搜索",
+    "recent": "最近访问",
+    "favorites": "我的收藏",
+    "pages": "页面",
+    "titles": "标题与路径",
+    "content": "正文匹配",
+    "clear": "清空搜索",
+    "failed": "暂时无法搜索正文。",
+    "retry": "重试",
+    "loading": "正在搜索正文…",
+    "advanced": "全部结果与筛选",
+    "keys": "↑ ↓ 选择　回车打开　Esc 关闭"
   },
   "metadata": {
     "propertiesToggle": "属性（{{count}}）"
@@ -255,7 +267,7 @@
       "dialog": "对话框"
     },
     "items": {
-      "goToPage": { "action": "跳转到页面" },
+      "goToPage": { "action": "搜索知识库" },
       "openShortcutsHelp": { "action": "打开键盘快捷键" },
       "editPage": { "action": "编辑页面" },
       "sharePage": { "action": "分享页面" },

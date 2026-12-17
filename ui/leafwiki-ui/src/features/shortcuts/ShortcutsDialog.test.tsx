@@ -20,7 +20,7 @@ describe('ShortcutsDialog', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('Go to page')).toBeInTheDocument()
+    expect(screen.getByText('Search knowledge base')).toBeInTheDocument()
     expect(screen.getByText('Open explorer')).toBeInTheDocument()
     expect(screen.getByText('Open search')).toBeInTheDocument()
     expect(screen.getByText('Close dialog')).toBeInTheDocument()
@@ -40,7 +40,7 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByText('Close editor')).toBeInTheDocument()
     expect(screen.getByText('Open explorer')).toBeInTheDocument()
     expect(screen.getByText('Close dialog')).toBeInTheDocument()
-    expect(screen.queryByText('Go to page')).not.toBeInTheDocument()
+    expect(screen.queryByText('Search knowledge base')).not.toBeInTheDocument()
   })
 
   it('renders the current mode label via i18n', () => {

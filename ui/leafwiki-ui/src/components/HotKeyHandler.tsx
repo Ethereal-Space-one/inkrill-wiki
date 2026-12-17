@@ -5,6 +5,7 @@ import {
   getHotkeyComboFromEvent,
   isHotkeyAllowedOnElement,
 } from '@/lib/hotkeys'
+import { getShortcutDefinition } from '@/lib/shortcuts/shortcutCatalog'
 import { useAppMode } from '@/lib/useAppMode'
 import { useDialogsStore } from '@/stores/dialogs'
 import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
@@ -22,6 +23,7 @@ export function HotKeyHandler() {
 
   const onKeyDown = useCallback(
     (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return
       // Skip events already handled by CodeMirror (e.g. search panel closing),
       // but not in dialog mode: BaseDialog deliberately calls e.preventDefault()
       // in onEscapeKeyDown to prevent Radix from self-closing the dialog, while
@@ -30,18 +32,19 @@ export function HotKeyHandler() {
         return
       }
 
+      const comboString = getHotkeyComboFromEvent(e)
+      const switchPage =
+        comboString ===
+        getShortcutDefinition('page.quickSwitcher.open').keyCombo
       const target = e.target instanceof HTMLElement ? e.target : null
       // The reading route also hosts a live editor. Its input, IME and
       // formatting shortcuts must never trigger viewer actions such as E.
       if (
-        target?.closest(
-          '.cm-search, .live-editor, [data-testid="live-selection-tools"]',
-        )
+        target?.closest('.cm-search, [data-testid="live-selection-tools"]') ||
+        (!switchPage && target?.closest('.live-editor'))
       ) {
         return
       }
-
-      const comboString = getHotkeyComboFromEvent(e)
 
       // Escape bypasses the button/textarea guard below so it always reaches
       // the registered hotkey (e.g. closing a dialog or the editor).
@@ -56,7 +59,10 @@ export function HotKeyHandler() {
             activeElement.tagName === 'SELECT' ||
             activeElement.tagName === 'TEXTAREA')
         ) {
-          if (!isHotkeyAllowedOnElement(activeElement, comboString)) {
+          if (
+            !(switchPage && activeElement.tagName === 'BUTTON') &&
+            !isHotkeyAllowedOnElement(activeElement, comboString)
+          ) {
             return
           }
         }

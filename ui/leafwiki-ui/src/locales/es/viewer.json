@@ -222,14 +222,26 @@
     "defaultTitle": "PDF"
   },
   "pageSwitcher": {
-    "trigger": "Ir a la página",
-    "triggerWithHotkey": "Ir a la página ({{hotkey}})",
-    "dialogTitle": "Ir a la página",
-    "dialogDescription": "Busca páginas existentes por título, ruta o ruta de navegación.",
-    "searchPlaceholder": "Escribe el título de una página…",
-    "searchAriaLabel": "Buscar páginas",
+    "trigger": "Buscar en la base de conocimiento",
+    "triggerWithHotkey": "Buscar en la base de conocimiento ({{hotkey}})",
+    "dialogTitle": "Buscar en la base de conocimiento",
+    "dialogDescription": "Busca por título, ruta o contenido.",
+    "searchPlaceholder": "Título, ruta o contenido",
+    "searchAriaLabel": "Buscar en la base de conocimiento",
     "noMatch": "No se encontró ninguna página coincidente.",
-    "matchingPagesAriaLabel": "Páginas coincidentes"
+    "matchingPagesAriaLabel": "Páginas coincidentes",
+    "short": "Buscar",
+    "recent": "Páginas recientes",
+    "favorites": "Favoritos",
+    "pages": "Páginas",
+    "titles": "Títulos y rutas",
+    "content": "Contenido",
+    "clear": "Borrar búsqueda",
+    "failed": "La búsqueda de contenido no está disponible.",
+    "retry": "Reintentar",
+    "loading": "Buscando contenido…",
+    "advanced": "Resultados y filtros",
+    "keys": "↑ ↓ Elegir   Intro Abrir   Esc Cerrar"
   },
   "metadata": {
     "propertiesToggle": "Propiedades ({{count}})"
@@ -256,7 +268,7 @@
     },
     "items": {
       "goToPage": {
-        "action": "Ir a la página"
+        "action": "Buscar en la base de conocimiento"
       },
       "openShortcutsHelp": {
         "action": "Abrir atajos de teclado"

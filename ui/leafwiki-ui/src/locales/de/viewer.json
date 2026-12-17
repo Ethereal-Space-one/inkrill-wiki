@@ -222,14 +222,26 @@
     "defaultTitle": "PDF"
   },
   "pageSwitcher": {
-    "trigger": "Zu Seite wechseln",
-    "triggerWithHotkey": "Zu Seite wechseln ({{hotkey}})",
-    "dialogTitle": "Zu Seite wechseln",
-    "dialogDescription": "Durchsuchen Sie vorhandene Seiten nach Titel, Pfad oder Breadcrumb.",
-    "searchPlaceholder": "Seitentitel eingeben…",
-    "searchAriaLabel": "Seiten durchsuchen",
+    "trigger": "Wissensdatenbank durchsuchen",
+    "triggerWithHotkey": "Wissensdatenbank durchsuchen ({{hotkey}})",
+    "dialogTitle": "Wissensdatenbank durchsuchen",
+    "dialogDescription": "Seiten nach Titel, Pfad oder Inhalt suchen.",
+    "searchPlaceholder": "Titel, Pfad oder Inhalt eingeben",
+    "searchAriaLabel": "Wissensdatenbank durchsuchen",
     "noMatch": "Keine passende Seite gefunden.",
-    "matchingPagesAriaLabel": "Passende Seiten"
+    "matchingPagesAriaLabel": "Passende Seiten",
+    "short": "Suche",
+    "recent": "Zuletzt besucht",
+    "favorites": "Favoriten",
+    "pages": "Seiten",
+    "titles": "Titel und Pfade",
+    "content": "Inhalte",
+    "clear": "Suche löschen",
+    "failed": "Inhaltssuche nicht verfügbar.",
+    "retry": "Erneut suchen",
+    "loading": "Inhalte werden durchsucht…",
+    "advanced": "Alle Ergebnisse und Filter",
+    "keys": "↑ ↓ Auswählen   Enter Öffnen   Esc Schließen"
   },
   "metadata": {
     "propertiesToggle": "Eigenschaften ({{count}})"
@@ -256,7 +268,7 @@
     },
     "items": {
       "goToPage": {
-        "action": "Zu Seite wechseln"
+        "action": "Wissensdatenbank durchsuchen"
       },
       "openShortcutsHelp": {
         "action": "Tastaturkürzel öffnen"

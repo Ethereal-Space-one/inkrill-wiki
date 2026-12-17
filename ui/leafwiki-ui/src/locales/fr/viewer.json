@@ -222,14 +222,26 @@
     "defaultTitle": "PDF"
   },
   "pageSwitcher": {
-    "trigger": "Aller à la page",
-    "triggerWithHotkey": "Aller à la page ({{hotkey}})",
-    "dialogTitle": "Aller à la page",
-    "dialogDescription": "Recherchez des pages existantes par titre, chemin ou fil d'Ariane.",
-    "searchPlaceholder": "Saisissez un titre de page…",
-    "searchAriaLabel": "Rechercher des pages",
+    "trigger": "Rechercher dans la base",
+    "triggerWithHotkey": "Rechercher dans la base ({{hotkey}})",
+    "dialogTitle": "Rechercher dans la base",
+    "dialogDescription": "Rechercher par titre, chemin ou contenu.",
+    "searchPlaceholder": "Titre, chemin ou contenu",
+    "searchAriaLabel": "Rechercher dans la base",
     "noMatch": "Aucune page correspondante.",
-    "matchingPagesAriaLabel": "Pages correspondantes"
+    "matchingPagesAriaLabel": "Pages correspondantes",
+    "short": "Chercher",
+    "recent": "Pages récentes",
+    "favorites": "Favoris",
+    "pages": "Pages",
+    "titles": "Titres et chemins",
+    "content": "Contenu",
+    "clear": "Effacer la recherche",
+    "failed": "Recherche de contenu indisponible.",
+    "retry": "Réessayer",
+    "loading": "Recherche en cours…",
+    "advanced": "Résultats et filtres",
+    "keys": "↑ ↓ Choisir   Entrée Ouvrir   Échap Fermer"
   },
   "metadata": {
     "propertiesToggle": "Propriétés ({{count}})"
@@ -256,7 +268,7 @@
     },
     "items": {
       "goToPage": {
-        "action": "Aller à la page"
+        "action": "Rechercher dans la base"
       },
       "openShortcutsHelp": {
         "action": "Ouvrir les raccourcis clavier"

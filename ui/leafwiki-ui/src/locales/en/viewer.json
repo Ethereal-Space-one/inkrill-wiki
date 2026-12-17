@@ -222,14 +222,26 @@
     "defaultTitle": "PDF"
   },
   "pageSwitcher": {
-    "trigger": "Go to page",
-    "triggerWithHotkey": "Go to page ({{hotkey}})",
-    "dialogTitle": "Go to page",
-    "dialogDescription": "Search existing pages by title, path, or breadcrumb.",
-    "searchPlaceholder": "Type a page title…",
-    "searchAriaLabel": "Search pages",
+    "trigger": "Search knowledge base",
+    "triggerWithHotkey": "Search knowledge base ({{hotkey}})",
+    "dialogTitle": "Search knowledge base",
+    "dialogDescription": "Find pages by title, path or content.",
+    "searchPlaceholder": "Search titles, paths or content",
+    "searchAriaLabel": "Search knowledge base",
     "noMatch": "No matching page found.",
-    "matchingPagesAriaLabel": "Matching pages"
+    "matchingPagesAriaLabel": "Matching pages",
+    "short": "Search",
+    "recent": "Recently viewed",
+    "favorites": "Favorites",
+    "pages": "Pages",
+    "titles": "Titles and paths",
+    "content": "Content matches",
+    "clear": "Clear search",
+    "failed": "Content search is unavailable.",
+    "retry": "Retry",
+    "loading": "Searching content…",
+    "advanced": "All results and filters",
+    "keys": "↑ ↓ Select   Enter Open   Esc Close"
   },
   "metadata": {
     "propertiesToggle": "Properties ({{count}})"
@@ -256,7 +268,7 @@
     },
     "items": {
       "goToPage": {
-        "action": "Go to page"
+        "action": "Search knowledge base"
       },
       "openShortcutsHelp": {
         "action": "Open keyboard shortcuts"
