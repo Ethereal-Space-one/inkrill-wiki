@@ -1,10 +1,11 @@
 import { fireEvent, render, waitFor } from '@testing-library/react'
-import { undo } from 'prosemirror-history'
+import { redo, undo } from 'prosemirror-history'
 import { AllSelection, TextSelection } from 'prosemirror-state'
 import { CellSelection } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
 import { MemoryRouter } from 'react-router'
 import { openLiveEditor } from './liveEditor'
+import { matches, replaceMatches } from './inlineFindMatches'
 import { tableGrid } from './liveTable'
 import { readLiveDraft, sameProtectedBlocks } from './protectedMarkdown'
 
@@ -656,6 +657,56 @@ describe('live Markdown editor', () => {
     },
   )
 
+  it.each(['', '开头蓝色。', '蓝色'])(
+    'replaces prose and multiple grids in one reversible change (prefix "%s")',
+    (prefix) => {
+      const source = [
+        ...(prefix ? [prefix, ''] : []),
+        '| 标记|分类  |',
+        '|:--- |---:|',
+        '| 蓝色|  __原样__  |',
+        '<!-- leafwiki:table-widths=160,0 -->',
+        '',
+        '正文 **蓝色**。',
+        '',
+        '$$',
+        'x^2',
+        '$$',
+        '',
+        '|蓝色 | 说明 |',
+        '|---:| :----: |',
+        '| 蓝色   | `a\\|b` |',
+      ].join('\r\n')
+      const { onChange, onInvalid } = start(source, true, { inline: true })
+      const { doc } = view.state
+      const hits = matches(doc, '蓝色', false)
+      view.dispatch(replaceMatches(view.state, doc, hits, '浅橘色')!)
+      const expected = source.replaceAll('蓝色', '浅橘色')
+      expect(onInvalid).not.toHaveBeenCalled()
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(expected)
+      expect(undo(view.state, view.dispatch)).toBe(true)
+      expect(onChange).toHaveBeenLastCalledWith(source)
+      expect(redo(view.state, view.dispatch)).toBe(true)
+      expect(onChange).toHaveBeenLastCalledWith(expected)
+      expect(onChange).toHaveBeenCalledTimes(3)
+    },
+  )
+
+  it('rejects a whole multi-block replacement if the last grid is ambiguous', () => {
+    const source =
+      '上文蓝色\n\n|A|B|\n|---|---|\n| 蓝色 |1|\n\n|A|B|C|\n|---|---|---|\n|蓝色| 12 |'
+    const { onChange, onInvalid } = start(source, true, { inline: true })
+    const { doc } = view.state
+    view.dispatch(
+      replaceMatches(view.state, doc, matches(doc, '蓝色', false), '橙色')!,
+    )
+    expect(onInvalid).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(view.state.doc).toBe(doc)
+    view.dispatch(view.state.tr.insertText('新', 1))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('新' + source)
+  })
+
   it('writes only the edited cell, preserving escaped pipes, empty cells, widths, and remote changes', () => {
     const source = [
       '上文',
@@ -828,6 +879,188 @@ describe('live Markdown editor', () => {
     fireEvent.compositionEnd(view.dom, { data: '' })
     await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
     expect(view.state.doc.textContent).toBe('保留')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('direct typing on the inline page', () => {
+  function type(text: string) {
+    const { from, to } = view.state.selection
+    const normal = () => view.state.tr.insertText(text, from, to)
+    const handled = view.someProp('handleTextInput', (fn) =>
+      fn(view, from, to, text, normal),
+    )
+    if (!handled) view.dispatch(normal())
+  }
+  const key = (key: string, shiftKey = false) =>
+    fireEvent.keyDown(view.dom, { key, shiftKey })
+  it.each([
+    ['# ', 'h1'],
+    ['###### ', 'h6'],
+    ['> ', 'blockquote'],
+    ['- ', 'ul li'],
+    ['* ', 'ul li'],
+    ['+ ', 'ul li'],
+    ['4. ', 'ol[start="4"] li'],
+    ['1) ', 'ol li'],
+    ['[] ', 'li.visual-editor__task'],
+    ['[X] ', 'li.visual-editor__task'],
+  ])(
+    'starts an editable block with %s and undoes only that conversion',
+    (prefix, selector) => {
+      const { onChange, onInvalid } = start('', true, { inline: true })
+      type(prefix)
+      expect(onInvalid).not.toHaveBeenCalled()
+      expect(view.dom.querySelector(selector)).not.toBeNull()
+      expect(onChange).toHaveBeenCalledTimes(1)
+      type('段落')
+      expect(view.dom.querySelector(selector)).toHaveTextContent('段落')
+      expect(
+        readLiveDraft(onChange.mock.lastCall![0]).doc.eq(view.state.doc),
+      ).toBe(true)
+      expect(undo(view.state, view.dispatch)).toBe(true)
+      expect(view.dom.querySelector(selector)).not.toBeNull()
+      expect(undo(view.state, view.dispatch)).toBe(true)
+      expect(view.state.doc.textContent).toBe(prefix)
+      expect(view.dom.querySelector(selector)).toBeNull()
+      expect(redo(view.state, view.dispatch)).toBe(true)
+      expect(view.dom.querySelector(selector)).not.toBeNull()
+    },
+  )
+  it('recognizes a checked item one keystroke at a time and continues unchecked', () => {
+    const { onChange, onInvalid } = start('', true, { inline: true })
+    for (const value of '- [x] 完成') type(value)
+    expect(view.dom.querySelector('input')).toBeChecked()
+    key('Enter')
+    type('待办')
+    expect(view.dom.querySelectorAll('input')[1]).not.toBeChecked()
+    key('Enter')
+    key('Enter')
+    type('结语')
+    expect(onChange.mock.lastCall![0]).toBe('- [x] 完成\n- [ ] 待办\n\n结语')
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+  it('leaves table input literal and writes Shift+Enter as an editable break', () => {
+    const { onChange, onInvalid } = start('|A|B|\n|---|---|\n| |abc|', true, {
+      inline: true,
+    })
+    select(positionOf('abc') + 1)
+    key('Enter', true)
+    expect(onChange.mock.lastCall![0]).toContain('| |a<br>bc|')
+    const text = positionOf('a')
+    select(text)
+    type('# ')
+    expect(view.dom.querySelector('h1')).toBeNull()
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+  it('keeps typing in a quoted paragraph on Shift+Enter and leaves the quote with two Enters', () => {
+    const { onChange, onInvalid } = start('> Quote', true, { inline: true })
+    select(positionOf('Quote') + 5)
+    key('Enter', true)
+    type('仍在引用')
+    expect(view.dom.querySelectorAll('blockquote p')).toHaveLength(1)
+    expect(view.dom.querySelector('blockquote br')).not.toBeNull()
+    key('Enter')
+    key('Enter')
+    type('正文')
+    expect(view.dom.querySelector(':scope > p')).toHaveTextContent('正文')
+    expect(
+      readLiveDraft(onChange.mock.lastCall![0]).doc.eq(view.state.doc),
+    ).toBe(true)
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+  it('creates a horizontal rule and leaves a text cursor below it on Enter', () => {
+    const { onChange, onInvalid } = start('', true, { inline: true })
+    type('---')
+    key('Enter')
+    type('尾注')
+    expect(view.dom.querySelector('hr + p')).toHaveTextContent('尾注')
+    expect(
+      readLiveDraft(onChange.mock.lastCall![0]).doc.eq(view.state.doc),
+    ).toBe(true)
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+  it('creates fenced code preserving its language and literal input', () => {
+    const { onChange, onInvalid } = start('', true, { inline: true })
+    type('~~~ts')
+    key('Enter')
+    type('# ')
+    type('one')
+    key('Enter', true)
+    type('two')
+    expect(view.dom.querySelector('pre code')?.textContent).toBe('# one\ntwo')
+    expect(onChange.mock.lastCall![0]).toContain('ts\n# one\ntwo')
+    expect(
+      readLiveDraft(onChange.mock.lastCall![0]).doc.eq(view.state.doc),
+    ).toBe(true)
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['---', 'hr'],
+    ['~~~go', 'pre'],
+  ])(
+    'can undo and redo the Enter conversion of %s without losing its marker',
+    (marker, selector) => {
+      const { onInvalid } = start('', true, { inline: true })
+      type(marker)
+      key('Enter')
+      expect(view.dom.querySelector(selector)).not.toBeNull()
+      expect(undo(view.state, view.dispatch)).toBe(true)
+      expect(view.state.doc.textContent).toBe(marker)
+      expect(redo(view.state, view.dispatch)).toBe(true)
+      expect(view.dom.querySelector(selector)).not.toBeNull()
+      expect(onInvalid).not.toHaveBeenCalled()
+    },
+  )
+  it('keeps the previous paragraph when undoing typing immediately after Enter', () => {
+    start('', true, { inline: true })
+    type('before')
+    key('Enter')
+    type('after')
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(view.state.doc.childCount).toBe(2)
+    expect(view.state.doc.firstChild?.textContent).toBe('before')
+    expect(view.state.doc.lastChild?.textContent).toBe('')
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(view.state.doc.childCount).toBe(1)
+    expect(view.state.doc.textContent).toBe('before')
+  })
+  it('resets a blank heading with Backspace', () => {
+    start('', true, { inline: true })
+    type('## ')
+    key('Backspace')
+    type('正文')
+    expect(view.dom.querySelector(':scope > p')).toHaveTextContent('正文')
+  })
+  it('does not treat IME candidates as a shortcut or split the paragraph with Enter', async () => {
+    const { onChange } = start('', true, { inline: true })
+    fireEvent.compositionStart(view.dom)
+    type('# ')
+    fireEvent.keyDown(view.dom, {
+      key: 'Enter',
+      isComposing: true,
+      keyCode: 229,
+    })
+    expect(view.state.doc.childCount).toBe(1)
+    expect(view.dom.querySelector('h1')).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.compositionEnd(view.dom, { data: '# ' })
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+    expect(view.state.doc.textContent).toBe('# ')
+  })
+  it('leaves inline code, imported text and literal paste unchanged', () => {
+    const { live, onChange, onInvalid } = start('Intro', true, { inline: true })
+    select(positionOf('Intro') + 5)
+    type('# ')
+    expect(view.dom.querySelector('h1')).toBeNull()
+    key('Enter')
+    live.pastePlainOnce()
+    paste('## ')
+    expect(view.dom.querySelector('h2')).toBeNull()
+    expect(onInvalid).not.toHaveBeenCalled()
+    onChange.mockClear()
+    expect(live.applyRemote('\\# &#x20;')).toBe(true)
+    expect(view.dom.querySelector('h1')).toBeNull()
     expect(onChange).not.toHaveBeenCalled()
   })
 })

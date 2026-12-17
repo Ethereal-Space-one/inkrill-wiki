@@ -464,6 +464,44 @@ function codeBlockFormat(
   return true
 }
 
+export const insertDivider: Command = (state, dispatch) => {
+  const { $from, empty } = state.selection
+  if (
+    !empty ||
+    $from.depth !== 1 ||
+    $from.parent.type !== nodes.paragraph ||
+    $from.parentOffset !== 3 ||
+    $from.parent.childCount !== 1 ||
+    $from.parent.firstChild?.marks.length ||
+    $from.parent.textContent !== '---'
+  )
+    return false
+  if (dispatch) {
+    const start = $from.before()
+    const tr = state.tr.replaceWith(start, $from.after(), [
+      nodes.horizontal_rule.create(),
+      nodes.paragraph.create(),
+    ])
+    dispatch(
+      tr.setSelection(TextSelection.create(tr.doc, start + 2)).scrollIntoView(),
+    )
+  }
+  return true
+}
+
+export const insertHardBreak: Command = (state, dispatch) => {
+  if (
+    state.selection.$from.parent.type !== nodes.paragraph ||
+    !(state.selection instanceof TextSelection) ||
+    !state.selection.$from.sameParent(state.selection.$to)
+  )
+    return false
+  dispatch?.(
+    state.tr.replaceSelectionWith(nodes.hard_break.create()).scrollIntoView(),
+  )
+  return true
+}
+
 export const enterListItem: Command = (state, dispatch, view) => {
   const { $from, empty } = state.selection
   const item = ancestor($from, [nodes.list_item, nodes.blockquote])

@@ -5,6 +5,7 @@ import { draftStore, type Draft } from './draft'
 import { openLiveEditor } from './liveEditor'
 import { planMerge, type Choice, type MergePlan } from './merge'
 import { sameProtectedBlocks } from './protectedMarkdown'
+import type { RegisterInlineBlock } from './InlineBlocksViews'
 
 export type Snapshot = {
   id: string
@@ -116,6 +117,7 @@ export function joinDocument(
   rejected: () => void,
   options: {
     inline?: boolean
+    onBlock?: RegisterInlineBlock
     offerPasteUndo?: (action: () => void) => () => void
     onSelectionTools?: (tools: ReactNode) => void
   } = {},
@@ -312,6 +314,7 @@ export function joinDocument(
         label,
         editable,
         inline: options.inline,
+        onBlock: options.onBlock,
         onSelectionTools: options.onSelectionTools,
         offerPasteUndo: options.offerPasteUndo,
         onChange(value) {

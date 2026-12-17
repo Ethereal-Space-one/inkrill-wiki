@@ -3,7 +3,11 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import type { Node } from 'prosemirror-model'
-import { resizeTableSource, visualSchema } from '../editor/visual/model'
+import {
+  resizeTableSource,
+  visualSchema,
+  type VisualDraft,
+} from '../editor/visual/model'
 import { writeMarkdownBlock } from '../editor/visual/model/writeMarkdown'
 import { readLiveDraft } from './protectedMarkdown'
 
@@ -84,22 +88,60 @@ function persistedBlocks(doc: Node) {
 // Keep the original grid for cell edits. Only structural edits need the
 // serializer's new grid, and even then keep retained cells' Markdown intact.
 // The new source has to parse back to the exact requested document.
-export function editedTable(markdown: string, before: Node, after: Node) {
+export function editedTable(
+  markdown: string,
+  before: Node,
+  after: Node,
+  write: (doc: Node) => string,
+) {
   if (before.childCount !== after.childCount) return
-  const index = before.children.findIndex(
-    (child, i) => child !== after.child(i),
-  )
-  if (
-    index < 0 ||
-    before.child(index).type !== visualSchema.nodes.table ||
-    after.child(index).type !== visualSchema.nodes.table
-  )
-    return
-  const a = before.child(index),
-    b = after.child(index)
+  const tables: number[] = []
+  let otherChanges = false
+  before.children.forEach((node, i) => {
+    const next = after.child(i)
+    if (node === next) return
+    if (node.type === visualSchema.nodes.table && next.type === node.type)
+      tables.push(i)
+    else otherChanges = true
+  })
+  if (!tables.length) return
+
+  // Replace-all and undo may touch several tables and prose at once.
+  // Write prose first with the original tables as anchors. Then splice
+  // every changed grid from this single snapshot, never publishing a
+  // partial transaction or reusing offsets after a replacement.
+  if (otherChanges) {
+    const staged = [...after.children]
+    for (const i of tables) staged[i] = before.child(i)
+    markdown = write(after.type.create(after.attrs, staged))
+  }
   const draft = readLiveDraft(markdown, before)
-  const block = draft.blocks[persistedBlocks(before).indexOf(a)]
-  if (!block?.node.eq(a)) throw new Error('Missing table source')
+  const blocks = persistedBlocks(after)
+  let result = ''
+  let cursor = 0
+  for (const i of tables) {
+    const a = before.child(i)
+    const b = after.child(i)
+    const block = draft.blocks[blocks.indexOf(b)]
+    if (!block?.node.eq(a) || block.from < cursor)
+      throw new Error('Missing table source')
+    result +=
+      markdown.slice(cursor, block.from) + writeTable(markdown, block, a, b)
+    cursor = block.to
+  }
+  result += markdown.slice(cursor)
+  const updated = readLiveDraft(result, after)
+  if (!updated.doc.eq(after.type.create(after.attrs, blocks)))
+    throw new Error('Table did not round-trip')
+  return updated
+}
+
+function writeTable(
+  markdown: string,
+  block: VisualDraft['blocks'][number],
+  a: Node,
+  b: Node,
+) {
   const source = markdown.slice(block.from, block.to)
   const original = tableGrid(source, true)
   const newline = source.match(/\r\n|\n|\r/)?.[0] ?? '\n'
@@ -123,13 +165,7 @@ export function editedTable(markdown: string, before: Node, after: Node) {
       return original.cells[i].value
     return retained.get(cell.content) ?? value
   })
-  const table = sameGrid
+  return sameGrid
     ? original.fill(values)
     : (resizeTableSource(markdown, block, b, newline) ?? written.fill(values))
-  const result =
-    markdown.slice(0, block.from) + table + markdown.slice(block.to)
-  const updated = readLiveDraft(result, after)
-  if (!updated.doc.eq(after.type.create(after.attrs, persistedBlocks(after))))
-    throw new Error('Table did not round-trip')
-  return updated
 }

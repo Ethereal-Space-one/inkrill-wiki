@@ -1,13 +1,9 @@
-import { baseKeymap, chainCommands, toggleMark } from 'prosemirror-commands'
+import { baseKeymap, toggleMark } from 'prosemirror-commands'
 import { closeHistory, history, redo, undo } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
 import { DOMParser, type Node, type ParseOptions } from 'prosemirror-model'
 import { EditorState, TextSelection, type Transaction } from 'prosemirror-state'
-import {
-  columnResizingPluginKey,
-  goToNextCell,
-  tableEditing,
-} from 'prosemirror-tables'
+import { columnResizingPluginKey, tableEditing } from 'prosemirror-tables'
 import { ReplaceStep } from 'prosemirror-transform'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
 import type { ReactNode } from 'react'
@@ -18,15 +14,8 @@ import {
   visualSchema,
   type VisualDraft,
 } from '../editor/visual/model'
-import {
-  backspaceListItem,
-  changeCodeIndent,
-  changeListIndent,
-  enterListItem,
-  exitEmptyQuote,
-  joinParagraphAfterList,
-  removeEmptyParagraph,
-} from '../editor/visual/visualCommands'
+import { retainEditedListOrigin } from '../editor/visual/visualCommands'
+import { visualOrderedListNumbers } from '../editor/visual/visualOrderedListNumbers'
 import { createVisualTableResizing } from '../editor/visual/visualTableResize'
 import {
   finishInlineInput,
@@ -38,9 +27,11 @@ import {
 } from '../editor/visual/visualInput'
 import { slugifyHeadline } from '../preview/rehypeLineNumber'
 import { inlineTaskItem } from './inlineCommandActions'
+import { inlineBlockViews, type RegisterInlineBlock } from './InlineBlocksViews'
 import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
 import { livePaste } from './livePaste'
 import { editedTable } from './liveTable'
+import { typingKeys, typedBlock } from './liveTyping'
 import { createSelectionTools } from './selectionTools'
 import {
   readLiveDraft,
@@ -52,6 +43,7 @@ import './liveEditor.css'
 type LiveOptions = {
   editable: boolean
   inline?: boolean
+  onBlock?: RegisterInlineBlock
   offerPasteUndo?: (action: () => void) => () => void
   onSelectionTools?: (tools: ReactNode) => void
   label: string
@@ -296,7 +288,7 @@ export function openLiveEditor(
     if (previous.doc !== next.doc) {
       if (!retainedProtected(previous.doc, next.doc)) return reject(previous)
       try {
-        const table = editedTable(markdown, previous.doc, next.doc)
+        const table = editedTable(markdown, previous.doc, next.doc, write)
         if (table) {
           content = table.markdown
           write = writerFor(table, next.doc)
@@ -342,9 +334,13 @@ export function openLiveEditor(
     if (tr.docChanged && touchesProtected(tr)) return reject(previous)
     let next: EditorState
     try {
-      if (!composing && !resized) preserveInlineInput(previous, tr)
-      next = previous.apply(resized ? closeHistory(tr) : tr)
-      if (resized) next = next.apply(closeHistory(next.tr))
+      if (!composing && !resized) {
+        preserveInlineInput(previous, tr)
+        if (tr.docChanged) retainEditedListOrigin(tr)
+      }
+      const separate = resized || tr.getMeta('liveBlockEdit')
+      next = previous.apply(separate ? closeHistory(tr) : tr)
+      if (separate) next = next.apply(closeHistory(next.tr))
     } catch {
       return reject(previous)
     }
@@ -389,38 +385,36 @@ export function openLiveEditor(
           'Mod-b': toggleMark(marks.strong),
           'Mod-i': toggleMark(marks.em),
           Escape: () => tools?.escape() ?? false,
-          Enter: chainCommands(exitEmptyQuote, enterListItem, goToNextCell(1)),
-          Backspace: chainCommands(
-            backspaceListItem,
-            removeEmptyParagraph,
-            joinParagraphAfterList,
-          ),
-          Tab: chainCommands(
-            goToNextCell(1),
-            changeListIndent(false),
-            changeCodeIndent(false),
-          ),
-          'Shift-Tab': chainCommands(
-            goToNextCell(-1),
-            changeListIndent(true),
-            changeCodeIndent(true),
-          ),
+          ...typingKeys(!!options.inline),
         }),
         keymap(baseKeymap),
         ...(resizing ? [resizing.plugin] : []),
         tableEditing(),
+        visualOrderedListNumbers,
       ],
     }),
     domParser,
     clipboardSerializer,
     nodeViews: options.inline
-      ? { list_item: inlineTaskItem(() => !!commandView()), image: inlineImage }
+      ? {
+          ...inlineBlockViews(options.onBlock),
+          list_item: inlineTaskItem(() => !!commandView()),
+          image: inlineImage,
+        }
       : undefined,
     editable: () => editable,
     attributes,
     decorations: () =>
       options.inline && host.hidden ? DecorationSet.empty : decorations,
     dispatchTransaction: dispatch,
+    handleTextInput(view, from, to, text, deflt) {
+      if (!options.inline || !commandView()) return false
+      const current = view.state
+      const next = typedBlock(current, from, to, text, deflt)
+      if (!next) return false
+      commit(current, next)
+      return view.state === next
+    },
     handleDOMEvents: {
       click(view, event) {
         if (!options.inline || !commandView()) return false
@@ -463,6 +457,9 @@ export function openLiveEditor(
         return false
       },
       keydown(_view, event) {
+        // Let the IME accept or cancel its own candidate without also
+        // splitting a paragraph or taking a history step.
+        if (event.isComposing || event.keyCode === 229) return true
         if (event.key === 'Escape') plainOnce = false
         plainShortcut =
           (event.metaKey || event.ctrlKey) &&
