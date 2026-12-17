@@ -1,8 +1,9 @@
 import '@/lib/i18n'
+import { DialogManager } from '@/components/DialogManager'
 import { DIALOG_USER_FORM } from '@/lib/registries'
 import { useConfigStore } from '@/stores/config'
 import { useDialogsStore } from '@/stores/dialogs'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { UserFormDialog } from './UserFormDialog'
@@ -22,6 +23,85 @@ vi.mock('@/lib/api/users', () => ({
 
 import * as userAPI from '@/lib/api/users'
 import { toast } from 'sonner'
+
+describe('UserFormDialog instance isolation', () => {
+  const editor = {
+    id: 'u1',
+    username: 'lin',
+    email: 'lin@example.com',
+    role: 'editor',
+    mustSetPassword: false,
+    totpEnabled: false,
+  } as const
+  const viewer = {
+    ...editor,
+    id: 'u2',
+    username: 'reader',
+    email: 'reader@example.com',
+    role: 'viewer',
+  } as const
+
+  function open(user: userAPI.User) {
+    useDialogsStore.getState().openDialog(DIALOG_USER_FORM, { user })
+  }
+  function reopen(user: userAPI.User) {
+    act(() => useDialogsStore.getState().closeDialog())
+    act(() => open(user))
+  }
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    open(editor)
+    render(<DialogManager />)
+    await screen.findByDisplayValue(editor.username)
+  })
+
+  it.each([viewer, editor])(
+    'discards the previous draft when reopening $username during the exit animation',
+    async (target) => {
+      fireEvent.change(screen.getByDisplayValue(editor.username), {
+        target: { value: 'unsaved' },
+      })
+      reopen(target)
+      expect(screen.getByPlaceholderText('username')).toHaveValue(
+        target.username,
+      )
+      expect(screen.getByPlaceholderText('email')).toHaveValue(target.email)
+      expect(screen.getByRole('combobox')).toHaveTextContent(
+        new RegExp(target.role, 'i'),
+      )
+      fireEvent.click(screen.getByTestId('user-form-dialog-button-confirm'))
+      await waitFor(() =>
+        expect(useDialogsStore.getState().dialogType).toBeNull(),
+      )
+      expect(userAPI.updateUser).toHaveBeenCalledWith({
+        id: target.id,
+        username: target.username,
+        email: target.email,
+        role: target.role,
+        password: undefined,
+      })
+    },
+  )
+
+  it('keeps the new form open when a previous save finishes', async () => {
+    let finish!: () => void
+    vi.mocked(userAPI.updateUser).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+    )
+    fireEvent.click(screen.getByTestId('user-form-dialog-button-confirm'))
+    expect(userAPI.updateUser).toHaveBeenCalledTimes(1)
+    reopen(viewer)
+    await act(async () => {
+      finish()
+    })
+    expect(screen.getByPlaceholderText('username')).toHaveValue(viewer.username)
+    expect(screen.getByTestId('user-form-dialog-button-confirm')).toBeEnabled()
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+})
 
 describe('UserFormDialog invite mode', () => {
   beforeEach(() => {
