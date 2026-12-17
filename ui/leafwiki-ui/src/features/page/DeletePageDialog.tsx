@@ -12,6 +12,7 @@ import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { useViewerStore } from '../viewer/viewer'
 import { DIALOG_DELETE_PAGE_CONFIRMATION } from '@/lib/registries'
 import { useConfigStore } from '@/stores/config'
+import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
 import { AlertTriangle } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -20,11 +21,33 @@ import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 export type DeletePageDialogProps = {
+  onCloseAutoFocus?: (event: Event) => void
   pageId: string
   redirectTo: string
 }
 
+async function prepareDeletion(pageId: string): Promise<boolean> {
+  const { page, beforePageAction } = useViewerStore.getState()
+  if (!beforePageAction) return true
+  // A tree action can remove the active editor's entire parent section.
+  // The save guard only flushes when passed the editor's own page ID.
+  const tree = useTreeStore.getState()
+  if (
+    page &&
+    page.id !== pageId &&
+    tree.byId[page.id] &&
+    !tree.getAncestors(page.id).includes(pageId)
+  )
+    return true
+  try {
+    return await beforePageAction(page?.id ?? pageId)
+  } catch {
+    return false
+  }
+}
+
 export function DeletePageDialog({
+  onCloseAutoFocus,
   pageId,
   redirectTo,
 }: DeletePageDialogProps) {
@@ -33,6 +56,9 @@ export function DeletePageDialog({
   const navigate = useNavigate()
   const reloadTree = useTreeStore((s) => s.reloadTree)
   const page = useTreeStore((s) => s.getPageById(pageId))
+  const open = useDialogsStore(
+    (s) => s.dialogType === DIALOG_DELETE_PAGE_CONFIRMATION,
+  )
 
   const [loading, setLoading] = useState(false)
   const [deleteRecursive, setDeleteRecursive] = useState(false)
@@ -40,28 +66,38 @@ export function DeletePageDialog({
   const [, setFieldErrors] = useState<Record<string, string>>({})
 
   const [preview, setPreview] = useState<
-    (DeletePreview & { id: string }) | null
+    (DeletePreview & { id: string; signal: AbortSignal }) | null
   >(null)
   const [previewFailed, setPreviewFailed] = useState(false)
   const [generation, refresh] = useState(0)
-  const ready = preview?.id === pageId && !!preview.token
+  const ready =
+    preview?.id === pageId && !preview.signal.aborted && !!preview.token
 
   useEffect(() => {
-    let cancelled = false
+    // DialogManager retains the component while the exit animation plays.
+    if (!open) return
+    const controller = new AbortController()
+    const { signal } = controller
     setPreview(null)
     setPreviewFailed(false)
     setDeleteRecursive(false)
-    previewDeletion(pageId)
-      .then((data) => {
-        if (!cancelled) setPreview({ ...data, id: pageId })
-      })
-      .catch(() => {
-        if (!cancelled) setPreviewFailed(true)
-      })
-    return () => {
-      cancelled = true
+    async function loadPreview() {
+      const saved = await prepareDeletion(pageId)
+      if (signal.aborted) return
+      if (!saved) {
+        setPreviewFailed(true)
+        return
+      }
+      try {
+        const data = await previewDeletion(pageId)
+        if (!signal.aborted) setPreview({ ...data, id: pageId, signal })
+      } catch {
+        if (!signal.aborted) setPreviewFailed(true)
+      }
     }
-  }, [pageId, generation])
+    void loadPreview()
+    return () => controller.abort()
+  }, [open, pageId, generation])
 
   const backlinks = ready ? preview.backlinks : []
 
@@ -80,6 +116,14 @@ export function DeletePageDialog({
     if (!ready || loading || (hasChildren && !deleteRecursive)) return false
     setLoading(true)
     try {
+      const saved = await prepareDeletion(pageId)
+      if (preview.signal.aborted) return false
+      if (!saved) {
+        setPreview(null)
+        setDeleteRecursive(false)
+        setPreviewFailed(true)
+        return false
+      }
       await deletePage(pageId, deleteRecursive, page.version, preview.token)
       toast.success(
         t('deleteDialog.deletedToast', { item: itemLabelCapitalized }),
@@ -118,6 +162,7 @@ export function DeletePageDialog({
 
   return (
     <BaseDialog
+      onCloseAutoFocus={onCloseAutoFocus}
       dialogType={DIALOG_DELETE_PAGE_CONFIRMATION}
       dialogTitle={t('deleteDialog.title', { item: itemLabelCapitalized })}
       dialogDescription={t('deleteDialog.description', {

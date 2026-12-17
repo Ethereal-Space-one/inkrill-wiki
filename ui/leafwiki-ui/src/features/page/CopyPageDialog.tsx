@@ -19,7 +19,13 @@ const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
 
 type CopyPageSource = Pick<PageNode, 'id' | 'title' | 'kind'>
 
-export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
+export function CopyPageDialog({
+  sourcePage,
+  onCloseAutoFocus,
+}: {
+  sourcePage: CopyPageSource
+  onCloseAutoFocus?: (event: Event) => void
+}) {
   const { t } = useTranslation('page')
   const [targetParentID, setTargetParentID] = useState<string>('root')
   const [title, setTitle] = useState<string>('')
@@ -148,6 +154,7 @@ export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
 
   return (
     <BaseDialog
+      onCloseAutoFocus={onCloseAutoFocus}
       dialogTitle={t('copyDialog.title', { item: itemLabelCapitalized })}
       dialogDescription={t('copyDialog.description', { item: itemLabel })}
       dialogType={DIALOG_COPY_PAGE}
