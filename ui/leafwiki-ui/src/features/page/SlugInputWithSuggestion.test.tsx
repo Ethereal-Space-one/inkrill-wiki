@@ -1,4 +1,4 @@
-import { render, screen, act } from '@testing-library/react'
+import { render, screen, act, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { SlugInputWithSuggestion } from './SlugInputWithSuggestion'
 
@@ -31,6 +31,51 @@ describe('SlugInputWithSuggestion', () => {
     onSlugLoadingChange: vi.fn(),
     onSlugTouchedChange: vi.fn(),
   }
+
+  it('ignores a suggestion that arrives after a manually edited slug', async () => {
+    let resolve!: (value: string) => void
+    mockSuggestSlug.mockReturnValueOnce(
+      new Promise<string>((done) => {
+        resolve = done
+      }),
+    )
+    const { getByTestId } = render(
+      <SlugInputWithSuggestion {...defaultProps} testid="manual-slug" />,
+    )
+    fireEvent.change(getByTestId('manual-slug'), {
+      target: { value: 'custom' },
+    })
+    await act(async () => resolve('obsolete'))
+    expect(defaultProps.onSlugChange).toHaveBeenCalledExactlyOnceWith('custom')
+    expect(defaultProps.onLastSlugTitleChange).not.toHaveBeenCalled()
+    expect(defaultProps.onSlugLoadingChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('ignores out-of-order suggestions for earlier titles', async () => {
+    vi.useFakeTimers()
+    try {
+      let resolve!: (value: string) => void
+      mockSuggestSlug.mockReturnValueOnce(
+        new Promise<string>((done) => {
+          resolve = done
+        }),
+      )
+      const { rerender } = render(<SlugInputWithSuggestion {...defaultProps} />)
+      rerender(<SlugInputWithSuggestion {...defaultProps} title="Revised" />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300)
+      })
+      await act(async () => resolve('obsolete'))
+      expect(defaultProps.onSlugChange).toHaveBeenCalledExactlyOnceWith(
+        'suggested-slug',
+      )
+      expect(
+        defaultProps.onLastSlugTitleChange,
+      ).toHaveBeenCalledExactlyOnceWith('Revised')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 
   describe('initialTitle prop', () => {
     it('does not call suggestSlug when title matches initialTitle', async () => {

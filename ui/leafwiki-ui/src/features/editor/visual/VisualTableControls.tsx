@@ -54,7 +54,13 @@ const sizeKeys = {
   ArrowRight: [0, 1],
 } as const
 
-export function VisualTableSizePicker({ session }: { session: Session }) {
+export function VisualTableSizePicker({
+  session,
+}: {
+  session: Pick<Session, 'createTable' | 'closeTablePicker'> & {
+    handle: Pick<Session['handle'], 'focus'>
+  }
+}) {
   const { t } = useTranslation('editor')
   const [size, setSize] = useState({ rows: 2, columns: 3 })
   const [hover, setHover] = useState<typeof size | null>(null)

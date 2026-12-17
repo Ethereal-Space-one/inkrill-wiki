@@ -13,6 +13,7 @@ type Props = {
   selection: Selection
   children: ReactNode
   testId?: string
+  onOutsidePointerDown?: () => void
 }
 
 // Keep the tools outside contenteditable and outside the clipping scroll area.
@@ -22,6 +23,7 @@ export function VisualSelectionTools({
   selection,
   children,
   testId,
+  onOutsidePointerDown,
 }: Props) {
   const { t } = useTranslation('editor')
   const ref = useRef<HTMLDivElement>(null)
@@ -42,7 +44,9 @@ export function VisualSelectionTools({
         view.isDestroyed ||
         !view.state.selection.eq(selection) ||
         view.composing ||
-        view.dom.matches(':active') ||
+        // Hide formatting controls during a drag. A tap opens the link at
+        // a caret after pointerup, while touch browsers still match :active.
+        (!selection.empty && view.dom.matches(':active')) ||
         (!view.hasFocus() && !panel.contains(owner.activeElement))
       ) {
         panel.hidden = true
@@ -97,11 +101,16 @@ export function VisualSelectionTools({
       if (event.altKey && event.key === 'F10' && !panel.hidden) {
         event.preventDefault()
         panel
-          .querySelector<HTMLButtonElement>('button:enabled')
+          .querySelector<HTMLElement>('button:enabled, a[href]')
           ?.focus({ preventScroll: true })
       }
     }
     session.onSelectionEscape(dismiss)
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Node && !panel.contains(event.target))
+        onOutsidePointerDown?.()
+    }
+    if (onOutsidePointerDown) owner.addEventListener('pointerdown', outside)
     schedule()
     const resize =
       typeof ResizeObserver === 'undefined'
@@ -125,6 +134,7 @@ export function VisualSelectionTools({
       view.dom.removeEventListener('keydown', keyboard)
       panel.removeEventListener('keydown', keyboard)
       owner.removeEventListener('pointerup', schedule)
+      owner.removeEventListener('pointerdown', outside)
       owner.removeEventListener('focusin', schedule)
       owner.removeEventListener('focusout', schedule)
       window.removeEventListener('scroll', schedule, true)
@@ -132,7 +142,7 @@ export function VisualSelectionTools({
       window.visualViewport?.removeEventListener('resize', schedule)
       window.visualViewport?.removeEventListener('scroll', schedule)
     }
-  }, [view, session, selection])
+  }, [view, session, selection, onOutsidePointerDown])
   return createPortal(
     <div
       ref={ref}

@@ -322,7 +322,7 @@ function stitch(
   return chunks.join('') + gap + markdown.slice(cursor)
 }
 
-function resizeTableSource(
+export function resizeTableSource(
   markdown: string,
   source: SourceBlock | undefined,
   table: Node,

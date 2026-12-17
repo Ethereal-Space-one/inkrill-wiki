@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Check, ChevronDown, Type, Unlink } from 'lucide-react'
 import { TextSelection } from 'prosemirror-state'
-import type { EditorView } from 'prosemirror-view'
+import { FormatMenu } from './VisualFormatMenu'
 import { isInTable } from 'prosemirror-tables'
 import {
   useId,
@@ -15,7 +15,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
   type Ref,
 } from 'react'
@@ -67,7 +66,6 @@ type PreviewRenderers = {
 type Props = DocumentEditorProps &
   PreviewRenderers & { ref?: Ref<DocumentEditorHandle | null> }
 type Session = ReturnType<typeof openVisualSession>
-type Menu = NonNullable<VisualSessionState['menu']>
 
 const inlineActions = ['bold', 'italic', 'strikethrough', 'inlineCode'] as const
 const blockActions = [
@@ -406,103 +404,6 @@ function FormattingToolbar({
       <VisualTextColor session={session} composing={ui.composing} />
     </div>
   )
-}
-
-function FormatMenu({
-  id,
-  menu,
-  view,
-  pick,
-}: {
-  id: string
-  menu: Menu
-  view: EditorView
-  pick(action: VisualAction): void
-}) {
-  const { t } = useTranslation('editor')
-  const selected = useRef<HTMLButtonElement>(null)
-  const [position, setPosition] = useState<CSSProperties>()
-  const anchor = menu.from
-
-  useLayoutEffect(() => {
-    function move() {
-      setPosition(menuPosition(view, anchor))
-    }
-    move()
-    window.addEventListener('scroll', move, true)
-    window.addEventListener('resize', move)
-    window.visualViewport?.addEventListener('resize', move)
-    window.visualViewport?.addEventListener('scroll', move)
-    return () => {
-      window.removeEventListener('scroll', move, true)
-      window.removeEventListener('resize', move)
-      window.visualViewport?.removeEventListener('resize', move)
-      window.visualViewport?.removeEventListener('scroll', move)
-    }
-  }, [anchor, view])
-
-  useLayoutEffect(() => {
-    selected.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [menu.active, menu.query])
-
-  return createPortal(
-    <div
-      id={id}
-      className="visual-editor__menu"
-      role="listbox"
-      aria-label={t('visual.formatMenu')}
-      style={position}
-    >
-      {menu.items.length === 0 && <p role="status">{t('visual.noFormats')}</p>}
-      {menu.items.map((action, index) => {
-        const Icon = formatIcons[action]
-        const active = menu.active === index
-        return (
-          <Button
-            type="button"
-            variant="ghost"
-            role="option"
-            tabIndex={-1}
-            id={`${id}-${action}`}
-            key={action}
-            aria-selected={active}
-            ref={active ? selected : undefined}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => pick(action)}
-          >
-            <Icon aria-hidden="true" size={17} />
-            {t(`visual.command.${action}`)}
-          </Button>
-        )
-      })}
-    </div>,
-    view.dom.ownerDocument.body,
-  )
-}
-
-function menuPosition(view: EditorView, anchor: number): CSSProperties {
-  const caret = view.coordsAtPos(anchor)
-  const { visualViewport, innerWidth, innerHeight } = window
-  const viewportTop = visualViewport?.offsetTop ?? 0
-  const viewportLeft = visualViewport?.offsetLeft ?? 0
-  const width = Math.min(256, (visualViewport?.width ?? innerWidth) - 16)
-  const bottom = viewportTop + (visualViewport?.height ?? innerHeight)
-  const after = bottom - caret.bottom - 10
-  const before = caret.top - viewportTop - 10
-  const above = after < 210 && before > after
-  return {
-    width,
-    left: Math.max(
-      viewportLeft + 8,
-      Math.min(
-        caret.left,
-        viewportLeft + (visualViewport?.width ?? innerWidth) - width - 8,
-      ),
-    ),
-    top: above ? caret.top - 4 : caret.bottom + 4,
-    transform: above ? 'translateY(-100%)' : undefined,
-    maxHeight: Math.min(288, Math.max(64, above ? before : after)),
-  }
 }
 
 function DocumentWidget({

@@ -18,6 +18,7 @@ type TagInputVariant = 'browse' | 'metadata'
 type TagInputWithSuggestionsProps = {
   tags: string[]
   onTagsChange: (tags: string[]) => void
+  onPendingTagChange?: (value: string) => void
   placeholder: string
   variant: TagInputVariant
   inputTestId?: string
@@ -83,6 +84,7 @@ function usesSelectedTagSuggestions(variant: TagInputVariant) {
 function TagInputWithSuggestions({
   tags,
   onTagsChange,
+  onPendingTagChange,
   placeholder,
   variant,
   inputTestId,
@@ -96,7 +98,11 @@ function TagInputWithSuggestions({
   const classes = variantClasses(variant)
   const allowCustomTags = allowsCustomTagCreation(variant)
   const useSelectedTagSuggestions = usesSelectedTagSuggestions(variant)
-  const [draft, setDraft] = useState('')
+  const [draft, setLocalDraft] = useState('')
+  function setDraft(value: string) {
+    setLocalDraft(value)
+    onPendingTagChange?.(value.trim().toLocaleLowerCase())
+  }
   const [suggestions, setSuggestions] = useState<TagCount[]>([])
   const [loading, setLoading] = useState(false)
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
@@ -107,6 +113,7 @@ function TagInputWithSuggestions({
   const rootRef = useRef<HTMLDivElement | null>(null)
   const commitDraftRef = useRef(true)
   const [dropdownStyle, setDropdownStyle] = useState<{
+    host: HTMLElement | null
     top: number
     left: number
     width: number
@@ -202,9 +209,14 @@ function TagInputWithSuggestions({
       const el = rootRef.current
       if (!el) return
       const rect = el.getBoundingClientRect()
+      // A modal restricts interaction and focus to its own subtree. Position
+      // the list relative to its portal host, outside the scrolling fields.
+      const host = el.closest<HTMLElement>('[data-tag-suggestions-host]')
+      const origin = host?.getBoundingClientRect()
       setDropdownStyle({
-        top: rect.bottom + 4,
-        left: rect.left,
+        host,
+        top: rect.bottom + 4 - (origin?.top ?? 0),
+        left: rect.left - (origin?.left ?? 0),
         width: rect.width,
       })
     }
@@ -327,7 +339,9 @@ function TagInputWithSuggestions({
           <div
             className={classes.suggestions}
             style={{
-              position: 'fixed',
+              position: dropdownStyle.host ? 'absolute' : 'fixed',
+              maxHeight: dropdownStyle.host ? '25dvh' : undefined,
+              overflowY: dropdownStyle.host ? 'auto' : undefined,
               top: dropdownStyle.top,
               left: dropdownStyle.left,
               width: dropdownStyle.width,
@@ -366,7 +380,7 @@ function TagInputWithSuggestions({
               ))
             )}
           </div>,
-          document.body,
+          dropdownStyle.host ?? document.body,
         )
       : null
 

@@ -41,7 +41,13 @@ function comparable({
   ].join('\n')
 }
 
-function Changes({ server }: { server: Page }) {
+export function DraftChanges({
+  server,
+  draft,
+}: {
+  server: Page
+  draft: Parameters<typeof comparable>[0]
+}) {
   const { t } = useTranslation('editor')
   const diff = useMemo(() => {
     const remote = comparable({
@@ -49,10 +55,10 @@ function Changes({ server }: { server: Page }) {
       tags: server.tags ?? [],
       frontmatterFields: toEditorPropertyFields(server.frontmatterFields ?? []),
     })
-    const local = comparable(usePageEditorStore.getState())
+    const local = comparable(draft)
     const result = buildLineDiff(remote, local)
     return { remote, local, ...result }
-  }, [server])
+  }, [server, draft])
 
   return (
     <div
@@ -175,7 +181,7 @@ export function ConflictReview({
           <DialogDescription>{t('draft.explain')}</DialogDescription>
         </DialogHeader>
         {server ? (
-          <Changes server={server} />
+          <DraftChanges server={server} draft={usePageEditorStore.getState()} />
         ) : (
           <p role="status">{error ? '' : t('mode.loading')}</p>
         )}

@@ -173,7 +173,7 @@ export async function updatePage(
   version: string,
   title: string,
   slug: string,
-  content: string,
+  content: string | undefined,
   tags?: string[],
   propertiesUpdate?: Record<string, string> | FrontmatterChange[],
 ): Promise<Page | null> {
@@ -264,7 +264,7 @@ export async function applyPageRefactor(
         version: string
         title: string
         slug: string
-        content: string
+        content?: string
         rewriteLinks: boolean
       }
     | {
