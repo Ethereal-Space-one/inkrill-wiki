@@ -118,7 +118,7 @@ export default function TreeNodeActionsMenu({
           if (viewerPage?.id === nodeId && viewerPage.path) {
             useViewerStore
               .getState()
-              .loadPageData(viewerPage.path)
+              .loadPageData({ pageId: nodeId })
               .catch(console.error)
           }
           toast.error(t('treeActions.conflictRetryMessage'))

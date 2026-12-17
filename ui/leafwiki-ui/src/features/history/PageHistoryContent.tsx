@@ -397,7 +397,7 @@ export function PageHistoryContent({
 
       await useTreeStore.getState().reloadTree()
       if (isViewingPage()) {
-        await useViewerStore.getState().loadPageData(restoredPage.path)
+        await useViewerStore.getState().loadPageData({ pageId })
         if (isViewingPage()) {
           await useLinkStatusStore.getState().fetchLinkStatusForPage(pageId)
           await reloadPageHistory(pageId, defaultTab)
@@ -419,7 +419,7 @@ export function PageHistoryContent({
       if (mapped.code === 'revision_restore_conflict') {
         const viewer = useViewerStore.getState()
         if (!isViewingPage() || !viewer.page) return
-        await viewer.loadPageData(viewer.page.path)
+        await viewer.loadPageData({ pageId })
         if (isViewingPage()) {
           await reloadPageHistory(pageId, 'changes', selectedRevision.id)
         }

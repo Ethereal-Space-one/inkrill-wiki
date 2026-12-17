@@ -91,10 +91,14 @@ export default function PageViewer() {
   const unregisterHotkey = useHotKeysStore((state) => state.unregisterHotkey)
   const openNode = useTreeStore((state) => state.openNode)
   const setPinnedLocally = useTreeStore((s) => s.setPinnedLocally)
-  const loading = useViewerStore((s) => s.isLoading)
-  const error = useViewerStore((s) => s.error)
-  const notFound = useViewerStore((s) => s.notFound)
-  const page = useViewerStore((s) => s.page)
+  // The URL changes before the load effect runs. Never render the previous
+  // document's editor or actions under the new address, even for one frame.
+  const lookupPath = toWikiLookupPath(pathname)
+  const current = useViewerStore((s) => s.lookupPath === lookupPath)
+  const loading = useViewerStore((s) => s.isLoading) || !current
+  const error = useViewerStore((s) => (current ? s.error : null))
+  const notFound = useViewerStore((s) => current && s.notFound)
+  const page = useViewerStore((s) => (current ? s.page : null))
   const loadPageData = useViewerStore((s) => s.loadPageData)
   const clearViewer = useViewerStore((s) => s.clear)
   const isPinned = useTreeStore((s) =>
@@ -155,14 +159,17 @@ export default function PageViewer() {
   }, [])
   const onHistoryRestore = useCallback(
     (restored: Page) => {
-      if (page && restored.path !== page.path) {
+      if (
+        restored.id === page?.id &&
+        toWikiLookupPath(restored.path) !== lookupPath
+      ) {
         navigate(buildViewUrl(restored.path), {
           replace: true,
           state: createNavigationVisitState(),
         })
       }
     },
-    [navigate, page],
+    [navigate, page?.id, lookupPath],
   )
 
   const actions = {
@@ -245,9 +252,8 @@ export default function PageViewer() {
   useSetPageTitle({ page, settled: notFound || !!error })
 
   useEffect(() => {
-    const path = toWikiLookupPath(pathname)
-    loadPageData?.(path)
-  }, [pathname, loadPageData])
+    void loadPageData(lookupPath)
+  }, [lookupPath, loadPageData])
 
   useEffect(() => {
     if (!page?.id) return
@@ -325,7 +331,7 @@ export default function PageViewer() {
   )
   // Keep history in the subheader when there is no outline to browse.
   const hasSections = visiblePanelSections(panelSections).length > 0
-  const showRightPane = hasSections && !focused
+  const showRightPane = !!page && hasSections && !focused
   const historyAction = canOpenHistory && !loading ? openHistory : undefined
 
   const toggleTocCollapsed = useTocPanelStore((state) => state.toggleCollapsed)
@@ -356,8 +362,9 @@ export default function PageViewer() {
   const subheaderRoot = useLayoutPortalsStore((state) => state.subheaderRoot)
   const tocPaneRoot = useLayoutPortalsStore((state) => state.tocPaneRoot)
 
+  // Keep the empty bar mounted so its padding transitions with the TOC pane.
   const subheader =
-    page && !error && subheaderRoot
+    (page || loading) && !error && subheaderRoot
       ? createPortal(
           <div
             className={cn(
@@ -373,7 +380,7 @@ export default function PageViewer() {
             <div className="page-viewer__subheader-inner">
               <div className="page-viewer__subheader-main">
                 <div className="page-viewer__subheader-copy">
-                  <Breadcrumbs compact={inline} updated={updated} />
+                  {page && <Breadcrumbs compact={inline} updated={updated} />}
                   {!inline && updated && (
                     <div className="page-viewer__metadata">
                       <span className="page-viewer__metadata-item">
@@ -382,7 +389,7 @@ export default function PageViewer() {
                     </div>
                   )}
                 </div>
-                {isLoggedIn && (
+                {page && isLoggedIn && (
                   <FavoriteToggleButton
                     pageId={page.id}
                     size={16}
@@ -407,7 +414,7 @@ export default function PageViewer() {
                   </span>
                 </Button>
               )}
-              {(hasSections || historyAction) && (
+              {page && (hasSections || historyAction) && (
                 <div
                   className={cn(
                     'page-viewer__toc-button',
@@ -475,7 +482,7 @@ export default function PageViewer() {
             userId={userId}
             onClose={() => {
               setLiveId(null)
-              void loadPageData(toWikiLookupPath(pathname))
+              void loadPageData(lookupPath)
             }}
           />
         </Suspense>
@@ -505,6 +512,11 @@ export default function PageViewer() {
         data-inline={inline || undefined}
         data-content-width={contentWidth}
       >
+        {loading && !page && (
+          <p role="status" className="text-muted-foreground text-sm">
+            {t('treeActions.loading')}
+          </p>
+        )}
         {page && !error && (
           <div className="page-viewer__body">
             {searchLocationUnavailable && (

@@ -140,7 +140,7 @@ export function DeletePageDialog({
         if (viewerPage?.id === pageId && viewerPage.path) {
           useViewerStore
             .getState()
-            .loadPageData(viewerPage.path)
+            .loadPageData({ pageId })
             .catch(console.error)
         }
         setPageModifiedWarning(true)

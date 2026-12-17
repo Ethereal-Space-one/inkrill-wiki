@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   applyPageRefactor,
   movePage,
@@ -7,6 +7,7 @@ import {
 import type { PageRefactorPreview } from '@/lib/api/pages'
 import { confirmPageRefactor } from '@/features/page/pageRefactorDialogState'
 import { useConfigStore } from '@/stores/config'
+import { useViewerStore } from '../viewer/viewer'
 import { performTreeCrossParentMove } from './treeDndMove'
 import { ROOT_ID } from './treeDndUtils'
 
@@ -52,6 +53,23 @@ const noAffectedPreview: PageRefactorPreview = {
 describe('performTreeCrossParentMove', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  afterEach(() => useViewerStore.getState().clear())
+
+  it('leaves the current document in place if autosave cannot finish', async () => {
+    useConfigStore.setState({ enableLinkRefactor: true })
+    const save = vi.fn().mockResolvedValue(false)
+    useViewerStore.setState({ beforePageAction: save })
+    const result = await performTreeCrossParentMove(dragged, {
+      parentId: 'section-b',
+      index: 2,
+    })
+    expect(save).toHaveBeenCalledWith(dragged.id)
+    expect(result).toEqual({ status: 'aborted' })
+    expect(previewPageRefactor).not.toHaveBeenCalled()
+    expect(movePage).not.toHaveBeenCalled()
+    expect(applyPageRefactor).not.toHaveBeenCalled()
   })
 
   it('calls plain movePage when link refactor is disabled', async () => {
