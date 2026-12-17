@@ -107,9 +107,13 @@ export function InlineStatus({ state, locate, children }: Props) {
               data-testid="live-members"
               className="inline-participants"
             >
+              <span className="inline-participant-count" aria-hidden>
+                {members.length}
+              </span>
               {members.slice(0, 3).map((m) => (
                 <span
                   key={m.clientId}
+                  className="inline-member"
                   data-testid="live-member"
                   title={m.username}
                 >
@@ -123,7 +127,7 @@ export function InlineStatus({ state, locate, children }: Props) {
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
-            className="max-w-[min(18rem,90vw)] min-w-52"
+            className="page-action-menu max-h-[min(65dvh,24rem)] max-w-[min(18rem,90vw)] min-w-52 overflow-y-auto"
           >
             <DropdownMenuLabel className="text-muted-foreground text-xs">
               {t('members', { count: members.length })}

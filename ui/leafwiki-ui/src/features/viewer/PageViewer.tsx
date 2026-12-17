@@ -1,4 +1,7 @@
-import { Users } from 'lucide-react'
+import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
+import { Toolbar } from '@/features/toolbar/Toolbar'
+import { useDocumentFocus } from './useDocumentFocus'
+import { Maximize2, Minimize2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import Page404 from '@/components/Page404'
 import { formatRelativeTime } from '@/lib/formatDate'
@@ -124,6 +127,8 @@ export default function PageViewer() {
   const subheaderHistoryRef = useRef<HTMLButtonElement>(null)
   const panelHistoryRef = useRef<HTMLButtonElement>(null)
   const visit = getNavigationVisitKey(location)
+  const { focused, setFocused } = useDocumentFocus(visit, inline)
+  const focusLabel = t(focused ? 'document.exitFocus' : 'document.focus')
   const historyPageId = page?.id
   const historyOpen =
     canOpenHistory &&
@@ -179,23 +184,31 @@ export default function PageViewer() {
       navigate(`/e/${page?.path || ''}`)
     }, [page, navigate, clearViewer, inline]),
     showHistory: useCallback(() => {
+      if (inline) {
+        if (canOpenHistory) void openHistory()
+        return
+      }
       navigate(buildHistoryUrl(page?.path || pathname), {
         state: createNavigationVisitState(),
       })
-    }, [navigate, page, pathname]),
+    }, [navigate, page, pathname, inline, canOpenHistory, openHistory]),
     showPermalink: useCallback(() => {
       if (!page) return
       openDialog(DIALOG_PAGE_PERMALINK, { page })
     }, [page, openDialog]),
     deletePage: useCallback(() => {
       openDialog(DIALOG_DELETE_PAGE_CONFIRMATION, {
+        onCloseAutoFocus: returnToPageActions,
         pageId: page?.id,
         redirectTo: getParentWikiRoutePath(page?.path || '/'),
       })
     }, [page, openDialog]),
     copyPage: useCallback(() => {
       if (!page) return
-      openDialog(DIALOG_COPY_PAGE, { sourcePage: page })
+      openDialog(DIALOG_COPY_PAGE, {
+        sourcePage: page,
+        onCloseAutoFocus: returnToPageActions,
+      })
     }, [page, openDialog]),
     isPinned,
     onPinToggle: useCallback(async () => {
@@ -283,7 +296,8 @@ export default function PageViewer() {
   // Set on the subheader, metadata bar and viewer alike: the first two are
   // portaled/rendered outside .page-viewer and must follow the same width
   // (index.css, [data-content-width]).
-  const contentWidth = useConfigStore((s) => s.pageDisplay.contentWidth)
+  const preferredWidth = useConfigStore((s) => s.pageDisplay.contentWidth)
+  const contentWidth = focused ? 'wide' : preferredWidth
   const showToc = shouldShowToc(tocEntries.length, alwaysShowToc)
   const visibleTocEntries = useMemo(
     () => (showToc ? tocEntries : []),
@@ -310,7 +324,8 @@ export default function PageViewer() {
     [headingsSection, highlightsSection, attachments, openDialog, pageDisplay],
   )
   // Keep history in the subheader when there is no outline to browse.
-  const showRightPane = visiblePanelSections(panelSections).length > 0
+  const hasSections = visiblePanelSections(panelSections).length > 0
+  const showRightPane = hasSections && !focused
   const historyAction = canOpenHistory && !loading ? openHistory : undefined
 
   const toggleTocCollapsed = useTocPanelStore((state) => state.toggleCollapsed)
@@ -330,7 +345,14 @@ export default function PageViewer() {
 
   const editorName = displayUser(page?.metadata?.lastAuthor)
   const updatedRelative = formatRelativeTime(page?.metadata?.updatedAt)
-  const showUpdated = updatedRelative
+  const updated =
+    updatedRelative &&
+    (editorName
+      ? t('section.updatedByLabel', {
+          editor: editorName,
+          time: updatedRelative,
+        })
+      : t('section.updatedLabel', { time: updatedRelative }))
   const subheaderRoot = useLayoutPortalsStore((state) => state.subheaderRoot)
   const tocPaneRoot = useLayoutPortalsStore((state) => state.tocPaneRoot)
 
@@ -345,23 +367,17 @@ export default function PageViewer() {
                   ? 'page-viewer__subheader--toc-reserved-collapsed'
                   : 'page-viewer__subheader--toc-reserved'),
             )}
+            data-inline={inline || undefined}
             data-content-width={contentWidth}
           >
             <div className="page-viewer__subheader-inner">
               <div className="page-viewer__subheader-main">
                 <div className="page-viewer__subheader-copy">
-                  <Breadcrumbs />
-                  {showUpdated && (
+                  <Breadcrumbs compact={inline} updated={updated} />
+                  {!inline && updated && (
                     <div className="page-viewer__metadata">
                       <span className="page-viewer__metadata-item">
-                        {editorName
-                          ? t('section.updatedByLabel', {
-                              editor: editorName,
-                              time: updatedRelative,
-                            })
-                          : t('section.updatedLabel', {
-                              time: updatedRelative,
-                            })}
+                        {updated}
                       </span>
                     </div>
                   )}
@@ -391,7 +407,7 @@ export default function PageViewer() {
                   </span>
                 </Button>
               )}
-              {(showRightPane || historyAction) && (
+              {(hasSections || historyAction) && (
                 <div
                   className={cn(
                     'page-viewer__toc-button',
@@ -399,6 +415,7 @@ export default function PageViewer() {
                   )}
                 >
                   <TocDropdownButton
+                    compact={inline}
                     historyTriggerRef={subheaderHistoryRef}
                     sections={panelSections}
                     onOpenHistory={historyAction}
@@ -406,6 +423,26 @@ export default function PageViewer() {
                   />
                 </div>
               )}
+              {inline && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="document-focus"
+                  aria-pressed={focused}
+                  aria-label={focusLabel}
+                  title={focusLabel}
+                  data-testid="document-focus"
+                  onClick={() => setFocused(!focused)}
+                >
+                  {focused ? (
+                    <Minimize2 aria-hidden />
+                  ) : (
+                    <Maximize2 aria-hidden />
+                  )}
+                </Button>
+              )}
+              {focused && <Toolbar compact />}
             </div>
           </div>,
           subheaderRoot,
@@ -453,7 +490,7 @@ export default function PageViewer() {
           />
         </Suspense>
       )}
-      {page && !error && (
+      {page && !error && !inline && (
         <div
           className="page-viewer__metadata-bar hidden sm:block print:hidden"
           data-content-width={contentWidth}
@@ -463,7 +500,11 @@ export default function PageViewer() {
           </div>
         </div>
       )}
-      <div className="page-viewer" data-content-width={contentWidth}>
+      <div
+        className="page-viewer"
+        data-inline={inline || undefined}
+        data-content-width={contentWidth}
+      >
         {page && !error && (
           <div className="page-viewer__body">
             {searchLocationUnavailable && (

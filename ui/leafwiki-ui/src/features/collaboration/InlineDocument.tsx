@@ -1,4 +1,5 @@
-import { Image, Paperclip } from 'lucide-react'
+import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
+import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useBlocker, useNavigate } from 'react-router'
@@ -14,10 +15,6 @@ import { RecoveryActions, RecoveryPanel } from './RecoveryPanel'
 import { InlineStatus } from './InlineStatus'
 import { useTreeStore } from '@/stores/tree'
 import { normalizeWikiRoutePath } from '@/lib/wikiPath'
-import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from '@/components/ui/dropdown-menu'
 import {
   Dialog,
   DialogContent,
@@ -155,12 +152,13 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   const { state, session, host, tools, denied, composing } = connection
   const { snapshot, canEdit, status, storageFailed } = state
   const [preview, setPreview] = useState(false)
+  const subheader = useLayoutPortalsStore((s) => s.subheaderRoot)
   const [finding, setFinding] = useState(false)
   const recovery = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
-  const { t: editorText } = useTranslation('editor')
   const { picker, ...fileHandlers } = useInlineAssets(page.id, session)
   const [details, setDetails] = useState(false)
+  const blockTrigger = useRef<HTMLElement | null>(null)
   const [sourceTarget, setSourceTarget] = useState<BlockSourceTarget>()
   const [source, setSource] = useState<Snapshot>()
   const toolDirtyRef = useRef(false)
@@ -230,6 +228,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
         link.href = url
         link.download = page.slug + '.md'
         link.click()
+        toast.info(t('downloadStarted', { name: link.download }))
         setTimeout(() => URL.revokeObjectURL(url), 1000)
         return
       }
@@ -251,6 +250,11 @@ export default function InlineDocument({ page, userId, bar }: Props) {
 
   const openBlockSource = useCallback(
     (target: BlockSourceTarget) => {
+      blockTrigger.current =
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement.closest('.live-block-tools')
+          ? document.activeElement
+          : null
       void openTool('source', target)
     },
     [openTool],
@@ -300,25 +304,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
           session={session}
           picker={picker}
           composing={!!state.composing}
-        >
-          <div className="grid grid-cols-2">
-            <DropdownMenuItem
-              data-testid="live-command-image"
-              onSelect={() => picker('image')}
-            >
-              <Image aria-hidden />
-              {editorText('visual.command.image')}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              data-testid="live-command-attachment"
-              onSelect={() => picker('attachment')}
-            >
-              <Paperclip aria-hidden />
-              {editorText('visual.command.attachment')}
-            </DropdownMenuItem>
-          </div>
-          <DropdownMenuSeparator />
-        </InlineCommands>
+        />
       )}
     </InlineStatus>
   )
@@ -328,16 +314,22 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   return (
     <>
       {bar ? createPortal(indicator, bar) : indicator}
-      {editing && !conflict && finding && (
-        <InlineFind
-          revision={snapshot.version}
-          session={session}
-          onClose={() => setFinding(false)}
-        />
-      )}
+      {editing &&
+        !conflict &&
+        finding &&
+        subheader &&
+        createPortal(
+          <InlineFind
+            revision={snapshot.version}
+            session={session}
+            onClose={() => setFinding(false)}
+          />,
+          subheader,
+        )}
       {editing && !conflict && preview && (
         <Dialog open onOpenChange={setPreview}>
           <DialogContent
+            onCloseAutoFocus={returnToPageActions}
             data-testid="live-preview"
             aria-describedby={undefined}
             className="max-h-[90dvh] w-[min(96vw,56rem)] max-w-none grid-rows-[auto_minmax(0,1fr)]"
@@ -373,6 +365,12 @@ export default function InlineDocument({ page, userId, bar }: Props) {
             <MarkdownSource
               base={source}
               target={sourceTarget}
+              onCloseAutoFocus={(event) =>
+                returnToPageActions(
+                  event,
+                  sourceTarget ? blockTrigger.current : null,
+                )
+              }
               dirtyRef={toolDirtyRef}
               close={() => {
                 setSource(undefined)

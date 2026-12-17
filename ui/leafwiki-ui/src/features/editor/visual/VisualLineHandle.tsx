@@ -5,15 +5,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { GripVertical, Plus } from 'lucide-react'
+import { EllipsisVertical, Plus } from 'lucide-react'
 import { isInTable } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { formatIcons } from './visualCommands'
+import { blockAt } from './visualFormatState'
 import {
   findVisualLineTarget,
+  isVisualLineInsertion,
   visualLineFormats,
   visualLineInsertions,
   type VisualLineAction,
@@ -31,11 +33,18 @@ type HandlePosition = {
   target: VisualLineTarget
   left: number
   top: number
+  caretAnchor?: boolean
 }
 
 const blockSelector = 'p,h1,h2,h3,h4,h5,h6,pre,hr'
 const framedBlockSelector = '.visual-editor__protected'
 const handleSize = 22
+const textStyles = visualLineFormats.filter(
+  (action) => action === 'paragraph' || action.startsWith('heading'),
+)
+const blockStyles = visualLineFormats.filter(
+  (action) => !textStyles.includes(action),
+)
 
 function editorBlock(view: EditorView, node: EventTarget | null) {
   if (!(node instanceof Element) || node.closest('.tableWrapper')) return null
@@ -191,7 +200,7 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
       if (event.pointerType !== 'touch' && !open) setPosition(null)
     }
 
-    function closeMenuOnScroll() {
+    function clearHandle() {
       setPosition(null)
       setOpenedTarget(null)
     }
@@ -209,10 +218,11 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
       if (
         event.defaultPrevented ||
         event.isComposing ||
+        event.keyCode === 229 ||
         view.composing ||
         !(
           event.key === 'ContextMenu' ||
-          (event.key === 'F10' && event.shiftKey)
+          (event.key === 'F10' && event.shiftKey && !event.altKey)
         )
       )
         return
@@ -227,6 +237,21 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
       const placed = block ? positionHandle(currentPaper, block, next) : null
       if (!placed) return
       event.preventDefault()
+      if (
+        currentPaper.classList.contains('inline-document') &&
+        owner.defaultView?.matchMedia?.('(width < 48rem)').matches
+      ) {
+        // The narrow layout hides the gutter. Give the menu a measurable
+        // anchor at the caret, even on a wrapped line with a hardware keyboard.
+        const caret = view.coordsAtPos(view.state.selection.from)
+        const bounds = currentPaper.getBoundingClientRect()
+        placed.left = Math.max(
+          0,
+          Math.min(caret.left - bounds.left, bounds.width - handleSize),
+        )
+        placed.top = (caret.top + caret.bottom - handleSize) / 2 - bounds.top
+        placed.caretAnchor = true
+      }
       setPosition(placed)
       setOpenedTarget(next)
     }
@@ -234,15 +259,16 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
     paper.addEventListener('pointermove', hover)
     paper.addEventListener('pointerup', touch)
     paper.addEventListener('pointerleave', leave)
-    if (open)
-      scroller?.addEventListener('scroll', closeMenuOnScroll, { passive: true })
+    scroller?.addEventListener('scroll', clearHandle, { passive: true })
+    owner.defaultView?.addEventListener('resize', clearHandle)
     owner.addEventListener('pointerdown', dismissOutside)
     view.dom.addEventListener('keydown', openForCaret)
     return () => {
       paper.removeEventListener('pointermove', hover)
       paper.removeEventListener('pointerup', touch)
       paper.removeEventListener('pointerleave', leave)
-      scroller?.removeEventListener('scroll', closeMenuOnScroll)
+      scroller?.removeEventListener('scroll', clearHandle)
+      owner.defaultView?.removeEventListener('resize', clearHandle)
       owner.removeEventListener('pointerdown', dismissOutside)
       view.dom.removeEventListener('keydown', openForCaret)
     }
@@ -250,9 +276,38 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
 
   if (!paper || !position || !target || !shown) return null
   const label = t('visual.lineMenu.label')
-  const insertions = visualLineInsertions.filter((action) =>
-    canApply(target, action),
-  )
+  const current = open ? blockAt(target.doc.resolve(target.position)) : null
+  const item = (
+    action:
+      | (typeof visualLineFormats)[number]
+      | (typeof visualLineInsertions)[number],
+  ) => {
+    const insertion = isVisualLineInsertion(action)
+    const available = open && canApply(target, action)
+    if (insertion && !available) return null
+    const iconOnly = !insertion && textStyles.includes(action)
+    const Icon = formatIcons[action]
+    const title = t(`visual.command.${action}`)
+    return (
+      <DropdownMenuItem
+        key={action}
+        data-testid={`visual-line-${insertion ? 'insert' : 'format'}-${action}`}
+        disabled={!available}
+        title={iconOnly ? title : undefined}
+        textValue={title}
+        aria-label={title}
+        aria-current={current === action || undefined}
+        className={iconOnly ? 'justify-center px-1' : undefined}
+        onSelect={() => {
+          handedOffFocus.current = insertion
+          if (!apply(target, action)) handedOffFocus.current = false
+        }}
+      >
+        <Icon aria-hidden="true" />
+        {!iconOnly && <span>{title}</span>}
+      </DropdownMenuItem>
+    )
+  }
 
   return createPortal(
     <DropdownMenu
@@ -264,68 +319,67 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
         <button
           type="button"
           className="visual-editor__line-handle"
-          style={{ left: position.left, top: position.top }}
+          style={{
+            left: position.left,
+            top: position.top,
+            ...(position.caretAnchor && {
+              display: 'grid',
+              visibility: 'hidden',
+            }),
+          }}
           aria-label={label}
+          aria-keyshortcuts="Shift+F10 ContextMenu"
           title={label}
           data-testid="visual-line-handle"
         >
-          <GripVertical size={15} aria-hidden="true" />
+          <EllipsisVertical size={15} aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         data-testid="visual-line-menu"
         aria-label={label}
         align="start"
-        side="left"
+        side="bottom"
         sideOffset={6}
         collisionPadding={8}
-        className="min-w-40"
+        className="visual-editor__block-menu inline-command-menu w-80 max-w-[calc(100vw-1rem)] overscroll-contain rounded-xl p-1.5"
+        onInteractOutside={(event) => {
+          // Dismissing the menu by moving to another control must not pull
+          // focus back to the editor after the exit animation.
+          handedOffFocus.current = !(
+            event.target instanceof Element &&
+            event.target.closest('.visual-editor__line-handle')
+          )
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           if (!handedOffFocus.current && !view.isDestroyed) view.focus()
           handedOffFocus.current = false
         }}
       >
-        {visualLineFormats.map((action) => {
-          const Icon = formatIcons[action]
-          return (
-            <DropdownMenuItem
-              key={action}
-              data-testid={`visual-line-format-${action}`}
-              disabled={open && !canApply(target, action)}
-              onSelect={() => apply(target, action)}
-            >
-              <Icon aria-hidden="true" />
-              {t(`visual.command.${action}`)}
-            </DropdownMenuItem>
-          )
-        })}
-        {insertions.length > 0 && <DropdownMenuSeparator />}
-        {insertions.map((action) => {
-          const Icon = formatIcons[action]
-          return (
-            <DropdownMenuItem
-              key={action}
-              data-testid={`visual-line-insert-${action}`}
-              onSelect={() => {
-                handedOffFocus.current = true
-                if (!apply(target, action)) handedOffFocus.current = false
-              }}
-            >
-              <Icon aria-hidden="true" />
-              {t(`visual.command.${action}`)}
-            </DropdownMenuItem>
-          )
-        })}
+        <div role="group" aria-label={t('visual.blockFormats')}>
+          <div className="grid grid-cols-7">{textStyles.map(item)}</div>
+          <DropdownMenuSeparator />
+          <div className="grid grid-cols-2">
+            {blockStyles.map(item)}
+            {item('table')}
+          </div>
+        </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          data-testid="visual-line-insert-below"
-          disabled={open && !canApply(target, 'insertBelow')}
-          onSelect={() => apply(target, 'insertBelow')}
-        >
-          <Plus aria-hidden="true" />
-          {t('visual.lineMenu.insertBelow')}
-        </DropdownMenuItem>
+        <div className="grid grid-cols-2">
+          {visualLineInsertions
+            .filter((action) => action !== 'table')
+            .map(item)}
+          <DropdownMenuItem
+            className="odd:col-span-2"
+            data-testid="visual-line-insert-below"
+            disabled={open && !canApply(target, 'insertBelow')}
+            onSelect={() => apply(target, 'insertBelow')}
+          >
+            <Plus aria-hidden="true" />
+            {t('visual.lineMenu.insertBelow')}
+          </DropdownMenuItem>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>,
     paper,

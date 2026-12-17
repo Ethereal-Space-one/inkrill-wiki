@@ -65,10 +65,12 @@ export function VisualSelectionTools({
       const bottom =
         Math.min(bounds.bottom, y + (viewport?.height ?? window.innerHeight)) -
         6
-      if (end.bottom < top || start.top > bottom) {
+      if (end.bottom < top || start.top > bottom || right <= left) {
         panel.hidden = true
         return
       }
+      // Let buttons wrap before measuring the height at narrow zoom levels.
+      panel.style.maxWidth = right - left + 'px'
       panel.hidden = false
       const { width, height } = panel.getBoundingClientRect()
       const above = start.top - height - 8
@@ -93,17 +95,44 @@ export function VisualSelectionTools({
       return true
     }
     function keyboard(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !event.isComposing && dismiss()) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        panel.hidden
+      )
+        return
+      if (event.key === 'Escape' && dismiss()) {
         event.preventDefault()
         event.stopPropagation()
         return
       }
-      if (event.altKey && event.key === 'F10' && !panel.hidden) {
-        event.preventDefault()
-        panel
-          .querySelector<HTMLElement>('button:enabled, a[href]')
-          ?.focus({ preventScroll: true })
+      const enter = event.altKey && !event.shiftKey && event.key === 'F10'
+      if (
+        !enter &&
+        (event.currentTarget !== panel ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key))
+      )
+        return
+      const controls = Array.from(
+        panel.querySelectorAll<HTMLElement>('button:enabled, a[href]'),
+      )
+      if (!controls.length) return
+      let index = 0
+      if (event.key === 'End') index = controls.length - 1
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        const rtl = getComputedStyle(panel).direction === 'rtl'
+        const step = (event.key === 'ArrowRight') !== rtl ? 1 : -1
+        const current = controls.findIndex((el) => el === owner.activeElement)
+        index = (current + step + controls.length) % controls.length
       }
+      event.preventDefault()
+      event.stopPropagation()
+      controls[index].focus({ preventScroll: true })
     }
     session.onSelectionEscape(dismiss)
     function outside(event: PointerEvent) {
@@ -121,6 +150,7 @@ export function VisualSelectionTools({
     view.dom.addEventListener('keydown', keyboard)
     panel.addEventListener('keydown', keyboard)
     owner.addEventListener('pointerup', schedule)
+    owner.addEventListener('pointercancel', schedule)
     owner.addEventListener('focusin', schedule)
     owner.addEventListener('focusout', schedule)
     window.addEventListener('scroll', schedule, true)
@@ -134,6 +164,7 @@ export function VisualSelectionTools({
       view.dom.removeEventListener('keydown', keyboard)
       panel.removeEventListener('keydown', keyboard)
       owner.removeEventListener('pointerup', schedule)
+      owner.removeEventListener('pointercancel', schedule)
       owner.removeEventListener('pointerdown', outside)
       owner.removeEventListener('focusin', schedule)
       owner.removeEventListener('focusout', schedule)
@@ -152,7 +183,7 @@ export function VisualSelectionTools({
       data-allow-hotkeys="Escape"
       aria-label={t('visual.selectionFormats')}
       aria-keyshortcuts="Alt+F10"
-      className="visual-editor__selection"
+      className="visual-editor__selection w-max flex-wrap"
     >
       {children}
     </div>,

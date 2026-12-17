@@ -1,6 +1,12 @@
 {
+  "document": {
+    "info": "Document information",
+    "focus": "Focus view",
+    "exitFocus": "Exit focus view"
+  },
   "collaboration": {
     "find": "Find and replace",
+    "downloadStarted": "Download started for {{name}}",
     "exportMarkdown": "Download Markdown",
     "sectionPlaceholder": "Write a section introduction…",
     "confirmReplace": "Replace all {{count}} matches in the document?",

@@ -1,6 +1,12 @@
 {
+  "document": {
+    "info": "Información del documento",
+    "focus": "Vista de concentración",
+    "exitFocus": "Salir de la vista de concentración"
+  },
   "collaboration": {
     "find": "Buscar y reemplazar",
+    "downloadStarted": "Se inició la descarga de {{name}}",
     "exportMarkdown": "Descargar Markdown",
     "sectionPlaceholder": "Escribe una introducción…",
     "confirmReplace": "¿Reemplazar las {{count}} coincidencias del documento?",

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './index.css'
 import './layout/navigation.css'
+import './layout/document.css'
 import './features/tree/treeNavigation.css'
 import { isSSRPreview } from './lib/ssrPreview'
 

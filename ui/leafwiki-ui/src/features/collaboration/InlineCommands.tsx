@@ -20,7 +20,7 @@ import { Baseline, ClipboardType, Plus, Unlink } from 'lucide-react'
 import type { EditorState } from 'prosemirror-state'
 import { isInTable } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { visualSchema } from '../editor/visual/model'
@@ -48,6 +48,7 @@ import {
   runInlineCommand,
   type CommandSession,
 } from './inlineCommandActions'
+import './inlineCommands.css'
 
 const shortcuts = new Map<string, VisualAction>([
   [getShortcutDefinition('editor.heading.one').keyCombo, 'heading1'],
@@ -78,12 +79,10 @@ export function InlineCommands({
   session,
   picker,
   composing = false,
-  children,
 }: {
   session: SessionRef
   composing?: boolean
   picker?: (kind: 'image' | 'attachment') => void
-  children?: ReactNode
 }) {
   const { t } = useTranslation('editor')
   const [editor, setEditor] = useState<EditorView>()
@@ -130,17 +129,19 @@ export function InlineCommands({
   function run(action: VisualAction) {
     const view = target()
     if (!view) return
-    if (action === 'link') return insertLink(session, view.state, rejected)
-    if (action === 'table' || action === 'deleteTable') return setDialog(action)
+    if (isVisualLineInsertion(action)) return insert(view, action)
+    if (action === 'deleteTable') return setDialog(action)
     returnFocus.current = true
     runInlineCommand(view, action)
   }
 
   const format = state && visualFormatState(state)
   const inTable = state && isInTable(state)
+  const color = state && readVisualTextColor(state)
   function item(action: VisualAction, iconOnly = false) {
     const Icon = formatIcons[action]
     const title = t(`visual.command.${action}`)
+    const needsPicker = action === 'image' || action === 'attachment'
     const current =
       format &&
       (format.block === action ||
@@ -151,14 +152,19 @@ export function InlineCommands({
         key={action}
         data-testid={`live-command-${action}`}
         title={title}
+        textValue={title}
         aria-label={title}
         aria-current={current || undefined}
-        disabled={!state || !isVisualActionAvailable(state, action)}
-        className={iconOnly ? 'min-h-9 justify-center px-1' : 'min-h-9'}
+        disabled={
+          !state ||
+          (needsPicker && !picker) ||
+          !isVisualActionAvailable(state, action)
+        }
+        className={iconOnly ? 'justify-center px-1' : undefined}
         onSelect={() => run(action)}
       >
         <Icon aria-hidden="true" />
-        {!iconOnly && title}
+        {!iconOnly && <span>{title}</span>}
       </DropdownMenuItem>
     )
   }
@@ -207,24 +213,26 @@ export function InlineCommands({
           setState(session.current?.commandView()?.state)
         }}
       >
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger asChild disabled={composing}>
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="gap-1 px-2"
+            className="inline-command-trigger data-[state=open]:bg-brand/10 data-[state=open]:text-brand gap-1 px-2"
             aria-label={label}
             title={label}
             data-testid="live-commands"
           >
             <Plus aria-hidden="true" />
-            <span className="hidden sm:inline">{label}</span>
+            <span className="hidden sm:inline">{t('visual.inlineLabel')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
           collisionPadding={8}
-          className="visual-editor__block-menu w-80 max-w-[calc(100vw-1rem)] overscroll-contain"
+          data-testid="live-command-menu"
+          aria-label={label}
+          className="visual-editor__block-menu inline-command-menu w-80 max-w-[calc(100vw-1rem)] overscroll-contain rounded-xl p-1.5"
           onCloseAutoFocus={(event) => {
             if (returnFocus.current) {
               event.preventDefault()
@@ -233,7 +241,11 @@ export function InlineCommands({
               event.preventDefault()
           }}
         >
-          <div className="grid grid-cols-7">
+          <div
+            role="group"
+            aria-label={t('visual.selectionFormats')}
+            className="grid grid-cols-7"
+          >
             {icons(
               'undo',
               'redo',
@@ -246,33 +258,66 @@ export function InlineCommands({
               data-testid="live-command-color"
               aria-label={t('visual.textColor.label')}
               title={t('visual.textColor.label')}
-              className="min-h-9 justify-center px-1"
+              textValue={t('visual.textColor.label')}
+              aria-current={color ? true : undefined}
+              className="justify-center px-1"
               disabled={!state || !canApplyVisualTextColor(state)}
               onSelect={() => {
                 if (target()) setDialog('color')
               }}
             >
               <Baseline aria-hidden="true" />
+              {color && (
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-1 h-0.5 w-4 rounded-full"
+                  style={{ backgroundColor: color }}
+                />
+              )}
             </DropdownMenuItem>
           </div>
-          {!inTable && (
-            <div className="grid grid-cols-7">
-              {icons(
-                'paragraph',
-                'heading1',
-                'heading2',
-                'heading3',
-                'heading4',
-                'heading5',
-                'heading6',
-              )}
+          {inTable ? (
+            <div role="group" aria-label={t('visual.command.table')}>
+              <DropdownMenuSeparator />
+              <div className="grid grid-cols-2">
+                {items(
+                  'addRow',
+                  'addColumn',
+                  'addRowBefore',
+                  'addColumnBefore',
+                  'selectTableRow',
+                  'selectTableColumn',
+                  'moveRowUp',
+                  'moveColumnLeft',
+                  'moveRowDown',
+                  'moveColumnRight',
+                )}
+              </div>
+              <div className="inline-command-menu__alignment grid grid-cols-6">
+                {icons(
+                  'alignColumnLeft',
+                  'alignColumnCenter',
+                  'alignColumnRight',
+                )}
+                {item('resetTableWidths')}
+              </div>
             </div>
-          )}
-          <DropdownMenuSeparator />
-          <div className="grid grid-cols-2">
-            {inTable
-              ? items('addRow', 'addColumn')
-              : items(
+          ) : (
+            <div role="group" aria-label={t('visual.blockFormats')}>
+              <div className="grid grid-cols-7">
+                {icons(
+                  'paragraph',
+                  'heading1',
+                  'heading2',
+                  'heading3',
+                  'heading4',
+                  'heading5',
+                  'heading6',
+                )}
+              </div>
+              <DropdownMenuSeparator />
+              <div className="grid grid-cols-2">
+                {items(
                   'bulletList',
                   'orderedList',
                   'taskList',
@@ -280,6 +325,15 @@ export function InlineCommands({
                   'codeBlock',
                   'table',
                 )}
+              </div>
+            </div>
+          )}
+          <DropdownMenuSeparator />
+          <div
+            role="group"
+            aria-label={t('linkInsertDialog.insertButton')}
+            className="grid grid-cols-2"
+          >
             {item('link')}
             {state && format?.pressed.link && !state.selection.empty && (
               <DropdownMenuItem
@@ -297,52 +351,31 @@ export function InlineCommands({
                 }}
               >
                 <Unlink aria-hidden="true" />
-                {t('visual.unlink')}
+                <span>{t('visual.unlink')}</span>
               </DropdownMenuItem>
             )}
+            {items('image', 'attachment')}
+            <DropdownMenuItem
+              data-testid="live-command-pastePlain"
+              className="odd:col-span-2"
+              disabled={!state}
+              onSelect={() => {
+                if (!target()) return
+                returnFocus.current = true
+                session.current?.pastePlainOnce()
+                toast.info(t('visual.pastePlainHint'))
+              }}
+            >
+              <ClipboardType aria-hidden="true" />
+              <span>{t('visual.pastePlainOnce')}</span>
+            </DropdownMenuItem>
           </div>
-          {children}
-          <DropdownMenuItem
-            data-testid="live-command-pastePlain"
-            disabled={!state}
-            onSelect={() => {
-              if (!target()) return
-              returnFocus.current = true
-              session.current?.pastePlainOnce()
-              toast.info(t('visual.pastePlainHint'))
-            }}
-          >
-            <ClipboardType aria-hidden="true" />
-            {t('visual.pastePlainOnce')}
-          </DropdownMenuItem>
           {inTable && (
             <>
               <DropdownMenuSeparator />
-              <div className="grid grid-cols-2">
-                {items(
-                  'addRowBefore',
-                  'addColumnBefore',
-                  'selectTableRow',
-                  'selectTableColumn',
-                  'moveRowUp',
-                  'moveColumnLeft',
-                  'moveRowDown',
-                  'moveColumnRight',
-                )}
+              <div className="inline-command-menu__delete grid grid-cols-2">
+                {items('deleteRow', 'deleteColumn', 'deleteTable')}
               </div>
-              <div className="grid grid-cols-3">
-                {icons(
-                  'alignColumnLeft',
-                  'alignColumnCenter',
-                  'alignColumnRight',
-                )}
-              </div>
-              {item('resetTableWidths')}
-              <DropdownMenuSeparator />
-              <div className="grid grid-cols-2">
-                {items('deleteRow', 'deleteColumn')}
-              </div>
-              {item('deleteTable')}
             </>
           )}
         </DropdownMenuContent>

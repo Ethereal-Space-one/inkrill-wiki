@@ -17,7 +17,7 @@ type Inline = keyof typeof tracked
 const inlineKeys = Object.keys(tracked) as Inline[]
 type Pressed = Record<Inline, boolean | 'mixed'>
 
-function blockAt(pos: ResolvedPos) {
+export function blockAt(pos: ResolvedPos) {
   for (let depth = pos.depth; depth > 0; depth--) {
     const node = pos.node(depth)
     if (node.type === nodes.heading) return headings[node.attrs.level - 1]

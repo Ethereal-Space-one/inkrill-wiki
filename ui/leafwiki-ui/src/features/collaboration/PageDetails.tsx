@@ -1,3 +1,4 @@
+import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
 import { FormInput } from '@/components/FormInput'
 import { Button } from '@/components/ui/button'
 import {
@@ -268,6 +269,7 @@ export function PageDetails({
       }}
     >
       <DialogContent
+        onCloseAutoFocus={returnToPageActions}
         className="max-h-[92dvh] max-w-2xl grid-rows-[auto_minmax(0,1fr)_auto] gap-3 px-4 sm:px-6"
         data-testid="page-details"
         data-tag-suggestions-host=""

@@ -1,6 +1,12 @@
 {
+  "document": {
+    "info": "Informations sur le document",
+    "focus": "Mode concentration",
+    "exitFocus": "Quitter le mode concentration"
+  },
   "collaboration": {
     "find": "Rechercher et remplacer",
+    "downloadStarted": "Téléchargement de {{name}} lancé",
     "exportMarkdown": "Télécharger le Markdown",
     "sectionPlaceholder": "Présentez cette section…",
     "confirmReplace": "Remplacer les {{count}} occurrences du document ?",

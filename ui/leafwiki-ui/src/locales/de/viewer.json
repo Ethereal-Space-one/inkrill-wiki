@@ -1,6 +1,12 @@
 {
+  "document": {
+    "info": "Dokumentinformationen",
+    "focus": "Fokusansicht",
+    "exitFocus": "Fokusansicht verlassen"
+  },
   "collaboration": {
     "find": "Suchen und ersetzen",
+    "downloadStarted": "Download von {{name}} gestartet",
     "exportMarkdown": "Markdown herunterladen",
     "sectionPlaceholder": "Abschnitt einleiten…",
     "confirmReplace": "Alle {{count}} Treffer im Dokument ersetzen?",

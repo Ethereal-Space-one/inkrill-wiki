@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { CaseSensitive, ChevronDown, ChevronUp, Replace, X } from 'lucide-react'
 import type { Node } from 'prosemirror-model'
@@ -122,7 +121,7 @@ export function InlineFind({ session, revision, onClose }: Props) {
     onClose()
     session.current?.commandView()?.focus()
   }
-  return createPortal(
+  return (
     <div
       ref={panel}
       className="inline-find"
@@ -253,7 +252,6 @@ export function InlineFind({ session, revision, onClose }: Props) {
           </Button>
         </div>
       )}
-    </div>,
-    document.body,
+    </div>
   )
 }

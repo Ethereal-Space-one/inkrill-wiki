@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router'
 
 type Props = {
   page: Page
+  onTagClick?: () => void
 }
 
 function getEditableProperties(
@@ -18,7 +19,7 @@ function getEditableProperties(
     .map(([key, value]) => [key, String(value ?? '')])
 }
 
-export function PageMetadata({ page }: Props) {
+export function PageMetadata({ page, onTagClick }: Props) {
   const { t } = useTranslation('viewer')
   const [propsOpen, setPropsOpen] = useState(false)
   const propertiesListId = useId()
@@ -48,7 +49,9 @@ export function PageMetadata({ page }: Props) {
       },
       { replace: true },
     )
+    onTagClick?.()
     setSidebarMode(SIDEBAR_SEARCH_PANEL_ID)
+    useSidebarStore.getState().setSidebarVisible(true)
   }
 
   return (

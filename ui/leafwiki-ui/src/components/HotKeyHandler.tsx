@@ -37,11 +37,17 @@ export function HotKeyHandler() {
         comboString ===
         getShortcutDefinition('page.quickSwitcher.open').keyCombo
       const target = e.target instanceof HTMLElement ? e.target : null
+      const inlineHistory =
+        currentMode === 'view' &&
+        comboString === getShortcutDefinition('viewer.page.history').keyCombo &&
+        !!target?.closest(
+          '.inline-document, .page-viewer__subheader[data-inline]',
+        )
       // The reading route also hosts a live editor. Its input, IME and
       // formatting shortcuts must never trigger viewer actions such as E.
       if (
         target?.closest('.cm-search, [data-testid="live-selection-tools"]') ||
-        (!switchPage && target?.closest('.live-editor'))
+        (!switchPage && !inlineHistory && target?.closest('.live-editor'))
       ) {
         return
       }
@@ -60,7 +66,10 @@ export function HotKeyHandler() {
             activeElement.tagName === 'TEXTAREA')
         ) {
           if (
-            !(switchPage && activeElement.tagName === 'BUTTON') &&
+            !(
+              (switchPage || inlineHistory) &&
+              activeElement.tagName === 'BUTTON'
+            ) &&
             !isHotkeyAllowedOnElement(activeElement, comboString)
           ) {
             return

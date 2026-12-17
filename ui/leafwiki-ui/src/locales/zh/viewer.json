@@ -1,6 +1,12 @@
 {
+  "document": {
+    "info": "文档信息",
+    "focus": "专注写作",
+    "exitFocus": "退出专注"
+  },
   "collaboration": {
     "find": "查找和替换",
+    "downloadStarted": "已开始下载 {{name}}",
     "exportMarkdown": "下载 Markdown",
     "sectionPlaceholder": "在这里写章节介绍…",
     "confirmReplace": "替换正文中全部 {{count}} 处匹配？",

@@ -62,6 +62,7 @@ function SourceSelection({
 }
 
 export default function MarkdownSource({
+  onCloseAutoFocus,
   base,
   target,
   dirtyRef,
@@ -69,6 +70,7 @@ export default function MarkdownSource({
   close,
 }: {
   base: Snapshot
+  onCloseAutoFocus?: (event: Event) => void
   target?: BlockSourceTarget
   dirtyRef: { current: boolean }
   apply: (markdown: string) => boolean
@@ -122,6 +124,7 @@ export default function MarkdownSource({
       }}
     >
       <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
         aria-describedby={undefined}
         className="sm:max-w-3xl"
         data-testid="live-source"

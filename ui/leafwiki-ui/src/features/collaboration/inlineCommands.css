@@ -1,0 +1,41 @@
+.inline-command-menu [role='menuitem'] {
+  min-height: 2.125rem;
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.inline-command-menu [aria-current='true'] {
+  background: color-mix(in srgb, var(--color-brand) 10%, transparent);
+}
+
+.inline-command-menu [aria-current='true'][data-highlighted] {
+  background: color-mix(in srgb, var(--color-brand) 17%, transparent);
+}
+
+.inline-command-menu [role='menuitem']:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+
+.inline-command-menu__alignment > :last-child {
+  grid-column: span 3;
+}
+
+.inline-command-menu__delete > :last-child {
+  grid-column: 1 / -1;
+  color: var(--color-destructive);
+}
+
+.inline-command-menu__delete [data-highlighted] {
+  color: var(--color-destructive);
+  background: color-mix(in srgb, var(--color-destructive) 9%, transparent);
+}
+
+@media (pointer: coarse) {
+  .inline-command-menu [role='menuitem'] {
+    min-height: 2.625rem;
+  }
+}

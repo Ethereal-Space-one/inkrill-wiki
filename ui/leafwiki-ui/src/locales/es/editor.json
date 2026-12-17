@@ -203,6 +203,7 @@
     "unavailable": "No se ha podido abrir este modo de edición. Puedes seguir editando en Markdown."
   },
   "visual": {
+    "inlineLabel": "Formato",
     "inlineCommands": "Formato e inserción",
     "pastePlainOnce": "Pegar una vez como texto sin formato",
     "pastePlainHint": "El próximo pegado conservará el texto original. Pulsa Esc para cancelar.",

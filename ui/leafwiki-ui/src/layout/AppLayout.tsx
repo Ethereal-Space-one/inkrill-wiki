@@ -35,6 +35,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   useTrackLastWikiLocation()
 
+  const documentFocused = useLayoutPortalsStore((s) => s.documentFocused)
   const sidebarVisible = useSidebarStore((s) => s.sidebarVisible)
   const setSidebarVisible = useSidebarStore((s) => s.setSidebarVisible)
   const tocPanelCollapsed = useTocPanelStore((s) => s.collapsed)
@@ -100,7 +101,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <HotKeyHandler />
       <DialogManager />
       {/* Header */}
-      <header className="app-layout__header">
+      <header
+        className="app-layout__header"
+        data-document-focused={documentFocused || undefined}
+      >
         <div className="app-layout__header-inner" data-mode={appMode}>
           <div className="app-layout__home">
             <div className="app-layout__sidebar-toggle-container">
@@ -151,7 +155,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="app-layout__editor-toolbar-container">
             <div className="app-layout__page-actions">
               <DesignToggle />
-              <Toolbar />
+              {!documentFocused && <Toolbar />}
             </div>
             <BackupWarningIndicator />
             <UserMenu />
@@ -159,17 +163,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <div className="app-layout__header-spacer" />
-      <div className="app-layout__content-wrapper">
+      <div
+        className="app-layout__content-wrapper"
+        data-document-focused={documentFocused || undefined}
+      >
         <SidebarFrame
           isMobile={isMobile}
-          visible={sidebarVisible}
+          visible={sidebarVisible && !documentFocused}
           toggleRef={sidebarToggleRef}
         >
           {appMode === 'settings' ? <SettingsNav /> : <Sidebar />}
         </SidebarFrame>
 
         {/* Overlay for mobile sidebar */}
-        {isMobile && sidebarVisible && (
+        {isMobile && sidebarVisible && !documentFocused && (
           <button
             type="button"
             className="app-layout__sidebar-overlay-mobile"
@@ -182,7 +189,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         )}
         <div
           className="app-layout__main-column"
-          inert={isMobile && sidebarVisible}
+          inert={isMobile && sidebarVisible && !documentFocused}
         >
           <div
             id="app-subheader-root"
@@ -192,7 +199,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div
             id="scroll-container"
             ref={scrollContainerRef}
-            className={`app-layout__content-row custom-scrollbar${isMobile && sidebarVisible ? 'overflow-hidden' : ''}`}
+            className={`app-layout__content-row custom-scrollbar${isMobile && sidebarVisible && !documentFocused ? 'overflow-hidden' : ''}`}
           >
             {/* Main content area */}
             <main
