@@ -1,5 +1,10 @@
 {
   "collaboration": {
+    "find": "Find and replace",
+    "exportMarkdown": "Download Markdown",
+    "sectionPlaceholder": "Write a section introduction…",
+    "confirmReplace": "Replace all {{count}} matches in the document?",
+    "updatedSearch": "Document updated. Check the new matches first.",
     "pasted": "Pasted",
     "renamedOnly": "Path updated. Tags or properties are still unsaved.",
     "pagePreview": "Preview",

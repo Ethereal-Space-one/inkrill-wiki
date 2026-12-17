@@ -1,5 +1,10 @@
 {
   "collaboration": {
+    "find": "Buscar y reemplazar",
+    "exportMarkdown": "Descargar Markdown",
+    "sectionPlaceholder": "Escribe una introducción…",
+    "confirmReplace": "¿Reemplazar las {{count}} coincidencias del documento?",
+    "updatedSearch": "Documento actualizado. Revisa las nuevas coincidencias.",
     "pasted": "Pegado",
     "renamedOnly": "Ruta actualizada. Aún no se han guardado las etiquetas o propiedades.",
     "pagePreview": "Vista previa",

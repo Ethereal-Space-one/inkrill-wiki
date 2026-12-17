@@ -16,6 +16,7 @@ const t = (key: string, opts?: Record<string, unknown>) =>
 
 type EmptySectionChildrenListProps = {
   page: Page
+  keepChildren?: boolean
 }
 
 function displayUser(label?: { username: string }) {
@@ -24,6 +25,7 @@ function displayUser(label?: { username: string }) {
 
 export default function EmptySectionChildrenList({
   page,
+  keepChildren = false,
 }: EmptySectionChildrenListProps) {
   const getPageById = useTreeStore((s) => s.getPageById)
   const node = getPageById(page.id)
@@ -39,8 +41,9 @@ export default function EmptySectionChildrenList({
     return null
   }
 
-  // If the page has content, do not show the child list
-  if (page.content && page.content.trim().length > 0) {
+  // Writing an introduction must not remove the section's navigation.
+  const hasIntroduction = !!page.content?.trim()
+  if (hasIntroduction && (!keepChildren || !node?.children?.length)) {
     return null
   }
 
@@ -60,17 +63,19 @@ export default function EmptySectionChildrenList({
           <h2 className="child-list__section-title mb-1">
             {t('section.overviewTitle', { title: page.title })}
           </h2>
-          <p className="text-muted mb-4 text-sm">
-            {isReadOnly ? (
-              t('section.overviewDescriptionReadOnly')
-            ) : (
-              <>
-                {t('section.overviewDescriptionBase')}
-                <br />
-                {t('section.overviewDescriptionEditorHint')}
-              </>
-            )}
-          </p>
+          {!keepChildren && (
+            <p className="text-muted mb-4 text-sm">
+              {isReadOnly ? (
+                t('section.overviewDescriptionReadOnly')
+              ) : (
+                <>
+                  {t('section.overviewDescriptionBase')}
+                  <br />
+                  {t('section.overviewDescriptionEditorHint')}
+                </>
+              )}
+            </p>
+          )}
           <ul>
             {node.children?.map((n) => {
               if (!n) return null

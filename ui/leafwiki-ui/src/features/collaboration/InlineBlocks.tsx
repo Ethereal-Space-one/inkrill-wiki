@@ -1,0 +1,137 @@
+import { Check, Copy, Eye, EyeOff, FileCode2 } from 'lucide-react'
+import { memo, useMemo, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/components/ui/button'
+import { getProtectedBlockPreview } from '../editor/visual/model'
+import MarkdownPreview from '../preview/MarkdownPreview'
+import { useCodeCopy } from '../preview/useCodeCopy'
+import type { InlineBlock, BlockSourceTarget } from './InlineBlocksViews'
+import './InlineBlocks.css'
+
+type Props = {
+  blocks: readonly InlineBlock[]
+  path: string
+  openSource: (target: BlockSourceTarget) => void
+}
+
+const CodeCopy = memo(function CodeCopy({
+  block,
+}: {
+  block: Extract<InlineBlock, { kind: 'code' }>
+}) {
+  const { t } = useTranslation('viewer')
+  // A nearby collaborator's label is a decoration. Copy the current
+  // document node, not text obtained from the editable DOM.
+  const code = useSyncExternalStore(block.subscribe, block.read)
+  const { copied, copyCode } = useCodeCopy(code)
+  const label = t(
+    copied ? 'codeBlock.copiedAriaLabel' : 'codeBlock.copyAriaLabel',
+  )
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      data-testid="live-code-copy"
+      className="markdown-code-block__copy-button"
+      aria-label={label}
+      title={label}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={copyCode}
+    >
+      {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+    </Button>
+  )
+})
+
+function ProtectedBlock({
+  block,
+  path,
+  openSource,
+}: Pick<Props, 'path' | 'openSource'> & {
+  block: Extract<InlineBlock, { kind: 'protected' }>
+}) {
+  const { t } = useTranslation('editor')
+  const { node } = block
+  const kind = node.attrs.kind
+  const [expanded, setExpanded] = useState(
+    kind === 'math' || kind === 'mermaid',
+  )
+  const preview = useMemo(() => getProtectedBlockPreview(node), [node])
+  const show = expanded && !!preview
+  const label = t(
+    show ? 'toolbar.hidePreviewTooltip' : 'toolbar.showPreviewTooltip',
+  )
+  const edit = t('visual.editSource')
+  return (
+    <>
+      <div className="live-block-tools not-prose print:hidden">
+        {preview && (
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            data-testid="live-toggle-block"
+            aria-expanded={show}
+            aria-label={label}
+            title={label}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {show ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          data-testid="live-block-source"
+          aria-label={edit}
+          title={edit}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => openSource(block.source)}
+        >
+          <FileCode2 aria-hidden />
+        </Button>
+      </div>
+      <pre
+        className="live-block-literal custom-scrollbar"
+        hidden={show}
+        aria-label={t(`visual.protected.${kind}`)}
+      >
+        {node.attrs.source}
+      </pre>
+      {show && (
+        <div
+          className="live-block-preview custom-scrollbar"
+          data-testid="live-block-preview"
+        >
+          <MarkdownPreview
+            content={preview}
+            path={path}
+            enableHeadlineLinks={false}
+          />
+        </div>
+      )}
+    </>
+  )
+}
+
+export const InlineBlocks = memo(function InlineBlocks({
+  blocks,
+  path,
+  openSource,
+}: Props) {
+  return blocks.map((block) =>
+    createPortal(
+      block.kind === 'code' ? (
+        <CodeCopy block={block} />
+      ) : (
+        <ProtectedBlock block={block} path={path} openSource={openSource} />
+      ),
+      block.target,
+      block.key,
+    ),
+  )
+})

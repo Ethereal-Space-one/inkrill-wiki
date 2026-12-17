@@ -116,8 +116,7 @@ export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
       if (redirect) {
         const fullPath = parentPath !== '' ? `${parentPath}/${slug}` : slug
         navigate(
-          useConfigStore.getState().enableInlineEditing &&
-            sourcePage.kind === NODE_KIND_PAGE
+          useConfigStore.getState().enableInlineEditing
             ? normalizeWikiRoutePath(fullPath)
             : buildEditUrl(fullPath),
         )

@@ -11,8 +11,9 @@ import { useLinkStatusStore } from './linkStatusStore'
 const t = (key: string, opts?: Record<string, unknown>) =>
   i18next.t(key, { ...opts, ns: 'viewer' })
 
-export function BacklinkInfo() {
+export function BacklinkInfo({ compact = false }: { compact?: boolean } = {}) {
   const pageID = useViewerStore((s) => s.page?.id)
+  const version = useViewerStore((s) => (compact ? s.page?.version : undefined))
   const hideLinkMetadataSection = useConfigStore(
     (s) => s.hideLinkMetadataSection,
   )
@@ -28,19 +29,34 @@ export function BacklinkInfo() {
   const clear = useLinkStatusStore((s) => s.clear)
 
   useEffect(() => {
+    if (compact) clear()
+  }, [pageID, compact, clear])
+
+  useEffect(() => {
     // Clear link status when there is no page or the link metadata section is hidden,
     // and fetch link status when a page is selected and the section is visible.
     if (!pageID || hideLinkMetadataSection) {
       clear()
       return
     }
-    fetchLinkStatusForPage(pageID)
-  }, [fetchLinkStatusForPage, pageID, clear, hideLinkMetadataSection])
+    if (!version) {
+      void fetchLinkStatusForPage(pageID)
+      return
+    }
+    const timer = window.setTimeout(
+      () => void fetchLinkStatusForPage(pageID),
+      500,
+    )
+    return () => window.clearTimeout(timer)
+  }, [fetchLinkStatusForPage, pageID, clear, hideLinkMetadataSection, version])
 
   if (hideLinkMetadataSection) return null
   const backlinks = status?.backlinks ?? []
   const brokenIncoming = status?.broken_incoming ?? []
   const brokenOutgoings = status?.broken_outgoings ?? []
+  const hasIssues =
+    !isReadOnly && brokenIncoming.length + brokenOutgoings.length > 0
+  if (compact && !error && !backlinks.length && !hasIssues) return null
 
   return (
     <div className="backlinks__pane">
@@ -51,31 +67,36 @@ export function BacklinkInfo() {
           </p>
         ) : null}
 
-        <div className="backlinks__group">
-          <div className="backlinks__group-title">
-            {t('backlinks.referencedBy')}{' '}
-            <span className="backlinks__badge">{backlinks.length}</span>
+        {(!compact || backlinks.length > 0) && (
+          <div className="backlinks__group">
+            <div className="backlinks__group-title">
+              {t('backlinks.referencedBy')}{' '}
+              <span className="backlinks__badge">{backlinks.length}</span>
+            </div>
+
+            {backlinks.length > 0 ? (
+              <ul>
+                {backlinks.map((bl) => (
+                  <li key={bl.from_page_id} className="backlinks__item">
+                    <Link
+                      to={bl.from_path}
+                      state={createNavigationVisitState()}
+                    >
+                      <Paperclip size={16} className="backlinks__icon" />{' '}
+                      {bl.from_title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : loading ? (
+              <p className="backlinks__empty">{t('backlinks.loading')}</p>
+            ) : (
+              <p className="backlinks__empty">{t('backlinks.noReferences')}</p>
+            )}
           </div>
+        )}
 
-          {backlinks.length > 0 ? (
-            <ul>
-              {backlinks.map((bl) => (
-                <li key={bl.from_page_id} className="backlinks__item">
-                  <Link to={bl.from_path} state={createNavigationVisitState()}>
-                    <Paperclip size={16} className="backlinks__icon" />{' '}
-                    {bl.from_title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : loading ? (
-            <p className="backlinks__empty">{t('backlinks.loading')}</p>
-          ) : (
-            <p className="backlinks__empty">{t('backlinks.noReferences')}</p>
-          )}
-        </div>
-
-        {!isReadOnly && !error && (
+        {!isReadOnly && !error && (!compact || hasIssues) && (
           <div className="backlinks__group">
             <div className="backlinks__group-title">
               {t('backlinks.brokenLinks')}{' '}

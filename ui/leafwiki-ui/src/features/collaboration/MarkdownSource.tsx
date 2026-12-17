@@ -13,6 +13,7 @@ import MarkdownCodeEditor from '../editor/MarkdownCodeEditor'
 import { buildLineDiff } from '../history/lineDiff'
 import { sameProtectedBlocks } from './protectedMarkdown'
 import type { Snapshot } from './session'
+import type { BlockSourceTarget } from './InlineBlocksViews'
 
 // CodeMirror uses LF internally. A small correction must not rewrite the
 // untouched lines of an imported document with mixed line endings.
@@ -31,13 +32,44 @@ function restoreEndings(original: string, edited: string) {
     .join('')
 }
 
+// The modal portal mounts its children after MarkdownSource's first effect.
+// Resolve the selected block next to the editor, after its view is available.
+function SourceSelection({
+  view,
+  target,
+  content,
+}: {
+  view: { current: EditorView | null }
+  target: BlockSourceTarget
+  content: string
+}) {
+  const { t } = useTranslation('viewer')
+  const positioned = useRef<EditorView | null>(null)
+  useEffect(() => {
+    if (!view.current || positioned.current === view.current) return
+    positioned.current = view.current
+    const range = target.resolve(content)
+    if (!range) {
+      toast.info(t('collaboration.sourceUnavailable'))
+      return
+    }
+    view.current.dispatch({
+      selection: { anchor: range.from, head: range.to },
+      scrollIntoView: true,
+    })
+  }, [content, target, view, t])
+  return null
+}
+
 export default function MarkdownSource({
   base,
+  target,
   dirtyRef,
   apply,
   close,
 }: {
   base: Snapshot
+  target?: BlockSourceTarget
   dirtyRef: { current: boolean }
   apply: (markdown: string) => boolean
   close: () => void
@@ -112,6 +144,13 @@ export default function MarkdownSource({
               dirtyRef.current = text !== normalized
             }}
           />
+          {target && (
+            <SourceSelection
+              target={target}
+              view={view}
+              content={base.content}
+            />
+          )}
         </div>
         {error && (
           <p role="alert" className="text-destructive text-sm">

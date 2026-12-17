@@ -1,5 +1,5 @@
-import { ListFilter, FileCode2, Image, Paperclip } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Image, Paperclip } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useBlocker, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { fetchMe } from '@/lib/api/auth'
 import { getPageByPath, type Page } from '@/lib/api/pages'
 import { useSessionStore } from '@/stores/session'
-import { useViewerStore } from '../viewer/viewer'
+import { useViewerStore, type DocumentTool } from '../viewer/viewer'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import { useDocumentSession } from './useDocumentSession'
 import { RecoveryActions, RecoveryPanel } from './RecoveryPanel'
@@ -18,6 +18,15 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { InlineBlocks } from './InlineBlocks'
+import type { BlockSourceTarget } from './InlineBlocksViews'
+import { InlineFind } from './InlineFind'
 import { InlineCommands } from './InlineCommands'
 import { LegacyDrafts } from './LegacyDrafts'
 import { useInlineAssets } from './useInlineAssets'
@@ -100,6 +109,11 @@ function useConfirmedPage(
   useEffect(() => {
     if (!snapshot) return
     const current = useViewerStore.getState().page
+    if (current?.id === snapshot.id) {
+      const tree = useTreeStore.getState()
+      if (tree.byId[snapshot.id]?.version !== snapshot.pageVersion)
+        tree.patchNodeVersion(snapshot.id, snapshot.pageVersion)
+    }
     if (current?.id !== snapshot.id || current.version === snapshot.pageVersion)
       return
     const controller = new AbortController()
@@ -141,11 +155,13 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   const { state, session, host, tools, denied, composing } = connection
   const { snapshot, canEdit, status, storageFailed } = state
   const [preview, setPreview] = useState(false)
+  const [finding, setFinding] = useState(false)
   const recovery = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const { t: editorText } = useTranslation('editor')
   const { picker, ...fileHandlers } = useInlineAssets(page.id, session)
   const [details, setDetails] = useState(false)
+  const [sourceTarget, setSourceTarget] = useState<BlockSourceTarget>()
   const [source, setSource] = useState<Snapshot>()
   const toolDirtyRef = useRef(false)
   useSaveBeforeLeave(connection, toolDirtyRef)
@@ -164,8 +180,16 @@ export default function InlineDocument({ page, userId, bar }: Props) {
         current === session.current &&
         !current.dirty() &&
         !composing.current
-      )
-        return true
+      ) {
+        // The acknowledgement can precede React's effect that refreshes the page.
+        const latest = current.sourceSnapshot()
+        if (latest) {
+          const tree = useTreeStore.getState()
+          if (tree.byId[id]?.version !== latest.pageVersion)
+            tree.patchNodeVersion(id, latest.pageVersion)
+          return true
+        }
+      }
       toast.info(t('waitSave'))
       return false
     }
@@ -175,7 +199,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
         useViewerStore.setState({ beforePageAction: undefined })
     }
   }, [session, canEdit, composing, page.id, t])
-  const editing = canEdit && !!snapshot && (!preview || !!state.review)
+  const editing = canEdit && !!snapshot
   const warning = [
     'invalid',
     'failed',
@@ -188,34 +212,67 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   const notice =
     state.review || state.drafts.length > 0 || warning || storageFailed
 
-  const toggle = async () => {
-    if (preview) {
-      setPreview(false)
-      return
+  const { session: sessionRef, composing: composingRef } = connection
+  const openTool = useCallback(
+    async (tool: DocumentTool, target?: BlockSourceTarget) => {
+      const current = sessionRef.current
+      if (!current || composingRef.current) return toast.info(t('finishInput'))
+      if (tool === 'find') {
+        setFinding(true)
+        return
+      }
+      setFinding(false)
+      if (tool === 'download') {
+        const url = URL.createObjectURL(
+          new Blob([current.text()], { type: 'text/markdown;charset=utf-8' }),
+        )
+        const link = document.createElement('a')
+        link.href = url
+        link.download = page.slug + '.md'
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        return
+      }
+      if (!(await current.flush()) || current !== sessionRef.current) {
+        if (current === sessionRef.current) toast.info(t('waitSave'))
+        return
+      }
+      const base = current.sourceSnapshot()
+      if (!base) return toast.info(t('waitSave'))
+      if (tool === 'preview') setPreview(true)
+      else if (tool === 'details') setDetails(true)
+      else {
+        setSourceTarget(target)
+        setSource(base)
+      }
+    },
+    [sessionRef, t, composingRef, page.slug],
+  )
+
+  const openBlockSource = useCallback(
+    (target: BlockSourceTarget) => {
+      void openTool('source', target)
+    },
+    [openTool],
+  )
+  const conflict = !!state.review
+  useEffect(() => {
+    if (!editing || conflict) return
+    const documentTools = {
+      id: page.id,
+      open: openTool,
+      refreshMetadata: () => {
+        const current = session.current
+        if (current && !current.dirty() && !composing.current) current.retry()
+      },
     }
-    if (composing.current) {
-      toast.info(t('finishInput'))
-      return
+    useViewerStore.setState({ documentTools })
+    return () => {
+      if (useViewerStore.getState().documentTools === documentTools)
+        useViewerStore.setState({ documentTools: undefined })
     }
-    const current = session.current
-    if (!current) return
-    if (current.dirty() && !(await current.flush())) {
-      if (session.current === current) toast.info(t('waitSave'))
-      return
-    }
-    if (session.current === current && !current.dirty()) setPreview(true)
-  }
-  async function openTool(tool: 'details' | 'source') {
-    const current = session.current
-    if (!current || !(await current.flush()) || current !== session.current) {
-      if (current === session.current) toast.info(t('waitSave'))
-      return
-    }
-    const base = current.sourceSnapshot()
-    if (!base) return toast.info(t('waitSave'))
-    if (tool === 'details') setDetails(true)
-    else setSource(base)
-  }
+  }, [editing, conflict, page.id, openTool, session, composing])
+
   function updateDetails(updated: Page) {
     setDetails(false)
     if (
@@ -236,12 +293,14 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   const indicator = (
     <InlineStatus
       state={state}
-      preview={preview && !editing}
-      switchMode={() => void toggle()}
       locate={(id) => session.current?.locate(id) ?? false}
     >
       {editing && !state.review && (
-        <InlineCommands session={session} picker={picker}>
+        <InlineCommands
+          session={session}
+          picker={picker}
+          composing={!!state.composing}
+        >
           <div className="grid grid-cols-2">
             <DropdownMenuItem
               data-testid="live-command-image"
@@ -259,31 +318,45 @@ export default function InlineDocument({ page, userId, bar }: Props) {
             </DropdownMenuItem>
           </div>
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            data-testid="live-command-details"
-            onSelect={() => void openTool('details')}
-          >
-            <ListFilter aria-hidden />
-            {t('details')}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            data-testid="live-command-source"
-            onSelect={() => void openTool('source')}
-          >
-            <FileCode2 aria-hidden />
-            {t('source')}
-          </DropdownMenuItem>
         </InlineCommands>
       )}
     </InlineStatus>
   )
-  const conflict = !!state.review
   useEffect(() => {
     if (conflict) recovery.current?.scrollIntoView({ block: 'nearest' })
   }, [conflict])
   return (
     <>
       {bar ? createPortal(indicator, bar) : indicator}
+      {editing && !conflict && finding && (
+        <InlineFind
+          revision={snapshot.version}
+          session={session}
+          onClose={() => setFinding(false)}
+        />
+      )}
+      {editing && !conflict && preview && (
+        <Dialog open onOpenChange={setPreview}>
+          <DialogContent
+            data-testid="live-preview"
+            aria-describedby={undefined}
+            className="max-h-[90dvh] w-[min(96vw,56rem)] max-w-none grid-rows-[auto_minmax(0,1fr)]"
+          >
+            <DialogHeader>
+              <DialogTitle className="truncate pr-6">
+                {t('pagePreview')} · {page.title}
+              </DialogTitle>
+            </DialogHeader>
+            <article className="page-viewer__content overflow-auto">
+              <MarkdownPreview
+                enableHeadlineLinks={false}
+                content={snapshot.content}
+                path={snapshot.path}
+              />
+            </article>
+          </DialogContent>
+        </Dialog>
+      )}
       {canEdit && <LegacyDrafts page={page} userId={userId} />}
       {canEdit && (
         <Suspense fallback={null}>
@@ -299,8 +372,12 @@ export default function InlineDocument({ page, userId, bar }: Props) {
           {source && (
             <MarkdownSource
               base={source}
+              target={sourceTarget}
               dirtyRef={toolDirtyRef}
-              close={() => setSource(undefined)}
+              close={() => {
+                setSource(undefined)
+                setSourceTarget(undefined)
+              }}
               apply={(markdown) =>
                 session.current?.applySource(source, markdown) ?? false
               }
@@ -334,8 +411,23 @@ export default function InlineDocument({ page, userId, bar }: Props) {
         hidden={!editing}
         data-testid="inline-document"
         className="inline-document"
-        data-placeholder={t('placeholder')}
+        data-section={page.kind === 'section' || undefined}
+        data-placeholder={
+          page.kind === 'section' ? t('sectionPlaceholder') : t('placeholder')
+        }
+        onFocusCapture={() => setFinding(false)}
         onKeyDownCapture={(e) => {
+          if (
+            (e.ctrlKey || e.metaKey) &&
+            !e.altKey &&
+            !e.shiftKey &&
+            e.key.toLowerCase() === 'f' &&
+            !e.nativeEvent.isComposing
+          ) {
+            e.preventDefault()
+            if (!conflict) setFinding(true)
+            return
+          }
           if (
             (e.ctrlKey || e.metaKey) &&
             !e.altKey &&
@@ -347,7 +439,20 @@ export default function InlineDocument({ page, userId, bar }: Props) {
           }
         }}
       />
-      {editing && tools}
+      {editing && (
+        <InlineBlocks
+          blocks={connection.blocks}
+          path={page.path}
+          openSource={openBlockSource}
+        />
+      )}
+      {editing &&
+        !conflict &&
+        !finding &&
+        !preview &&
+        !details &&
+        !source &&
+        tools}
     </>
   )
 }

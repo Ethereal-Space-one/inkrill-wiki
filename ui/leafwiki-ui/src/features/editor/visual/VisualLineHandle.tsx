@@ -119,7 +119,9 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
     null,
   )
   const handedOffFocus = useRef(false)
-  const paper = view.dom.closest<HTMLElement>('.visual-editor__paper')
+  const paper = view.dom.closest<HTMLElement>(
+    '.visual-editor__paper, .inline-document',
+  )
   const target = position?.target
   const shown = !!target && target.doc === view.state.doc && !composing
   const open = shown && openedTarget === target
@@ -128,7 +130,9 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
     if (!paper || composing) return
     const currentPaper = paper
     const owner = currentPaper.ownerDocument
-    const scroller = currentPaper.closest('.visual-editor__scroll')
+    const scroller = currentPaper.closest(
+      '.visual-editor__scroll, #scroll-container',
+    )
 
     function reveal(event: PointerEvent) {
       if (open || view.composing) return
@@ -176,7 +180,11 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
     }
 
     function touch(event: PointerEvent) {
-      if (event.pointerType === 'touch') reveal(event)
+      if (
+        event.pointerType === 'touch' &&
+        !currentPaper.classList.contains('inline-document')
+      )
+        reveal(event)
     }
 
     function leave(event: PointerEvent) {

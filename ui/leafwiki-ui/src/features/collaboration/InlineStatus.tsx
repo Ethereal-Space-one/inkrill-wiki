@@ -5,7 +5,6 @@ import {
   Eye,
   LoaderCircle,
   MapPin,
-  PencilLine,
   TriangleAlert,
   Undo2,
 } from 'lucide-react'
@@ -24,8 +23,6 @@ import type { LiveState } from './session'
 type Props = {
   state: LiveState
   children?: React.ReactNode
-  preview: boolean
-  switchMode: () => void
   locate: (id: string) => boolean
 }
 
@@ -41,20 +38,13 @@ function Avatar({ member }: { member: LiveState['members'][number] }) {
   )
 }
 
-export function InlineStatus({
-  state,
-  preview,
-  switchMode,
-  locate,
-  children,
-}: Props) {
+export function InlineStatus({ state, locate, children }: Props) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
   const [origin, setOrigin] = useState<number | null>(null)
   const { members, status, clientId, canEdit, dirty, connected, snapshot } =
     state
   const canLocate = (m: LiveState['members'][number]) =>
     !!canEdit &&
-    !preview &&
     connected &&
     !dirty &&
     m.clientId !== clientId &&
@@ -107,7 +97,7 @@ export function InlineStatus({
         />
         <span className="truncate">{description}</span>
       </span>
-      {members.length > 0 && (
+      {members.length > 1 && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <button
@@ -169,7 +159,7 @@ export function InlineStatus({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {origin !== null && canEdit && !preview && (
+      {origin !== null && canEdit && (
         <Button
           type="button"
           size="icon"
@@ -189,23 +179,6 @@ export function InlineStatus({
         </Button>
       )}
       {children}
-      {canEdit && snapshot && !state.review && (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          data-testid="live-mode"
-          className="inline-mode"
-          aria-label={preview ? t('closePreview') : t('pagePreview')}
-          title={preview ? t('closePreview') : t('pagePreview')}
-          onClick={switchMode}
-        >
-          {preview ? <PencilLine aria-hidden /> : <Eye aria-hidden />}
-          <span className="hidden xl:inline">
-            {preview ? t('closePreview') : t('pagePreview')}
-          </span>
-        </Button>
-      )}
     </div>
   )
 }

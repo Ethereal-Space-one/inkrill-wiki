@@ -1,5 +1,10 @@
 {
   "collaboration": {
+    "find": "查找和替换",
+    "exportMarkdown": "下载 Markdown",
+    "sectionPlaceholder": "在这里写章节介绍…",
+    "confirmReplace": "替换正文中全部 {{count}} 处匹配？",
+    "updatedSearch": "正文已更新，请先核对新的匹配结果。",
     "pasted": "已粘贴",
     "renamedOnly": "路径已更新，标签或属性尚未保存。",
     "pagePreview": "预览",

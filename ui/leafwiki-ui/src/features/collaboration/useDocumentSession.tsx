@@ -3,6 +3,7 @@ import i18next from '@/lib/i18n'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { joinDocument, type LiveState } from './session'
+import { useInlineBlocks } from './InlineBlocksViews'
 
 function offerPasteUndo(action: () => void) {
   const id = toast(i18next.t('collaboration.pasted', { ns: 'viewer' }), {
@@ -39,6 +40,7 @@ export function useDocumentSession(
   })
 
   const [tools, setTools] = useState<ReactNode>(null)
+  const { blocks, onBlock } = useInlineBlocks()
   const localDirty = useRef(false)
   const dirty = externalDirty ?? localDirty
   const composing = useRef(false)
@@ -60,6 +62,7 @@ export function useDocumentSession(
       () => toast.error(messages.current.rejected),
       {
         inline,
+        onBlock: inline ? onBlock : undefined,
         offerPasteUndo: inline ? offerPasteUndo : undefined,
         onSelectionTools: inline ? setTools : undefined,
       },
@@ -69,11 +72,11 @@ export function useDocumentSession(
       session.current = null
       connection.destroy()
     }
-  }, [id, userId, inline, dirty])
+  }, [id, userId, inline, dirty, onBlock])
   const denied =
     state.status === 'denied' ||
     state.status === 'unavailable' ||
     state.status === 'restored'
 
-  return { state, session, host, tools, dirty, composing, denied }
+  return { state, session, host, tools, blocks, dirty, composing, denied }
 }

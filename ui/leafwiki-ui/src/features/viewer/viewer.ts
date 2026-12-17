@@ -7,7 +7,15 @@ import { isPageNotFoundError } from '@/lib/api/errors'
 import { create } from 'zustand'
 import { useProgressbarStore } from '../progressbar/progressbarStore'
 
+export type DocumentTool =
+  'find' | 'details' | 'source' | 'preview' | 'download'
+
 interface ViewerState {
+  documentTools?: {
+    id: string
+    open: (tool: DocumentTool) => void
+    refreshMetadata: () => void
+  }
   error: string | null
   isLoading: boolean
   notFound: boolean

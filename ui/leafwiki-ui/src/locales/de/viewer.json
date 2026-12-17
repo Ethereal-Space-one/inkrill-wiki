@@ -1,5 +1,10 @@
 {
   "collaboration": {
+    "find": "Suchen und ersetzen",
+    "exportMarkdown": "Markdown herunterladen",
+    "sectionPlaceholder": "Abschnitt einleiten…",
+    "confirmReplace": "Alle {{count}} Treffer im Dokument ersetzen?",
+    "updatedSearch": "Dokument aktualisiert. Bitte die neuen Treffer prüfen.",
     "pasted": "Eingefügt",
     "renamedOnly": "Pfad aktualisiert. Tags oder Eigenschaften sind noch nicht gespeichert.",
     "pagePreview": "Vorschau",

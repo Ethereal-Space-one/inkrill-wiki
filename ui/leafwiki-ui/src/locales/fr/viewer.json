@@ -1,5 +1,10 @@
 {
   "collaboration": {
+    "find": "Rechercher et remplacer",
+    "exportMarkdown": "Télécharger le Markdown",
+    "sectionPlaceholder": "Présentez cette section…",
+    "confirmReplace": "Remplacer les {{count}} occurrences du document ?",
+    "updatedSearch": "Le document a changé. Vérifiez les nouvelles occurrences.",
     "pasted": "Contenu collé",
     "renamedOnly": "Chemin mis à jour. Les étiquettes ou propriétés ne sont pas encore enregistrées.",
     "pagePreview": "Aperçu",

@@ -105,8 +105,7 @@ export function AddPageDialog({
           // frame.
           useDialogsStore.getState().closeDialog()
           navigate(
-            useConfigStore.getState().enableInlineEditing &&
-              nodeKind === NODE_KIND_PAGE
+            useConfigStore.getState().enableInlineEditing
               ? normalizeWikiRoutePath(fullPath)
               : buildEditUrl(fullPath),
           )

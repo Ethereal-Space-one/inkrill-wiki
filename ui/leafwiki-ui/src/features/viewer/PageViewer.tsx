@@ -58,6 +58,7 @@ import { TocSidePanel } from '../preview/TocSidePanel'
 import { shouldShowToc } from '../preview/tocVisibility'
 import { useHeadingsSection } from '../preview/useHeadingsSection'
 import Breadcrumbs from './Breadcrumbs'
+import { preparePageVersion, refreshPageMetadata } from './preparePageVersion'
 import EmptySectionChildrenList from './EmptySectionChildrenList'
 import { PageMetadata } from './PageMetadata'
 import { useHighlightsSection } from './useHighlightsSection'
@@ -102,7 +103,16 @@ export default function PageViewer() {
   const [liveId, setLiveId] = useState<string | null>(null)
   const canJoin = enableCollaboration && userId && page?.kind === 'page'
   const enableInlineEditing = useConfigStore((s) => s.enableInlineEditing)
-  const inline = !!(canJoin && enableInlineEditing && !error && !notFound)
+  const inline = !!(
+    enableCollaboration &&
+    enableInlineEditing &&
+    userId &&
+    page &&
+    page.id !== 'root' &&
+    (page.kind === 'page' || page.kind === 'section') &&
+    !error &&
+    !notFound
+  )
   const [liveBar, setLiveBar] = useState<HTMLDivElement | null>(null)
   const authDisabled = useConfigStore((s) => s.authDisabled)
   const enableRevision = useConfigStore((s) => s.enableRevision)
@@ -190,13 +200,16 @@ export default function PageViewer() {
     isPinned,
     onPinToggle: useCallback(async () => {
       if (!page) return
-      const prepare = useViewerStore.getState().beforePageAction
-      if (prepare && !(await prepare(page.id))) return
-      const latest = useViewerStore.getState().page
-      if (prepare && latest?.id !== page.id) return
+      const version = await preparePageVersion(page.id, page.version)
+      if (
+        version === undefined ||
+        useViewerStore.getState().page?.id !== page.id
+      )
+        return
       const newPinned = !isPinned
-      pinPage(page.id, latest?.version ?? page.version, newPinned)
+      pinPage(page.id, version, newPinned)
         .then((updated) => {
+          refreshPageMetadata(page.id)
           setPinnedLocally(page.id, newPinned, updated.version)
           toast.success(
             isPinned ? t('pinned.unpinSuccess') : t('pinned.pinSuccess'),
@@ -479,9 +492,12 @@ export default function PageViewer() {
               ) : (
                 <MarkdownPreview content={page.content} path={page.path} />
               )}
-              <EmptySectionChildrenList page={page} />
+              <EmptySectionChildrenList
+                page={page}
+                keepChildren={enableInlineEditing && enableCollaboration}
+              />
             </article>
-            <BacklinkInfo />
+            <BacklinkInfo compact={inline} />
           </div>
         )}
         {renderError()}

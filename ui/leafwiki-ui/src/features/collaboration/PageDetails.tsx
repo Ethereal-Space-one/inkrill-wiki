@@ -65,7 +65,7 @@ function propertyChanges(page: Page, fields: EditorPropertyField[]) {
 }
 
 export function PageDetails({
-  page: { id },
+  page: { id, kind },
   dirtyRef,
   onSaved,
   onClose,
@@ -105,7 +105,7 @@ export function PageDetails({
         if (controller.signal.aborted) return
         if (!sessionMatches(user))
           return setMessage(i18n.t('collaboration.denied', { ns: 'viewer' }))
-        if (fresh.id !== id || !fresh.version || fresh.kind !== 'page')
+        if (fresh.id !== id || !fresh.version || fresh.kind !== kind)
           return setMessage(unavailable)
         setPage(fresh)
         setTitle(fresh.title)
@@ -122,7 +122,7 @@ export function PageDetails({
       mounted.current = false
       controller.abort()
     }
-  }, [id, user, i18n])
+  }, [id, kind, user, i18n])
 
   // Clicking Save or pressing Mod+S may precede the tag picker's blur commit.
   const nextTags =
@@ -257,7 +257,9 @@ export function PageDetails({
     }
   }
 
-  const item = t('common.page', { ns: 'page' })
+  const item = t(kind === 'section' ? 'common.section' : 'common.page', {
+    ns: 'page',
+  })
   return (
     <Dialog
       open

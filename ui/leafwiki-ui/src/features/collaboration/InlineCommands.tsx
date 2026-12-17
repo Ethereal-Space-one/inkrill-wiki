@@ -1,3 +1,8 @@
+import { VisualLineHandle } from '../editor/visual/VisualLineHandle'
+import {
+  isVisualLineInsertion,
+  prepareVisualLineAction,
+} from '../editor/visual/visualLineCommands'
 import { InlineSlashMenu } from './InlineSlashMenu'
 import { Button } from '@/components/ui/button'
 import {
@@ -72,13 +77,22 @@ function insertLink(session: SessionRef, state: EditorState, rejected: string) {
 export function InlineCommands({
   session,
   picker,
+  composing = false,
   children,
 }: {
   session: SessionRef
+  composing?: boolean
   picker?: (kind: 'image' | 'attachment') => void
   children?: ReactNode
 }) {
   const { t } = useTranslation('editor')
+  const [editor, setEditor] = useState<EditorView>()
+  useEffect(() => {
+    const frame = requestAnimationFrame(() =>
+      setEditor(session.current?.commandView()),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [session, composing])
   const [state, setState] = useState<EditorState>()
   const [dialog, setDialog] = useState<'table' | 'deleteTable' | 'color'>()
   const returnFocus = useRef(false)
@@ -153,19 +167,38 @@ export function InlineCommands({
   const items = (...actions: VisualAction[]) =>
     actions.map((action) => item(action))
 
+  function insert(view: EditorView, action: VisualAction) {
+    if (action === 'link') insertLink(session, view.state, rejected)
+    if (action === 'image' || action === 'attachment') picker?.(action)
+    if (action === 'table') {
+      setState(view.state)
+      setDialog('table')
+    }
+  }
+
   return (
     <>
-      <InlineSlashMenu
-        session={session}
-        open={(view, action) => {
-          if (action === 'link') insertLink(session, view.state, rejected)
-          if (action === 'image' || action === 'attachment') picker?.(action)
-          if (action === 'table') {
-            setState(view.state)
-            setDialog('table')
+      {editor && !editor.isDestroyed && (
+        <VisualLineHandle
+          view={editor}
+          composing={composing}
+          canApply={(target, action) =>
+            !!prepareVisualLineAction(editor.state, target, action)
           }
-        }}
-      />
+          apply={(target, action) => {
+            if (session.current?.commandView() !== editor) return false
+            const tr = prepareVisualLineAction(editor.state, target, action)
+            if (!tr) return false
+            if (isVisualLineInsertion(action)) {
+              if (tr.selectionSet && !dispatchInline(editor, tr)) return false
+              insert(editor, action)
+              return true
+            }
+            return dispatchInline(editor, tr.scrollIntoView())
+          }}
+        />
+      )}
+      <InlineSlashMenu session={session} open={insert} />
       <DropdownMenu
         modal={false}
         onOpenChange={(open) => {
