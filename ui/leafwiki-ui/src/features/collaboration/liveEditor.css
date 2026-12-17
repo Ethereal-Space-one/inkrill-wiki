@@ -54,6 +54,7 @@
 
 .live-peer-selection {
   background: color-mix(in srgb, var(--peer-color) 23%, transparent);
+  box-decoration-break: clone;
 }
 
 .live-peer-caret {
@@ -64,7 +65,8 @@
   user-select: none;
 }
 
-.live-peer-caret > span {
+.live-peer-caret::before {
+  content: attr(data-username);
   position: absolute;
   inset-inline-start: -2px;
   bottom: 100%;
@@ -80,4 +82,39 @@
     sans-serif;
   white-space: nowrap;
   text-overflow: ellipsis;
+  animation: live-peer-label 2.8s ease-out forwards;
+}
+
+@keyframes live-peer-label {
+  0%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-peer-caret::before {
+    animation-timing-function: steps(1, end);
+  }
+}
+
+@media (pointer: coarse) {
+  .visual-editor__selection button.live-format-button {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+}
+
+@media print {
+  .live-peer-selection {
+    background: transparent;
+  }
+
+  .live-peer-caret,
+  .visual-editor__selection:not([hidden]) {
+    display: none;
+  }
 }

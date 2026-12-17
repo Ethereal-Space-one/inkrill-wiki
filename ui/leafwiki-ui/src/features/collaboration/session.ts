@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { fetchWithAuth, ApiError } from '@/lib/api/auth'
 import { API_BASE_URL } from '@/lib/config'
 import { draftStore, type Draft } from './draft'
@@ -5,12 +6,14 @@ import { openLiveEditor } from './liveEditor'
 import { planMerge, type Choice, type MergePlan } from './merge'
 import { sameProtectedBlocks } from './protectedMarkdown'
 
-type Snapshot = {
+export type Snapshot = {
   id: string
   title: string
+  slug: string
   path: string
   content: string
   version: string
+  pageVersion: string
   generation: string
   revisionFailed?: boolean
 }
@@ -42,6 +45,10 @@ export type Review = {
   plan: MergePlan | null
 }
 export type LiveState = {
+  clientId?: string
+  canEdit?: boolean
+  snapshot?: Snapshot
+  composing?: boolean
   connected: boolean
   review?: Review
   title: string
@@ -107,8 +114,13 @@ export function joinDocument(
   label: string,
   render: (state: LiveState) => void,
   rejected: () => void,
+  options: {
+    inline?: boolean
+    onSelectionTools?: (tools: ReactNode) => void
+  } = {},
 ) {
-  const clientId = sessionId()
+  let clientId = sessionId()
+  let siteGeneration: string | undefined
   const endpoint = '/api/pages/' + encodeURIComponent(id) + '/collaboration'
   let drafts: ReturnType<typeof draftStore> | undefined
   let editor: ReturnType<typeof openLiveEditor> | undefined
@@ -139,6 +151,8 @@ export function joinDocument(
   let firstChange: number | undefined
   let attempt = 0
   let generation = 0
+  let editorVisit = 0
+  const flushes = new Set<(ok: boolean) => void>()
 
   function dirty() {
     return (
@@ -157,7 +171,17 @@ export function joinDocument(
   }
   function refresh() {
     if (stopped) return
+    if (flushes.size) {
+      if (!canFlush()) settleFlushes(false)
+      else if (!dirty()) settleFlushes(true)
+    }
     render({
+      clientId,
+      canEdit: editable && !fatal,
+      // Never expose a draft, composition or an unconfirmed PUT as a
+      // reading snapshot. A recovered draft can carry an older base.
+      snapshot: fatal ? undefined : (conflict ?? base),
+      composing,
       title: base?.title ?? '',
       status: status(),
       dirty: dirty(),
@@ -178,30 +202,29 @@ export function joinDocument(
       storageFailed = false
     }
   }
-  function presence() {
-    editor?.setPeers(
-      members.flatMap((peer) => {
-        if (
-          peer.clientId === clientId ||
-          !peer.canEdit ||
-          peer.version !== base?.version ||
-          dirty() ||
-          conflict ||
-          peer.anchor === undefined ||
-          peer.head === undefined
-        )
-          return []
-        return [
-          {
-            clientId: peer.clientId,
-            username: peer.username,
-            anchor: peer.anchor,
-            head: peer.head,
-            color: peer.color,
-          },
-        ]
-      }),
+  function currentCursor(peer: LiveState['members'][number]) {
+    if (
+      stopped ||
+      fatal ||
+      !online ||
+      !base ||
+      composing ||
+      dirty() ||
+      peer.clientId === clientId ||
+      !peer.canEdit ||
+      peer.version !== base.version ||
+      peer.anchor === undefined ||
+      !Number.isInteger(peer.anchor) ||
+      peer.anchor < 0 ||
+      peer.head === undefined ||
+      !Number.isInteger(peer.head) ||
+      peer.head < 0
     )
+      return
+    return { ...peer, anchor: peer.anchor, head: peer.head }
+  }
+  function presence() {
+    editor?.setPeers(members.flatMap((peer) => currentCursor(peer) ?? []))
   }
   function sendCursor() {
     window.clearTimeout(cursorTimer)
@@ -209,19 +232,22 @@ export function joinDocument(
       if (
         !editable ||
         !online ||
-        !selection ||
         !base ||
+        composing ||
         dirty() ||
         conflict ||
         socket?.readyState !== WebSocket.OPEN
       )
         return
+      const cursor = options.inline ? editor?.focusedSelection() : selection
+      if (!cursor) return
       socket.send(
-        JSON.stringify({ type: 'cursor', ...selection, version: base.version }),
+        JSON.stringify({ type: 'cursor', ...cursor, version: base.version }),
       )
     }, 60)
   }
   function disconnect() {
+    settleFlushes(false)
     generation++
     online = false
     window.clearTimeout(reconnectTimer)
@@ -235,51 +261,76 @@ export function joinDocument(
     members = []
     presence()
   }
-  function freeze(reason: typeof fatal) {
+  function clearDocument() {
+    editorVisit++
+    editor?.destroy()
+    editor = undefined
+    editable = false
+    composing = false
+    selection = undefined
+    drafts = undefined
+    previous = []
+    conflict = undefined
+    review = undefined
+    buffered = undefined
+    base = undefined
+    content = ''
+    storageFailed = false
+    uncertain = false
+    failed = false
+    firstChange = undefined
+  }
+  function recheckRole() {
+    // Drop the old editor *before* verifying the new role. Never submit
+    // its draft automatically, even if write access is granted again.
+    clearDocument()
+    clientId = sessionId()
+    reconnect(true)
+  }
+  function freeze(reason: NonNullable<typeof fatal>) {
     fatal = reason
     disconnect()
-    editor?.setEditable(false)
-    if (
-      reason === 'denied' ||
-      reason === 'unavailable' ||
-      reason === 'restored'
-    ) {
-      editor?.destroy()
-      editor = undefined
-      previous = []
-      conflict = undefined
-      review = undefined
-      buffered = undefined
-      base = undefined
-      content = ''
-      storageFailed = false
-    }
+    composing = false
+    if (reason === 'invalid') editor?.setEditable(false)
+    else clearDocument()
     refresh()
   }
   function mount(page: Snapshot) {
+    const visit = ++editorVisit
+    const current = () => visit === editorVisit && !stopped && !fatal
     editor?.destroy()
     editor = undefined
     base = page
     content = page.content
     selection = undefined
+    // Inline readers use the existing Markdown preview, including embeds
+    // and navigation. Don't parse or mount a second, hidden editor for them.
+    if (options.inline && !editable) return
     try {
       editor = openLiveEditor(host, content, {
         label,
         editable,
+        inline: options.inline,
+        onSelectionTools: options.onSelectionTools,
         onChange(value) {
+          if (!current() || !editable || conflict) return
           content = value
           backup()
           schedule()
         },
         onInvalid: rejected,
         onSelection(anchor, head) {
+          if (!current() || !editable || conflict) return
           selection = { anchor, head }
           sendCursor()
         },
         onComposition(active) {
+          if (!current()) return
           composing = active
-          if (!active) {
+          if (active) refresh()
+          else {
             drain()
+            presence()
             schedule()
           }
         },
@@ -299,13 +350,21 @@ export function joinDocument(
     backup()
   }
   function receive(event: Update) {
-    if (stopped || fatal || !base || !editor || event.page.id !== id) return
+    if (stopped || fatal || !base || event.page.id !== id) return
     const next = event.page
     if (next.generation !== base.generation) {
       freeze('restored')
       return
     }
     if (next.version === base.version && !conflict && !uncertain) return
+    if (!editor) {
+      if (options.inline && !editable) {
+        content = next.content
+        base = next
+        refresh()
+      }
+      return
+    }
     if (writing || composing) {
       buffered = event
       return
@@ -353,6 +412,9 @@ export function joinDocument(
     selection = undefined
     backup()
     presence()
+    // The room invalidates every cursor on a new version. Republish only
+    // the focused selection after the editor has mapped it onto that version.
+    if (options.inline) sendCursor()
     schedule()
   }
   function drain() {
@@ -361,22 +423,51 @@ export function joinDocument(
     buffered = undefined
     receive(update)
   }
+  function canFlush() {
+    return (
+      !stopped &&
+      !fatal &&
+      !failed &&
+      online &&
+      editable &&
+      !!base &&
+      !composing &&
+      !conflict
+    )
+  }
+  function settleFlushes(ok: boolean) {
+    for (const finish of flushes) finish(ok)
+  }
+  // Navigation, blur and a keyboard save can all arrive while one PUT is
+  // in flight. Wait for the same acknowledgements as the normal autosaver.
+  function flush() {
+    if (!canFlush()) return Promise.resolve(false)
+    if (!dirty()) return Promise.resolve(true)
+    return new Promise<boolean>((resolve) => {
+      function finish(ok: boolean) {
+        flushes.delete(finish)
+        window.clearTimeout(timeout)
+        resolve(ok)
+      }
+      // Timing out never aborts a write or discards the browser backup.
+      const timeout = window.setTimeout(() => finish(false), 10000)
+      flushes.add(finish)
+      window.clearTimeout(saveTimer)
+      if (!writing) void save()
+    })
+  }
   function schedule() {
     window.clearTimeout(saveTimer)
     if (!dirty()) firstChange = undefined
     refresh()
-    if (
-      stopped ||
-      fatal ||
-      failed ||
-      !online ||
-      !editable ||
-      writing ||
-      composing ||
-      conflict ||
-      !dirty()
-    )
+    if (!canFlush() || writing || !dirty()) return
+    if (flushes.size) {
+      // Let the previous PUT's finally run before starting a follow-up.
+      queueMicrotask(() => {
+        if (flushes.size) void save()
+      })
       return
+    }
     const now = Date.now()
     firstChange ??= now
     // Pause briefly between keystrokes, but publish continuous typing too.
@@ -397,18 +488,7 @@ export function joinDocument(
     } else reconnect()
   }
   async function save() {
-    if (
-      stopped ||
-      fatal ||
-      !base ||
-      !online ||
-      !editable ||
-      writing ||
-      composing ||
-      conflict ||
-      !dirty()
-    )
-      return
+    if (!canFlush() || !base || writing || !dirty()) return
     firstChange = undefined
     writing = true
     const sent = content
@@ -426,6 +506,10 @@ export function joinDocument(
         signal: AbortSignal.timeout(15000),
       })
       if (stopped || fatal) return
+      if (ticket !== generation) {
+        uncertain = !!base
+        return
+      }
       if (
         response.userId !== userId ||
         !response.canEdit ||
@@ -436,10 +520,6 @@ export function joinDocument(
       }
       if (response.page.generation !== base.generation) {
         freeze('restored')
-        return
-      }
-      if (ticket !== generation) {
-        uncertain = true
         return
       }
       if (response.page.content !== sent) {
@@ -456,7 +536,11 @@ export function joinDocument(
     } catch (error) {
       if (stopped || fatal) return
       if (ticket !== generation) {
-        uncertain = true
+        uncertain = !!base
+        return
+      }
+      if (options.inline && error instanceof ApiError && error.status === 403) {
+        recheckRole()
         return
       }
       // A simultaneous save may return 409 before its matching broadcast
@@ -464,7 +548,7 @@ export function joinDocument(
       if (error instanceof ApiError && error.status === 409 && online) {
         if (!buffered)
           await new Promise((resolve) => window.setTimeout(resolve, 250))
-        if (stopped || fatal) return
+        if (stopped || fatal || ticket !== generation) return
         if (buffered && buffered.page.version !== base.version) {
           writing = false
           drain()
@@ -508,10 +592,15 @@ export function joinDocument(
       }
       if (
         !session.page.generation ||
-        (base && session.page.generation !== base.generation)
+        (siteGeneration && session.page.generation !== siteGeneration)
       ) {
         freeze('restored')
         return
+      }
+      siteGeneration = session.page.generation
+      if (options.inline && base && session.canEdit !== editable) {
+        clearDocument()
+        clientId = sessionId()
       }
       editable = session.canEdit
       if (!base) {
@@ -567,7 +656,8 @@ export function joinDocument(
       }
       ws.onclose = ({ code }) => {
         if (socket !== ws) return
-        if (code === 4403) freeze('denied')
+        if (code === 4403 && options.inline) recheckRole()
+        else if (code === 4403) freeze('denied')
         else if (code === 4404) freeze('unavailable')
         else reconnect(code === 4401 && attempt++ === 0)
       }
@@ -577,7 +667,7 @@ export function joinDocument(
     }
   }
   function warn(event: BeforeUnloadEvent) {
-    if (!dirty()) return
+    if (!dirty() && !composing) return
     event.preventDefault()
     event.returnValue = true
   }
@@ -602,6 +692,13 @@ export function joinDocument(
   void connect()
   return {
     retry,
+    flush,
+    locate(peerId: string) {
+      if (!editable || !editor) return false
+      const peer = members.find((member) => member.clientId === peerId)
+      const cursor = peer && currentCursor(peer)
+      return cursor ? editor.locate(cursor.head) : false
+    },
     text: () => content,
     dirty,
     adopt(version: string) {
@@ -644,6 +741,7 @@ export function joinDocument(
         !editor ||
         fatal ||
         !editable ||
+        composing ||
         dirty() ||
         conflict ||
         !base ||

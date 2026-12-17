@@ -6,6 +6,7 @@ import { EditorState, TextSelection, type Transaction } from 'prosemirror-state'
 import { goToNextCell, tableEditing } from 'prosemirror-tables'
 import { ReplaceStep } from 'prosemirror-transform'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
+import type { ReactNode } from 'react'
 import 'prosemirror-view/style/prosemirror.css'
 import 'prosemirror-tables/style/tables.css'
 import {
@@ -26,7 +27,9 @@ import {
   preserveInlineInput,
 } from '../editor/visual/visualInlineInput'
 import { markdownSlice } from '../editor/visual/visualInput'
+import { slugifyHeadline } from '../preview/rehypeLineNumber'
 import { editedTable } from './liveTable'
+import { createSelectionTools } from './selectionTools'
 import {
   isProtected,
   readLiveDraft,
@@ -37,6 +40,8 @@ import './liveEditor.css'
 
 type LiveOptions = {
   editable: boolean
+  inline?: boolean
+  onSelectionTools?: (tools: ReactNode) => void
   label: string
   onChange: (markdown: string) => void
   onSelection: (anchor: number, head: number) => void
@@ -134,7 +139,28 @@ function patchDocument(state: EditorState, doc: Node) {
   return state.apply(closeHistory(tr).setMeta('addToHistory', false))
 }
 
-function cursors(doc: Node, peers: Peer[]) {
+// Match the reader's heading anchors, counting all heading levels.
+// Decorations are display-only and never become Markdown or undo steps.
+function headingAnchors(doc: Node) {
+  const counts = new Map<string, number>()
+  const items: Decoration[] = []
+  doc.forEach((node, pos) => {
+    if (node.type !== visualSchema.nodes.heading) return
+    const slug = slugifyHeadline(node.textContent)
+    if (!slug) return
+    const count = counts.get(slug) ?? 0
+    counts.set(slug, count + 1)
+    items.push(
+      Decoration.node(pos, pos + node.nodeSize, {
+        id: count ? `${slug}-${count}` : slug,
+        'data-leafwiki-generated-id': 'true',
+      }),
+    )
+  })
+  return DecorationSet.create(doc, items)
+}
+
+function cursors(doc: Node, peers: Peer[], headings: DecorationSet) {
   const items: Decoration[] = []
   const valid = (pos: number) =>
     Number.isInteger(pos) && pos >= 0 && pos <= doc.content.size
@@ -160,22 +186,23 @@ function cursors(doc: Node, peers: Peer[]) {
         () => {
           const caret = document.createElement('span')
           caret.className = 'live-peer-caret'
+          caret.dataset.peerHead = String(head)
+          // The name is presentation only. Text nodes would become part
+          // of the paragraph when selected, copied or read by the browser.
+          caret.dataset.username = username
           caret.style.setProperty('--peer-color', tint)
           caret.setAttribute('aria-hidden', 'true')
-          const label = document.createElement('span')
-          label.textContent = username
-          caret.append(label)
           return caret
         },
         {
-          key: JSON.stringify([clientId, username, tint]),
+          key: JSON.stringify([clientId, username, tint, head, anchor]),
           side: -1,
           ignoreSelection: true,
         },
       ),
     )
   }
-  return DecorationSet.create(doc, items)
+  return headings.add(doc, items)
 }
 
 function pasteText(state: EditorState, text: string) {
@@ -217,7 +244,10 @@ export function openLiveEditor(
   let write = createVisualDraftWriter(draft)
   let markdown = initial
   let editable = options.editable
-  let decorations = DecorationSet.empty
+  const anchors = (doc: Node) =>
+    options.inline ? headingAnchors(doc) : DecorationSet.empty
+  let headings = anchors(draft.doc)
+  let decorations = headings
   let composing: EditorState | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   const localBlocks = new Set<number>()
@@ -272,9 +302,10 @@ export function openLiveEditor(
         return reject(previous)
       }
       trackLocalHistory(previous.doc, next.doc)
-      decorations = DecorationSet.empty
+      decorations = headings = anchors(next.doc)
     }
     view.updateState(next)
+    tools?.update()
     if (content !== markdown) {
       markdown = content
       options.onChange(content)
@@ -311,6 +342,7 @@ export function openLiveEditor(
     )
       view.updateState(previous)
     else commit(previous, finishInlineInput(previous, view.state))
+    if (cancelled) tools?.update()
     options.onComposition?.(false)
   }
 
@@ -322,7 +354,7 @@ export function openLiveEditor(
     'aria-readonly': String(!editable),
   })
 
-  const view = new EditorView(host, {
+  const view: EditorView = new EditorView(host, {
     state: EditorState.create({
       doc: draft.doc,
       plugins: [
@@ -333,6 +365,7 @@ export function openLiveEditor(
           'Mod-y': redo,
           'Mod-b': toggleMark(marks.strong),
           'Mod-i': toggleMark(marks.em),
+          Escape: () => tools?.escape() ?? false,
           Enter: chainCommands(exitEmptyQuote, enterListItem, goToNextCell(1)),
           Backspace: chainCommands(
             backspaceListItem,
@@ -349,9 +382,17 @@ export function openLiveEditor(
     domParser,
     editable: () => editable,
     attributes,
-    decorations: () => decorations,
+    decorations: () =>
+      options.inline && host.hidden ? DecorationSet.empty : decorations,
     dispatchTransaction: dispatch,
     handleDOMEvents: {
+      focus(view) {
+        if (options.inline && editable && !host.hidden && !composing) {
+          const { anchor, head } = view.state.selection
+          options.onSelection(anchor, head)
+        }
+        return false
+      },
       beforeinput(_view, event) {
         const command =
           event.inputType === 'historyUndo'
@@ -368,6 +409,7 @@ export function openLiveEditor(
         if (!editable) return false
         clearTimeout(timer)
         composing ??= view.state
+        tools?.hide()
         options.onComposition?.(true)
         return false
       },
@@ -402,7 +444,58 @@ export function openLiveEditor(
     },
   })
 
+  const tools =
+    options.inline && options.onSelectionTools
+      ? createSelectionTools(view, options.onSelectionTools)
+      : undefined
+
+  // Reading mode renders the ordinary preview next to a hidden editor.
+  // Only one surface can own the heading ids. Reuse the cached decorations
+  // and update them only when the host actually switches visibility.
+  const visibility = options.inline
+    ? new MutationObserver(() => {
+        if (view.isDestroyed) return
+        if (host.hidden) tools?.hide()
+        view.updateState(view.state)
+      })
+    : undefined
+  visibility?.observe(host, { attributeFilter: ['hidden'] })
+
   return {
+    focusedSelection() {
+      if (
+        !editable ||
+        host.hidden ||
+        view.isDestroyed ||
+        composing ||
+        view.composing ||
+        !view.hasFocus()
+      )
+        return
+      const { anchor, head } = view.state.selection
+      return { anchor, head }
+    },
+    locate(position: number) {
+      if (
+        view.isDestroyed ||
+        host.hidden ||
+        composing ||
+        view.composing ||
+        !Number.isInteger(position)
+      )
+        return false
+      const caret = view.dom.querySelector<HTMLElement>(
+        `.live-peer-caret[data-peer-head="${position}"]`,
+      )
+      if (!caret) return false
+      caret.scrollIntoView({ block: 'center', inline: 'nearest' })
+      // A deliberate jump should reveal the name again, without focusing
+      // the peer's paragraph or replacing the local selection.
+      caret.getAnimations?.({ subtree: true }).forEach((animation) => {
+        animation.currentTime = 0
+      })
+      return true
+    },
     applyRemote(content: string) {
       if (view.isDestroyed || composing || view.composing) return false
       if (content === markdown) return true
@@ -412,10 +505,11 @@ export function openLiveEditor(
         if (!patched.doc.eq(incoming.doc)) return false
         const next = guardHistory(patched)
         const rebased = writerFor(incoming, next.doc)
-        decorations = DecorationSet.empty
+        decorations = headings = anchors(next.doc)
         view.updateState(next)
         write = rebased
         markdown = content
+        tools?.update()
         return true
       } catch {
         return false
@@ -423,8 +517,8 @@ export function openLiveEditor(
     },
     setPeers(peers: Peer[]) {
       if (view.isDestroyed || composing) return
-      decorations = cursors(view.state.doc, peers)
-      view.updateState(view.state)
+      decorations = cursors(view.state.doc, peers, headings)
+      if (!options.inline || !host.hidden) view.updateState(view.state)
     },
     setEditable(value: boolean) {
       if (view.isDestroyed || editable === value) return
@@ -436,9 +530,12 @@ export function openLiveEditor(
         options.onComposition?.(false)
       }
       view.setProps({ editable: () => editable, attributes })
+      tools?.update()
     },
     destroy() {
       clearTimeout(timer)
+      visibility?.disconnect()
+      tools?.hide()
       view.destroy()
     },
   }

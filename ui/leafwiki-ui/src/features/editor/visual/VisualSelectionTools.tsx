@@ -2,17 +2,27 @@ import type { Selection } from 'prosemirror-state'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import type { openVisualSession } from './visualSession'
+import type { EditorView } from 'prosemirror-view'
 
 type Props = {
-  session: ReturnType<typeof openVisualSession>
+  session: {
+    view: EditorView
+    handle: { focus: () => void }
+    onSelectionEscape: (dismiss?: () => boolean) => void
+  }
   selection: Selection
   children: ReactNode
+  testId?: string
 }
 
 // Keep the tools outside contenteditable and outside the clipping scroll area.
 // The document's existing hotkeys and transaction history remain in charge.
-export function VisualSelectionTools({ session, selection, children }: Props) {
+export function VisualSelectionTools({
+  session,
+  selection,
+  children,
+  testId,
+}: Props) {
   const { t } = useTranslation('editor')
   const ref = useRef<HTMLDivElement>(null)
   const { view } = session
@@ -20,7 +30,9 @@ export function VisualSelectionTools({ session, selection, children }: Props) {
   useLayoutEffect(() => {
     const panel = ref.current!
     const owner = view.dom.ownerDocument
-    const scroller = view.dom.closest('.visual-editor__scroll')!
+    const scroller =
+      view.dom.closest('.visual-editor__scroll, #scroll-container') ??
+      owner.documentElement
     let frame = 0
     let dismissed = false
     function position() {
@@ -28,6 +40,7 @@ export function VisualSelectionTools({ session, selection, children }: Props) {
       if (
         dismissed ||
         view.isDestroyed ||
+        !view.state.selection.eq(selection) ||
         view.composing ||
         view.dom.matches(':active') ||
         (!view.hasFocus() && !panel.contains(owner.activeElement))
@@ -76,6 +89,11 @@ export function VisualSelectionTools({ session, selection, children }: Props) {
       return true
     }
     function keyboard(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !event.isComposing && dismiss()) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
       if (event.altKey && event.key === 'F10' && !panel.hidden) {
         event.preventDefault()
         panel
@@ -92,6 +110,7 @@ export function VisualSelectionTools({ session, selection, children }: Props) {
     resize?.observe(scroller)
     resize?.observe(view.dom)
     view.dom.addEventListener('keydown', keyboard)
+    panel.addEventListener('keydown', keyboard)
     owner.addEventListener('pointerup', schedule)
     owner.addEventListener('focusin', schedule)
     owner.addEventListener('focusout', schedule)
@@ -104,6 +123,7 @@ export function VisualSelectionTools({ session, selection, children }: Props) {
       cancelAnimationFrame(frame)
       resize?.disconnect()
       view.dom.removeEventListener('keydown', keyboard)
+      panel.removeEventListener('keydown', keyboard)
       owner.removeEventListener('pointerup', schedule)
       owner.removeEventListener('focusin', schedule)
       owner.removeEventListener('focusout', schedule)
@@ -116,6 +136,7 @@ export function VisualSelectionTools({ session, selection, children }: Props) {
   return createPortal(
     <div
       ref={ref}
+      data-testid={testId}
       hidden
       role="group"
       data-allow-hotkeys="Escape"

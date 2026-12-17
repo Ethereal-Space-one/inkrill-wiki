@@ -1,4 +1,4 @@
-import { fireEvent, waitFor } from '@testing-library/react'
+import { fireEvent, render, waitFor } from '@testing-library/react'
 import { undo } from 'prosemirror-history'
 import { TextSelection } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
@@ -25,10 +25,18 @@ vi.mock('prosemirror-view', async (importOriginal) => {
   }
 })
 
-function start(content: string, editable = true) {
+function start(
+  content: string,
+  editable = true,
+  tools?: Pick<
+    Parameters<typeof openLiveEditor>[2],
+    'inline' | 'onSelectionTools'
+  >,
+) {
   const options = {
     label: 'Live document',
     editable,
+    ...tools,
     onChange: vi.fn(),
     onSelection: vi.fn(),
     onInvalid: vi.fn(),
@@ -72,11 +80,220 @@ beforeEach(() => {
 afterEach(() => {
   editor?.destroy()
   editor = undefined
+  vi.restoreAllMocks()
   Reflect.deleteProperty(Range.prototype, 'getClientRects')
   Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
 })
 
 describe('live Markdown editor', () => {
+  it('keeps heading anchors through presence, peer updates and local typing only on inline pages', () => {
+    const source = '## **通告**\n\n#### 通告\n\n通告\n===\n\nCafé\n---'
+    const { live, onChange } = start(source, true, { inline: true })
+    const ids = () =>
+      Array.from(
+        view.dom.querySelectorAll('[data-leafwiki-generated-id]'),
+        (n) => n.id,
+      )
+    expect(ids()).toEqual(['通告', '通告-1', '通告-2', 'cafe'])
+    live.setPeers([
+      {
+        clientId: 'abc',
+        username: 'Lin',
+        color: '#123456',
+        anchor: 1,
+        head: 2,
+      },
+    ])
+    expect(ids()).toEqual(['通告', '通告-1', '通告-2', 'cafe'])
+    expect(live.applyRemote(source.replace('**通告**', '计划'))).toBe(true)
+    expect(ids()).toEqual(['计划', '通告', '通告-1', 'cafe'])
+    expect(onChange).not.toHaveBeenCalled()
+    view.dispatch(view.state.tr.insertText('新', 1))
+    expect(ids()[0]).toBe('新计划')
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      source.replace('**通告**', '新计划'),
+    )
+    live.destroy()
+    start(source)
+    expect(ids()).toHaveLength(0)
+  })
+
+  it('gives the preview exclusive ownership of anchors until switching back', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    host.hidden = true
+    const onChange = vi.fn()
+    editor = openLiveEditor(host, '## 标题', {
+      inline: true,
+      editable: true,
+      label: 'Body',
+      onChange,
+      onSelection: vi.fn(),
+      onInvalid: vi.fn(),
+    })
+    const heading = () => host.querySelector('h2')
+    try {
+      expect(heading()).not.toHaveAttribute('id')
+      host.hidden = false
+      await waitFor(() => expect(heading()).toHaveAttribute('id', '标题'))
+      host.hidden = true
+      await waitFor(() => expect(heading()).not.toHaveAttribute('id'))
+      expect(editor.applyRemote('## 新标题')).toBe(true)
+      expect(heading()).not.toHaveAttribute('id')
+      host.hidden = false
+      await waitFor(() => expect(heading()).toHaveAttribute('id', '新标题'))
+      expect(onChange).not.toHaveBeenCalled()
+    } finally {
+      host.remove()
+    }
+  })
+
+  it('reports the current caret only when an editor is focused and outside composition', () => {
+    const { live, onSelection } = start('正文', true, { inline: true })
+    expect(live.focusedSelection()).toBeUndefined()
+    view.focus()
+    expect(onSelection).toHaveBeenLastCalledWith(1, 1)
+    select(1, 3)
+    expect(live.focusedSelection()).toEqual({ anchor: 1, head: 3 })
+    fireEvent.compositionStart(view.dom)
+    expect(live.focusedSelection()).toBeUndefined()
+    fireEvent.compositionEnd(view.dom, { data: '' })
+    live.setEditable(false)
+    expect(live.focusedSelection()).toBeUndefined()
+    live.destroy()
+    editor = undefined
+    expect(live.focusedSelection()).toBeUndefined()
+  })
+
+  it('locates a displayed peer without replacing the local selection or focus', () => {
+    const { live, onChange, onSelection } = start('第一段\n\n第二段', true, {
+      inline: true,
+    })
+    select(1, 3)
+    const focused = document.activeElement
+    const selection = view.state.selection
+    const peer = {
+      clientId: 'abc',
+      username: 'Lin',
+      color: '#123456',
+      anchor: 7,
+      head: 9,
+    }
+    live.setPeers([peer])
+    const caret = view.dom.querySelector<HTMLElement>('.live-peer-caret')!
+    caret.scrollIntoView = vi.fn()
+    expect(live.locate(9.5)).toBe(false)
+    expect(live.locate(7)).toBe(false)
+    expect(live.locate(9)).toBe(true)
+    expect(caret.scrollIntoView).toHaveBeenCalledExactlyOnceWith({
+      block: 'center',
+      inline: 'nearest',
+    })
+    live.setPeers([])
+    expect(live.locate(9)).toBe(false)
+    expect(view.state.selection.eq(selection)).toBe(true)
+    expect(document.activeElement).toBe(focused)
+    expect(onSelection).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['bold', '**正文**'],
+    ['italic', '*正文*'],
+    ['strikethrough', '~~正文~~'],
+    ['inlineCode', '`正文`'],
+  ])(
+    'applies %s via the floating tools without collapsing a backward selection',
+    (format, expected) => {
+      const onSelectionTools = vi.fn()
+      const { onChange, onInvalid } = start('正文', true, {
+        inline: true,
+        onSelectionTools,
+      })
+      select(3, 1)
+      const panel = render(onSelectionTools.mock.lastCall?.[0])
+      const button = panel.getByTestId('live-format-' + format)
+      expect(button).toHaveAttribute('aria-pressed', 'false')
+      fireEvent.click(button)
+      expect(view.state.selection.anchor).toBe(3)
+      expect(view.state.selection.head).toBe(1)
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(expected)
+      panel.rerender(onSelectionTools.mock.lastCall?.[0])
+      expect(button).toHaveAttribute('aria-pressed', 'true')
+      expect(undo(view.state, view.dispatch)).toBe(true)
+      expect(onChange).toHaveBeenLastCalledWith('正文')
+      expect(onInvalid).not.toHaveBeenCalled()
+    },
+  )
+
+  it('exposes selection tools to the keyboard and dismisses them with Escape', async () => {
+    const onSelectionTools = vi.fn()
+    start('选择内容', true, { inline: true, onSelectionTools })
+    vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 320, 580),
+    )
+    vi.spyOn(view, 'coordsAtPos').mockReturnValue({
+      left: 294,
+      right: 294,
+      top: 89,
+      bottom: 109,
+    })
+    view.focus()
+    select(1, 3)
+    const tools = render(onSelectionTools.mock.lastCall?.[0])
+    const panel = tools.getByTestId('live-selection-tools')
+    await waitFor(() => expect(panel).toBeVisible())
+    const button = tools.getByTestId('live-format-bold')
+    fireEvent.keyDown(view.dom, { key: 'F10', altKey: true })
+    expect(button).toHaveFocus()
+    fireEvent.keyDown(button, { key: 'Escape' })
+    expect(view.dom).toHaveFocus()
+    expect(panel).not.toBeVisible()
+    expect(view.state.selection.to).toBe(3)
+  })
+
+  it('hides the inline tools on IME start, loss of permissions, collapsed selections, and teardown', () => {
+    const onSelectionTools = vi.fn()
+    const { live, onChange } = start('正文', true, {
+      inline: true,
+      onSelectionTools,
+    })
+    select(1, 3)
+    const panel = render(onSelectionTools.mock.lastCall?.[0])
+    const staleButton = panel.getByTestId('live-format-bold')
+    fireEvent.compositionStart(view.dom)
+    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
+    fireEvent.click(staleButton)
+    fireEvent.compositionEnd(view.dom, { data: '' })
+    live.setEditable(false)
+    select(1, 2)
+    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
+    fireEvent.click(staleButton)
+    live.setEditable(true)
+    expect(onSelectionTools.mock.lastCall?.[0]).toBeTruthy()
+    fireEvent.click(staleButton)
+    expect(onChange).not.toHaveBeenCalled()
+    select(1)
+    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
+    select(1, 3)
+    live.destroy()
+    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
+    editor = undefined
+  })
+
+  it('does not offer tools to a reader, in the dialog, or inside a fenced code block', () => {
+    const onSelectionTools = vi.fn()
+    start('正文', false, { inline: true, onSelectionTools })
+    select(1, 3)
+    editor?.destroy()
+    start('正文', true, { onSelectionTools })
+    select(1, 3)
+    editor?.destroy()
+    start('~~~\n正文\n~~~', true, { inline: true, onSelectionTools })
+    select(1, 3)
+    expect(onSelectionTools).not.toHaveBeenCalled()
+  })
+
   it('maps the caret through a remote edit, preserving remote bytes and undoing only the local change', () => {
     const { live, onChange, onSelection } = start('__old__\r\n\r\nbody\r\n')
     expect(view.dom).toHaveAttribute('aria-label', 'Live document')
@@ -160,9 +377,11 @@ describe('live Markdown editor', () => {
     }
     live.setPeers([peer, { ...peer, head: 500 }, { ...peer, head: 1.5 }])
     expect(view.dom.querySelectorAll('.live-peer-caret')).toHaveLength(1)
-    expect(view.dom.querySelector('.live-peer-caret')).toHaveTextContent(
+    expect(view.dom.querySelector('.live-peer-caret')).toHaveAttribute(
+      'data-username',
       peer.username,
     )
+    expect(view.dom.textContent).toBe('before')
     expect(view.dom.querySelector('img')).toBeNull()
     expect(view.dom.querySelector('.live-peer-selection')).toHaveTextContent(
       'bef',
@@ -286,7 +505,11 @@ describe('live Markdown editor', () => {
     live.setPeers([
       { username: 'Sam', clientId: 's', color: '#2563eb', anchor: pos, head },
     ])
-    expect(view.dom.querySelector('.live-peer-caret')).toHaveTextContent('Sam')
+    expect(view.dom.querySelector('.live-peer-caret')).toHaveAttribute(
+      'data-username',
+      'Sam',
+    )
+    expect(view.dom.textContent).not.toContain('Sam')
     expect(view.dom.querySelector('[data-protected-kind]')?.textContent).toBe(
       '[Doc]: /assets/p/new.pdf',
     )
