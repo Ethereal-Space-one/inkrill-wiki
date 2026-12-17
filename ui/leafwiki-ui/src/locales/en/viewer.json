@@ -5,6 +5,9 @@
     "exitFocus": "Exit focus view"
   },
   "collaboration": {
+    "toolDraft": "Unsaved input is kept only on this page. Copy it before leaving or resume when you can edit again.",
+    "toolDraftChanged": "The document has changed. Copy and review your input. It cannot be restored directly.",
+    "toolDraftPending": "Review the unsaved input at the top of the document first.",
     "find": "Find and replace",
     "downloadStarted": "Download started for {{name}}",
     "exportMarkdown": "Download Markdown",

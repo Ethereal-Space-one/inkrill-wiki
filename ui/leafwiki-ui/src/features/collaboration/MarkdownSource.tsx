@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { EditorView } from '@codemirror/view'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -64,12 +70,16 @@ function SourceSelection({
 export default function MarkdownSource({
   onCloseAutoFocus,
   base,
+  initial,
+  onDraft,
   target,
   dirtyRef,
   apply,
   close,
 }: {
   base: Snapshot
+  initial?: string
+  onDraft: (input: string | undefined) => void
   onCloseAutoFocus?: (event: Event) => void
   target?: BlockSourceTarget
   dirtyRef: { current: boolean }
@@ -81,7 +91,15 @@ export default function MarkdownSource({
   const composing = useRef(false)
   const [error, setError] = useState('')
   const normalized = base.content.replace(/\r\n?/g, '\n')
+  // CodeMirror may still be composing when edit rights are withdrawn.
+  // Read its last document before the editor's own cleanup.
+  const captureOnExit = useEffectEvent(() => {
+    const text = view.current?.state.doc.toString()
+    if (text !== undefined) onDraft(text !== normalized ? text : undefined)
+  })
+  useLayoutEffect(() => () => captureOnExit(), [])
   useEffect(() => {
+    dirtyRef.current = initial !== undefined && initial !== normalized
     function warn(event: BeforeUnloadEvent) {
       if (!dirtyRef.current && !composing.current) return
       event.preventDefault()
@@ -92,7 +110,7 @@ export default function MarkdownSource({
       window.removeEventListener('beforeunload', warn)
       dirtyRef.current = false
     }
-  }, [dirtyRef])
+  }, [dirtyRef, initial, normalized])
   function submit() {
     if (!view.current || composing.current || view.current.composing) {
       toast.info(t('collaboration.finishInput'))
@@ -139,12 +157,13 @@ export default function MarkdownSource({
         <DialogTitle>{t('collaboration.source')}</DialogTitle>
         <div className="h-[55dvh] min-w-0 overflow-auto">
           <MarkdownCodeEditor
-            initialValue={normalized}
+            initialValue={initial ?? normalized}
             resetKey={base.version}
             editorViewRef={view}
             composingRef={composing}
             onChange={(text) => {
               dirtyRef.current = text !== normalized
+              onDraft(dirtyRef.current ? text : undefined)
             }}
           />
           {target && (

@@ -5,6 +5,9 @@
     "exitFocus": "Fokusansicht verlassen"
   },
   "collaboration": {
+    "toolDraft": "Die Eingabe bleibt nur auf dieser Seite. Kopiere sie vor dem Verlassen oder fahre fort, wenn du wieder bearbeiten kannst.",
+    "toolDraftChanged": "Das Dokument wurde geändert. Kopiere und prüfe die Eingabe. Eine direkte Wiederherstellung ist nicht möglich.",
+    "toolDraftPending": "Prüfe zuerst die ungespeicherte Eingabe oben im Dokument.",
     "find": "Suchen und ersetzen",
     "downloadStarted": "Download von {{name}} gestartet",
     "exportMarkdown": "Markdown herunterladen",

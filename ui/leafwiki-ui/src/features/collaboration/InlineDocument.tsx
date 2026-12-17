@@ -1,6 +1,6 @@
 import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
 import { useLayoutPortalsStore } from '@/stores/layoutPortals'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useBlocker, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -27,13 +27,8 @@ import { InlineFind } from './InlineFind'
 import { InlineCommands } from './InlineCommands'
 import { LegacyDrafts } from './LegacyDrafts'
 import { useInlineAssets } from './useInlineAssets'
-import type { Snapshot } from './session'
+import { DocumentForm, type FormRequest } from './DocumentForm'
 import './inlineDocument.css'
-
-const MarkdownSource = lazy(() => import('./MarkdownSource'))
-const PageDetails = lazy(() =>
-  import('./PageDetails').then((m) => ({ default: m.PageDetails })),
-)
 
 type Connection = ReturnType<typeof useDocumentSession>
 
@@ -157,10 +152,8 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   const recovery = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const { picker, ...fileHandlers } = useInlineAssets(page.id, session)
-  const [details, setDetails] = useState(false)
+  const [form, setForm] = useState<FormRequest>()
   const blockTrigger = useRef<HTMLElement | null>(null)
-  const [sourceTarget, setSourceTarget] = useState<BlockSourceTarget>()
-  const [source, setSource] = useState<Snapshot>()
   const toolDirtyRef = useRef(false)
   useSaveBeforeLeave(connection, toolDirtyRef)
   useConfirmedPage(connection, userId)
@@ -232,6 +225,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
         setTimeout(() => URL.revokeObjectURL(url), 1000)
         return
       }
+      if (form) return toast.info(t('toolDraftPending'))
       if (!(await current.flush()) || current !== sessionRef.current) {
         if (current === sessionRef.current) toast.info(t('waitSave'))
         return
@@ -239,13 +233,9 @@ export default function InlineDocument({ page, userId, bar }: Props) {
       const base = current.sourceSnapshot()
       if (!base) return toast.info(t('waitSave'))
       if (tool === 'preview') setPreview(true)
-      else if (tool === 'details') setDetails(true)
-      else {
-        setSourceTarget(target)
-        setSource(base)
-      }
+      else setForm({ kind: tool, base, target })
     },
-    [sessionRef, t, composingRef, page.slug],
+    [sessionRef, t, composingRef, page.slug, form],
   )
 
   const openBlockSource = useCallback(
@@ -278,7 +268,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   }, [editing, conflict, page.id, openTool, session, composing])
 
   function updateDetails(updated: Page) {
-    setDetails(false)
+    setForm(undefined)
     if (
       !session.current?.commandView() ||
       useViewerStore.getState().page?.id !== updated.id
@@ -350,38 +340,22 @@ export default function InlineDocument({ page, userId, bar }: Props) {
         </Dialog>
       )}
       {canEdit && <LegacyDrafts page={page} userId={userId} />}
-      {canEdit && (
-        <Suspense fallback={null}>
-          {details && (
-            <PageDetails
-              key={page.id}
-              page={page}
-              dirtyRef={toolDirtyRef}
-              onSaved={updateDetails}
-              onClose={() => setDetails(false)}
-            />
-          )}
-          {source && (
-            <MarkdownSource
-              base={source}
-              target={sourceTarget}
-              onCloseAutoFocus={(event) =>
-                returnToPageActions(
-                  event,
-                  sourceTarget ? blockTrigger.current : null,
-                )
-              }
-              dirtyRef={toolDirtyRef}
-              close={() => {
-                setSource(undefined)
-                setSourceTarget(undefined)
-              }}
-              apply={(markdown) =>
-                session.current?.applySource(source, markdown) ?? false
-              }
-            />
-          )}
-        </Suspense>
+      {form && (
+        <DocumentForm
+          request={form}
+          page={page}
+          userId={userId}
+          connection={connection}
+          dirtyRef={toolDirtyRef}
+          onClose={() => setForm(undefined)}
+          onSaved={updateDetails}
+          onCloseAutoFocus={(event) =>
+            returnToPageActions(
+              event,
+              form.target ? blockTrigger.current : null,
+            )
+          }
+        />
       )}
       {notice && (
         <div className="inline-recovery not-prose print:hidden" ref={recovery}>
@@ -444,13 +418,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
           openSource={openBlockSource}
         />
       )}
-      {editing &&
-        !conflict &&
-        !finding &&
-        !preview &&
-        !details &&
-        !source &&
-        tools}
+      {editing && !conflict && !finding && !preview && !form && tools}
     </>
   )
 }

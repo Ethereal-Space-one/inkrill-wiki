@@ -38,10 +38,22 @@ import { getParentWikiRoutePath, toWikiLookupPath } from '@/lib/wikiPath'
 import { useConfigStore } from '@/stores/config'
 import { useTreeStore } from '@/stores/tree'
 import { CalendarDays } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+export type DetailsInput = {
+  page: Page
+  title: string
+  slug: string
+  tags: string[]
+  fields: EditorPropertyField[]
+  renamed: boolean
+}
+
 type Props = {
+  initial?: DetailsInput
+  onDraft?: (input: DetailsInput | undefined) => void
+  canWrite?: () => boolean
   page: Page
   dirtyRef?: { current: boolean }
   onSaved: (updated: Page) => void
@@ -67,6 +79,9 @@ function propertyChanges(page: Page, fields: EditorPropertyField[]) {
 
 export function PageDetails({
   page: { id, kind },
+  initial,
+  onDraft,
+  canWrite,
   dirtyRef,
   onSaved,
   onClose,
@@ -76,19 +91,21 @@ export function PageDetails({
     keyPrefix: 'collaboration',
   })
   const [user] = useState(activeEditorUser)
-  const [page, setPage] = useState<Page>()
-  const [title, setTitle] = useState('')
-  const [slug, setSlug] = useState('')
-  const [slugTouched, setSlugTouched] = useState(false)
+  const [page, setPage] = useState<Page | undefined>(initial?.page)
+  const [title, setTitle] = useState(initial?.title ?? '')
+  const [slug, setSlug] = useState(initial?.slug ?? '')
+  const [slugTouched, setSlugTouched] = useState(!!initial)
   const [lastSlugTitle, setLastSlugTitle] = useState('')
   const [slugLoading, setSlugLoading] = useState(false)
-  const [tags, setTags] = useState<string[]>([])
+  const [tags, setTags] = useState<string[]>(initial?.tags ?? [])
   const [pendingTag, setPendingTag] = useState('')
-  const [fields, setFields] = useState<EditorPropertyField[]>([])
+  const [fields, setFields] = useState<EditorPropertyField[]>(
+    initial?.fields ?? [],
+  )
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
-  const [renamed, setRenamed] = useState(false)
+  const [renamed, setRenamed] = useState(initial?.renamed ?? false)
   const parentPath = page
     ? toWikiLookupPath(getParentWikiRoutePath(page.path))
     : ''
@@ -98,8 +115,14 @@ export function PageDetails({
   // A completed inline save may have advanced the page since it was opened.
   // Freeze this snapshot for the entire edit, including any link preview.
   useEffect(() => {
-    const controller = new AbortController()
     mounted.current = true
+    // A resumed form already carries its verified baseline. Fetching another
+    // here could overwrite the draft or rebase onto a concurrent change.
+    if (initial)
+      return () => {
+        mounted.current = false
+      }
+    const controller = new AbortController()
     const unavailable = i18n.t('collaboration.unavailable', { ns: 'viewer' })
     getPageById(id, controller.signal)
       .then((fresh) => {
@@ -123,7 +146,7 @@ export function PageDetails({
       mounted.current = false
       controller.abort()
     }
-  }, [id, kind, user, i18n])
+  }, [id, kind, user, i18n, initial])
 
   // Clicking Save or pressing Mod+S may precede the tag picker's blur commit.
   const nextTags =
@@ -141,6 +164,13 @@ export function PageDetails({
     page &&
     (page.title !== title || page.slug !== slug || changedTags || changes),
   )
+  useLayoutEffect(() => {
+    onDraft?.(
+      dirty && page
+        ? { page, title, slug, tags: nextTags, fields, renamed }
+        : undefined,
+    )
+  })
   useEffect(() => {
     if (!dirty) return
     if (dirtyRef) dirtyRef.current = true
@@ -179,7 +209,7 @@ export function PageDetails({
 
   function current() {
     if (!mounted.current) return false
-    if (sessionMatches(user)) return true
+    if (sessionMatches(user) && (canWrite?.() ?? true)) return true
     setMessage(live('denied'))
     return false
   }
@@ -327,6 +357,7 @@ export function PageDetails({
                 currentId={id}
                 parentId={parentId}
                 initialTitle={page.title}
+                enableSlugSuggestion={!initial}
                 onSlugChange={setSlug}
                 onSlugTouchedChange={setSlugTouched}
                 onSlugLoadingChange={setSlugLoading}

@@ -5,6 +5,9 @@
     "exitFocus": "Salir de la vista de concentración"
   },
   "collaboration": {
+    "toolDraft": "Los cambios se conservan solo en esta página. Cópialos antes de salir o continúa cuando recuperes el permiso de edición.",
+    "toolDraftChanged": "El documento ha cambiado. Copia y revisa los cambios. No se pueden restaurar directamente.",
+    "toolDraftPending": "Revisa primero los cambios pendientes al inicio del documento.",
     "find": "Buscar y reemplazar",
     "downloadStarted": "Se inició la descarga de {{name}}",
     "exportMarkdown": "Descargar Markdown",

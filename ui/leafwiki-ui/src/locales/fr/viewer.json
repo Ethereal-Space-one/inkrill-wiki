@@ -5,6 +5,9 @@
     "exitFocus": "Quitter le mode concentration"
   },
   "collaboration": {
+    "toolDraft": "La saisie reste uniquement sur cette page. Copiez-la avant de quitter ou reprenez quand vous pourrez modifier le document.",
+    "toolDraftChanged": "Le document a changé. Copiez et vérifiez votre saisie. La restauration directe est impossible.",
+    "toolDraftPending": "Vérifiez d’abord votre saisie en haut du document.",
     "find": "Rechercher et remplacer",
     "downloadStarted": "Téléchargement de {{name}} lancé",
     "exportMarkdown": "Télécharger le Markdown",

@@ -5,6 +5,9 @@
     "exitFocus": "退出专注"
   },
   "collaboration": {
+    "toolDraft": "未提交的输入只保留在当前页，离开后将丢失。请先复制或在恢复编辑权限后继续。",
+    "toolDraftChanged": "文档已经更新。请复制并核对输入，无法直接恢复。",
+    "toolDraftPending": "请先处理文档顶部暂存的输入。",
     "find": "查找和替换",
     "downloadStarted": "已开始下载 {{name}}",
     "exportMarkdown": "下载 Markdown",
