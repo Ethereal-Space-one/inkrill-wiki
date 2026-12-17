@@ -87,6 +87,36 @@ test('collaboration requires the opt-in flag', async ({ page }) => {
 
 test.describe('real-time documents', () => {
   test.skip(!enabled, 'Run with E2E_COLLABORATION=1');
+  test('manual mode keeps unsubmitted text private from another participant', async ({
+    page,
+    browser,
+  }) => {
+    const { slug, url } = await setup(page);
+    const editor = await account(browser, page, slug, 'editor');
+    try {
+      expectOk(
+        await request(editor.p, '/api/user-settings', 'PUT', { autoSave: false }),
+        'disable auto-save',
+      );
+      await editor.p.reload();
+      await join(page);
+      await join(editor.p);
+      await append(editor.p, ' local');
+      const save = editor.p.getByTestId('live-save');
+      await expect(save).toBeEnabled();
+      await editor.p.waitForTimeout(1200);
+      const read = async () => expectOk(await request<Snapshot>(page, url), 'read').page.content;
+      expect(await read()).toBe(initial);
+      await expect(body(page)).not.toContainText('Final review local');
+      await save.click();
+      await expect(status(editor.p)).toHaveAttribute('data-status', 'saved');
+      await expect(body(page)).toContainText('Final review local');
+      expect(await read()).toBe(initial + ' local');
+    } finally {
+      await editor.p.close();
+      await request(page, '/api/users/' + editor.id, 'DELETE');
+    }
+  });
   test('two writers and a viewer share a document, history, restore and new edits', async ({
     page,
     browser,
