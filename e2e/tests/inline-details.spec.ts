@@ -55,8 +55,8 @@ async function fixture(page: Page) {
 }
 
 async function details(page: Page) {
-  await page.getByTestId('live-commands').click();
-  await page.getByTestId('live-command-details').click();
+  await page.getByTestId('toolbar-overflow-button').click();
+  await page.getByTestId('live-details-menu-item').click();
   await expect(page.getByTestId('page-frontmatter-tag-input')).toBeVisible();
 }
 

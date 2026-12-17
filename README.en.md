@@ -140,7 +140,11 @@ This branch leaves collaboration off by default. For a single instance with loca
 
 Choose **Collaborate** on a regular page to use the separate window. To edit directly in the reading layout, start with both `--enable-collaboration --enable-inline-editing` or set `LEAFWIKI_ENABLE_INLINE_EDITING=true` alongside collaboration. Both flags default to off. Disable just the inline flag and restart to restore the separate window.
 
-With inline editing enabled, regular documents use one editing surface. Creating, copying and following old `/e/` links all take you to the page body. Select text to format it, type `/` at the start of a paragraph to find a command, or use **Format & insert** for tables, images, attachments and links. Page properties and Markdown source are available in the same menu. Apply source corrections explicitly. If the document changes while the source is open, copy your edits and check them against the new version.
+With inline editing enabled, edit the body or section introduction directly on the page. Creating, copying and following an old `/e/` bookmark all open the page itself. Child pages stay visible below a section introduction.
+
+- Select text to format it or hover to the left of a paragraph for block actions. Start a paragraph with `##`, `-` or `>` followed by a space for a heading, list or quote. Type `/` to find a command or use **Format & insert** for tables, images, attachments and links.
+- Press `⌘F` or `Ctrl+F` in the body to find and replace. Matches stay within a single run of editable text. They skip link destinations, protected blocks and phrases spanning different styles. Undo a batch replacement in one step.
+- The top-right menu offers page properties, preview, Markdown source and a download of the current body. Close the preview to resume typing. You can jump to the source of an equation or Mermaid diagram from its block. Apply source corrections explicitly. If the document changes while the source is open, copy your edits and check them against the new version.
 
 - Use `Cmd+V` or `Ctrl+V` to paste responses from ChatGPT and similar apps. Supported headings, lists, tables and code become editable blocks. Code preserves literal text. Unsupported blocks may appear as code or plain text.
 - Use `Cmd+Shift+V` or `Ctrl+Shift+V` for literal text, or choose **Format & insert → Paste as plain text once**. Escape cancels this choice. Click **Undo** in the paste notification or press `Cmd+Z` or `Ctrl+Z` once to undo the entire paste.

@@ -80,13 +80,20 @@ test.describe('direct editing on the reading route', () => {
         expect((await read()).content).toContain('今日**计划**');
         await page.keyboard.press('Escape');
         await expect(tools).toBeHidden();
-        await page.getByTestId('live-mode').click();
-        await expect(body(page)).toBeHidden();
-        await expect(
-          page.locator('article').getByRole('link', { name: '原始链接' }),
-        ).toHaveAttribute('href', 'https://example.org/');
-        await expect(page.locator('article h2[id]')).toHaveCount(1);
-        await page.getByTestId('live-mode').click();
+        await expect(page.getByTestId('live-mode')).toHaveCount(0);
+        await page.getByTestId('toolbar-overflow-button').click();
+        await page.getByTestId('live-preview-menu-item').click();
+        const preview = page.getByTestId('live-preview');
+        await expect(preview).toBeVisible();
+        await expect(preview.getByRole('link', { name: '原始链接' })).toHaveAttribute(
+          'href',
+          'https://example.org/',
+        );
+        await expect(preview.locator('article h2')).toHaveCount(1);
+        await expect(preview.locator('article h2[id]')).toHaveCount(0);
+        await expect(preview.locator('[contenteditable=true]')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(preview).toBeHidden();
         await expect(body(page)).toBeVisible();
         await expect(body(page).locator('h2[id]')).toHaveCount(1);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

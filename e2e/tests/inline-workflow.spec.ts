@@ -106,7 +106,8 @@ test.describe('one document editing surface', () => {
     await ready(page);
     const source = page.getByTestId('live-source');
     const append = async () => {
-      await command(page, 'source');
+      await page.getByTestId('toolbar-overflow-button').click();
+      await page.getByTestId('live-source-menu-item').click();
       await source.locator('.cm-line').last().click();
       await page.keyboard.press('End');
       await page.keyboard.insertText(' **bold**');

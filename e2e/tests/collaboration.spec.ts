@@ -145,7 +145,7 @@ test.describe('real-time documents', () => {
       ).toBe(409);
       await append(editor.p, ' after restore');
       await expect(readingBody(reader.p)).toContainText('after restore');
-      await page.getByTestId(inline ? 'live-mode' : 'live-close').click();
+      if (!inline) await page.getByTestId('live-close').click();
       await expect(page.locator('.page-viewer__content')).toContainText('after restore');
       await page.reload();
       await join(page);
