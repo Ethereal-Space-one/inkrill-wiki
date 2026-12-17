@@ -7,10 +7,12 @@ import SnapshotSettingsPage from '../pages/SnapshotSettingsPage';
 import ViewPage from '../pages/ViewPage';
 
 const enabled = process.env.E2E_COLLABORATION === '1';
+const inline = enabled && process.env.E2E_INLINE_EDITING === '1';
 const password = 'Test-editor-lease-1345';
 const initial = '## Release notes\n\nStock 48\n\nFinal review';
 const status = (p: Page) => p.getByTestId('live-status');
 const body = (p: Page) => p.locator('.live-editor');
+const readingBody = (p: Page) => (inline ? p.locator('article.page-viewer__content') : body(p));
 const live = (p: Page) => p.getByTestId('live-open');
 const request = <T>(p: Page, url: string, method = 'GET', data?: unknown) =>
   browserFetch<T>(p, toAppPath(url), { method, body: data });
@@ -51,7 +53,7 @@ async function setup(p: Page, content = initial) {
 }
 
 async function join(p: Page, role = 'saved') {
-  await live(p).click({ timeout: 10000 });
+  if (!inline) await live(p).click({ timeout: 10000 });
   await expect(status(p)).toHaveAttribute('data-status', role, { timeout: 10000 });
 }
 
@@ -99,7 +101,8 @@ test.describe('real-time documents', () => {
     try {
       await Promise.all([join(page), join(editor.p), join(reader.p, 'viewer')]);
       await expect(page.getByTestId('live-member')).toHaveCount(3);
-      await expect(body(reader.p)).toHaveAttribute('contenteditable', 'false');
+      if (inline) await expect(body(reader.p)).toHaveCount(0);
+      else await expect(body(reader.p)).toHaveAttribute('contenteditable', 'false');
       const readonly = await snapshot(reader.p);
       expect(readonly.canEdit).toBe(false);
       const write = {
@@ -113,7 +116,7 @@ test.describe('real-time documents', () => {
       await editor.p.keyboard.press('End');
       await expect(page.locator('.live-peer-caret').first()).toBeVisible();
       await append(editor.p, ' complete');
-      await expect(body(reader.p)).toContainText('Final review complete');
+      await expect(readingBody(reader.p)).toContainText('Final review complete');
       await expect(body(page)).toContainText('Final review complete');
       expect((await latest()).authorId).toBe(editor.id);
       expect((await snapshot()).page.content.trim()).toBe(initial + ' complete');
@@ -141,8 +144,8 @@ test.describe('real-time documents', () => {
         ).status,
       ).toBe(409);
       await append(editor.p, ' after restore');
-      await expect(body(reader.p)).toContainText('after restore');
-      await page.getByTestId('live-close').click();
+      await expect(readingBody(reader.p)).toContainText('after restore');
+      await page.getByTestId(inline ? 'live-mode' : 'live-close').click();
       await expect(page.locator('.page-viewer__content')).toContainText('after restore');
       await page.reload();
       await join(page);
@@ -320,7 +323,8 @@ test.describe('real-time documents', () => {
     await append(page, ' local');
     await expect(status(page)).toHaveAttribute('data-status', 'offline');
     page.once('dialog', (d) => d.accept());
-    await page.getByTestId('live-close').click();
+    if (inline) await page.goto(toAppPath('/'));
+    else await page.getByTestId('live-close').click();
     await page.unroute('**' + url);
     expectOk(
       await request(page, api, 'PUT', {
@@ -333,7 +337,8 @@ test.describe('real-time documents', () => {
       }),
       'external update',
     );
-    await page.reload();
+    if (inline) await page.goto(toAppPath('/' + slug));
+    else await page.reload();
     await join(page);
     await page.getByTestId('live-resume').click();
     await expect(status(page)).toHaveAttribute('data-status', 'conflict');
@@ -508,7 +513,9 @@ test.describe('real-time documents', () => {
       const resolved = baseline.replace('24', '63').replace('80', '95');
       await expect.poll(read).toBe(resolved);
       for (const participant of [page, editor.p, reader.p]) {
-        const cells = body(participant).locator('td');
+        const cells = (
+          participant === reader.p ? readingBody(participant) : body(participant)
+        ).locator('td');
         await expect(cells.nth(1)).toHaveAccessibleName('63');
         await expect(cells.nth(4)).toHaveAccessibleName('95');
         await expect(status(participant)).toHaveAttribute(

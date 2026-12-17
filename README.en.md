@@ -138,7 +138,11 @@ Purged items can no longer be restored from Trash. Existing backups remain uncha
 
 This branch leaves collaboration off by default. For a single instance with local accounts, start with `--enable-collaboration` or set `LEAFWIKI_ENABLE_COLLABORATION=true`. Forward same-origin WebSocket upgrades through the reverse proxy, preserving the host and scheme. Anonymous access, disabled authentication, header-based sign-in and API keys cannot join.
 
-Choose **Collaborate** on a regular page. Editors and administrators can write. Viewers can follow live. Changes save after about 650 ms of inactivity or every three seconds during continuous typing. The server checks the version and writes Markdown before broadcasting the result. History follows the site settings. The writer sees a warning if recording a revision fails. Edit around protected Markdown blocks without changing their source. Use the regular editor to change those blocks.
+Choose **Collaborate** on a regular page to use the separate window. To edit directly in the reading layout, start with both `--enable-collaboration --enable-inline-editing` or set `LEAFWIKI_ENABLE_INLINE_EDITING=true` alongside collaboration. Both flags default to off. Disable just the inline flag and restart to restore the separate window.
+
+Click a regular page’s body to type. Select text for bold, italic, strikethrough or inline code. Choose a writer with an active cursor in the participant list to jump to their position and use the return button to go back. Choose **Read** for links and embedded previews. The regular editor remains available for Markdown source and page properties. Viewers keep the normal reading layout and receive confirmed updates automatically.
+
+Editors and administrators can write. Viewers can follow live. Changes save after about 650 ms of inactivity or every three seconds during continuous typing. The server checks the version and writes Markdown before broadcasting the result. History follows the site settings. The writer sees a warning if recording a revision fails. Edit around protected Markdown blocks without changing their source. Use the regular editor to change those blocks.
 
 Independent online edits to separate blocks or table cells can merge automatically. Overlapping changes and divergent offline drafts pause saving. Choose which changes to keep and check the preview before confirming. Review again if the server version changes. If the structure is ambiguous, download your draft and reconcile the changes manually.
 
