@@ -203,6 +203,9 @@
     "unavailable": "Dieser Bearbeitungsmodus ist momentan nicht verfügbar. Du kannst in Markdown weiterarbeiten."
   },
   "visual": {
+    "inlineCommands": "Formatieren und einfügen",
+    "pastePlainOnce": "Einmal als Klartext einfügen",
+    "pastePlainHint": "Beim nächsten Einfügen bleibt der Originaltext erhalten. Esc zum Abbrechen.",
     "contentLabel": "Dokumentinhalt",
     "contentHint": "/ eingeben, um Formate anzuzeigen",
     "toolbarLabel": "Dokumentformatierung",

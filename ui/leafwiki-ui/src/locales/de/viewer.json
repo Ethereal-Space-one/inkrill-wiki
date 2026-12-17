@@ -1,5 +1,14 @@
 {
   "collaboration": {
+    "pasted": "Eingefügt",
+    "renamedOnly": "Pfad aktualisiert. Tags oder Eigenschaften sind noch nicht gespeichert.",
+    "pagePreview": "Vorschau",
+    "closePreview": "Vorschau schließen",
+    "details": "Seiteneigenschaften",
+    "source": "Markdown-Quelltext",
+    "applySource": "Auf Dokument anwenden",
+    "sourceUnavailable": "Dokument oder Verbindung geändert. Kopiere deine Änderungen und öffne den Quelltext erneut.",
+    "sourceProtected": "Geschützte Blöcke werden verändert. Änderungen übernehmen?",
     "members": "Online ({{count}})",
     "you": "Sie",
     "locate": "Zum Cursor",
@@ -21,7 +30,7 @@
     "viewer": "Nur lesen · live",
     "conflict": "Konflikt · Speichern pausiert",
     "unavailable": "Dokument entfernt oder nicht verfügbar",
-    "invalid": "Dieses Format lässt sich nicht sicher synchronisieren. Nutze den normalen Editor.",
+    "invalid": "Bearbeitung pausiert. Dieses Format kann nicht sicher synchronisiert werden.",
     "denied": "Sitzung oder Rechte geändert. Seite erneut öffnen.",
     "failed": "Speichern fehlgeschlagen. Entwurf herunterladen und erneut versuchen.",
     "noStorage": "Lokaler Speicher fehlt. Entwurf herunterladen.",

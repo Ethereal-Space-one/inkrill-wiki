@@ -118,6 +118,30 @@ it('distinguishes a failed revision from a failed document and never resends it'
   expect(apiFetch).toHaveBeenCalledTimes(2)
 })
 
+it('preserves typing across a metadata-only version change and saves against the new version', async () => {
+  const content = original.content + ' while renaming'
+  const renamed = {
+    ...original,
+    version: 'renamed',
+    path: '/changed',
+    slug: 'changed',
+  }
+  apiFetch.mockResolvedValueOnce({
+    ...session,
+    page: { ...renamed, content, version: 'written' },
+  })
+  update(content)
+  socket.page(renamed)
+  expect(state.status).toBe('pending')
+  expect(connection.text()).toBe(content)
+  await vi.advanceTimersByTimeAsync(650)
+  expect(JSON.parse(apiFetch.mock.calls[1][1].body)).toMatchObject({
+    version: 'renamed',
+    content,
+  })
+  expect(state.status).toBe('saved')
+})
+
 it('limits the wait when a writer never pauses', async () => {
   apiFetch.mockImplementation((_path, { body }) => ({
     ...session,

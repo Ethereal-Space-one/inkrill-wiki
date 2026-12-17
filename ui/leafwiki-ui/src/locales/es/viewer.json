@@ -1,5 +1,14 @@
 {
   "collaboration": {
+    "pasted": "Pegado",
+    "renamedOnly": "Ruta actualizada. Aún no se han guardado las etiquetas o propiedades.",
+    "pagePreview": "Vista previa",
+    "closePreview": "Cerrar vista previa",
+    "details": "Propiedades de la página",
+    "source": "Código Markdown",
+    "applySource": "Aplicar al documento",
+    "sourceUnavailable": "El documento o la conexión han cambiado. Copia los cambios y vuelve a abrir el código.",
+    "sourceProtected": "Los cambios afectan a bloques protegidos. ¿Aplicarlos?",
     "members": "En línea ({{count}})",
     "you": "Tú",
     "locate": "Ir al cursor",
@@ -21,7 +30,7 @@
     "viewer": "Solo lectura · en vivo",
     "conflict": "Conflicto · guardado pausado",
     "unavailable": "Documento eliminado o no disponible",
-    "invalid": "Este formato no se puede sincronizar de forma segura. Usa el editor habitual.",
+    "invalid": "Edición en pausa. Este formato no se puede sincronizar de forma segura.",
     "denied": "Sesión o permisos modificados. Vuelve a abrir la página.",
     "failed": "Error al guardar. Descarga el borrador e inténtalo de nuevo.",
     "noStorage": "Sin almacenamiento local. Descarga el borrador.",

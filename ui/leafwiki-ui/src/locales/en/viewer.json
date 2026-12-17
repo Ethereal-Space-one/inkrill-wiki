@@ -1,5 +1,14 @@
 {
   "collaboration": {
+    "pasted": "Pasted",
+    "renamedOnly": "Path updated. Tags or properties are still unsaved.",
+    "pagePreview": "Preview",
+    "closePreview": "Close preview",
+    "details": "Page properties",
+    "source": "Markdown source",
+    "applySource": "Apply to document",
+    "sourceUnavailable": "The document or connection changed. Copy your edits and reopen the source.",
+    "sourceProtected": "These edits change protected blocks. Apply the source changes?",
     "members": "Online ({{count}})",
     "you": "You",
     "locate": "Go to cursor",
@@ -21,7 +30,7 @@
     "viewer": "Read only · live",
     "conflict": "Changes overlap · saving paused",
     "unavailable": "Document removed or unavailable",
-    "invalid": "Cannot sync this format safely. Use the regular editor.",
+    "invalid": "Editing paused because this format cannot be synced safely.",
     "denied": "Your session or permissions changed. Reopen the page.",
     "failed": "Save failed. Download your draft and retry.",
     "noStorage": "Storage unavailable. Download your draft first.",

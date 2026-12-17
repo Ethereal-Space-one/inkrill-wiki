@@ -116,6 +116,7 @@ export function joinDocument(
   rejected: () => void,
   options: {
     inline?: boolean
+    offerPasteUndo?: (action: () => void) => () => void
     onSelectionTools?: (tools: ReactNode) => void
   } = {},
 ) {
@@ -312,6 +313,7 @@ export function joinDocument(
         editable,
         inline: options.inline,
         onSelectionTools: options.onSelectionTools,
+        offerPasteUndo: options.offerPasteUndo,
         onChange(value) {
           if (!current() || !editable || conflict) return
           content = value
@@ -379,8 +381,12 @@ export function joinDocument(
       return
     }
     const localChanges = dirty()
+    // A rename or tag edit can change the version without changing a
+    // single byte of the base Markdown. Retain typing during the refresh.
+    const metadataOnly =
+      localChanges && !uncertain && !conflict && next.content === base.content
     uncertain = false
-    if (localChanges && content !== next.content) {
+    if (!metadataOnly && localChanges && content !== next.content) {
       const plan = planMerge(base.content, content, next.content)
       // A new connection, a history restore, or a missed event requires a
       // human decision, even if all visible changes are in different blocks.
@@ -398,7 +404,7 @@ export function joinDocument(
         return
       }
       content = candidate
-    } else if (next.content !== content) {
+    } else if (!metadataOnly && next.content !== content) {
       if (!editor.applyRemote(next.content)) {
         freeze('invalid')
         return
@@ -690,9 +696,32 @@ export function joinDocument(
   window.addEventListener('offline', offline)
   window.addEventListener('pageshow', onPageShow)
   void connect()
+  function commandView() {
+    if (!stopped && !fatal && !conflict && editable && !composing)
+      return editor?.commandView()
+  }
+
   return {
     retry,
     flush,
+    commandView,
+    pastePlainOnce() {
+      if (commandView()) editor?.pastePlainOnce()
+    },
+    sourceSnapshot() {
+      if (canFlush() && !dirty() && base && commandView()) return base
+    },
+    applySource(expected: Snapshot, markdown: string) {
+      // A corrections dialog never replaces changes received while it was open.
+      if (!canFlush() || dirty() || expected !== base || !commandView())
+        return false
+      if (markdown === content) return true
+      if (!editor?.applyRemote(markdown)) return false
+      content = markdown
+      backup()
+      schedule()
+      return true
+    },
     locate(peerId: string) {
       if (!editable || !editor) return false
       const peer = members.find((member) => member.clientId === peerId)

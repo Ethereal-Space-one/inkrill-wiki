@@ -1,5 +1,14 @@
 {
   "collaboration": {
+    "pasted": "已粘贴",
+    "renamedOnly": "路径已更新，标签或属性尚未保存。",
+    "pagePreview": "预览",
+    "closePreview": "关闭预览",
+    "details": "页面属性",
+    "source": "Markdown 原文",
+    "applySource": "应用到正文",
+    "sourceUnavailable": "正文有更新或连接已变化。请复制你的修改，重新打开原文。",
+    "sourceProtected": "修改涉及受保护的内容块，确定应用原文更改？",
     "members": "在线成员（{{count}}）",
     "you": "我",
     "locate": "定位光标",
@@ -21,7 +30,7 @@
     "viewer": "只读 · 实时更新",
     "conflict": "版本冲突，已暂停保存",
     "unavailable": "文档已移除或不可用",
-    "invalid": "当前格式无法安全同步，请使用常规编辑器",
+    "invalid": "当前格式无法安全同步，已暂停编辑。",
     "denied": "登录或权限已变化，请重新打开文档",
     "failed": "保存失败，请下载草稿后重试",
     "noStorage": "本地存储不可用，请先下载草稿",

@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import i18next from '@/lib/i18n'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { joinDocument, type LiveState } from './session'
+
+function offerPasteUndo(action: () => void) {
+  const id = toast(i18next.t('collaboration.pasted', { ns: 'viewer' }), {
+    duration: 6000,
+    action: {
+      label: i18next.t('visual.command.undo', { ns: 'editor' }),
+      onClick: action,
+    },
+  })
+  return () => {
+    toast.dismiss(id)
+  }
+}
 
 export type LivePage = { id: string; userId: string; title: string }
 export function useDocumentSession(
@@ -44,7 +58,11 @@ export function useDocumentSession(
         setState(s)
       },
       () => toast.error(messages.current.rejected),
-      { inline, onSelectionTools: inline ? setTools : undefined },
+      {
+        inline,
+        offerPasteUndo: inline ? offerPasteUndo : undefined,
+        onSelectionTools: inline ? setTools : undefined,
+      },
     )
     session.current = connection
     return () => {

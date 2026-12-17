@@ -1,8 +1,9 @@
+import { getMarkdownTableWidths } from '@/lib/markdownTableWidths'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import type { Node } from 'prosemirror-model'
-import { visualSchema } from '../editor/visual/model'
+import { resizeTableSource, visualSchema } from '../editor/visual/model'
 import { writeMarkdownBlock } from '../editor/visual/model/writeMarkdown'
 import { readLiveDraft } from './protectedMarkdown'
 
@@ -22,7 +23,8 @@ export function tableGrid(text: string, includeHeader = false) {
     mdastExtensions: [gfmFromMarkdown()],
   })
   const table = root.children[0]
-  if (table?.type !== 'table' || table.children.length < 2) return null
+  if (table?.type !== 'table' || (!includeHeader && table.children.length < 2))
+    return null
   const columns = table.children[0].children.length
   const cells: Cell[] = []
   for (const [row, r] of table.children.entries()) {
@@ -61,12 +63,27 @@ export function tableGrid(text: string, includeHeader = false) {
     })
     return result + text.slice(end)
   }
-  return { cells, fill, structure: fill(cells.map(() => '\0')), columns }
+  // Widths are independent of cell content only for a recognized marker
+  // immediately following this table. Keep every other byte in the grid.
+  const widths = getMarkdownTableWidths(table, root.children[1])
+    ? text.slice(table.position!.end.offset)
+    : ''
+  const grid = fill(cells.map(() => '\0'))
+  const structure = widths ? grid.slice(0, -widths.length) : grid
+  return { cells, fill, structure, widths, columns }
 }
 
-// The standard visual serializer realigns a whole table. For a cell edit,
-// take only the changed cell values from that serialization. A full reparse
-// must match the editor document before these bytes become a new baseline.
+// Inserting a table at the end of a document leaves an editable blank
+// paragraph after it. These temporary paragraphs have no source range.
+function persistedBlocks(doc: Node) {
+  return doc.children.filter(
+    (node) => node.type !== visualSchema.nodes.paragraph || node.content.size,
+  )
+}
+
+// Keep the original grid for cell edits. Only structural edits need the
+// serializer's new grid, and even then keep retained cells' Markdown intact.
+// The new source has to parse back to the exact requested document.
 export function editedTable(markdown: string, before: Node, after: Node) {
   if (before.childCount !== after.childCount) return
   const index = before.children.findIndex(
@@ -81,28 +98,38 @@ export function editedTable(markdown: string, before: Node, after: Node) {
   const a = before.child(index),
     b = after.child(index)
   const draft = readLiveDraft(markdown, before)
-  const block = draft.blocks[index]
+  const block = draft.blocks[persistedBlocks(before).indexOf(a)]
   if (!block?.node.eq(a)) throw new Error('Missing table source')
-  const original = tableGrid(markdown.slice(block.from, block.to), true)
-  const written = tableGrid(writeMarkdownBlock(b, '\n', false), true)
-  if (
-    !original ||
-    !written ||
-    original.columns !== written.columns ||
-    original.cells.length !== written.cells.length
+  const source = markdown.slice(block.from, block.to)
+  const original = tableGrid(source, true)
+  const newline = source.match(/\r\n|\n|\r/)?.[0] ?? '\n'
+  const written = tableGrid(writeMarkdownBlock(b, newline, false), true)
+  if (!original || !written) throw new Error('Unsupported table structure')
+  const sameGrid =
+    original.columns === written.columns &&
+    original.cells.length === written.cells.length &&
+    a.firstChild!.children.every((cell, i) =>
+      cell.sameMarkup(b.firstChild!.child(i)),
+    )
+  const retained = new Map(
+    original.cells.map(({ row, column, value }) => [
+      a.child(row - 1).child(column - 1).content,
+      value,
+    ]),
   )
-    throw new Error('Unsupported table structure')
-  const values = original.cells.map(({ row, column, value }, i) => {
-    const cell = a.child(row - 1).child(column - 1)
-    return cell.eq(b.child(row - 1).child(column - 1))
-      ? value
-      : written.cells[i].value
+  const values = written.cells.map(({ row, column, value }, i) => {
+    const cell = b.child(row - 1).child(column - 1)
+    if (sameGrid && cell.eq(a.child(row - 1).child(column - 1)))
+      return original.cells[i].value
+    return retained.get(cell.content) ?? value
   })
+  const table = sameGrid
+    ? original.fill(values)
+    : (resizeTableSource(markdown, block, b, newline) ?? written.fill(values))
   const result =
-    markdown.slice(0, block.from) +
-    original.fill(values) +
-    markdown.slice(block.to)
+    markdown.slice(0, block.from) + table + markdown.slice(block.to)
   const updated = readLiveDraft(result, after)
-  if (!updated.doc.eq(after)) throw new Error('Table did not round-trip')
+  if (!updated.doc.eq(after.type.create(after.attrs, persistedBlocks(after))))
+    throw new Error('Table did not round-trip')
   return updated
 }

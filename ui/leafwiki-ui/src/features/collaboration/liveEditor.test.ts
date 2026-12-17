@@ -1,7 +1,9 @@
 import { fireEvent, render, waitFor } from '@testing-library/react'
 import { undo } from 'prosemirror-history'
-import { TextSelection } from 'prosemirror-state'
+import { AllSelection, TextSelection } from 'prosemirror-state'
+import { CellSelection } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
+import { MemoryRouter } from 'react-router'
 import { openLiveEditor } from './liveEditor'
 import { tableGrid } from './liveTable'
 import { readLiveDraft, sameProtectedBlocks } from './protectedMarkdown'
@@ -225,6 +227,40 @@ describe('live Markdown editor', () => {
       expect(onInvalid).not.toHaveBeenCalled()
     },
   )
+
+  it('reveals a tapped bare link even while the touch browser still reports :active', async () => {
+    const onSelectionTools = vi.fn()
+    const { onChange } = start('网址 https://example.org/docs', true, {
+      inline: true,
+      onSelectionTools,
+    })
+    vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 390, 844),
+    )
+    vi.spyOn(view, 'coordsAtPos').mockReturnValue({
+      left: 140,
+      right: 140,
+      top: 188,
+      bottom: 212,
+    })
+    const matches = view.dom.matches.bind(view.dom)
+    vi.spyOn(view.dom, 'matches').mockImplementation(
+      (selector) => selector === ':active' || matches(selector),
+    )
+    const target = view.dom.querySelector('[data-inline-link]')!
+    fireEvent.pointerUp(target, { pointerType: 'touch' })
+    fireEvent.click(target)
+    select(13)
+    const tools = render(onSelectionTools.mock.lastCall?.[0], {
+      wrapper: MemoryRouter,
+    })
+    await waitFor(() => expect(tools.getByRole('link')).toBeVisible())
+    expect(tools.getByRole('link')).toHaveAttribute(
+      'href',
+      'https://example.org/docs',
+    )
+    expect(onChange).not.toHaveBeenCalled()
+  })
 
   it('exposes selection tools to the keyboard and dismisses them with Escape', async () => {
     const onSelectionTools = vi.fn()
@@ -793,5 +829,397 @@ describe('live Markdown editor', () => {
     await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
     expect(view.state.doc.textContent).toBe('保留')
     expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('smart paste on the inline page', () => {
+  function clipboard(text: string, html = '', files: File[] = []) {
+    const flavors: Record<string, string> = {
+      'text/plain': text,
+      'text/html': html,
+    }
+    fireEvent.paste(view.dom, {
+      clipboardData: {
+        types: Object.keys(flavors),
+        files,
+        getData: (type: string) => flavors[type] ?? '',
+      },
+    })
+  }
+
+  it('keeps literal Markdown if the source app only provides the Markdown clipboard flavor', () => {
+    const { live, onInvalid } = start('', true, { inline: true })
+    live.pastePlainOnce()
+    fireEvent.paste(view.dom, {
+      clipboardData: {
+        types: ['text/markdown'],
+        files: [],
+        getData: (type: string) =>
+          type === 'text/markdown' ? '## Literal **bold**' : '',
+      },
+    })
+    expect(view.state.doc.textContent).toBe('## Literal **bold**')
+    expect(view.dom.querySelector('h2,strong')).toBeNull()
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+
+  it('turns copied Markdown into editable blocks that round trip as Markdown', () => {
+    const { onChange, onInvalid } = start('', true, { inline: true })
+    const source = [
+      '## 结果',
+      '**粗体** 与 *斜体* 和 [链接](https://example.org)，\\*字面星号\\*',
+      '> 提示',
+      '- [x] 完成\n- [ ] 待办',
+      '| 名称 | 价格 |\n| --- | --- |\n| a\\|b | 12 |',
+      '```ts\nconst text = "**literal**"\n```',
+    ].join('\n\n')
+    clipboard(source.replaceAll('\n', '\r\n'), '<pre>unrelated wrapper</pre>')
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(view.state.doc.eq(readLiveDraft(source).doc)).toBe(true)
+    expect(
+      readLiveDraft(onChange.mock.lastCall![0]).doc.eq(view.state.doc),
+    ).toBe(true)
+    select(positionOf('完成') + 2)
+    view.dispatch(view.state.tr.insertText('了'))
+    expect(onChange.mock.lastCall![0]).toContain('完成了')
+  })
+
+  it('converts rendered ChatGPT output with code controls and a table in a single undo step', () => {
+    const { onChange, onInvalid } = start('', true, { inline: true })
+    const html =
+      '<article><h2>分析</h2><p><strong>重点</strong> <em>说明</em> <a href="/guide">链接</a></p>' +
+      '<ul><li><input type="checkbox" checked disabled> Done</li><li><input type="checkbox"> Next</li></ul>' +
+      '<table><tr><th>项目</th><th>值</th></tr><tr><td>进度</td><td>1 | 2</td></tr></table>' +
+      '<pre><div>js<button>复制代码</button></div><div><code class="language-js"><span>const</span> a = 2 &lt; 3;\n  x()</code></div></pre></article>'
+    clipboard(
+      '分析\n重点 说明 链接\nDone\nNext\n项目\t值\n进度\t1 | 2\nconst a = 2 < 3;\n  x()',
+      html,
+    )
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(view.dom.querySelector('h2')).toHaveTextContent('分析')
+    expect(view.dom.querySelector('strong')).toHaveTextContent('重点')
+    expect(view.dom.querySelector('em')).toHaveTextContent('说明')
+    expect(view.dom.querySelector('[data-visual-link]')).toHaveTextContent(
+      '链接',
+    )
+    const tasks = view.dom.querySelectorAll('li.visual-editor__task input')
+    expect(tasks[0]).toBeChecked()
+    expect(tasks[1]).not.toBeChecked()
+    expect(view.dom.querySelectorAll('td')[1]).toHaveTextContent('1 | 2')
+    expect(view.dom.querySelector('pre code')?.textContent).toBe(
+      'const a = 2 < 3;\n  x()',
+    )
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const markdown = onChange.mock.lastCall![0]
+    expect(markdown).toContain('js\nconst')
+    expect(markdown).not.toContain('复制代码')
+    expect(readLiveDraft(markdown).doc.eq(view.state.doc)).toBe(true)
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith('')
+  })
+
+  it('keeps typing and a paste as three independent undo steps, even without a delay', () => {
+    start('', true, { inline: true })
+    view.dispatch(view.state.tr.insertText('A'))
+    clipboard('**B**')
+    view.dispatch(view.state.tr.insertText('C'))
+    for (const expected of ['AB', 'A', '']) {
+      expect(undo(view.state, view.dispatch)).toBe(true)
+      expect(view.state.doc.textContent).toBe(expected)
+    }
+  })
+
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    'honors paste without formatting with %j',
+    (modifiers) => {
+      const { onChange, onInvalid } = start('', true, { inline: true })
+      fireEvent.keyDown(view.dom, {
+        key: 'V',
+        code: 'KeyV',
+        shiftKey: true,
+        ...modifiers,
+      })
+      clipboard('# Title\n\n**bold**\n- [ ] item', '<h1>Title</h1>')
+      expect(onInvalid).not.toHaveBeenCalled()
+      expect(view.dom.querySelector('h1,strong,li')).toBeNull()
+      expect(view.state.doc.textContent).toContain('**bold**\n- [ ] item')
+      expect(
+        readLiveDraft(onChange.mock.lastCall![0]).doc.eq(view.state.doc),
+      ).toBe(true)
+      clipboard('**rich**')
+      expect(view.dom.querySelector('strong')).toHaveTextContent('rich')
+    },
+  )
+
+  it('arms the menu action once, supports Escape and clears it on loss of write permission', () => {
+    const { live } = start('', true, { inline: true })
+    live.pastePlainOnce()
+    expect(view.hasFocus()).toBe(true)
+    clipboard('**abc**')
+    expect(view.state.doc.textContent).toBe('**abc**')
+    clipboard('**def**')
+    expect(view.dom.querySelector('strong')).toHaveTextContent('def')
+    live.pastePlainOnce()
+    fireEvent.keyDown(view.dom, { key: 'Escape' })
+    clipboard('*ghi*')
+    expect(view.dom.querySelector('em')).toHaveTextContent('ghi')
+    live.pastePlainOnce()
+    live.setEditable(false)
+    expect(live.commandView()).toBeUndefined()
+    clipboard('*blocked*')
+    live.setEditable(true)
+    clipboard('~~jkl~~')
+    expect(view.state.doc.textContent).toBe('**abc**defghijkl')
+  })
+
+  it.each([
+    '  hello  ',
+    '3 * 4 = 12, foo_bar_baz',
+    '#123 16:00',
+    '1.23 + 2.34',
+  ])('keeps ordinary text literal (%s)', (text) => {
+    const { onInvalid } = start('AB', true, { inline: true })
+    select(2)
+    clipboard(text)
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(view.state.doc.textContent).toBe('A' + text + 'B')
+    expect(view.dom.querySelector('em,strong,li,h1')).toBeNull()
+  })
+
+  it('unescapes explicit Markdown escapes without formatting their contents', () => {
+    const { onInvalid } = start('', true, { inline: true })
+    clipboard('\\*hello\\*')
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(view.dom.querySelector('em')).toBeNull()
+    expect(view.state.doc.textContent).toBe('*hello*')
+  })
+
+  it.each(['`ab`', '~~~js\nab\n~~~'])(
+    'leaves Markdown literal inside %s',
+    (initial) => {
+      const { onInvalid } = start(initial, true, { inline: true })
+      select(2)
+      clipboard('**literal**', '<b>literal</b>')
+      expect(onInvalid).not.toHaveBeenCalled()
+      expect(view.dom.querySelector('code')?.textContent).toBe('a**literal**b')
+    },
+  )
+
+  it.each([
+    '<script>bad()</script>',
+    '~~~mermaid\ngraph TD\n~~~',
+    '$$\nx = 1\n$$',
+    '[bad](javascript:bad)',
+  ])(
+    'preserves unsupported clipboard material as inactive editable text (%s)',
+    (input) => {
+      const previous = 'old\n\n$$\na\n$$'
+      const { onChange, onInvalid } = start(previous, true, { inline: true })
+      select(1, 4)
+      clipboard(input)
+      expect(onInvalid).not.toHaveBeenCalled()
+      expect(view.state.doc.child(0).textContent).toBe(input)
+      const markdown = onChange.mock.lastCall![0]
+      expect(sameProtectedBlocks(previous, markdown)).toBe(true)
+      expect(
+        readLiveDraft(markdown).doc.child(0).eq(view.state.doc.child(0)),
+      ).toBe(true)
+      expect(view.dom.querySelector('script,[data-visual-link]')).toBeNull()
+      expect(undo(view.state, view.dispatch)).toBe(true)
+      expect(onChange).toHaveBeenLastCalledWith(previous)
+    },
+  )
+
+  it('retains rich text in a mixed image clipboard and never runs pasted markup', () => {
+    const { onInvalid } = start('', true, { inline: true })
+    clipboard('yes', '<b onclick="alert(1)">yes</b><script>bad()</script>', [
+      new File([], 'image.png', { type: 'image/png' }),
+    ])
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(view.dom.querySelector('strong')).toHaveTextContent('yes')
+    expect(view.dom.querySelector('script,[onclick]')).toBeNull()
+  })
+
+  it('keeps the spaces separating Markdown marks from the surrounding words', () => {
+    const { onInvalid } = start('ab', true, { inline: true })
+    select(2)
+    clipboard('  **marked**  ')
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(view.state.doc.textContent).toBe('a  marked  b')
+    expect(view.dom.querySelector('strong')).toHaveTextContent('marked')
+  })
+
+  it('preserves the structural HTML when plain numbered items look like Markdown', () => {
+    const { onInvalid } = start('', true, { inline: true })
+    clipboard('标题\n\n1. 任务', '<h2>标题</h2><ol><li><b>任务</b></li></ol>')
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(view.dom.querySelector('h2')).toHaveTextContent('标题')
+    expect(view.dom.querySelector('ol li strong')).toHaveTextContent('任务')
+  })
+
+  it('keeps unsupported blocks editable within a mixed Markdown answer', () => {
+    const { onInvalid, onChange } = start('', true, { inline: true })
+    const diagram = '~~~mermaid\ngraph TD\n~~~'
+    clipboard('# 说明\n\n' + diagram + '\n\n**结论**')
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(view.dom.querySelector('[data-protected-kind]')).toBeNull()
+    expect(view.dom.querySelector('pre code')?.textContent).toBe(diagram)
+    expect(view.dom.querySelector('h1')).toHaveTextContent('说明')
+    expect(view.dom.querySelector('strong')).toHaveTextContent('结论')
+    expect(
+      readLiveDraft(onChange.mock.lastCall![0]).doc.eq(view.state.doc),
+    ).toBe(true)
+  })
+
+  it('preserves out-of-bounds destination cells and pastes a valid spreadsheet as a single undo', () => {
+    const original = '|A|B|\n|---|---|\n|1|2|\n|3|4|'
+    const { onInvalid, onChange } = start(original, true, { inline: true })
+    select(positionOf('2'))
+    clipboard('a\tb\nc\td')
+    expect(onInvalid).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalled()
+    select(positionOf('1'))
+    clipboard('a\tb\nc\td')
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      '|A|B|\n|---|---|\n|a|b|\n|c|d|',
+    )
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith(original)
+  })
+
+  it('keeps original Markdown visible, then accepts another marked paste after it', () => {
+    const { live, onInvalid, onChange } = start('原文', true, { inline: true })
+    select(3)
+    live.pastePlainOnce()
+    clipboard('\n\n## 标题\n\n**原文**')
+    clipboard(' *转换*')
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(view.dom.querySelector('h2,strong')).toBeNull()
+    expect(view.dom.querySelector('em')).toHaveTextContent('转换')
+    expect(
+      readLiveDraft(onChange.mock.lastCall![0]).doc.eq(view.state.doc),
+    ).toBe(true)
+  })
+
+  it.each([
+    '# Title\n\n- [x] one\n- [ ] two',
+    '| Key | Value |\n| --- | --- |\n| a | b |',
+    '```js\nconst a = 1\n```',
+    '[link](/guide) and **bold**',
+    '# Header\n---\n\n> quote',
+    '**raw**\n\n1. a\n2. b',
+  ])(
+    'retains the visible source of entire literal pastes after saving (%s)',
+    (text) => {
+      const { live, onInvalid, onChange } = start('', true, { inline: true })
+      live.pastePlainOnce()
+      clipboard(text)
+      expect(onInvalid).not.toHaveBeenCalled()
+      const restored = readLiveDraft(onChange.mock.lastCall![0]).doc
+      expect(restored.textBetween(0, restored.content.size, '\n\n')).toBe(text)
+    },
+  )
+
+  it('accepts HTML alone but never deletes a selection on an empty or unsafe clipboard', () => {
+    const { onChange, onInvalid } = start('existing', true, { inline: true })
+    select(1, 9)
+    clipboard('', '<script>bad()</script>')
+    clipboard('', '<a href="javascript:bad">no</a>')
+    expect(onInvalid).toHaveBeenCalledTimes(2)
+    expect(onChange).not.toHaveBeenCalled()
+    clipboard('', '<h3>new</h3>')
+    expect(view.dom.querySelector('h3')).toHaveTextContent('new')
+  })
+})
+
+describe('live clipboard', () => {
+  const format = 'application/x-leafwiki-markdown'
+  function clipboard() {
+    const items = new Map<string, string>()
+    return {
+      get types() {
+        return Array.from(items.keys())
+      },
+      getData: (key: string) => items.get(key) ?? '',
+      clearData: () => items.clear(),
+      setData: (key: string, value: string) => items.set(key, value),
+    }
+  }
+
+  it('copies rich selection to Markdown and HTML, and pastes it unchanged in another position', () => {
+    const { onChange, onInvalid } = start(
+      '[Wiki](/guide) **bold**\n\nreplace',
+      true,
+      { inline: true },
+    )
+    const data = clipboard()
+    select(1, positionOf('bold') + 4)
+    fireEvent.copy(view.dom, { clipboardData: data })
+    expect(data.getData(format)).toBe('[Wiki](/guide) **bold**')
+    expect(data.getData('text/html')).toContain('href="/guide"')
+    expect(data.getData('text/plain')).toBe('Wiki bold')
+    expect(onChange).not.toHaveBeenCalled()
+    select(positionOf('replace'), positionOf('replace') + 7)
+    fireEvent.paste(view.dom, { clipboardData: data })
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(view.state.doc.child(0).eq(view.state.doc.child(1))).toBe(true)
+  })
+
+  it('exports selected cells as TSV and Markdown and allows cut and paste without affecting other cells', () => {
+    const source = '|A|B|C|\n|---|---|---|\n|x|**y**|keep|\n|a|b|end|'
+    const { onInvalid, onChange } = start(source, true, { inline: true })
+    const data = clipboard()
+    const { doc } = view.state
+    const selection = CellSelection.create(
+      doc,
+      positionOf('x') - 2,
+      positionOf('y') - 2,
+    )
+    view.dispatch(view.state.tr.setSelection(selection))
+    fireEvent.cut(view.dom, { clipboardData: data })
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(data.getData('text/plain')).toBe('x\ty')
+    expect(data.getData('text/tab-separated-values')).toBe('x\ty')
+    expect(data.getData(format)).toContain('**y**')
+    expect(view.state.doc.textContent).toBe('ABCkeepabend')
+    select(positionOf('a'))
+    fireEvent.paste(view.dom, { clipboardData: data })
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(view.state.doc.textContent).toBe('ABCkeepxyend')
+    expect(view.dom.querySelector('strong')).toHaveTextContent('y')
+    expect(onChange.mock.lastCall![0]).toContain('|x|**y**|end|')
+  })
+
+  it('cuts a range as one undoable action and refuses to delete without clipboard access', () => {
+    const { onChange } = start('left **cut** right', true, { inline: true })
+    select(positionOf('cut'), positionOf('cut') + 3)
+    fireEvent.cut(view.dom)
+    expect(onChange).not.toHaveBeenCalled()
+    const data = clipboard()
+    fireEvent.cut(view.dom, { clipboardData: data })
+    expect(view.state.doc.textContent).toBe('left  right')
+    expect(data.getData(format)).toBe('**cut**')
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith('left **cut** right')
+  })
+
+  it('never cuts through a protected source block or after an editor is downgraded', () => {
+    const { live, onInvalid, onChange } = start(
+      'before\n\n$$\na\n$$\n\nafter',
+      true,
+      { inline: true },
+    )
+    const data = clipboard()
+    data.setData('text/plain', 'preserve')
+    view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)))
+    fireEvent.cut(view.dom, { clipboardData: data })
+    expect(onInvalid).toHaveBeenCalledTimes(1)
+    expect(data.getData('text/plain')).toBe('preserve')
+    select(1, 4)
+    live.setEditable(false)
+    fireEvent.cut(view.dom, { clipboardData: data })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(data.getData('text/plain')).toBe('preserve')
   })
 })

@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button'
 import i18n from '@/lib/i18n'
+import { X } from 'lucide-react'
 import { closeHistory } from 'prosemirror-history'
 import { TextSelection, type EditorState } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
@@ -11,6 +12,7 @@ import {
   isVisualActionAvailable,
 } from '../editor/visual/visualCommands'
 import { visualFormatState } from '../editor/visual/visualFormatState'
+import { MarkdownLink } from '../preview/MarkdownLink'
 import '../editor/visual/visualEditor.css'
 
 const formats = ['bold', 'italic', 'strikethrough', 'inlineCode'] as const
@@ -52,6 +54,7 @@ export function createSelectionTools(
   render: (tools: ReactNode) => void,
 ) {
   let current: EditorState | null = null
+  let link: { href: string; from: number; to: number } | undefined
   let dismiss: (() => boolean) | undefined
   const session = {
     view,
@@ -62,17 +65,82 @@ export function createSelectionTools(
   }
 
   function hide() {
+    link = undefined
     if (!current) return
     current = null
     render(null)
   }
 
+  function renderLink(href: string) {
+    const { selection } = view.state
+    if (!selection.empty && selection instanceof TextSelection) return
+    current = view.state
+    render(
+      <VisualSelectionTools
+        session={session}
+        selection={selection}
+        testId="live-link-tools"
+        onOutsidePointerDown={hide}
+      >
+        <span
+          className="max-w-[min(16rem,65vw)] truncate px-2 py-1"
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          <MarkdownLink href={href}>
+            {href.startsWith('wikilink-')
+              ? i18n.t('visual.command.link', { ns: 'editor' })
+              : href}
+          </MarkdownLink>
+        </span>
+        <Button
+          type="button"
+          data-testid="live-link-close"
+          variant="ghost"
+          size="icon"
+          className="live-format-button shrink-0"
+          aria-label={i18n.t('dialog.closeSrOnly', { ns: 'common' })}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            hide()
+            view.focus()
+          }}
+        >
+          <X aria-hidden="true" size={16} />
+        </Button>
+      </VisualSelectionTools>,
+    )
+  }
+
   return {
     hide,
-    escape: () => dismiss?.() ?? false,
+    escape() {
+      link = undefined
+      return dismiss?.() ?? false
+    },
+    showLink(href: string, anchor: HTMLElement) {
+      // Touch browsers can publish the new caret after click. Only keep
+      // the panel for that same link in the same document.
+      link = {
+        href,
+        from: view.posAtDOM(anchor, 0),
+        to: view.posAtDOM(anchor, anchor.childNodes.length),
+      }
+      renderLink(href)
+    },
     update() {
       const state = view.state
       const { selection } = state
+      if (
+        link &&
+        view.editable &&
+        !view.composing &&
+        state.doc === current?.doc &&
+        selection.empty &&
+        selection.head >= link.from &&
+        selection.head <= link.to
+      )
+        return renderLink(link.href)
+      link = undefined
       if (
         !view.editable ||
         view.composing ||

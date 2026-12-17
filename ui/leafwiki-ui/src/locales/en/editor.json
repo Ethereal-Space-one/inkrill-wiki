@@ -203,6 +203,9 @@
     "unavailable": "This editing mode could not be opened. You can continue editing in Markdown."
   },
   "visual": {
+    "inlineCommands": "Format & insert",
+    "pastePlainOnce": "Paste as plain text once",
+    "pastePlainHint": "The next paste will keep the original text. Press Esc to cancel.",
     "contentLabel": "Document content",
     "contentHint": "Type / to browse formats",
     "toolbarLabel": "Document formatting",

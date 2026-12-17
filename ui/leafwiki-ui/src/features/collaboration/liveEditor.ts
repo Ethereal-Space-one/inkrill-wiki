@@ -3,7 +3,11 @@ import { closeHistory, history, redo, undo } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
 import { DOMParser, type Node, type ParseOptions } from 'prosemirror-model'
 import { EditorState, TextSelection, type Transaction } from 'prosemirror-state'
-import { goToNextCell, tableEditing } from 'prosemirror-tables'
+import {
+  columnResizingPluginKey,
+  goToNextCell,
+  tableEditing,
+} from 'prosemirror-tables'
 import { ReplaceStep } from 'prosemirror-transform'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
 import type { ReactNode } from 'react'
@@ -16,22 +20,29 @@ import {
 } from '../editor/visual/model'
 import {
   backspaceListItem,
+  changeCodeIndent,
   changeListIndent,
   enterListItem,
   exitEmptyQuote,
   joinParagraphAfterList,
   removeEmptyParagraph,
 } from '../editor/visual/visualCommands'
+import { createVisualTableResizing } from '../editor/visual/visualTableResize'
 import {
   finishInlineInput,
   preserveInlineInput,
 } from '../editor/visual/visualInlineInput'
-import { markdownSlice } from '../editor/visual/visualInput'
+import {
+  clipboardSerializer,
+  copySelection,
+} from '../editor/visual/visualInput'
 import { slugifyHeadline } from '../preview/rehypeLineNumber'
+import { inlineTaskItem } from './inlineCommandActions'
+import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
+import { livePaste } from './livePaste'
 import { editedTable } from './liveTable'
 import { createSelectionTools } from './selectionTools'
 import {
-  isProtected,
   readLiveDraft,
   retainedProtected,
   touchesProtected,
@@ -41,6 +52,7 @@ import './liveEditor.css'
 type LiveOptions = {
   editable: boolean
   inline?: boolean
+  offerPasteUndo?: (action: () => void) => () => void
   onSelectionTools?: (tools: ReactNode) => void
   label: string
   onChange: (markdown: string) => void
@@ -143,7 +155,7 @@ function patchDocument(state: EditorState, doc: Node) {
 // Decorations are display-only and never become Markdown or undo steps.
 function headingAnchors(doc: Node) {
   const counts = new Map<string, number>()
-  const items: Decoration[] = []
+  const items = inlineLinks(doc)
   doc.forEach((node, pos) => {
     if (node.type !== visualSchema.nodes.heading) return
     const slug = slugifyHeadline(node.textContent)
@@ -205,29 +217,12 @@ function cursors(doc: Node, peers: Peer[], headings: DecorationSet) {
   return headings.add(doc, items)
 }
 
-function pasteText(state: EditorState, text: string) {
-  const { $from } = state.selection
-  if (
-    $from.parent.type.spec.code ||
-    marks.code.isInSet(state.storedMarks ?? $from.marks()) ||
-    !text.trim()
-  )
-    return state.tr.insertText(text)
-  const slice = markdownSlice(text)
-  if (slice.content.content.some(isProtected))
-    throw new Error('Unsupported clipboard Markdown')
-  if (
-    slice.content.childCount === 1 &&
-    slice.content.firstChild?.isText &&
-    !slice.content.firstChild.marks.length
-  )
-    return state.tr.insertText(text)
-  return state.tr.replaceSelection(slice)
-}
-
 // The writer relies on object identity to preserve unchanged bytes. Rebind
 // reparsed source spans to the actual nodes retained by the editor.
 function writerFor(draft: VisualDraft, doc: Node) {
+  // Empty editing rows after a table have no matching source span.
+  if (draft.blocks.length !== doc.childCount)
+    return createVisualDraftWriter(draft)
   return createVisualDraftWriter({
     ...draft,
     doc,
@@ -241,9 +236,17 @@ export function openLiveEditor(
   options: LiveOptions,
 ) {
   const draft = readLiveDraft(initial)
+  const resizing = options.inline ? createVisualTableResizing() : null
   let write = createVisualDraftWriter(draft)
   let markdown = initial
   let editable = options.editable
+  let dismissPaste: (() => void) | undefined
+  function clearPaste() {
+    dismissPaste?.()
+    dismissPaste = undefined
+  }
+  let plainOnce = false
+  let plainShortcut = false
   const anchors = (doc: Node) =>
     options.inline ? headingAnchors(doc) : DecorationSet.empty
   let headings = anchors(draft.doc)
@@ -301,6 +304,7 @@ export function openLiveEditor(
       } catch {
         return reject(previous)
       }
+      clearPaste()
       trackLocalHistory(previous.doc, next.doc)
       decorations = headings = anchors(next.doc)
     }
@@ -314,14 +318,33 @@ export function openLiveEditor(
       options.onSelection(next.selection.anchor, next.selection.head)
   }
 
-  function dispatch(tr: Transaction) {
+  // A pointer drag holds a preview of the old table. Clear both the DOM
+  // preview and the library's pending mouseup before rebasing the document.
+  function cancelResize() {
+    if (!resizing || view.isDestroyed) return
+    const resize = columnResizingPluginKey.getState(view.state)
+    if (!resize || (!resize.dragging && resize.activeHandle < 0)) return
+    const reset = view.state.tr.setMeta(columnResizingPluginKey, {
+      setHandle: -1,
+    })
+    resizing.prepare(view, reset)
+    view.updateState(view.state.apply(reset))
+  }
+
+  function dispatch(transaction: Transaction) {
+    if (!editable && transaction.docChanged) return
+    const { tr, resized } = resizing?.prepare(view, transaction) ?? {
+      tr: transaction,
+      resized: false,
+    }
+    if (tr.docChanged && !resized) cancelResize()
     const previous = view.state
-    if (!editable && tr.docChanged) return
     if (tr.docChanged && touchesProtected(tr)) return reject(previous)
     let next: EditorState
     try {
-      if (!composing) preserveInlineInput(previous, tr)
-      next = previous.apply(tr)
+      if (!composing && !resized) preserveInlineInput(previous, tr)
+      next = previous.apply(resized ? closeHistory(tr) : tr)
+      if (resized) next = next.apply(closeHistory(next.tr))
     } catch {
       return reject(previous)
     }
@@ -372,20 +395,40 @@ export function openLiveEditor(
             removeEmptyParagraph,
             joinParagraphAfterList,
           ),
-          Tab: chainCommands(goToNextCell(1), changeListIndent(false)),
-          'Shift-Tab': chainCommands(goToNextCell(-1), changeListIndent(true)),
+          Tab: chainCommands(
+            goToNextCell(1),
+            changeListIndent(false),
+            changeCodeIndent(false),
+          ),
+          'Shift-Tab': chainCommands(
+            goToNextCell(-1),
+            changeListIndent(true),
+            changeCodeIndent(true),
+          ),
         }),
         keymap(baseKeymap),
+        ...(resizing ? [resizing.plugin] : []),
         tableEditing(),
       ],
     }),
     domParser,
+    clipboardSerializer,
+    nodeViews: options.inline
+      ? { list_item: inlineTaskItem(() => !!commandView()), image: inlineImage }
+      : undefined,
     editable: () => editable,
     attributes,
     decorations: () =>
       options.inline && host.hidden ? DecorationSet.empty : decorations,
     dispatchTransaction: dispatch,
     handleDOMEvents: {
+      click(view, event) {
+        if (!options.inline || !commandView()) return false
+        return clickInlineMedia(event, (href, anchor) => {
+          if (!view.hasFocus()) view.focus()
+          tools?.showLink(href, anchor)
+        })
+      },
       focus(view) {
         if (options.inline && editable && !host.hidden && !composing) {
           const { anchor, head } = view.state.selection
@@ -407,6 +450,7 @@ export function openLiveEditor(
       },
       compositionstart() {
         if (!editable) return false
+        cancelResize()
         clearTimeout(timer)
         composing ??= view.state
         tools?.hide()
@@ -418,27 +462,81 @@ export function openLiveEditor(
         timer = setTimeout(finishComposition, 0, event.data === '')
         return false
       },
-      paste(_view, event) {
+      keydown(_view, event) {
+        if (event.key === 'Escape') plainOnce = false
+        plainShortcut =
+          (event.metaKey || event.ctrlKey) &&
+          event.shiftKey &&
+          (event.code === 'KeyV' || event.key?.toLowerCase() === 'v')
+        // Let the browser supply the paste event and its clipboard data.
+        return false
+      },
+      keyup() {
+        plainShortcut = false
+        return false
+      },
+      blur() {
+        plainShortcut = false
+        return false
+      },
+      copy: copySelection,
+      cut(view, event) {
         event.preventDefault()
-        if (!editable || composing) return true
-        const text = event.clipboardData?.getData('text/plain')
-        if (!text || event.clipboardData?.files?.length) {
+        if (!commandView() || view.state.selection.empty) return true
+        const tr = view.state.tr.deleteSelection()
+        // Do not change the clipboard if the selection could not be cut.
+        if (touchesProtected(tr)) {
           options.onInvalid()
           return true
         }
-        let tr: Transaction
         try {
-          tr = pasteText(view.state, text.replace(/\r\n?/g, '\n'))
+          if (!copySelection(view, event)) return true
         } catch {
           options.onInvalid()
           return true
         }
+        dispatch(closeHistory(tr).setMeta('uiEvent', 'cut').scrollIntoView())
+        dispatch(closeHistory(view.state.tr))
+        return true
+      },
+      paste(_view, event) {
+        event.preventDefault()
+        const plain = plainOnce || plainShortcut
+        plainOnce = plainShortcut = false
+        if (!commandView()) return true
+        let tr: Transaction | null | undefined
+        try {
+          tr =
+            event.clipboardData &&
+            livePaste(view.state, event.clipboardData, plain, !!options.inline)
+        } catch {
+          tr = null
+        }
+        if (!tr?.docChanged) {
+          options.onInvalid()
+          return true
+        }
+        const before = view.state.doc
         dispatch(
           closeHistory(tr)
             .setMeta('paste', true)
             .setMeta('uiEvent', 'paste')
             .scrollIntoView(),
         )
+        // Isolate both sides so immediately typing after a paste remains
+        // a separate undo, even inside the normal history grouping delay.
+        dispatch(closeHistory(view.state.tr))
+        const pasted = view.state.doc
+        if (!plain && pasted !== before && options.offerPasteUndo) {
+          dismissPaste = options.offerPasteUndo(() => {
+            // The toast can outlive its paste during an animation. Never undo
+            // a later edit, a remote patch, or another document.
+            if (!commandView() || view.state.doc !== pasted || !dismissPaste)
+              return
+            undo(view.state, dispatch)
+            view.focus()
+          })
+        }
         return true
       },
     },
@@ -455,13 +553,33 @@ export function openLiveEditor(
   const visibility = options.inline
     ? new MutationObserver(() => {
         if (view.isDestroyed) return
-        if (host.hidden) tools?.hide()
+        if (host.hidden) {
+          cancelResize()
+          tools?.hide()
+        }
         view.updateState(view.state)
       })
     : undefined
   visibility?.observe(host, { attributeFilter: ['hidden'] })
 
+  function commandView() {
+    if (
+      editable &&
+      !host.hidden &&
+      !view.isDestroyed &&
+      !composing &&
+      !view.composing
+    )
+      return view
+  }
+
   return {
+    commandView,
+    pastePlainOnce() {
+      if (!commandView()) return
+      plainOnce = true
+      view.focus()
+    },
     focusedSelection() {
       if (
         !editable ||
@@ -500,6 +618,7 @@ export function openLiveEditor(
       if (view.isDestroyed || composing || view.composing) return false
       if (content === markdown) return true
       try {
+        cancelResize()
         const incoming = readLiveDraft(content, view.state.doc)
         const patched = patchDocument(view.state, incoming.doc)
         if (!patched.doc.eq(incoming.doc)) return false
@@ -507,6 +626,7 @@ export function openLiveEditor(
         const rebased = writerFor(incoming, next.doc)
         decorations = headings = anchors(next.doc)
         view.updateState(next)
+        clearPaste()
         write = rebased
         markdown = content
         tools?.update()
@@ -522,7 +642,10 @@ export function openLiveEditor(
     },
     setEditable(value: boolean) {
       if (view.isDestroyed || editable === value) return
+      cancelResize()
+      clearPaste()
       editable = value
+      plainOnce = plainShortcut = false
       if (!editable && composing) {
         clearTimeout(timer)
         view.updateState(composing)
@@ -533,6 +656,9 @@ export function openLiveEditor(
       tools?.update()
     },
     destroy() {
+      cancelResize()
+      resizing?.destroy()
+      clearPaste()
       clearTimeout(timer)
       visibility?.disconnect()
       tools?.hide()

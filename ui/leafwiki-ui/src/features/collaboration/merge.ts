@@ -132,6 +132,15 @@ function mergeTable(
     remote.cells.length !== base.cells.length
   )
     return null
+  // A width-only drag does not compete with text edits, but never guess
+  // which layout to keep if both users changed the widths independently.
+  if (
+    local.widths !== remote.widths &&
+    local.widths !== base.widths &&
+    remote.widths !== base.widths
+  )
+    return null
+  const layout = local.widths === base.widths ? remote : local
   // A changed row label can mean a sort or a reassignment. Don't transfer
   // another user's value to a different record.
   if (base.columns < 2) return null
@@ -165,7 +174,7 @@ function mergeTable(
   return (picks) => [
     {
       ...a,
-      text: base.fill(
+      text: layout.fill(
         values.map((val) =>
           typeof val === 'string' ? val : differences[val][picks[val]],
         ),

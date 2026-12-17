@@ -4,6 +4,17 @@ import { mergeParagraphs, planMerge } from './merge'
 
 const table =
   '| Item | Stock | Date |\n| --- | --- | --- |\n| Tea | 48 | 12/16 |\n| Coffee | 80 | 12/17 |'
+it('merges independent width and cell changes but surfaces competing layouts', () => {
+  const marker = '\n<!-- leafwiki:table-widths=121,180,125 -->'
+  const resized = table + marker
+  const edited = table.replace('48', '24')
+  expect(mergeParagraphs(table, resized, edited)).toBe(edited + marker)
+  expect(mergeParagraphs(table, edited, resized)).toBe(edited + marker)
+  expect(mergeParagraphs(resized, table, edited + marker)).toBe(edited)
+  expect(
+    mergeParagraphs(table, resized, edited + marker.replace('121', '144')),
+  ).toBeNull()
+})
 it('combines separate rows and columns, including escaped delimiters', () => {
   const base = table.replace('Tea', 'Green \\| Tea')
   expect(

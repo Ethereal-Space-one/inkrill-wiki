@@ -1,5 +1,14 @@
 {
   "collaboration": {
+    "pasted": "Contenu collé",
+    "renamedOnly": "Chemin mis à jour. Les étiquettes ou propriétés ne sont pas encore enregistrées.",
+    "pagePreview": "Aperçu",
+    "closePreview": "Fermer l’aperçu",
+    "details": "Propriétés de la page",
+    "source": "Source Markdown",
+    "applySource": "Appliquer au document",
+    "sourceUnavailable": "Le document ou la connexion a changé. Copiez vos modifications et rouvrez la source.",
+    "sourceProtected": "Ces modifications touchent des blocs protégés. Les appliquer ?",
     "members": "En ligne ({{count}})",
     "you": "Vous",
     "locate": "Aller au curseur",
@@ -21,7 +30,7 @@
     "viewer": "Lecture seule · en direct",
     "conflict": "Conflit · enregistrement suspendu",
     "unavailable": "Document supprimé ou indisponible",
-    "invalid": "Format incompatible avec la synchronisation. Utilisez l’éditeur habituel.",
+    "invalid": "Modification suspendue. Impossible de synchroniser ce format en toute sécurité.",
     "denied": "Session ou droits modifiés. Rouvrez la page.",
     "failed": "Échec de l’enregistrement. Téléchargez le brouillon puis réessayez.",
     "noStorage": "Stockage local indisponible. Téléchargez le brouillon.",
