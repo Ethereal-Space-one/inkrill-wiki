@@ -100,6 +100,8 @@ test -n "$target_version" && sudo bash update.sh --version "$target_version"
 
 ## Search and draft recovery
 
+Choose **Search knowledge base** or press `⌘⌥P` / `Ctrl+Alt+P`. Recent pages and favorites appear before you type. Recent pages stay in the current tab. Titles and paths match immediately, and content search starts at two characters. Use the path to distinguish pages with the same name. Select with the arrow keys, press Enter to open or Esc to return. Choose **All results and filters** to continue in the sidebar.
+
 A two-character search such as `报销` also finds `申请报销流程` in the body. Use **Filters** to restrict results to a section and its descendants. Pages must match the query, all selected tags and each property filter. For example, either Alice or Bob matches the owner of a page with this YAML frontmatter.
 
 ```yaml

@@ -1,0 +1,183 @@
+import { randomUUID } from 'node:crypto';
+import { type Page, expect, test } from '@playwright/test';
+import { browserFetch, expectOk } from '../helpers/api';
+import { loginEditor } from '../helpers/visualEditor';
+import { toAppPath } from '../pages/appPath';
+
+async function pages(page: Page) {
+  await loginEditor(page);
+  const stamp = randomUUID().replaceAll('-', '').slice(0, 10);
+  const title = 'SOP ' + stamp;
+  const phrase = 'review' + stamp;
+  const root = 'warehouse-' + stamp;
+  const other = 'finance-' + stamp;
+  async function create(
+    kind: 'section' | 'page',
+    slug: string,
+    title: string,
+    parentId: string | null,
+    content?: string,
+  ) {
+    const { id, version } = expectOk(
+      await browserFetch<{ id: string; version: string }>(page, '/api/pages', {
+        method: 'POST',
+        body: { kind, slug, title, parentId },
+      }),
+      'create',
+    );
+    if (content)
+      expectOk(
+        await browserFetch(page, '/api/pages/' + id, {
+          method: 'PUT',
+          body: { version, title, slug, content, tags: [], properties: {} },
+        }),
+        'update',
+      );
+    return id;
+  }
+  const parent = await create('section', root, 'Warehouse ' + stamp, null);
+  const sibling = await create('section', other, 'Finance ' + stamp, null);
+  const warehouse = await create(
+    'page',
+    'policy',
+    title,
+    parent,
+    'Read this.\n\n'.repeat(38) + phrase + ' confirms two signatures.',
+  );
+  await create('page', 'policy', title, sibling, 'Accounting');
+  const path = toAppPath('/' + other + '/policy');
+  await page.goto(path);
+  const trigger = page.getByTestId('knowledge-search');
+  const dialog = page.getByTestId('knowledge-search-dialog');
+  const input = dialog.getByRole('combobox');
+  await expect(trigger).toBeVisible();
+  await expect(page.locator('article')).toContainText('Accounting');
+  return { trigger, dialog, input, root, other, title, phrase, warehouse, parent, path };
+}
+test('navigation distinguishes duplicate names, handles composition, and locates a body match', async ({
+  page,
+}) => {
+  const { trigger, dialog, input, root, other, title, phrase, warehouse, parent, path } =
+    await pages(page);
+  await trigger.click();
+  await expect(input).toBeFocused();
+  await expect(page.getByTestId('knowledge-recent')).toContainText(title);
+  await input.fill(title);
+  const options = dialog.getByRole('option');
+  await expect(options).toHaveCount(2);
+  await expect(dialog).toContainText(root + '/policy');
+  await expect(dialog).toContainText(other + '/policy');
+  await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true });
+  await expect(input).toBeFocused();
+  await input.press('ArrowDown');
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await input.press('Escape');
+  await expect(trigger).toBeFocused();
+  expect(new URL(page.url()).pathname).toBe(path);
+  await trigger.press('ControlOrMeta+Alt+p');
+  await expect(input).toHaveValue('');
+  await input.fill(phrase);
+  await expect(page.getByTestId('knowledge-content')).toContainText('two signatures');
+  await input.press('Enter');
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === toAppPath('/' + root + '/policy') && url.searchParams.get('q') === phrase,
+  );
+  await expect(page.getByTestId('tree-node-link-' + warehouse)).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(
+    page
+      .getByTestId('tree-node-' + parent)
+      .locator('button[aria-expanded]')
+      .first(),
+  ).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('article p').filter({ hasText: phrase }).first()).toBeInViewport();
+  await page.goBack();
+  await expect(page).toHaveURL((url) => url.pathname === path);
+  await trigger.click();
+  await expect(page.getByTestId('knowledge-recent')).toContainText(root + '/policy');
+});
+
+test('a failed content request keeps local matches and retries, then transfers the query to filters', async ({
+  page,
+}) => {
+  const { trigger, input, title, dialog } = await pages(page);
+  let failed = false;
+  await page.route('**/api/search?*', async (route) => {
+    if (!failed && new URL(route.request().url()).searchParams.get('q') === title) {
+      failed = true;
+      return route.fulfill({ status: 503, json: { error: 'Unavailable' } });
+    }
+    return route.continue();
+  });
+  await trigger.click();
+  await input.fill(title);
+  await expect(page.getByTestId('knowledge-titles').getByRole('option')).toHaveCount(2);
+  const retry = dialog.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(page.getByTestId('knowledge-filters')).toContainText('(2)');
+  await page.getByTestId('knowledge-filters').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('search-input')).toBeFocused();
+  await expect(page.getByTestId('search-input')).toHaveValue(title);
+  await expect(page.locator('[data-testid^="search-result-card-title-"]')).toHaveCount(2);
+});
+test('phone navigation keeps search visible and restores desktop preferences', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 810 });
+  const { trigger, input, title, dialog, root } = await pages(page);
+  const toggle = page.getByTestId('sidebar-toggle-button');
+  const sidebar = page.locator('#sidebar-container');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await page.getByTestId('sidebar-resize-handle').press('ArrowRight');
+  const width = await page.getByTestId('sidebar-resize-handle').getAttribute('aria-valuenow');
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(trigger).toBeInViewport({ ratio: 1 });
+  await trigger.click();
+  await input.fill(title);
+  await expect(dialog.getByRole('option')).toHaveCount(2);
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await input.press('Escape');
+  await toggle.click();
+  await expect(page.locator('.app-layout__main-column')).toHaveJSProperty('inert', true);
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeFocused();
+  await expect(sidebar).toHaveJSProperty('inert', true);
+  await page.setViewportSize({ width: 720, height: 700 });
+  await toggle.click();
+  await expect(sidebar).toHaveCSS('position', 'fixed');
+  await trigger.click();
+  await input.fill(title);
+  await dialog.getByRole('option').filter({ hasText: root }).click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.app-layout__main-column')).toHaveJSProperty('inert', false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(720);
+  await page.setViewportSize({ width: 1280, height: 810 });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('sidebar-resize-handle')).toHaveAttribute('aria-valuenow', width!);
+});
+test('the navigation shortcut returns to the editable body without losing typing', async ({
+  page,
+}) => {
+  test.skip(
+    process.env.E2E_INLINE_EDITING !== '1' || process.env.E2E_COLLABORATION !== '1',
+    'Inline editing required',
+  );
+  const { input } = await pages(page);
+  const editor = page.locator('article .live-editor');
+  await editor.locator('p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' live');
+  await page.keyboard.press('ControlOrMeta+Alt+p');
+  await expect(input).toBeFocused();
+  await input.press('Escape');
+  await expect(editor).toBeFocused();
+  await page.keyboard.insertText(' edit');
+  await expect(editor).toContainText('Accounting live edit');
+  await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+  await page.reload();
+  await expect(editor).toContainText('Accounting live edit');
+});
