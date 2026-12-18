@@ -9,6 +9,17 @@ import { toAppPath } from '../pages/appPath';
 const user = process.env.E2E_ADMIN_USER || 'admin';
 const password = process.env.E2E_ADMIN_PASSWORD || 'admin';
 
+const inline = process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_EDITING === '1';
+
+async function followDocumentLink(page: Page, label: string) {
+  if (inline) {
+    await page.locator('article .live-editor [data-inline-link]', { hasText: label }).click();
+    await page.getByTestId('live-link-tools').getByRole('link').click();
+  } else {
+    await page.locator('article').getByRole('link', { name: label }).click();
+  }
+}
+
 // The match is painted with the CSS Custom Highlight API, not a DOM element.
 function searchHighlightTexts(page: Page) {
   return page.evaluate(() => {
@@ -67,7 +78,7 @@ test('opening a page with ?q= scrolls to and highlights the first match', async 
   await new ViewPage(page).expectUserLoggedIn();
 
   await page.goto(toAppPath(`/${slug}?q=${needle}`));
-  await expect(page.locator('article>h1')).toHaveText('Long Page');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText('Long Page');
 
   await expect.poll(() => searchHighlightTexts(page)).toEqual([needle]);
   await expect(page.locator('article p', { hasText: needle })).toBeInViewport();
@@ -107,22 +118,26 @@ test('switching pages after a ?q= highlight keeps the preview rendering', async 
   const errors = collectRenderErrors(page);
 
   await page.goto(toAppPath(`/${fromSlug}?q=${needle}`));
-  await expect(page.locator('article>h1')).toHaveText('Switch From');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText(
+    'Switch From',
+  );
   await expect.poll(() => searchHighlightTexts(page)).toEqual([needle]);
 
-  await page.locator('article').getByRole('link', { name: 'Go to target' }).click();
-  await expect(page.locator('article>h1')).toHaveText('Switch To');
+  await followDocumentLink(page, 'Go to target');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText('Switch To');
   await expect(page.locator('article')).toContainText('the target body here');
   await expect(page.locator('article')).toContainText('Second paragraph of the target.');
 
   await page.goBack();
-  await expect(page.locator('article>h1')).toHaveText('Switch From');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText(
+    'Switch From',
+  );
   await expect(page.locator('article')).toContainText(
     `The ${needle} sits between two inline nodes.`,
   );
 
   await page.goForward();
-  await expect(page.locator('article>h1')).toHaveText('Switch To');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText('Switch To');
   await expect(page.locator('article')).toContainText('Second paragraph of the target.');
 
   expect(errors).toEqual([]);
@@ -154,7 +169,7 @@ test('rapid in-app navigation between ?q= pages highlights only the last match',
   for (const n of [2, 3, 1, 3]) {
     await navigateInApp(page, toAppPath(`/${slugs[n - 1]}?q=match${n}x${stamp}`));
   }
-  await expect(page.locator('article>h1')).toHaveText('Rapid 3');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText('Rapid 3');
   await expect.poll(() => searchHighlightTexts(page)).toEqual([`match3x${stamp}`]);
   await page.waitForTimeout(1500);
   expect(await searchHighlightTexts(page)).toEqual([`match3x${stamp}`]);
@@ -246,7 +261,7 @@ test('a ?q= match inside a ==marker== keeps the highlights panel working', async
   const labels = page.locator('[data-testid^="toc-highlight-"]');
   await expect(labels).toHaveText([`the ${needle} text`, 'second']);
 
-  await page.locator('article a', { hasText: 'next' }).click();
+  await followDocumentLink(page, 'next');
   await expect(labels).toHaveText(['other mark']);
   await page.goBack();
   await expect(labels).toHaveText([`the ${needle} text`, 'second']);

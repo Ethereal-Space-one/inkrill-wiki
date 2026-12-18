@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react'
+import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useHighlightsSection } from './useHighlightsSection'
 
@@ -74,6 +74,24 @@ describe('useHighlightsSection', () => {
     rerender({ content: 'new page' })
 
     expect(result.current.items.map((item) => item.label)).toEqual(['new'])
+  })
+
+  it('follows editor mount, protected preview toggles and edits without a new saved version', async () => {
+    const article = renderContent(`<p>${marker('first')}${marker('last')}</p>`)
+    const { result } = renderHook(() =>
+      useHighlightsSection({ content: 'page', inline: true, isLoading: false }),
+    )
+    const labels = () => result.current.items.map((item) => item.label)
+    expect(labels()).toEqual(['first', 'last'])
+
+    article.innerHTML = `<section hidden>${marker('preview')}</section><div>${marker('last')}</div>`
+    await waitFor(() => expect(labels()).toEqual(['last']))
+    article.querySelector('section')!.hidden = false
+    await waitFor(() => expect(labels()).toEqual(['preview', 'last']))
+    article.querySelector('mark')!.firstChild!.textContent = 'edited'
+    await waitFor(() => expect(labels()).toEqual(['edited', 'last']))
+    article.querySelector('section')!.remove()
+    await waitFor(() => expect(labels()).toEqual(['last']))
   })
 
   it('scrolls the highlight at that index into the centre on select', () => {

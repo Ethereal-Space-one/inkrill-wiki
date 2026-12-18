@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise an InkRill 0.2.x upgrade and rollback using two unpacked binaries."""
+"""Exercise InkRill upgrade, snapshot restore and rollback using two unpacked binaries."""
 
 import argparse
 import http.cookiejar
@@ -15,13 +15,15 @@ import time
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import unquote, urlencode
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 HOST = "127.0.0.1"
 PAGE = {"title": "财务手册", "slug": "manual"}
 DRAFT = "初稿"
-FINAL = "申请报销流程"
+FINAL = "申请报销流程\n\n|项目|金额|\n|---|---|\n|差旅|100|\n\n$$\nx=1\n$$"
+PROPERTIES = {"owner": "Alice", "status": "open", "review_date": "2027-01-04"}
 
 
 def check(condition, message):
@@ -31,6 +33,7 @@ def check(condition, message):
 
 class Site:
     def __init__(self, port):
+        self.port = port
         self.base = f"http://{HOST}:{port}"
         self.cookies = http.cookiejar.CookieJar()
         self.client = build_opener(ProxyHandler({}), HTTPCookieProcessor(self.cookies))
@@ -49,7 +52,46 @@ class Site:
 
     def save(self, path, content):
         version = self.request(path)["version"]
-        self.request(path, "PUT", dict(PAGE, version=version, content=content))
+        self.request(path, "PUT", dict(PAGE, version=version, content=content,
+                                       tags=["manual"], properties=PROPERTIES))
+
+    def revisions(self, path):
+        return [r["id"] for r in self.request(path + "/revisions")["revisions"]]
+
+    def verify_access(self, accounts, path):
+        actual = {u["id"]: u["role"] for u in self.request("/api/users")}
+        for role, (user_id, credentials) in accounts.items():
+            check(actual.get(user_id) == role, f"Lost {role} account or role")
+            user = Site(self.port)
+            user.request("/api/auth/login", "POST", credentials)
+            page = user.request(path)
+            if role == "viewer":
+                try:
+                    user.save(path, "forbidden edit")
+                except HTTPError as exc:
+                    check(exc.code == 403, "Unexpected viewer error")
+                else:
+                    raise RuntimeError("Viewer was able to edit")
+                check(self.request(path)["version"] == page["version"], "Viewer changed document")
+
+    def trash(self):
+        return {item["id"]: item["pageId"] for item in self.request("/api/trash")["items"] or []}
+
+    def delete_sample(self, slug):
+        page = self.request("/api/pages", "POST", dict(title=slug, slug=slug, kind="page", parentId=None))
+        path = "/api/pages/" + page["id"]
+        token = self.request(path + "/delete-preview")["token"]
+        params = {"recursive": "true", "version": self.request(path)["version"], "subtreeToken": token}
+        self.request(path + "?" + urlencode(params), "DELETE")
+        check(page["id"] in self.trash().values(), "Deleted page missing from trash")
+
+    def verify_search(self, page_id):
+        deadline = time.monotonic() + 60
+        while self.request("/api/search/status")["active"]:
+            check(time.monotonic() < deadline, "Index rebuild timed out")
+            time.sleep(0.2)
+        result = self.request("/api/search?" + urlencode({"q": "报销"}))
+        check(any(item["page_id"] == page_id for item in result["items"] or []), "Missing search hit")
 
     def upload(self, path, name, content):
         boundary = secrets.token_hex(20)
@@ -61,6 +103,8 @@ class Site:
 
     def verify(self, path, content, name, payload):
         page = self.request(path)
+        check(path == "/api/pages/" + page["id"], "Page ID changed")
+        check(page["tags"] == ["manual"] and page["properties"] == PROPERTIES, "Metadata changed")
         check(page["content"] == content, "Live body changed")
         check(self.request(f"/assets/{page['id']}/{name}", raw=True) == payload, "Live asset changed")
         latest = self.request(path + "/revisions/latest")
@@ -130,7 +174,7 @@ def serve(binary, data, env):
                     proc.wait()
 
 
-def run(previous, candidate, root):
+def run(previous, candidate, root, snapshot_format):
     env = {k: v for k, v in os.environ.items() if k.upper() in
            {"PATH", "SYSTEMROOT", "WINDIR", "TMP", "TEMP", "TMPDIR"}}
     env.update(HOME=str(root), USERPROFILE=str(root),
@@ -145,60 +189,117 @@ def run(previous, candidate, root):
                        env=env, cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        check=True, timeout=90)
 
+    accounts = {}
     with serve(previous, old, env) as site:
+        for role in ("editor", "viewer"):
+            username = "smoke" + role
+            password = secrets.token_urlsafe(24)
+            user = site.request("/api/users", "POST", dict(
+                username=username, email=username + "@example.org", role=role, password=password))
+            accounts[role] = (user["id"], {"identifier": username, "password": password})
+
         page = site.request("/api/pages", "POST", dict(PAGE, kind="page", parentId=None))
         path = "/api/pages/" + page["id"]
         site.upload(path, "a.txt", "draft")
         site.save(path, DRAFT)
         first = site.verify(path, DRAFT, "a.txt", b"draft")
+        historical_asset = path + "/revisions/" + first["id"] + "/assets/a.txt"
         site.request(path + "/assets/a.txt", "DELETE")
         site.upload(path, "b.txt", "final")
         site.save(path, FINAL)
-        original = site.verify(path, FINAL, "b.txt", b"final")
-        site.backup(legacy, 1)
-    print("PASS previous release and legacy snapshot", flush=True)
+        site.verify(path, FINAL, "b.txt", b"final")
+        original = site.revisions(path)
+        original_trash = {}
+        if snapshot_format == 2:
+            site.delete_sample("old-trash")
+            original_trash = site.trash()
+        site.backup(legacy, snapshot_format)
+    print(f"PASS previous release and format {snapshot_format} snapshot", flush=True)
 
-    # Leave the complete stopped site untouched for rollback.
+    def verify_original(site):
+        latest = site.verify(path, FINAL, "b.txt", b"final")
+        check(site.revisions(path) == original, "Original history changed")
+        check(site.request(historical_asset, raw=True) == b"draft", "Missing historical asset")
+        site.verify_access(accounts, path)
+        if snapshot_format == 2:
+            check(site.trash() == original_trash, "Original trash changed")
+        return latest
+
+    def markdown(data):
+        return {p.relative_to(data): p.read_bytes() for p in (data / "root").rglob("*.md")}
+
+    # Retain the entire stopped instance, including hidden files, for rollback.
+    files = markdown(old)
+    check(files, "No Markdown files in stopped instance")
     shutil.copytree(old, live)
     with serve(candidate, live, env) as site:
-        latest = site.verify(path, FINAL, "b.txt", b"final")
-        check(latest["id"] == original["id"], "Upgrade replaced a revision")
-        deadline = time.monotonic() + 60
-        while site.request("/api/search/status")["active"]:
-            check(time.monotonic() < deadline, "Index rebuild timed out")
-            time.sleep(0.2)
-        result = site.request("/api/search?" + urlencode({"q": "报销"}))
-        check(any(item["page_id"] == page["id"] for item in result["items"] or []), "Missing search hit")
+        latest = verify_original(site)
+        site.verify_search(page["id"])
+        check(markdown(live) == files, "Upgrade rewrote the Markdown files")
         site.request(path + "/revisions/" + first["id"] + "/restore", "POST", {
             "version": site.request(path)["version"], "latestRevisionId": latest["id"],
             "assetManifestHash": latest["assetManifestHash"],
         })
         site.verify(path, DRAFT, "a.txt", b"draft")
         site.save(path, DRAFT + " edited")
-        edited = site.verify(path, DRAFT + " edited", "a.txt", b"draft")
-    print("PASS upgrade, search, revision restore and save", flush=True)
+        site.verify(path, DRAFT + " edited", "a.txt", b"draft")
+        site.delete_sample("new-trash")
+        retained = site.revisions(path)
+        retained_trash = site.trash()
+    print("PASS upgrade, Markdown bytes, roles, search, revision restore and save", flush=True)
 
-    restore(live, legacy)
-    with serve(candidate, live, env) as site:
-        site.verify(path, FINAL, "b.txt", b"final")
-        ids = {r["id"] for r in site.request(path + "/revisions")["revisions"]}
-        check(edited["id"] in ids, "Legacy restore discarded retained history")
-        site.save(path, FINAL + " edited")
-        saved = site.verify(path, FINAL + " edited", "b.txt", b"final")
-        site.backup(current, 2)
-    print("PASS in-place legacy restore, save and format 2 snapshot", flush=True)
+    # The original ZIP format contains no history or trash. Format 2 replaces
+    # both collections, including when restoring over newer local changes.
+    inplace = root / "existing"
+    for data in (inplace, root / "empty"):
+        existing = data == inplace
+        if existing:
+            shutil.copytree(live, data)
+        restore(data, legacy)
+        with serve(candidate, data, env) as site:
+            site.verify(path, FINAL, "b.txt", b"final")
+            site.verify_search(page["id"])
+            restored = site.revisions(path)
+            if snapshot_format == 2:
+                verify_original(site)
+            else:
+                site.verify_access(accounts, path)
+                if existing:
+                    check(restored[1:] == retained, "Legacy restore lost or duplicated local history")
+                    check(site.request(historical_asset, raw=True) == b"draft", "Lost historical asset")
+                else:
+                    check(len(restored) == 1 and restored[0] not in original, "Invalid legacy baseline")
+                check(site.trash() == (retained_trash if existing else {}), "Legacy restore changed trash")
+            site.save(path, FINAL + " edited")
+            site.verify(path, FINAL + " edited", "b.txt", b"final")
+            if existing:
+                saved = site.revisions(path)
+                saved_trash = site.trash()
+                site.backup(current, 2)
+                site.save(path, "post-snapshot change")
+                site.delete_sample("later-trash")
+    print("PASS previous ZIP restored in place and into an empty site", flush=True)
 
-    restore(clean, current)
-    with serve(candidate, clean, env) as site:
-        latest = site.verify(path, FINAL + " edited", "b.txt", b"final")
-        check(latest["id"] == saved["id"], "Format 2 restore replaced a revision")
-        asset = path + "/revisions/" + first["id"] + "/assets/a.txt"
-        check(site.request(asset, raw=True) == b"draft", "Missing historical asset")
-    print("PASS format 2 restore into a clean site", flush=True)
+    for data in (inplace, clean):
+        restore(data, current)
+        with serve(candidate, data, env) as site:
+            site.verify(path, FINAL + " edited", "b.txt", b"final")
+            site.verify_access(accounts, path)
+            site.verify_search(page["id"])
+            check(site.revisions(path) == saved, "Format 2 did not restore exact history")
+            check(site.trash() == saved_trash, "Format 2 did not restore exact trash")
+            check(site.request(historical_asset, raw=True) == b"draft", "Missing historical asset")
+            site.save(path, FINAL + " continued")
+            continued = site.revisions(path)
+        with serve(candidate, data, env) as site:
+            site.verify(path, FINAL + " continued", "b.txt", b"final")
+            check(site.revisions(path) == continued, "History changed on restart")
+    print("PASS candidate snapshot, both restore targets, save and restart", flush=True)
 
-    with serve(previous, old, env) as site:
-        latest = site.verify(path, FINAL, "b.txt", b"final")
-        check(latest["id"] == original["id"], "Rollback lost the previous revision")
+    rollback = root / "rollback"
+    shutil.copytree(old, rollback)
+    with serve(previous, rollback, env) as site:
+        verify_original(site)
         site.save(path, FINAL + " rolled back")
         site.verify(path, FINAL + " rolled back", "b.txt", b"final")
     print("PASS full-directory rollback and save", flush=True)
@@ -208,7 +309,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--snapshot-format", type=int, choices=(1, 2), default=1,
+                        help="expected ZIP format of the previous release (default: 1)")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="inkrill-smoke-") as directory:
         run(args.previous.resolve(strict=True), args.candidate.resolve(strict=True),
-            Path(directory).resolve())
+            Path(directory).resolve(), args.snapshot_format)
