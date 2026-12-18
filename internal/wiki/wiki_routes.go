@@ -130,6 +130,7 @@ func (w *Wiki) buildAuthRoutes() *wikiauth.Routes {
 		GetTOTPStatus:     wikiauth.NewGetTOTPStatusUseCase(w.auth),
 		AuthService:       w.auth,
 
+		PreviewEmailLink:     wikiauth.NewPreviewEmailLinkUseCase(w.EmailTokenService),
 		RequestPasswordReset: wikiauth.NewRequestPasswordResetUseCase(w.EmailTokenService),
 		ConfirmPasswordReset: wikiauth.NewConfirmPasswordResetUseCase(w.EmailTokenService),
 		InviteUser:           wikiauth.NewInviteUserUseCase(w.UserService, w.EmailTokenService, w.userResolver, w.log),

@@ -1,7 +1,8 @@
 import '@/lib/i18n'
+import { ApiLocalizedError } from '@/lib/api/errors'
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,12 +15,6 @@ vi.mock('@/lib/api/auth', () => ({
   login: (...args: unknown[]) => loginMock(...args),
   completeTOTPLogin: (...args: unknown[]) => completeTOTPLoginMock(...args),
 }))
-
-vi.mock('sonner', () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}))
-
-import { toast } from 'sonner'
 
 const totpUser = {
   id: 'user-1',
@@ -103,7 +98,7 @@ describe('LoginForm TOTP flow', () => {
   beforeEach(() => {
     loginMock.mockReset()
     completeTOTPLoginMock.mockReset()
-    vi.mocked(toast.error).mockReset()
+
     useConfigStore.setState({
       authDisabled: false,
       httpRemoteUserEnabled: false,
@@ -113,6 +108,19 @@ describe('LoginForm TOTP flow', () => {
       isRefreshing: false,
       accessTokenExpiresAt: null,
     })
+  })
+
+  it('blocks duplicate form submissions during login', async () => {
+    loginMock.mockReturnValue(new Promise(() => {}))
+    const user = userEvent.setup()
+    renderLoginForm()
+    await user.type(screen.getByTestId('login-identifier'), 'admin')
+    await user.type(screen.getByTestId('login-password'), 'password')
+    const submit = screen.getByTestId('login-submit') as HTMLButtonElement
+    fireEvent.submit(submit.form!)
+    fireEvent.submit(submit.form!)
+    expect(submit).toBeDisabled()
+    expect(loginMock).toHaveBeenCalledOnce()
   })
 
   it('shows the TOTP code step instead of logging in when the account requires TOTP', async () => {
@@ -178,7 +186,13 @@ describe('LoginForm TOTP flow', () => {
     await user.type(screen.getByTestId('login-password'), 'correct-password')
     await user.click(screen.getByTestId('login-submit'))
 
-    await user.type(await screen.findByTestId('login-totp-code'), 'AB12-CD34')
+    await user.click(
+      await screen.findByRole('button', { name: 'Use a recovery code' }),
+    )
+    const field = screen.getByLabelText('Recovery code')
+    expect(field).toHaveFocus()
+    expect(field).toHaveAttribute('inputmode', 'text')
+    await user.type(field, 'AB12-CD34')
     await user.click(screen.getByTestId('login-totp-submit'))
 
     await screen.findByText('Home page')
@@ -186,6 +200,29 @@ describe('LoginForm TOTP flow', () => {
       'challenge-token',
       'AB12-CD34',
     )
+  })
+
+  it('returns to the original account when the challenge has expired', async () => {
+    loginMock.mockResolvedValue({
+      requiresTotp: true,
+      loginChallengeToken: 'sample',
+    })
+    completeTOTPLoginMock.mockRejectedValue(
+      new ApiLocalizedError({
+        code: 'auth_totp_challenge_invalid',
+        message: 'Expired',
+        template: 'invalid or expired TOTP login challenge',
+      }),
+    )
+    const user = userEvent.setup()
+    renderLoginForm()
+    await user.type(screen.getByTestId('login-identifier'), 'admin')
+    await user.type(screen.getByTestId('login-password'), 'password')
+    await user.click(screen.getByTestId('login-submit'))
+    await user.type(await screen.findByTestId('login-totp-code'), '123456')
+    await user.click(screen.getByTestId('login-totp-submit'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('expired')
+    expect(screen.getByTestId('login-identifier')).toHaveValue('admin')
   })
 
   it('shows an error and clears the code field when the TOTP code is rejected', async () => {
@@ -206,7 +243,8 @@ describe('LoginForm TOTP flow', () => {
     await user.type(codeInput, '000000')
     await user.click(screen.getByTestId('login-totp-submit'))
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(await screen.findByRole('alert')).toHaveTextContent('invalid code')
+    expect(codeInput).toHaveFocus()
     expect(codeInput).toHaveValue('')
     // Still on the TOTP step, not redirected.
     expect(screen.queryByText('Home page')).not.toBeInTheDocument()

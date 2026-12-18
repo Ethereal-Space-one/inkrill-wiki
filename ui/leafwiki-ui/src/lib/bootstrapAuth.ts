@@ -1,6 +1,6 @@
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ApiError,
   ensureRefresh,
@@ -10,6 +10,9 @@ import {
 import { sessionGuard, watchAccountChange } from './api/browserSession'
 
 export function useBootstrapAuth(enabled = true) {
+  // On a public site the first render can otherwise redirect a bookmarked
+  // admin URL as anonymous before the cookie check has even started.
+  const [settled, setSettled] = useState(false)
   const setUser = useSessionStore((s) => s.setUser)
   const setRefreshing = useSessionStore((s) => s.setRefreshing)
   const httpRemoteUserEnabled = useConfigStore((s) => s.httpRemoteUserEnabled)
@@ -25,6 +28,7 @@ export function useBootstrapAuth(enabled = true) {
   useEffect(() => {
     if (!enabled) {
       setRefreshing(false)
+      setSettled(false)
       return
     }
     let cancelled = false
@@ -66,7 +70,10 @@ export function useBootstrapAuth(enabled = true) {
         if (!cancelled && current() && isAuthFailure) setUser(null)
         console.debug('[bootstrapAuth] Auth bootstrap failed:', err)
       } finally {
-        if (!cancelled) setRefreshing(false)
+        if (!cancelled) {
+          setRefreshing(false)
+          setSettled(true)
+        }
       }
     })()
 
@@ -80,4 +87,5 @@ export function useBootstrapAuth(enabled = true) {
     httpRemoteUserEnabled,
     configLoadSucceeded,
   ])
+  return !enabled || settled
 }

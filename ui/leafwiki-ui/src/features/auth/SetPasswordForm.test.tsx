@@ -1,4 +1,5 @@
 import '@/lib/i18n'
+import { ApiLocalizedError } from '@/lib/api/errors'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -6,10 +7,14 @@ import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SetPasswordForm } from './SetPasswordForm'
 
+const previewMock = vi
+  .fn()
+  .mockResolvedValue({ username: 'bob', role: 'viewer' })
 const confirmPasswordResetMock = vi.fn()
 const acceptInviteMock = vi.fn()
 
 vi.mock('@/lib/api/auth', () => ({
+  previewEmailLink: (...args: unknown[]) => previewMock(...args),
   confirmPasswordReset: (...args: unknown[]) =>
     confirmPasswordResetMock(...args),
   acceptInvite: (...args: unknown[]) => acceptInviteMock(...args),
@@ -66,16 +71,22 @@ describe('SetPasswordForm reset mode', () => {
     vi.mocked(toast.error).mockReset()
   })
 
-  it('redirects to /login when no token is present in the URL', () => {
+  it('offers a new link without displaying a form when the token is missing', () => {
     renderResetForm('/reset-password')
-    expect(screen.getByText('Login page')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Request a new link' }),
+    ).toHaveAttribute('href', '/forgot-password')
+    expect(screen.queryByTestId('set-password-new')).toBeNull()
   })
 
   it('rejects mismatched passwords without calling the API', async () => {
     const user = userEvent.setup()
     renderResetForm()
 
-    await user.type(screen.getByTestId('set-password-new'), 'password-one')
+    await user.type(
+      await screen.findByTestId('set-password-new'),
+      'password-one',
+    )
     await user.type(screen.getByTestId('set-password-confirm'), 'password-two')
     await user.click(screen.getByTestId('set-password-submit'))
 
@@ -87,7 +98,7 @@ describe('SetPasswordForm reset mode', () => {
     const user = userEvent.setup()
     renderResetForm()
 
-    await user.type(screen.getByTestId('set-password-new'), 'short')
+    await user.type(await screen.findByTestId('set-password-new'), 'short')
     await user.type(screen.getByTestId('set-password-confirm'), 'short')
     await user.click(screen.getByTestId('set-password-submit'))
 
@@ -102,7 +113,10 @@ describe('SetPasswordForm reset mode', () => {
     const user = userEvent.setup()
     renderResetForm()
 
-    await user.type(screen.getByTestId('set-password-new'), 'a-new-password')
+    await user.type(
+      await screen.findByTestId('set-password-new'),
+      'a-new-password',
+    )
     await user.type(
       screen.getByTestId('set-password-confirm'),
       'a-new-password',
@@ -131,7 +145,10 @@ describe('SetPasswordForm reset mode', () => {
     const user = userEvent.setup()
     renderResetForm()
 
-    await user.type(screen.getByTestId('set-password-new'), 'a-new-password')
+    await user.type(
+      await screen.findByTestId('set-password-new'),
+      'a-new-password',
+    )
     await user.type(
       screen.getByTestId('set-password-confirm'),
       'a-new-password',
@@ -160,7 +177,10 @@ describe('SetPasswordForm invite mode', () => {
     const user = userEvent.setup()
     renderInviteForm()
 
-    await user.type(screen.getByTestId('set-password-new'), 'a-new-password')
+    await user.type(
+      await screen.findByTestId('set-password-new'),
+      'a-new-password',
+    )
     await user.type(
       screen.getByTestId('set-password-confirm'),
       'a-new-password',
@@ -189,7 +209,10 @@ describe('SetPasswordForm invite mode', () => {
     const user = userEvent.setup()
     renderInviteForm()
 
-    await user.type(screen.getByTestId('set-password-new'), 'a-new-password')
+    await user.type(
+      await screen.findByTestId('set-password-new'),
+      'a-new-password',
+    )
     await user.type(
       screen.getByTestId('set-password-confirm'),
       'a-new-password',
@@ -203,5 +226,60 @@ describe('SetPasswordForm invite mode', () => {
       ),
     )
     expect(await screen.findByText('Home page')).toBeInTheDocument()
+  })
+})
+
+describe('email link validation', () => {
+  const expired = new ApiLocalizedError({
+    code: 'auth_token_invalid',
+    template: 'invalid or expired token',
+    message: 'invalid or expired token',
+  })
+  it('checks the invitation before displaying the account and role', async () => {
+    renderInviteForm()
+    expect(screen.queryByTestId('set-password-new')).toBeNull()
+    expect(await screen.findByTestId('invite-identity')).toHaveTextContent(
+      'bob · Viewer',
+    )
+    expect(previewMock).toHaveBeenLastCalledWith(
+      'abc.def',
+      'invite',
+      expect.anything(),
+    )
+  })
+  it('rejects a stale invitation without revealing prior identity or asking for passwords', async () => {
+    previewMock.mockRejectedValueOnce(expired)
+    renderInviteForm()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'ask your administrator',
+    )
+    expect(screen.queryByTestId('invite-identity')).toBeNull()
+    expect(screen.queryByTestId('set-password-new')).toBeNull()
+  })
+  it('allows a temporary preview failure to be retried', async () => {
+    previewMock.mockRejectedValueOnce(new Error('offline'))
+    renderResetForm()
+    await userEvent.click(
+      await screen.findByRole('button', { name: /Try again/ }),
+    )
+    expect(await screen.findByTestId('set-password-new')).toBeVisible()
+  })
+  it('offers a new reset link if a link was used after preview', async () => {
+    confirmPasswordResetMock.mockRejectedValueOnce(expired)
+    const user = userEvent.setup()
+    renderResetForm()
+    await user.type(
+      await screen.findByTestId('set-password-new'),
+      'a-new-password',
+    )
+    await user.type(
+      screen.getByTestId('set-password-confirm'),
+      'a-new-password',
+    )
+    await user.click(screen.getByTestId('set-password-submit'))
+    expect(
+      await screen.findByRole('link', { name: 'Request a new link' }),
+    ).toBeVisible()
+    expect(screen.queryByTestId('set-password-new')).toBeNull()
   })
 })

@@ -116,12 +116,18 @@ function stringField(
   return typeof value === 'string' ? value : undefined
 }
 
-async function postLoginRequest<T>(path: string, body: object): Promise<T> {
+async function postLoginRequest<T>(
+  path: string,
+  body: object,
+  signal?: AbortSignal,
+): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    referrerPolicy: 'no-referrer',
+    signal,
   })
 
   if (!res.ok) {
@@ -194,6 +200,26 @@ export async function requestPasswordReset(identifier: string): Promise<void> {
   })
 }
 
+export type EmailLinkPreview = {
+  username?: string
+  role?: AuthResponse['user']['role']
+}
+
+export function previewEmailLink(
+  token: string,
+  mode: 'reset' | 'invite',
+  signal: AbortSignal,
+) {
+  return postLoginRequest<EmailLinkPreview>(
+    '/api/auth/email-link/preview',
+    {
+      token,
+      purpose: mode === 'invite' ? 'invite' : 'password_reset',
+    },
+    signal,
+  )
+}
+
 export type PasswordResetConfirmResponse = {
   user: AuthResponse['user']
 }
@@ -206,10 +232,18 @@ export async function confirmPasswordReset(
   token: string,
   newPassword: string,
 ): Promise<PasswordResetConfirmResponse> {
-  return postLoginRequest<PasswordResetConfirmResponse>(
+  const current = sessionGuard()
+  const result = await postLoginRequest<PasswordResetConfirmResponse>(
     '/api/auth/password/reset',
     { token, newPassword },
   )
+  // The server revoked sessions for this account. A stale local user would
+  // redirect /login back into the wiki. Leave a newer or different session alone.
+  if (current() && useSessionStore.getState().user?.id === result.user.id) {
+    accountChanged()
+    clearLocalSession()
+  }
+  return result
 }
 
 // acceptInvite sets the invited user's real password and, unlike

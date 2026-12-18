@@ -45,6 +45,7 @@ type Routes struct {
 	getTOTPStatus     *GetTOTPStatusUseCase
 	authService       *coreauth.AuthService
 
+	previewEmailLink     *PreviewEmailLinkUseCase
 	requestPasswordReset *RequestPasswordResetUseCase
 	confirmPasswordReset *ConfirmPasswordResetUseCase
 	inviteUser           *InviteUserUseCase
@@ -70,6 +71,7 @@ type RoutesConfig struct {
 	GetTOTPStatus     *GetTOTPStatusUseCase
 	AuthService       *coreauth.AuthService
 
+	PreviewEmailLink     *PreviewEmailLinkUseCase
 	RequestPasswordReset *RequestPasswordResetUseCase
 	ConfirmPasswordReset *ConfirmPasswordResetUseCase
 	InviteUser           *InviteUserUseCase
@@ -96,6 +98,7 @@ func NewRoutes(cfg RoutesConfig) *Routes {
 		getTOTPStatus:     cfg.GetTOTPStatus,
 		authService:       cfg.AuthService,
 
+		previewEmailLink:     cfg.PreviewEmailLink,
 		requestPasswordReset: cfg.RequestPasswordReset,
 		confirmPasswordReset: cfg.ConfirmPasswordReset,
 		inviteUser:           cfg.InviteUser,
@@ -191,6 +194,8 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 		// above: the threat forgot-password uniquely has is mail-bombing one
 		// victim from many IPs, which a per-IP limiter alone doesn't stop.
 		passwordResetIdentifierLimiter := security.NewKeyedLimiter(3, time.Hour, false)
+		// Opening a link must not spend the budget for submitting the form.
+		nonAuth.POST("/auth/email-link/preview", security.NewRateLimiter(10, 5*time.Minute, true), r.handlePreviewEmailLink)
 		nonAuth.POST("/auth/password/forgot", emailRateLimiter, r.handleRequestPasswordReset(passwordResetIdentifierLimiter))
 		nonAuth.POST("/auth/password/reset", emailRateLimiter, r.handleConfirmPasswordReset)
 		nonAuth.POST("/auth/invite/accept", emailRateLimiter, r.handleConfirmInvite(ctx))
@@ -706,6 +711,45 @@ func (r *Routes) handleRequestPasswordReset(identifierLimiter *security.KeyedLim
 			"message": "If an account exists for that identifier, a password reset email has been sent.",
 		})
 	}
+}
+
+type PreviewEmailLinkRequest struct {
+	Token   string `json:"token" binding:"required"`
+	Purpose string `json:"purpose" binding:"required" enums:"invite,password_reset"`
+}
+
+type PreviewEmailLinkResponse struct {
+	Username string `json:"username,omitempty"`
+	Role     string `json:"role,omitempty"`
+}
+
+// handlePreviewEmailLink checks the link without issuing a session.
+//
+// @Summary Check a password reset or invitation link
+// @Description Validates the emailed token for the requested purpose without consuming it. An active invite returns the username and role. A reset returns an empty object. Always submit the original link token when setting a password.
+// @Tags auth
+// @Accept json
+// @Produce json
+// @Param request body PreviewEmailLinkRequest true "Email link"
+// @Success 200 {object} PreviewEmailLinkResponse
+// @Failure 400 {object} dto.ErrorResponse "Invalid request"
+// @Failure 403 {object} dto.ErrorResponse "Email is disabled"
+// @Failure 422 {object} dto.ErrorResponse "Invalid or expired link"
+// @Failure 429 {object} dto.LegacyError "Too many attempts"
+// @Router /auth/email-link/preview [post]
+func (r *Routes) handlePreviewEmailLink(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	var req PreviewEmailLinkRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondWithAuthStatusError(c, http.StatusBadRequest, ErrCodeAuthInvalidRequest, errInvalidRequestUserMsg, errInvalidRequestLogMsg)
+		return
+	}
+	out, err := r.previewEmailLink.Execute(c.Request.Context(), req.Token, req.Purpose)
+	if err != nil {
+		respondWithAuthError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, PreviewEmailLinkResponse{Username: out.Username, Role: out.Role})
 }
 
 func (r *Routes) handleConfirmPasswordReset(c *gin.Context) {
