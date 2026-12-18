@@ -56,7 +56,10 @@ function ProtectedBlock({
   const { node } = block
   const kind = node.attrs.kind
   const [expanded, setExpanded] = useState(
-    kind === 'math' || kind === 'mermaid',
+    kind === 'math' ||
+      kind === 'mermaid' ||
+      (kind === 'special' &&
+        /^ {0,3}:::[ \t]*collaps(?:ed|ible)(?:\s|$)/i.test(node.attrs.source)),
   )
   const preview = useMemo(() => getProtectedBlockPreview(node), [node])
   const show = expanded && !!preview

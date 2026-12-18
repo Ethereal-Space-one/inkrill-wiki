@@ -380,6 +380,7 @@ export default function PageViewer() {
   // the side panel. Sections render in this order; see ADR-0021.
   const headingsSection = useHeadingsSection(visibleTocEntries)
   const highlightsSection = useHighlightsSection({
+    inline,
     content: page?.content,
     isLoading: loading,
   })
