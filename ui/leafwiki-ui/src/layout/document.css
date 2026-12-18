@@ -156,7 +156,26 @@ body:has(.inline-document) .dialog-overlay {
   }
 }
 @container (width < 30rem) {
-  .inline-status [role='status'] span {
+  /* Compact the indicator rather than hiding the save result on touch
+     screens. Long warnings still use their icon and the recovery panel. */
+  .inline-status
+    [role='status']:is([data-status='saved'], [data-status='saving']):not(
+      .text-destructive
+    )
+    svg {
+    display: none;
+  }
+  .inline-status
+    [role='status']:is([data-status='saved'], [data-status='saving']):not(
+      .text-destructive
+    ) {
+    max-inline-size: 26cqi;
+    font-size: 0.72rem;
+  }
+  .inline-status
+    [role='status']:not([data-status='saved'], [data-status='saving'])
+    span,
+  .inline-status [role='status'].text-destructive span {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
