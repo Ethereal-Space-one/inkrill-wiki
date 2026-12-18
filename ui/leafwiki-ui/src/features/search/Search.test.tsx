@@ -3,6 +3,7 @@ import { InlineFind } from '@/features/collaboration/InlineFind'
 import i18next from '@/lib/i18n'
 import { ApiLocalizedError } from '@/lib/api/errors'
 import { getSearchStatus, searchPages } from '@/lib/api/search'
+import { fetchTags } from '@/lib/api/tags'
 import { useResyncStore } from '@/stores/resync'
 import { useHotKeysStore } from '@/stores/hotkeys'
 import { act, fireEvent, render, screen } from '@testing-library/react'
@@ -146,6 +147,7 @@ describe('Search', () => {
     { name: 'a single character surrounded by spaces', query: ' a ' },
     { name: 'a single non-ASCII letter', query: 'ü' },
     { name: 'a single CJK character', query: '中' },
+    { name: 'a single supplementary CJK character', query: '𠮷' },
   ])(
     'shows the minimum length hint and sends no request for $name',
     async ({ query }) => {
@@ -303,6 +305,50 @@ describe('Search', () => {
 
     expect(screen.queryByText('Loading results...')).toBeNull()
     expect(screen.getByTestId('search-results-list')).toBeInTheDocument()
+  })
+
+  it('leaves the arrow and confirmation keys to the input method', async () => {
+    searchPagesMock.mockResolvedValue(twoResults)
+    renderSearch()
+    await typeQuery('Pi')
+    const input = screen.getByTestId('search-input')
+    const open = vi.fn()
+    screen.getByTestId('search-result-card-p1').addEventListener('click', open)
+    fireEvent.keyDown(input, { key: 'ArrowDown', isComposing: true })
+    expect(screen.getByTestId('search-result-card-p1')).toHaveClass(
+      'search-result-card--selected',
+    )
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('allows a failed tag list to recover without leaving search', async () => {
+    vi.mocked(fetchTags)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([{ tag: 'ops', count: 2 }])
+    renderSearch()
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('search-tags-accordion-trigger'))
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('search-tags-retry'))
+    })
+    expect(screen.queryByTestId('tags-available-error')).toBeNull()
+    expect(screen.getByTestId('tags-filter-ops')).toHaveTextContent('ops')
+  })
+
+  it('does not scroll to a different result when the list moves under a stationary pointer', async () => {
+    searchPagesMock.mockResolvedValue(twoResults)
+    renderSearch()
+    await typeQuery('Pi')
+    vi.mocked(Element.prototype.scrollIntoView).mockClear()
+    fireEvent.mouseEnter(screen.getByTestId('search-result-card-p2'))
+    expect(screen.getByTestId('search-result-card-p1')).toHaveClass(
+      'search-result-card--selected',
+    )
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByTestId('search-input'), { key: 'ArrowDown' })
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
   })
 
   it('moves the selection with ArrowDown from the input', async () => {

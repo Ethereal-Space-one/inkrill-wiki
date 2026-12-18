@@ -13,6 +13,7 @@ import { asApiLocalizedError, mapApiError } from '@/lib/api/errors'
 import { RetryIndexButton } from '@/features/tree/RetryIndexButton'
 import { SearchFiltersPanel } from './SearchFiltersPanel'
 import { useSearchIndex } from './useSearchIndex'
+import { useSearchReturn } from './useSearchReturn'
 import {
   readSearchFilters,
   searchFilterKeys,
@@ -26,7 +27,7 @@ import { formatDateTime } from '@/lib/formatDate'
 import { fetchTags, TagCount } from '@/lib/api/tags'
 import { useDebounce } from '@/lib/useDebounce'
 import { SIDEBAR_OPEN_HOTKEYS } from '@/lib/shortcuts/shortcutCatalog'
-import { useSidebarStore } from '@/stores/sidebar'
+import { useSessionStore } from '@/stores/session'
 import { X } from 'lucide-react'
 import {
   startTransition,
@@ -61,7 +62,7 @@ const t = (key: string, opts?: Record<string, unknown>) =>
 const MAX_QUERY_LENGTH = 256
 
 const isSearchableQuery = (query: string) =>
-  query.trim().length >= MIN_QUERY_LENGTH
+  Array.from(query.trim()).length >= MIN_QUERY_LENGTH
 
 function describeFilters(query: string, tags: readonly string[]) {
   if (query && tags.length)
@@ -73,7 +74,13 @@ function describeFilters(query: string, tags: readonly string[]) {
     : ''
 }
 
-export default function Search({ active = false }: SearchProps) {
+export default function Search(props: SearchProps) {
+  // Switching accounts also discards pending results, tag facets and visits.
+  const owner = useSessionStore((s) => s.user?.id)
+  return <SearchPanel key={owner} {...props} />
+}
+
+function SearchPanel({ active = false }: SearchProps) {
   const [searchParams, setSearchParams] = useSearchParams()
   const urlQuery = searchParams.get('q') ?? ''
   const [inputQuery, setInputQuery] = useState(urlQuery)
@@ -95,6 +102,7 @@ export default function Search({ active = false }: SearchProps) {
       : 0
   const [activeIndex, setActiveIndex] = useState(0)
   const [availableTags, setAvailableTags] = useState<TagCount[]>([])
+  const [tagAttempt, setTagAttempt] = useState(0)
   const [availableTagsError, setAvailableTagsError] = useState(false)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   // Like the query and the tag accordion, the help panel keeps its state
@@ -107,9 +115,6 @@ export default function Search({ active = false }: SearchProps) {
     setOpen: setSyntaxHelpOpen,
     buttonRef: syntaxHelpButtonRef,
   })
-  const searchFocusRequestId = useSidebarStore(
-    (state) => state.searchFocusRequestId,
-  )
   const resultRefs = useRef<(HTMLAnchorElement | null)[]>([])
   const limit = 10
   const debouncedQuery = useDebounce(inputQuery, 300)
@@ -232,13 +237,12 @@ export default function Search({ active = false }: SearchProps) {
     setActiveIndex(0)
   }
 
-  useEffect(() => {
-    if (active) {
-      searchInputRef.current?.focus()
-    }
-    // searchFocusRequestId is bumped when the search shortcut is pressed
-    // again while already active, to refocus the input on demand.
-  }, [active, searchFocusRequestId])
+  const rememberResult = useSearchReturn(
+    active,
+    searchInputRef,
+    resultRefs,
+    current ? results : undefined,
+  )
 
   useEffect(() => {
     if (!active) {
@@ -263,6 +267,7 @@ export default function Search({ active = false }: SearchProps) {
       .then((tags) => {
         if (cancelled) return
         setAvailableTags(tags)
+        setAvailableTagsError(false)
       })
       .catch(() => {
         if (cancelled) return
@@ -273,7 +278,7 @@ export default function Search({ active = false }: SearchProps) {
     return () => {
       cancelled = true
     }
-  }, [active])
+  }, [active, tagAttempt])
 
   useEffect(() => {
     resultRefs.current = resultRefs.current.slice(0, results.length)
@@ -281,6 +286,10 @@ export default function Search({ active = false }: SearchProps) {
 
   useEffect(() => {
     if (!hasResults) return
+    // Focus restoration already positioned the card by ID. Its index
+    // may have changed while this request was in flight.
+    if (resultRefs.current.some((card) => card === document.activeElement))
+      return
 
     resultRefs.current[clampedActiveIndex]?.scrollIntoView({
       block: 'nearest',
@@ -405,6 +414,7 @@ export default function Search({ active = false }: SearchProps) {
               setActiveIndex(0)
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
               if (e.key === 'ArrowDown') {
                 if (!hasResults) return
 
@@ -501,7 +511,7 @@ export default function Search({ active = false }: SearchProps) {
       )}
 
       {(visibleTags.length > 0 ||
-        availableTagsError ||
+        (isIdleMode && availableTagsError) ||
         activeTags.length > 0) && (
         <Accordion
           type="single"
@@ -525,12 +535,20 @@ export default function Search({ active = false }: SearchProps) {
               </span>
             </AccordionTrigger>
             <AccordionContent className="browse-tags__accordion-content">
-              {availableTagsError ? (
+              {isIdleMode && availableTagsError ? (
                 <p
                   className="browse-tags__accordion-empty"
                   data-testid="tags-available-error"
                 >
-                  {t('tags.error')}
+                  {t('tags.error')}{' '}
+                  <button
+                    type="button"
+                    className="underline"
+                    data-testid="search-tags-retry"
+                    onClick={() => setTagAttempt((n) => n + 1)}
+                  >
+                    {t('results.retry')}
+                  </button>
                 </p>
               ) : (
                 <div
@@ -694,8 +712,8 @@ export default function Search({ active = false }: SearchProps) {
                     resultRefs.current[index] = element
                   }}
                   item={item}
+                  onClick={(event) => rememberResult(event, item.page_id)}
                   isSelected={index === clampedActiveIndex}
-                  onMouseEnter={() => setActiveIndex(index)}
                   onFocus={() => setActiveIndex(index)}
                 />
               ))}
