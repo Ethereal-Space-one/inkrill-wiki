@@ -27,22 +27,24 @@ test('"always show TOC" shows the TOC for a page with only a few headings', asyn
   await loginPage.loginViaApi(user, password);
   await viewPage.expectUserLoggedIn();
 
+  const inline = process.env.E2E_INLINE_EDITING === '1' && process.env.E2E_COLLABORATION === '1';
+  const heading = page.locator(inline ? 'article .live-editor h1' : 'article > h1');
   const outlineEntries = page.getByTestId('toc-side-panel-list').locator('li');
   const history = page.getByTestId('toc-dropdown-version-history');
   await page.goto(toAppPath(`/${slug}`));
-  await expect(page.locator('article>h1')).toHaveText('Short Page');
+  await expect(heading).toHaveText('Short Page');
   await expect(outlineEntries).toHaveCount(0);
   await expect(history).toBeVisible();
 
   await setAlwaysShowToc(true);
   await page.reload();
-  await expect(page.locator('article>h1')).toHaveText('Short Page');
+  await expect(heading).toHaveText('Short Page');
   await expect(outlineEntries).toHaveText(['Short Page', 'Only Section']);
   await expect(page.getByTestId('toc-version-history')).toBeVisible();
 
   await setAlwaysShowToc(false);
   await page.reload();
-  await expect(page.locator('article>h1')).toHaveText('Short Page');
+  await expect(heading).toHaveText('Short Page');
   await expect(outlineEntries).toHaveCount(0);
   await expect(history).toBeVisible();
 });
