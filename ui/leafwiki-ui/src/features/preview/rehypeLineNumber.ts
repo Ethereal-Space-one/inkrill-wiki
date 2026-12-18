@@ -14,6 +14,22 @@ export function slugifyHeadline(text: string) {
     .replace(/^-+|-+$/g, '')
 }
 
+// A generated suffix can itself be a later heading ("A", "A", "A-1").
+// Reserve every assigned ID in source order, including headings outside the TOC.
+export function createHeadlineIdAllocator() {
+  const nextSuffix = new Map<string, number>()
+  return (text: string) => {
+    const base = slugifyHeadline(text)
+    if (!base) return ''
+    let id = base
+    let suffix = nextSuffix.get(base) ?? 1
+    while (nextSuffix.has(id)) id = `${base}-${suffix++}`
+    nextSuffix.set(base, suffix)
+    if (id !== base) nextSuffix.set(id, 1)
+    return id
+  }
+}
+
 function getNodeText(node: Element): string {
   let text = ''
 
@@ -29,7 +45,7 @@ function getNodeText(node: Element): string {
 export const rehypeLineNumber: Plugin = () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (tree: any) => {
-    const slugCounts: Record<string, number> = {}
+    const allocateId = createHeadlineIdAllocator()
 
     visit(tree, 'element', (node: Element) => {
       const line = node.position?.start?.line
@@ -43,14 +59,9 @@ export const rehypeLineNumber: Plugin = () => {
         return
       }
 
-      const baseSlug = slugifyHeadline(getNodeText(node))
-      if (!baseSlug) return
-
-      const duplicateCount = slugCounts[baseSlug] ?? 0
-      slugCounts[baseSlug] = duplicateCount + 1
-
-      node.properties.id =
-        duplicateCount === 0 ? baseSlug : `${baseSlug}-${duplicateCount}`
+      const id = allocateId(getNodeText(node))
+      if (!id) return
+      node.properties.id = id
       node.properties['data-leafwiki-generated-id'] = 'true'
     })
   }

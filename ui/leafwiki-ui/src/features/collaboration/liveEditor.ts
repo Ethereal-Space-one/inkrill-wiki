@@ -25,7 +25,7 @@ import {
   clipboardSerializer,
   copySelection,
 } from '../editor/visual/visualInput'
-import { slugifyHeadline } from '../preview/rehypeLineNumber'
+import { createHeadlineIdAllocator } from '../preview/rehypeLineNumber'
 import { inlineTaskItem } from './inlineCommandActions'
 import { inlineBlockViews, type RegisterInlineBlock } from './InlineBlocksViews'
 import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
@@ -146,20 +146,19 @@ function patchDocument(state: EditorState, doc: Node) {
 // Match the reader's heading anchors, counting all heading levels.
 // Decorations are display-only and never become Markdown or undo steps.
 function headingAnchors(doc: Node) {
-  const counts = new Map<string, number>()
+  const allocateId = createHeadlineIdAllocator()
   const items = inlineLinks(doc)
-  doc.forEach((node, pos) => {
-    if (node.type !== visualSchema.nodes.heading) return
-    const slug = slugifyHeadline(node.textContent)
-    if (!slug) return
-    const count = counts.get(slug) ?? 0
-    counts.set(slug, count + 1)
+  doc.descendants((node, pos) => {
+    if (node.type !== visualSchema.nodes.heading) return !node.isTextblock
+    const id = allocateId(node.textContent)
+    if (!id) return false
     items.push(
       Decoration.node(pos, pos + node.nodeSize, {
-        id: count ? `${slug}-${count}` : slug,
+        id,
         'data-leafwiki-generated-id': 'true',
       }),
     )
+    return false
   })
   return DecorationSet.create(doc, items)
 }

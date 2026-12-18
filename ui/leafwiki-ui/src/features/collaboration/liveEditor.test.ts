@@ -89,6 +89,17 @@ afterEach(() => {
 })
 
 describe('live Markdown editor', () => {
+  it('reserves assigned suffixes across nested and top-level headings after remote changes', () => {
+    const source = '## 部署\n\n> #### 部署\n\n部署-1\n---\n\n## 部署'
+    const { live, onChange } = start(source, true, { inline: true })
+    const ids = () =>
+      Array.from(view.dom.querySelectorAll('h2,h4'), (n) => n.id)
+    expect(ids()).toEqual(['部署', '部署-1', '部署-1-1', '部署-2'])
+    expect(live.applyRemote('## 部署\n\n## 部署-1\n\n## 部署')).toBe(true)
+    expect(ids()).toEqual(['部署', '部署-1', '部署-2'])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('keeps heading anchors through presence, peer updates and local typing only on inline pages', () => {
     const source = '## **通告**\n\n#### 通告\n\n通告\n===\n\nCafé\n---'
     const { live, onChange } = start(source, true, { inline: true })

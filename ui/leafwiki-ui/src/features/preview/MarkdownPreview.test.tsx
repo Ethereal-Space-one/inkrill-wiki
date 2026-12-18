@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useDesignModeStore } from '@/features/designtoggle/designmode'
 import { useTreeStore } from '@/stores/tree'
 import { collectHighlights } from './collectHighlights'
+import { extractTocEntries } from './extractTocEntries'
 import MarkdownPreview from './MarkdownPreview'
 
 function renderPreview(content: string) {
@@ -30,6 +31,42 @@ describe('MarkdownPreview syntax highlighting', () => {
       removeListener: vi.fn(),
       dispatchEvent: vi.fn(),
     }))
+  })
+
+  it.each([
+    {
+      markdown: '## 部署\n\n## 部署\n\n## 部署-1\n\n## 部署',
+      ids: ['部署', '部署-1', '部署-1-1', '部署-2'],
+    },
+    {
+      markdown: '# Café\n\nCafé-1\n---\n\n## **CAFE**\n\n## cafe-2\n\n## cafe',
+      ids: ['cafe', 'cafe-1', 'cafe-2', 'cafe-2-1', 'cafe-3'],
+    },
+    {
+      markdown: '## constructor\n\n## constructor\n\n## constructor-1',
+      ids: ['constructor', 'constructor-1', 'constructor-1-1'],
+    },
+    {
+      markdown:
+        '  ## Guide\r\n\r\n> #### Guide\r\n\r\n~~~\r\n# Guide\r\n~~~\r\n\r\nGuide-1\r\n===\r\n\r\n### Guide',
+      ids: ['guide', 'guide-1', 'guide-1-1', 'guide-2'],
+    },
+  ])('matches rendered IDs for $markdown', ({ markdown, ids }) => {
+    const { container } = render(
+      <MemoryRouter>
+        <TooltipProvider>
+          <MarkdownPreview content={markdown} />
+        </TooltipProvider>
+      </MemoryRouter>,
+    )
+    const all = Array.from(container.querySelectorAll('h1,h2,h3,h4,h5,h6'))
+    expect(all.map((h) => h.id)).toEqual(ids)
+    const toc = extractTocEntries(markdown)
+    expect(toc.map((entry) => entry.id)).toEqual(
+      all.filter((h) => h.matches('h1,h2,h3')).map((h) => h.id),
+    )
+    for (const h of all)
+      expect(h.querySelector('a')).toHaveAttribute('href', '#' + h.id)
   })
 
   it('allows underlined text without forwarding HTML attributes', () => {
