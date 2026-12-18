@@ -26,7 +26,7 @@ export async function getUsers(): Promise<User[]> {
 }
 
 export async function createUser(user: UserInput & { password: string }) {
-  return await fetchWithAuth('/api/users', {
+  return await fetchWithAuth<User>('/api/users', {
     method: 'POST',
     body: JSON.stringify(user),
   })
@@ -52,7 +52,7 @@ export async function resendInvite(id: string) {
 export async function updateUser(
   user: UserInput & { id: string; password?: string },
 ) {
-  return await fetchWithAuth(`/api/users/${user.id}`, {
+  return await fetchWithAuth<User>(`/api/users/${user.id}`, {
     method: 'PUT',
     body: JSON.stringify(user),
   })

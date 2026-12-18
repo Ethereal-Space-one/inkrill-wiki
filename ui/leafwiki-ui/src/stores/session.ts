@@ -38,12 +38,24 @@ export const useSessionStore = create<SessionState>()(
     {
       name: 'session-storage',
       storage: createJSONStorage(() => ({
-        getItem: (key) => localStorage.getItem(key),
+        getItem: (key) => {
+          try {
+            return localStorage.getItem(key)
+          } catch {
+            return null
+          }
+        },
         removeItem: (key) => localStorage.removeItem(key),
         // Zustand persists even when only isRefreshing changes. A stale tab
         // must never write the previous owner over a newer login.
         setItem: (key, value) => {
-          if (isCurrentSession()) localStorage.setItem(key, value)
+          if (!isCurrentSession()) return
+          try {
+            localStorage.setItem(key, value)
+          } catch {
+            // Keep the server-confirmed identity in memory even when the
+            // browser blocks persistence or has run out of space.
+          }
         },
       })),
       partialize: (state) => ({

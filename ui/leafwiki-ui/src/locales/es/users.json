@@ -2,6 +2,8 @@
   "pageTitle": "Gestión de Usuarios",
   "loading": "Cargando usuarios...",
   "loadErrorFallback": "Error al cargar los usuarios",
+  "listRefreshFailed": "No se pudo actualizar la lista de usuarios. Algunos datos podrían estar desactualizados.",
+  "retryList": "Volver a cargar",
   "noUsersFound": "No se encontraron usuarios.",
   "columns": {
     "username": "Nombre de usuario",
@@ -72,6 +74,8 @@
     "body": "El usuario <strong>{{username}}</strong> se eliminará permanentemente del sistema."
   },
   "changeOwnPassword": {
+    "signInAgain": "Contraseña cambiada. Vuelve a iniciar sesión con la nueva contraseña.",
+    "sessionUnverified": "Contraseña cambiada. No se pudo verificar la sesión. Vuelve a cargar la página más tarde.",
     "title": "Cambiar tu contraseña",
     "description": "Cambia tu contraseña. ¡Asegúrate de recordarla!",
     "cancel": "Cancelar",

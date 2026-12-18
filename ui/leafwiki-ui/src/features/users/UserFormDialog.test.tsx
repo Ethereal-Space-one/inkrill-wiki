@@ -51,6 +51,16 @@ describe('UserFormDialog instance isolation', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks()
+    vi.mocked(userAPI.updateUser).mockImplementation(
+      async ({ id, username, email, role }) => ({
+        id,
+        username,
+        email,
+        role,
+        totpEnabled: false,
+        mustSetPassword: false,
+      }),
+    )
     open(editor)
     render(<DialogManager />)
     await screen.findByDisplayValue(editor.username)
@@ -87,8 +97,8 @@ describe('UserFormDialog instance isolation', () => {
   it('keeps the new form open when a previous save finishes', async () => {
     let finish!: () => void
     vi.mocked(userAPI.updateUser).mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        finish = resolve
+      new Promise<userAPI.User>((resolve) => {
+        finish = () => resolve(editor)
       }),
     )
     fireEvent.click(screen.getByTestId('user-form-dialog-button-confirm'))
