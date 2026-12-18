@@ -524,6 +524,11 @@ test.describe('real-time documents', () => {
     }
     try {
       await Promise.all([join(page), join(editor.p), join(reader.p, 'viewer')]);
+      // The last participant can reflow the dialog between a click and End.
+      // Let both writers see the full roster before selecting their cells.
+      await Promise.all(
+        [page, editor.p].map((p) => expect(p.getByTestId('live-member')).toHaveCount(3)),
+      );
       await Promise.all([cell(page, 1, '24'), cell(editor.p, 2, '11/30')]);
       const baseline = table.replace('48', '24').replace('12/16', '11/30');
       await expect.poll(read).toBe(baseline);

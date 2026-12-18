@@ -118,6 +118,8 @@ Property values match exactly and are case-sensitive. Previous full-text results
 
 The browser keeps unsaved edits in local storage by site, account and page. Open the editor again to recover a draft, review it and save manually. If someone else has saved changes, compare the versions and use **Save as copy** to keep their document intact. Local drafts do not sync across devices and are excluded from server backups. Clearing site data removes drafts. On shared devices, save or discard drafts before leaving.
 
+A page copy has its own attachments. Relative and absolute links to the source page’s attachments point to the copies, so they keep working after you move the original to the trash. Code examples and external links stay unchanged.
+
 ## Import and confirmation checks
 
 ZIP entries such as `My Page.md` and `my-page.md` can map to the same path. Resolve these conflicts in the import plan by changing a page slug or skipping a file. To rename a whole folder, update the ZIP and upload it again. If someone creates the target page after the preview, the import will leave it intact.
@@ -144,6 +146,7 @@ Choose **Collaborate** on a regular page to use the separate window. To edit dir
 
 With inline editing enabled, edit the body or section introduction directly on the page. Creating, copying and following an old `/e/` bookmark all open the page itself. Child pages stay visible below a section introduction.
 
+- When a collaborator renames the page or moves a parent section, the address bar and page tree follow the open document. Edits in manual save mode stay local. Use a permalink for long-term sharing.
 - Click the title for the full path, last update, tags and properties. The expand icon widens the document and temporarily hides navigation. Page actions remain under **…**. Press `Esc` to close an open menu or dialog, then again to exit focus view.
 - Select text to format it. Press `Alt+F10` and use the arrow keys to navigate the selection toolbar. Hover to the left of a paragraph or press `Shift+F10` for block actions. Start a paragraph with `##`, `-` or `>` followed by a space for a heading, list or quote. Type `/` to find a command or use **+ Format** for tables, images, attachments and links.
 - Press `⌘F` or `Ctrl+F` in the body to find and replace. Matches stay within a single run of editable text. They skip link destinations, protected blocks and phrases spanning different styles. Undo a batch replacement in one step.

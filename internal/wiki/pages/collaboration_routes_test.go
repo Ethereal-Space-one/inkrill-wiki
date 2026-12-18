@@ -456,6 +456,48 @@ func TestCollaborationBroadcastAndExternalChanges(t *testing.T) {
 	f.request(t, liveHeaders(f.editor), "", 404)
 }
 
+func TestCollaborationBroadcastsChildPathAfterParentSlugChange(t *testing.T) {
+	f := setupLiveMode(t, true)
+	create := pages.NewCreatePageUseCase(f.tree, f.slug, f.orchestrator(), slog.Default(), nil)
+	parent, err := create.Execute(t.Context(), pages.CreatePageInput{
+		UserID: "owner", Title: "Guides", Slug: "guides", Kind: sectionKind(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.tree.MoveNode("owner", f.page.ID, parent.Page.ID, f.page.PageVersion); err != nil {
+		t.Fatal(err)
+	}
+	headers := liveHeaders(f.editor)
+	f.page = f.request(t, headers, "", http.StatusOK).Page
+	if f.page.Path != "/guides/doc" {
+		t.Fatalf("initial child path: %q", f.page.Path)
+	}
+	server := httptest.NewServer(f.router)
+	t.Cleanup(server.Close)
+	tab := uuid.NewString()
+	editor := f.connect(t, server.URL, f.editor, tab)
+	old := f.writeBody(f.editor.User.ID, tab)
+
+	// Only the ancestor changes. The child's regular version stays the same,
+	// but its collaboration baseline must follow the new path.
+	if _, err := f.update.Execute(t.Context(), pages.UpdatePageInput{
+		UserID: f.editor.User.ID, ID: parent.Page.ID, Version: parent.Page.Version(),
+		Title: parent.Page.Title, Slug: "manual",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	child := readLiveEvent(t, editor, "page").Page
+	if child.ID != f.page.ID || child.Path != "/manual/doc" || child.Content != f.page.Content ||
+		child.PageVersion != f.page.PageVersion || child.Version == "" || child.Version == f.page.Version {
+		t.Fatalf("child after parent rename: %+v, before: %+v", child, f.page)
+	}
+	f.request(t, headers, old, http.StatusConflict)
+	if got := f.request(t, headers, "", http.StatusOK).Page; got != child {
+		t.Fatalf("child after stale write: %+v, broadcast: %+v", got, child)
+	}
+}
+
 func TestCollaborationRestoreClosesLiveRoomsAndFencesPendingWork(t *testing.T) {
 	f := setupLive(t)
 	server := httptest.NewServer(f.router)
