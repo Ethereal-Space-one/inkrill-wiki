@@ -399,13 +399,11 @@ func (r *Routes) handleLoginTOTP(rctx httpinternal.RouterContext) gin.HandlerFun
 
 func (r *Routes) handleLogout(rctx httpinternal.RouterContext) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		refreshToken, err := rctx.AuthCookies.ReadRefresh(c)
-		if err != nil {
-			slog.Default().Warn("could not read refresh token during logout; refresh token will not be revoked", "error", err)
-		}
-		if refreshToken != "" {
-			if err := r.logout.Execute(c.Request.Context(), LogoutInput{RefreshToken: refreshToken}); err != nil {
-				slog.Default().Warn("failed to revoke refresh token during logout", "error", err)
+		access, _ := rctx.AuthCookies.ReadAccess(c)
+		refresh, _ := rctx.AuthCookies.ReadRefresh(c)
+		if access != "" || refresh != "" {
+			if err := r.logout.Execute(c.Request.Context(), LogoutInput{AccessToken: access, RefreshToken: refresh}); err != nil {
+				slog.Default().Warn("failed to revoke current session during logout", "error", err)
 			}
 		}
 		if err := rctx.AuthCookies.Clear(c); err != nil {

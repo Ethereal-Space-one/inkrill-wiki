@@ -1,8 +1,7 @@
 package auth
 
-// ValidateBrowserSession also checks the revocable refresh session. A valid
-// access token alone can outlive logout. Long-running connections must stop
-// on logout, rotation, account deletion, or restore without issuing new tokens.
+// ValidateBrowserSession requires both cookies from the same session.
+// A long-running connection must stop on logout, rotation or restore.
 func (a *AuthService) ValidateBrowserSession(access, refresh string) (*User, error) {
 	done, err := a.beginSessionAccess()
 	if err != nil {
@@ -10,14 +9,15 @@ func (a *AuthService) ValidateBrowserSession(access, refresh string) (*User, err
 	}
 	defer done()
 
-	user, err := a.sessions.ValidateToken(access)
-	if err != nil {
-		return nil, err
-	}
-	if !a.sessions.hasActiveRefresh(refresh, user.ID) {
+	claims, err := a.sessions.parseClaims(access)
+	if err != nil || !a.sessions.matchesRefresh(claims, refresh) {
 		return nil, ErrInvalidToken
 	}
-	return user, nil
+	userID, _ := claims["sub"].(string)
+	if a.sessions.resolveUser == nil {
+		return nil, ErrSessionManagerNotWired
+	}
+	return a.sessions.resolveUser(userID)
 }
 
 // BrowserSessionExpiry is a non-rotating check for an already authenticated
@@ -34,21 +34,21 @@ func (a *AuthService) BrowserSessionExpiry(access, refresh, userID string) int64
 		return 0
 	}
 	expires, err := claims.GetExpirationTime()
-	if err != nil || expires == nil || !a.sessions.hasActiveRefresh(refresh, userID) {
+	if err != nil || expires == nil || !a.sessions.matchesRefresh(claims, refresh) {
 		return 0
 	}
 	return expires.Unix()
 }
 
-func (s *SessionManager) hasActiveRefresh(refresh, userID string) bool {
+// parseClaims already checked that the access token belongs to a live
+// session. Verify that the other signed cookie identifies that same row.
+func (s *SessionManager) matchesRefresh(access map[string]any, refresh string) bool {
+	if access["typ"] != "access" {
+		return false
+	}
 	claims, err := s.parseClaims(refresh)
-	if err != nil || claims["typ"] != "refresh" || claims["sub"] != userID {
+	if err != nil || claims["typ"] != "refresh" {
 		return false
 	}
-	jti, _ := claims["jti"].(string)
-	if jti == "" {
-		return false
-	}
-	active, err := s.sessionStore.IsActive(jti, userID, "refresh", s.now())
-	return err == nil && active
+	return claims["jti"] == access["sid"] && claims["sub"] == access["sub"]
 }
