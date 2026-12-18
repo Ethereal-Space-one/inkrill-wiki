@@ -22,7 +22,7 @@ from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_ope
 HOST = "127.0.0.1"
 PAGE = {"title": "财务手册", "slug": "manual"}
 DRAFT = "初稿"
-FINAL = "申请报销流程\n\n|项目|金额|\n|---|---|\n|差旅|100|\n\n$\nx=1\n$"
+FINAL = "申请报销流程\n\n|项目|金额|\n|---|---|\n|差旅|100|\n\n$$\nx=1\n$$"
 PROPERTIES = {"owner": "Alice", "status": "open", "review_date": "2027-01-04"}
 
 

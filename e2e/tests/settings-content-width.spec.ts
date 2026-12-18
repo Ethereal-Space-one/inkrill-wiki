@@ -12,6 +12,9 @@ import { toAppPath } from '../pages/appPath';
 
 const user = process.env.E2E_ADMIN_USER || 'admin';
 const password = process.env.E2E_ADMIN_PASSWORD || 'admin';
+const inline = process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_EDITING === '1';
+// Wait for the actual editor, not its temporary Markdown fallback.
+const heading = inline ? '.inline-document .live-editor > h1' : 'article > h1';
 const readingColumn = 680;
 const paragraph =
   'A long paragraph that wraps over several lines so its box fills the available width. '.repeat(8);
@@ -34,10 +37,8 @@ async function createLongPage() {
   return slug;
 }
 
-// Content boxes (inside padding) of the page view's content column, its
-// first paragraph and the two header rows (subheader and metadata bar) whose
-// text must line up with it. The header rows carry the page gutter as their
-// own padding, so their border boxes start further left by design.
+// Inline editing moves metadata into the document title popover. Measure the
+// title's leading edge and the full width of each header row that the mode uses.
 async function measureViewer(page: Page) {
   // The TOC pane and the subheader's reserved padding animate their width
   // (200ms, index.css). Measuring while that runs puts the header rows and
@@ -51,7 +52,7 @@ async function measureViewer(page: Page) {
         (animation) => !(animation instanceof CSSTransition) || animation.playState !== 'running',
       ),
   );
-  return page.evaluate(() => {
+  const measured = await page.evaluate((inline) => {
     const contentBox = (selector: string) => {
       const el = document.querySelector(selector);
       if (!el) throw new Error(`${selector} is not rendered`);
@@ -61,13 +62,25 @@ async function measureViewer(page: Page) {
       const right = parseFloat(style.paddingRight);
       return { x: rect.x + left, width: rect.width - left - right };
     };
+    const rows = [{ name: 'subheader', row: contentBox('.page-viewer__subheader-inner') }];
+    if (!inline) {
+      rows.push({ name: 'metadata bar', row: contentBox('.page-viewer__metadata-bar-inner') });
+    }
     return {
       content: contentBox('.page-viewer__content'),
-      paragraph: contentBox('.page-viewer__content p'),
-      subheaderInner: contentBox('.page-viewer__subheader-inner'),
-      metadataInner: contentBox('.page-viewer__metadata-bar-inner'),
+      paragraph: contentBox(
+        inline ? '.inline-document .live-editor > p' : '.page-viewer__content p',
+      ),
+      title: inline ? contentBox('.document-title') : null,
+      rows,
     };
-  });
+  }, inline);
+  if (measured.title) {
+    await expect(page.getByTestId('document-info')).toBeVisible();
+    await expect(page.locator('.page-viewer__metadata-bar')).toHaveCount(0);
+    expect(Math.abs(measured.title.x - measured.content.x)).toBeLessThan(3);
+  }
+  return measured;
 }
 
 test('"wide" lifts the 680px reading column in the page view, header rows stay aligned', async ({
@@ -82,24 +95,21 @@ test('"wide" lifts the 680px reading column in the page view, header rows stay a
   await viewPage.expectUserLoggedIn();
 
   await page.goto(toAppPath(`/${slug}`));
-  await expect(page.locator('article>h1')).toHaveText('Content Width');
+  await expect(page.locator(heading)).toHaveText('Content Width');
   await expect(page.locator('.page-viewer')).toHaveAttribute('data-content-width', 'default');
   const narrow = await measureViewer(page);
   expect(narrow.content.width).toBeLessThanOrEqual(readingColumn);
   expect(narrow.paragraph.width).toBeLessThanOrEqual(readingColumn);
-  expect(Math.abs(narrow.subheaderInner.x - narrow.content.x)).toBeLessThan(3);
+  expect(Math.abs(narrow.rows[0].row.x - narrow.content.x)).toBeLessThan(3);
 
   await setContentWidth('wide');
   await page.reload();
-  await expect(page.locator('article>h1')).toHaveText('Content Width');
+  await expect(page.locator(heading)).toHaveText('Content Width');
   await expect(page.locator('.page-viewer')).toHaveAttribute('data-content-width', 'wide');
   const wide = await measureViewer(page);
   expect(wide.content.width).toBeGreaterThan(readingColumn);
   expect(wide.paragraph.width).toBeGreaterThan(readingColumn);
-  for (const [name, row] of [
-    ['subheader', wide.subheaderInner],
-    ['metadata bar', wide.metadataInner],
-  ] as const) {
+  for (const { name, row } of wide.rows) {
     expect(row.width, `${name} row is wider than the reading column`).toBeGreaterThan(
       readingColumn,
     );
@@ -145,7 +155,7 @@ for (const tocState of ['expanded', 'collapsed'] as const) {
     await viewPage.expectUserLoggedIn();
 
     await page.goto(toAppPath(`/${slug}`));
-    await expect(page.locator('article>h1')).toHaveText('Content Width');
+    await expect(page.locator(heading)).toHaveText('Content Width');
     const panel = page.getByTestId('toc-side-panel');
     await expect(panel).toBeVisible();
     if (tocState === 'collapsed') {
@@ -162,10 +172,7 @@ for (const tocState of ['expanded', 'collapsed'] as const) {
       wide.content.x + wide.content.width,
       'content ends before the TOC panel starts',
     ).toBeLessThanOrEqual(panelBox.x + 1);
-    for (const [name, row] of [
-      ['subheader', wide.subheaderInner],
-      ['metadata bar', wide.metadataInner],
-    ] as const) {
+    for (const { name, row } of wide.rows) {
       expect(
         Math.abs(row.x - wide.content.x),
         `${name} row starts where the content starts`,

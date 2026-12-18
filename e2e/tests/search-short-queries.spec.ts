@@ -4,6 +4,7 @@ import EditPage from '../pages/EditPage';
 import LoginPage from '../pages/LoginPage';
 import SearchView from '../pages/SearchView';
 import ViewPage from '../pages/ViewPage';
+import { toAppPath } from '../pages/appPath';
 
 const user = process.env.E2E_ADMIN_USER || 'admin';
 const password = process.env.E2E_ADMIN_PASSWORD || 'admin';
@@ -172,7 +173,13 @@ test.describe('Search: short queries and syntax help', () => {
 
     const viewPage = new ViewPage(page);
     await viewPage.goto(`/${slug}`);
-    await viewPage.openCurrentPageHistory();
+    if (process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_EDITING === '1') {
+      // The inline toolbar uses a drawer. Visit the standalone history route directly.
+      await page.goto(toAppPath('/history/' + slug));
+      await expect(page.getByTestId('page-history-page-content')).toBeVisible();
+    } else {
+      await viewPage.openCurrentPageHistory();
+    }
     await expect.poll(() => new URL(page.url()).pathname).toContain(`/history/${slug}`);
 
     await viewPage.switchToSearchTab();

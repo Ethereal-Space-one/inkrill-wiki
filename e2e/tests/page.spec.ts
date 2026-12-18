@@ -2013,7 +2013,9 @@ Content.`;
       (window as unknown as { __desyncSamples: typeof samples }).__desyncSamples = samples;
       function tick() {
         const now = performance.now();
-        const breadcrumb = document.querySelector('.breadcrumbs-nav');
+        const breadcrumb = document.querySelector(
+          '.page-viewer__subheader :is(.breadcrumbs-nav, .document-title)',
+        );
         const heading = document.querySelector('article h1');
         if (breadcrumb && heading && breadcrumb.isConnected && heading.isConnected) {
           const b = breadcrumb.getBoundingClientRect();
@@ -2085,7 +2087,9 @@ Content.`;
       (window as unknown as { __desyncSamples: typeof samples }).__desyncSamples = samples;
       function tick() {
         const now = performance.now();
-        const breadcrumb = document.querySelector('.breadcrumbs-nav');
+        const breadcrumb = document.querySelector(
+          '.page-viewer__subheader :is(.breadcrumbs-nav, .document-title)',
+        );
         const heading = document.querySelector('article h1');
         if (breadcrumb && heading && breadcrumb.isConnected && heading.isConnected) {
           const b = breadcrumb.getBoundingClientRect();
@@ -4094,11 +4098,6 @@ Paragraph outside the list.
   });
 
   test('cannot-delete-current-page-while-editing-it', async ({ page }) => {
-    test.fixme(
-      true,
-      'Tree actions dropdown does not open reliably for the currently edited page in the E2E layout.',
-    );
-
     const title = 'Editing Delete Guard ' + Date.now();
     const warningText =
       'This page is currently being edited. Please close the editor before deleting it.';
@@ -4116,34 +4115,11 @@ Paragraph outside the list.
     await viewPage.clickEditPageButton();
     await viewPage.switchToExplorerTab();
 
-    const nodeRow = page
-      .locator('div[data-testid^="tree-node-"]')
-      .filter({ hasText: title })
-      .first();
+    await treeView.openDeleteDialogForPage(title);
 
-    await nodeRow.scrollIntoViewIfNeeded();
-    await nodeRow.hover();
-
-    const moreActionsButton = nodeRow.locator(
-      'button[data-testid="tree-view-action-button-open-more-actions"]',
-    );
-    await moreActionsButton.dispatchEvent('pointerdown', {
-      button: 0,
-      buttons: 1,
-    });
-    await moreActionsButton.dispatchEvent('pointerup', {
-      button: 0,
-      buttons: 0,
-    });
-
-    const deleteButton = page.locator('[data-testid="tree-view-action-button-delete"]').last();
-    await deleteButton.waitFor({ state: 'visible' });
-    await deleteButton.click({ force: true });
-
-    const deletePageDialog = new DeletePageDialog(page);
-    await page.getByText(warningText).waitFor({ state: 'visible' });
-    await deletePageDialog.waitForHidden();
-    test.expect(await page.locator('.cm-editor').isVisible()).toBeTruthy();
+    await expect(page.getByText(warningText)).toBeVisible();
+    await expect(page.getByTestId('delete-page-dialog-button-confirm')).toHaveCount(0);
+    await expect(page.locator('.cm-editor')).toBeVisible();
   });
 
   test('edit-metadata-on-nested-page-keeps-parent-path', async ({ page }) => {
