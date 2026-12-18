@@ -1,4 +1,5 @@
 import { HotKeyHandler } from '@/components/HotKeyHandler'
+import { InlineFind } from '@/features/collaboration/InlineFind'
 import i18next from '@/lib/i18n'
 import { ApiLocalizedError } from '@/lib/api/errors'
 import { getSearchStatus, searchPages } from '@/lib/api/search'
@@ -935,6 +936,38 @@ describe('Search', () => {
       expect(exitHistory).toHaveBeenCalledTimes(1)
       expect(getHelpButton()).toHaveAttribute('aria-expanded', 'true')
     })
+
+    it.each(['live-find-query', 'live-replacement', 'live-find-expand'])(
+      'leaves Escape to the document find bar while focus is on %s',
+      (target) => {
+        renderSearch('/docs/page')
+        fireEvent.click(getHelpButton())
+        const onClose = vi.fn()
+        render(
+          <InlineFind
+            session={{ current: null }}
+            revision="1"
+            onClose={onClose}
+          />,
+        )
+        fireEvent.click(screen.getByTestId('live-find-expand'))
+        const control = screen.getByTestId(target)
+        control.focus()
+
+        fireEvent.keyDown(control, { key: 'Escape' })
+
+        expect(onClose).toHaveBeenCalledOnce()
+        expect(getHelpPanel()).toBeVisible()
+        expect(getHelpButton()).not.toHaveFocus()
+
+        const input = screen.getByTestId('search-input')
+        input.focus()
+        fireEvent.keyDown(input, { key: 'Escape' })
+        expect(getHelpPanel()).not.toBeVisible()
+        expect(getHelpButton()).toHaveFocus()
+        expect(onClose).toHaveBeenCalledOnce()
+      },
+    )
 
     it('leaves Escape to CodeMirror while focus is in the editor', () => {
       renderSearch('/e/docs/page')

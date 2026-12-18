@@ -1,7 +1,9 @@
 import { TooltipProvider } from '@/components/ui/tooltip'
 import Sidebar from '@/features/sidebar/Sidebar'
+import { useDocumentFocus } from '@/features/viewer/useDocumentFocus'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useHotKeysStore } from '@/stores/hotkeys'
+import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { useSidebarStore } from '@/stores/sidebar'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -49,12 +51,31 @@ vi.hoisted(() => {
   })
 })
 
+function Document() {
+  const { focused, setFocused } = useDocumentFocus('doc', true)
+  return (
+    <>
+      <div className="page-viewer__subheader" data-inline>
+        <button aria-pressed={focused} onClick={() => setFocused(true)}>
+          Focus mode
+        </button>
+      </div>
+      <div className="inline-document">
+        <div className="live-editor" tabIndex={0}>
+          Body
+        </div>
+      </div>
+    </>
+  )
+}
+
 function renderApp() {
   render(
     <MemoryRouter initialEntries={['/docs/getting-started']}>
       <TooltipProvider>
         <HotKeyHandler />
         <Sidebar />
+        <Document />
       </TooltipProvider>
     </MemoryRouter>,
   )
@@ -74,6 +95,7 @@ describe('HotKeyHandler', () => {
     }))
 
     useSidebarStore.setState({ sidebarVisible: true, sidebarMode: 'search' })
+    useLayoutPortalsStore.setState({ documentFocused: false })
     useHotKeysStore.setState({ registeredHotkeys: {} })
     useDialogsStore.setState({ dialogType: null, dialogProps: null })
   })
@@ -200,5 +222,55 @@ describe('HotKeyHandler', () => {
     await waitFor(() => {
       expect(useSidebarStore.getState().sidebarMode).toBe('tree')
     })
+    expect(screen.getByTestId('sidebar-tree-tab-button')).toHaveFocus()
+  })
+
+  it('reveals and focuses the already active tree from focus mode, including on repeat', async () => {
+    useSidebarStore.setState({ sidebarMode: 'tree' })
+    renderApp()
+    const focus = screen.getByRole('button', { name: 'Focus mode' })
+    const tree = screen.getByTestId('sidebar-tree-tab-button')
+    const body = screen.getByText('Body')
+    expect(tree).not.toHaveFocus()
+    for (const target of [document.body, focus, body]) {
+      fireEvent.click(focus)
+      expect(focus).toHaveAttribute('aria-pressed', 'true')
+      target.focus()
+      fireEvent.keyDown(target, { code: 'KeyE', ctrlKey: true, shiftKey: true })
+      expect(focus).toHaveAttribute('aria-pressed', 'false')
+      expect(tree).toHaveFocus()
+      expect(tree).toHaveAttribute('aria-pressed', 'true')
+    }
+    fireEvent.keyDown(tree, { code: 'KeyF', metaKey: true, shiftKey: true })
+    await waitFor(() =>
+      expect(screen.getByTestId('search-input')).toHaveFocus(),
+    )
+  })
+
+  it('does not steal composition or editor keys when allowing sidebar shortcuts', async () => {
+    useSidebarStore.setState({ sidebarMode: 'tree' })
+    const edit = vi.fn()
+    useHotKeysStore.getState().registerHotkey({
+      keyCombo: 'Mod+KeyE',
+      enabled: true,
+      mode: ['view'],
+      action: edit,
+    })
+    renderApp()
+    const body = screen.getByText('Body')
+    body.focus()
+    fireEvent.keyDown(body, {
+      code: 'KeyE',
+      ctrlKey: true,
+      shiftKey: true,
+      isComposing: true,
+    })
+    fireEvent.keyDown(body, { code: 'KeyE', ctrlKey: true })
+    expect(edit).not.toHaveBeenCalled()
+    expect(body).toHaveFocus()
+    fireEvent.keyDown(body, { code: 'KeyF', metaKey: true, shiftKey: true })
+    await waitFor(() =>
+      expect(screen.getByTestId('search-input')).toHaveFocus(),
+    )
   })
 })

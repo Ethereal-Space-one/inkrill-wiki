@@ -50,9 +50,18 @@ export function HotKeyHandler() {
         return
       }
 
-      const inlineHistory =
+      // The find bar closes itself and restores the document selection.
+      // Let its local handler run before another panel can take Escape.
+      if (comboString === 'Escape' && target?.closest('.inline-find')) return
+
+      const inlineNavigation =
         currentMode === 'view' &&
-        comboString === getShortcutDefinition('viewer.page.history').keyCombo &&
+        (comboString ===
+          getShortcutDefinition('viewer.page.history').keyCombo ||
+          comboString ===
+            getShortcutDefinition('sidebar.explorer.open').keyCombo ||
+          comboString ===
+            getShortcutDefinition('sidebar.search.open').keyCombo) &&
         !!target?.closest(
           '.inline-document, .page-viewer__subheader[data-inline]',
         )
@@ -60,7 +69,7 @@ export function HotKeyHandler() {
       // formatting shortcuts must never trigger viewer actions such as E.
       if (
         target?.closest('.cm-search, [data-testid="live-selection-tools"]') ||
-        (!switchPage && !inlineHistory && target?.closest('.live-editor'))
+        (!switchPage && !inlineNavigation && target?.closest('.live-editor'))
       ) {
         return
       }
@@ -80,7 +89,7 @@ export function HotKeyHandler() {
         ) {
           if (
             !(
-              (switchPage || inlineHistory) &&
+              (switchPage || inlineNavigation) &&
               activeElement.tagName === 'BUTTON'
             ) &&
             !isHotkeyAllowedOnElement(activeElement, comboString)
