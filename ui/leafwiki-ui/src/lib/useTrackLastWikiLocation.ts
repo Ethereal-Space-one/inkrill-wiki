@@ -22,7 +22,14 @@ export function useTrackLastWikiLocation() {
     setLocation({
       pathname: location.pathname,
       search: location.search,
+      hash: location.hash,
       state: location.state,
     })
-  }, [location.pathname, location.search, location.state, setLocation])
+  }, [
+    location.pathname,
+    location.search,
+    location.hash,
+    location.state,
+    setLocation,
+  ])
 }

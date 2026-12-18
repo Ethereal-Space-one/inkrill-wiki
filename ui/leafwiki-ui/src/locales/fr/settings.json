@@ -2,7 +2,14 @@
   "exit": "Quitter les paramètres",
   "nav": {
     "title": "Paramètres",
-    "account": "Compte"
+    "account": "Compte",
+    "personal": "Personnel",
+    "site": "Administration du site",
+    "denied": "Accès réservé aux administrateurs. Voici vos paramètres personnels.",
+    "disabled": "Cette fonctionnalité est désactivée sur ce site.",
+    "external": "Les comptes sont gérés en externe. Ouvrez Utilisateurs dans les paramètres.",
+    "newTab": "Ouvre un nouvel onglet",
+    "noAuth": "Authentification désactivée. Les visiteurs peuvent modifier les documents. Paramètres de compte et administration indisponibles. La lecture publique seule ne permet que de lire."
   },
   "account": {
     "pageTitle": "Compte",
@@ -17,7 +24,8 @@
       "uploadSuccess": "Photo de profil téléversée",
       "uploadFailed": "Impossible de téléverser la photo de profil",
       "deleteSuccess": "Photo de profil supprimée",
-      "deleteFailed": "Impossible de supprimer la photo de profil"
+      "deleteFailed": "Impossible de supprimer la photo de profil",
+      "removePrompt": "Supprimer la photo et afficher vos initiales ?"
     },
     "passwordSectionTitle": "Mot de passe",
     "passwordSectionDescription": "Modifiez votre mot de passe. Assurez-vous de le retenir !",
@@ -48,6 +56,12 @@
         "h24": "24 heures (14:30)",
         "h12": "12 heures (2:30 PM)"
       }
-    }
+    },
+    "enabled": "Activée",
+    "disabled": "Désactivée",
+    "externalLogin": "La connexion est gérée en externe. Modifiez vos identifiants auprès de ce fournisseur.",
+    "recoveryOnce": "Enregistrez ces codes maintenant. Ils ne seront plus visibles après fermeture.",
+    "recoveryDone": "Codes enregistrés",
+    "copyFailed": "Échec de la copie. Copiez les codes manuellement."
   }
 }

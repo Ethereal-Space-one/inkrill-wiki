@@ -50,6 +50,16 @@ test.describe('Account settings — preferences', () => {
       content: 'hello',
     });
     await viewPage.goto('/auto-save-e2e-page');
+    if (process.env.E2E_INLINE_EDITING === '1' && process.env.E2E_COLLABORATION === '1') {
+      await expect(page.getByTestId('live-save')).toBeVisible();
+      await settingsPage.goto();
+      await settingsPage.toggleAutoSave();
+      await expect(settingsPage.autoSaveCheckbox()).toBeChecked();
+      await viewPage.goto('/auto-save-e2e-page');
+      await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+      await expect(page.getByTestId('live-save')).toBeHidden();
+      return;
+    }
     await viewPage.clickEditPageButton();
 
     await page.getByTestId('toolbar-overflow-button').click();
