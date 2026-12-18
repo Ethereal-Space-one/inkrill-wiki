@@ -88,7 +88,7 @@ The installer downloads and verifies the binary for your architecture. For offli
 
 ### Upgrade
 
-Download a full-site backup from Settings first. Keep the existing data directory, environment configuration, and signing secret.
+When upgrading from v0.3.0 to v0.4.0, live collaboration and inline editing are off by default. Ask everyone to save their changes or keep a separate copy of any drafts. Site backups exclude browser drafts. Download a full-site backup from Settings, then stop the service and copy the entire data directory, including the hidden `.leafwiki` folder. Keep the old binary, configuration and JWT secret.
 
 - **Linux systemd** uses the target release's `update.sh`. Run the command below from that release’s extracted directory. For offline updates, add `--release-dir`. If the updated service fails to start, the script attempts to restore the previous binary.
 - **Manual deployment** users can verify and extract the new package, stop the old process, replace the executable, and start it with the existing configuration and data. Confirm the version with `inkrill --version` or `inkrill.exe --version`.
@@ -140,7 +140,7 @@ Purged items can no longer be restored from Trash. Existing backups remain uncha
 
 ## Try live collaboration
 
-This branch leaves collaboration off by default. For a single instance with local accounts, start with `--enable-collaboration` or set `LEAFWIKI_ENABLE_COLLABORATION=true`. Forward same-origin WebSocket upgrades through the reverse proxy, preserving the host and scheme. Anonymous access, disabled authentication, header-based sign-in and API keys cannot join.
+For a single instance with local accounts, start with `--enable-collaboration` or set `LEAFWIKI_ENABLE_COLLABORATION=true`. Forward same-origin WebSocket upgrades through the reverse proxy, preserving the host and scheme. Anonymous access, disabled authentication, header-based sign-in and API keys cannot join.
 
 Choose **Collaborate** on a regular page to use the separate window. To edit directly in the reading layout, start with both `--enable-collaboration --enable-inline-editing` or set `LEAFWIKI_ENABLE_INLINE_EDITING=true` alongside collaboration. Both flags default to off. Disable just the inline flag and restart to restore the separate window.
 
@@ -170,11 +170,11 @@ Unconfirmed drafts stay in this browser, scoped by site, account, page and site 
 
 Administrators can create, download, or restore a snapshot in **Settings → Full backup**, or upload a backup ZIP. A restore replaces current content, accounts, and site settings with the snapshot and revokes existing browser sessions. Users sign in again with their restored accounts.
 
-New snapshots include revisions, historical attachments and trash. Restore checks the inventory, SHA-256 hashes and revision references before swapping files. Empty directories are restored as empty. Restoring a page revision refreshes the attachment list.
+Format 2 snapshots, introduced in v0.3.0, include revisions, historical attachments and trash. Restore checks the inventory, SHA-256 hashes and revision references before swapping files. Empty directories are restored as empty. Restoring a page revision refreshes the attachment list.
 
-**Before upgrading from v0.2.1 or v0.2.2**, stop the service and copy the entire data directory, including the hidden `.leafwiki` folder. Keep the old binary, configuration and JWT secret. Check page content, revision comparisons, attachments and subsequent saves on an isolated copy. To roll back, first preserve the upgraded data, then start the old binary with the original configuration and the complete pre-upgrade copy. Later edits do not carry over automatically.
+**Rehearse the upgrade and rollback on an isolated copy.** Check sign-in, search, page content, revision comparisons, attachments and trash. Verify that you can save changes after a restore. To roll back, stop the service and set aside the entire upgraded data directory. Start the old binary with the original configuration, JWT secret and complete pre-upgrade copy. Review and migrate later edits separately. The full copy includes session data, so pre-upgrade sessions may work again. Review accounts, roles and sessions before reopening access.
 
-Backup ZIPs from these two versions omit revisions and trash. On a fresh instance, history starts with the restored content. An in-place restore retains existing revisions and trash. If the restored body, metadata or attachments differ from the latest revision, InkRill records a new revision matching the restored page.
+Backup ZIPs from v0.2.1 and v0.2.2 omit revisions and trash. On a fresh instance, history starts with the restored content. An in-place restore retains existing revisions and trash. If the restored body, metadata or attachments differ from the latest revision, InkRill records a new revision matching the restored page.
 
 The server checks that the matching ZIP is a regular file it can open and that its size matches the record. Flagged records neither defer startup backups nor count toward retention and are not auto-deleted. Inspect them on the server. A ZIP without its JSON sidecar cannot be restored by ID. Preserve the original and use the offline command below on a copy in an isolated directory. A size check cannot detect same-length corruption. Test recovery regularly.
 
