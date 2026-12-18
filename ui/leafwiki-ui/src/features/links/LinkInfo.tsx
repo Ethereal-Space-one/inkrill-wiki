@@ -2,10 +2,13 @@ import { useConfigStore } from '@/stores/config'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import i18next from '@/lib/i18n'
 import { useIsReadOnly } from '@/lib/useIsReadOnly'
+import { scrollToPageRange } from '@/lib/scrollToSearchQuery'
+import { normalizeWikiRoutePath } from '@/lib/wikiPath'
 import { Link2Off, Paperclip } from 'lucide-react'
 import { useEffect } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useViewerStore } from '../viewer/viewer'
+import { findReference } from './findReference'
 import { useLinkStatusStore } from './linkStatusStore'
 
 const t = (key: string, opts?: Record<string, unknown>) =>
@@ -13,6 +16,22 @@ const t = (key: string, opts?: Record<string, unknown>) =>
 
 export function BacklinkInfo({ compact = false }: { compact?: boolean } = {}) {
   const pageID = useViewerStore((s) => s.page?.id)
+  const pagePath = useViewerStore((s) => s.page?.path)
+  const { state, hash, search } = useLocation()
+  const sourceID = state?.backlinkSourceId
+  const targetID = state?.backlinkTargetId
+  useEffect(() => {
+    if (
+      !pageID ||
+      pageID !== sourceID ||
+      pagePath === undefined ||
+      typeof targetID !== 'string' ||
+      hash ||
+      search
+    )
+      return
+    return scrollToPageRange((root) => findReference(root, pagePath, targetID))
+  }, [pageID, pagePath, sourceID, targetID, hash, search])
   const version = useViewerStore((s) => (compact ? s.page?.version : undefined))
   const hideLinkMetadataSection = useConfigStore(
     (s) => s.hideLinkMetadataSection,
@@ -29,8 +48,8 @@ export function BacklinkInfo({ compact = false }: { compact?: boolean } = {}) {
   const clear = useLinkStatusStore((s) => s.clear)
 
   useEffect(() => {
-    if (compact) clear()
-  }, [pageID, compact, clear])
+    clear()
+  }, [pageID, clear])
 
   useEffect(() => {
     // Clear link status when there is no page or the link metadata section is hidden,
@@ -56,7 +75,7 @@ export function BacklinkInfo({ compact = false }: { compact?: boolean } = {}) {
   const brokenOutgoings = status?.broken_outgoings ?? []
   const hasIssues =
     !isReadOnly && brokenIncoming.length + brokenOutgoings.length > 0
-  if (compact && !error && !backlinks.length && !hasIssues) return null
+  if (!error && !backlinks.length && !hasIssues) return null
 
   return (
     <div className="backlinks__pane">
@@ -67,36 +86,36 @@ export function BacklinkInfo({ compact = false }: { compact?: boolean } = {}) {
           </p>
         ) : null}
 
-        {(!compact || backlinks.length > 0) && (
+        {backlinks.length > 0 && (
           <div className="backlinks__group">
             <div className="backlinks__group-title">
               {t('backlinks.referencedBy')}{' '}
               <span className="backlinks__badge">{backlinks.length}</span>
             </div>
 
-            {backlinks.length > 0 ? (
-              <ul>
-                {backlinks.map((bl) => (
-                  <li key={bl.from_page_id} className="backlinks__item">
-                    <Link
-                      to={bl.from_path}
-                      state={createNavigationVisitState()}
-                    >
-                      <Paperclip size={16} className="backlinks__icon" />{' '}
-                      {bl.from_title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : loading ? (
-              <p className="backlinks__empty">{t('backlinks.loading')}</p>
-            ) : (
-              <p className="backlinks__empty">{t('backlinks.noReferences')}</p>
-            )}
+            <ul>
+              {backlinks.map((bl) => (
+                <li key={bl.from_page_id} className="backlinks__item">
+                  <Link
+                    to={normalizeWikiRoutePath(bl.from_path)}
+                    state={createNavigationVisitState({
+                      backlinkSourceId: bl.from_page_id,
+                      backlinkTargetId: pageID,
+                    })}
+                  >
+                    <Paperclip size={16} className="backlinks__icon" />{' '}
+                    {bl.from_title}
+                    <span className="text-muted-foreground ml-2 font-mono">
+                      {normalizeWikiRoutePath(bl.from_path)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
-        {!isReadOnly && !error && (!compact || hasIssues) && (
+        {!error && hasIssues && (
           <div className="backlinks__group">
             <div className="backlinks__group-title">
               {t('backlinks.brokenLinks')}{' '}
@@ -105,61 +124,53 @@ export function BacklinkInfo({ compact = false }: { compact?: boolean } = {}) {
               </span>
             </div>
 
-            {loading ? (
-              <p className="backlinks__empty">{t('backlinks.loading')}</p>
-            ) : brokenIncoming.length + brokenOutgoings.length === 0 ? (
-              <p className="backlinks__empty">{t('backlinks.noBrokenLinks')}</p>
-            ) : (
+            {brokenOutgoings.length > 0 && (
               <>
-                {brokenOutgoings.length > 0 && (
-                  <>
-                    <div className="backlinks__subgroup-title">
-                      {t('backlinks.brokenOutgoingsTitle')}
-                    </div>
-                    <ul>
-                      {brokenOutgoings.map((ol) => (
-                        <li
-                          key={ol.to_path}
-                          className="backlinks__item backlinks__item--broken"
-                        >
-                          <span className="backlinks__icon-inline">
-                            <Link2Off size={16} className="backlinks__icon" />
-                          </span>
-                          <span className="ml-1">
-                            {ol.to_page_title ? `${ol.to_page_title} ` : ''}
-                            <span className="text-muted font-mono text-xs">
-                              {ol.to_path}
-                            </span>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
+                <div className="backlinks__subgroup-title">
+                  {t('backlinks.brokenOutgoingsTitle')}
+                </div>
+                <ul>
+                  {brokenOutgoings.map((ol) => (
+                    <li
+                      key={ol.to_path}
+                      className="backlinks__item backlinks__item--broken"
+                    >
+                      <span className="backlinks__icon-inline">
+                        <Link2Off size={16} className="backlinks__icon" />
+                      </span>
+                      <span className="ml-1">
+                        {ol.to_page_title ? `${ol.to_page_title} ` : ''}
+                        <span className="text-muted font-mono text-xs">
+                          {ol.to_path}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
 
-                {brokenIncoming.length > 0 && (
-                  <>
-                    <div className="backlinks__subgroup-title">
-                      {t('backlinks.brokenIncomingTitle')}
-                    </div>
-                    <ul>
-                      {brokenIncoming.map((bl) => (
-                        <li
-                          key={bl.from_page_id}
-                          className="backlinks__item backlinks__item--broken"
-                        >
-                          <Link
-                            to={bl.from_path}
-                            state={createNavigationVisitState()}
-                          >
-                            <Link2Off size={16} className="backlinks__icon" />{' '}
-                            {bl.from_title}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
+            {brokenIncoming.length > 0 && (
+              <>
+                <div className="backlinks__subgroup-title">
+                  {t('backlinks.brokenIncomingTitle')}
+                </div>
+                <ul>
+                  {brokenIncoming.map((bl) => (
+                    <li
+                      key={bl.from_page_id}
+                      className="backlinks__item backlinks__item--broken"
+                    >
+                      <Link
+                        to={normalizeWikiRoutePath(bl.from_path)}
+                        state={createNavigationVisitState()}
+                      >
+                        <Link2Off size={16} className="backlinks__icon" />{' '}
+                        {bl.from_title}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
               </>
             )}
           </div>

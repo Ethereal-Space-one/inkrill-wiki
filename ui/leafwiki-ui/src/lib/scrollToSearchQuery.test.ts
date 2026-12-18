@@ -126,6 +126,124 @@ describe('findSearchQueryRange', () => {
 })
 
 describe('scrollToSearchQuery', () => {
+  it.each(['ready', 'late', 'inline', 'cancelled'])(
+    'checks mounted reading content on the first frame and waits for delayed targets (%s)',
+    (scenario) => {
+      vi.useFakeTimers()
+      try {
+        vi.stubGlobal(
+          'ResizeObserver',
+          class {
+            observe() {}
+            disconnect() {}
+          },
+        )
+        const viewer = document.createElement('div')
+        viewer.className = 'page-viewer'
+        if (scenario === 'inline') viewer.dataset.inline = 'true'
+        const article = content()
+        viewer.append(article)
+        document.getElementById('scroll-container')!.append(viewer)
+        if (scenario === 'late' || scenario === 'cancelled')
+          article.innerHTML = ''
+        const onLocated = vi.fn()
+        const cancel = scrollToSearchQuery('keyword', { onLocated })
+        vi.advanceTimersToNextFrame()
+        if (scenario === 'ready') {
+          expect(onLocated).toHaveBeenCalledWith(true)
+        } else {
+          expect(onLocated).not.toHaveBeenCalled()
+          if (scenario === 'cancelled') cancel()
+          article.innerHTML = CONTENT_HTML
+        }
+        vi.runAllTimers()
+        expect(scrollTo).toHaveBeenCalledTimes(scenario === 'cancelled' ? 0 : 1)
+        expect(onLocated.mock.calls).toEqual(
+          scenario === 'cancelled' ? [] : [[true]],
+        )
+        cancel()
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it('reveals the matched details only and scrolls the table, not the document, horizontally', () => {
+    content().innerHTML =
+      '<details><summary>First</summary><p>Other</p></details>' +
+      '<details><summary>Second</summary><div class="table-wrapper"><table><tbody><tr><td>keyword</td></tr></tbody></table></div></details>'
+    const table = content().querySelector<HTMLElement>('.table-wrapper')!
+    vi.spyOn(table, 'scrollWidth', 'get').mockReturnValue(1000)
+    vi.spyOn(table, 'clientWidth', 'get').mockReturnValue(200)
+    vi.spyOn(table, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(100, 100, 200, 100),
+    )
+    vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(650, 150, 50, 20),
+    )
+    scrollToSearchQuery('keyword', { waitForStableLayout: false })
+    const details = content().querySelectorAll('details')
+    expect(details[0].open).toBe(false)
+    expect(details[1].open).toBe(true)
+    expect(table.scrollLeft).toBe(475)
+    expect(document.documentElement.scrollLeft).toBe(0)
+  })
+
+  it('corrects late media displacement only while the reader has not taken over', () => {
+    vi.useFakeTimers()
+    try {
+      const sc = document.getElementById('scroll-container')!
+      vi.spyOn(sc, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, 800, 600),
+      )
+      const disconnect = vi.fn()
+      let resize!: () => void
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(fn: () => void) {
+            resize = fn
+          }
+          observe() {}
+          disconnect = disconnect
+        },
+      )
+      const cancel = scrollToSearchQuery('keyword')
+      vi.runAllTimers()
+      resize()
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 850, 50, 20),
+      )
+      resize()
+      expect(scrollTo).toHaveBeenCalledTimes(2)
+      sc.dispatchEvent(new Event('wheel'))
+      expect(disconnect).toHaveBeenCalled()
+      resize()
+      expect(scrollTo).toHaveBeenCalledTimes(2)
+      cancel()
+      expect(highlightedTexts()).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not undo a manual scroll while the page is still settling', () => {
+    vi.useFakeTimers()
+    try {
+      const cancel = scrollToSearchQuery('keyword')
+      document
+        .getElementById('scroll-container')!
+        .dispatchEvent(new Event('touchstart'))
+      vi.runAllTimers()
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect(highlightedTexts()).toEqual(['keyword'])
+      cancel()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('highlights and scrolls to the first match without changing the DOM', () => {
     scrollToSearchQuery('Keyword', { waitForStableLayout: false })
 

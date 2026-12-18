@@ -1672,7 +1672,8 @@
 
   /* Backlinks pane extensions */
   .backlinks__group {
-    @apply w-full sm:w-1/2;
+    @apply min-w-0 flex-1;
+    overflow-wrap: anywhere;
   }
 
   .backlinks__group-title {
@@ -1685,10 +1686,6 @@
 
   .backlinks__badge {
     @apply bg-surface-alt border-surface-border text-interface-text rounded border px-2 py-0.5 text-[11px];
-  }
-
-  .backlinks__empty {
-    @apply text-muted text-xs italic;
   }
 
   .backlinks__item--broken a {
