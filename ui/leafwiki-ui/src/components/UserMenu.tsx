@@ -26,7 +26,7 @@ import { useDialogsStore } from '@/stores/dialogs'
 import { useHotKeysStore } from '@/stores/hotkeys'
 import { useSessionStore } from '@/stores/session'
 import { Heart } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
 import { RoleGuard } from './RoleGuard'
 
@@ -40,6 +40,7 @@ const shortcutsDialogHotkeyLabel = getShortcutDisplayLabel(
 
 export default function UserMenu() {
   const { t } = useTranslation('auth')
+  const trigger = useRef<HTMLButtonElement>(null)
   const upstreamProjectUrl = 'https://github.com/perber/leafwiki'
   const user = useSessionStore((s) => s.user)
   const logout = useSessionStore((s) => s.logout)
@@ -115,7 +116,11 @@ export default function UserMenu() {
   return (
     <div className="user-menu">
       <DropdownMenu>
-        <DropdownMenuTrigger className="user-menu__dropdown-trigger">
+        <DropdownMenuTrigger
+          ref={trigger}
+          className="user-menu__dropdown-trigger"
+          aria-label={t('userMenu.account', { name: user?.username })}
+        >
           <Avatar className="user-menu__avatar" data-testid="user-menu-avatar">
             {user && (
               <AvatarImage src={avatarUrl(user.id, avatarVersion)} alt="" />
@@ -125,7 +130,7 @@ export default function UserMenu() {
             </AvatarFallback>
           </Avatar>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="print:hidden">
           <DropdownMenuItem
             className="cursor-pointer"
             onClick={() => navigate('/settings')}
@@ -141,7 +146,19 @@ export default function UserMenu() {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="cursor-pointer"
-              onClick={() => openDialog(DIALOG_SHORTCUTS_HELP)}
+              onSelect={() =>
+                openDialog(DIALOG_SHORTCUTS_HELP, {
+                  onCloseAutoFocus(event: Event) {
+                    if (
+                      !trigger.current ||
+                      useDialogsStore.getState().isAnyDialogOpen()
+                    )
+                      return
+                    event.preventDefault()
+                    trigger.current.focus({ preventScroll: true })
+                  },
+                })
+              }
             >
               {i18next.t('shortcutsHelp.menuItem', { ns: 'viewer' })}
               <DropdownMenuShortcut>

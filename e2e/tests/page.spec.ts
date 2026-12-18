@@ -1198,6 +1198,34 @@ test.describe('Authenticated', () => {
     await tagsView.expectResultNotVisible(`Tags Other ${stamp}`);
   });
 
+  test('permalink rechecks access when opened and does not change permissions', async ({
+    page,
+  }) => {
+    const view = new ViewPage(page);
+    await view.goto(welcomePage.path);
+    await expect(page.getByTestId('toolbar-overflow-button')).toBeVisible();
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'GET' && request.url().includes('public-access')) {
+        writes.push(request.method());
+      }
+    });
+    // Simulate a policy change in another tab without changing the actual site.
+    await page.route('**/api/config', (route) =>
+      route.fulfill({ json: { authDisabled: false, publicAccess: true } }),
+    );
+    await view.clickPermalinkButton();
+    const policy = page.getByTestId('permalink-dialog-access-note');
+    await expect(policy).toContainText('reading without signing in');
+    await expect(page.getByLabel('Permanent link', { exact: true })).toHaveValue(/\/p\//);
+    await page.keyboard.press('Escape');
+    await expect(policy).toBeHidden();
+    await page.route('**/api/config', (route) => route.fulfill({ status: 503 }));
+    await view.clickPermalinkButton();
+    await expect(policy).toContainText('Could not verify site access');
+    expect(writes).toEqual([]);
+  });
+
   test('permalink-dialog-shows-shareable-url-and-resolves-after-move', async ({
     page,
     context,
@@ -3192,6 +3220,8 @@ Paragraph outside the list.
 
     await notfoundPage.expectVisible();
     await notfoundPage.expectCreatePageButtonHidden();
+    await expect(page.getByTestId('save-page-button')).toHaveCount(0);
+    await expect(page.getByTestId('toolbar-overflow-button')).toHaveCount(0);
   });
 
   test('not-found-on-history-page-hides-create-page-cta', async ({ page }) => {
@@ -3215,6 +3245,27 @@ Paragraph outside the list.
 
     await notfoundPage.expectVisible();
     await notfoundPage.expectCreatePageButtonHidden();
+  });
+
+  test('missing permalink never exposes actions for the previous document', async ({ page }) => {
+    await new ViewPage(page).goto(welcomePage.path);
+    await expect(page.getByTestId('toolbar-overflow-button')).toBeVisible();
+    await navigateWithinApp(page, `/p/missing-${Date.now()}`);
+    await expect(page.getByTestId('page404')).toBeVisible();
+    for (const name of ['edit-page-button', 'page-permalink-button', 'toolbar-overflow-button']) {
+      await expect(page.getByTestId(name)).toHaveCount(0);
+    }
+    const userMenu = page.getByRole('button', { name: 'Account menu for ' + user });
+    await userMenu.click();
+    await page.getByRole('menuitem', { name: /Keyboard Shortcuts/ }).click();
+    const help = page.getByTestId('shortcuts-help-dialog');
+    await expect(help).toContainText('Search knowledge base');
+    await expect(help).not.toContainText(/Edit page|Delete page|Page history|Share page/);
+    await page.keyboard.press('Escape');
+    await expect(userMenu).toBeFocused();
+    await page.getByTestId('page404-home').click();
+    await expect(page.getByTestId('page404')).toBeHidden();
+    await expect(page.locator('article')).toBeVisible();
   });
 
   test('not-found-for-reserved-slug-hides-create-page-cta', async ({ page }) => {

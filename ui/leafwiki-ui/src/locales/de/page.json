@@ -78,7 +78,7 @@
     "pathPrefix": "Pfad:"
   },
   "permalinkDialog": {
-    "copyErrorToast": "Permalink konnte nicht kopiert werden",
+    "copyErrorToast": "Kopieren fehlgeschlagen. Bitte den Link auswählen und manuell kopieren.",
     "copiedToast": "Permalink kopiert",
     "title": "Seite teilen",
     "description": "Permanenter Link zu {{title}}",
@@ -86,8 +86,13 @@
     "urlLabel": "Permanenter Link",
     "copyLink": "Link kopieren",
     "openLink": "Link öffnen",
-    "purposeNote": "Dies ist ein permanenter interner Link. Er funktioniert auch nach dem Umbenennen oder Verschieben der Seite weiter und eignet sich daher für Lesezeichen oder Verweise von anderen Seiten.",
-    "accessNote": "Es ist kein öffentlicher Link. Wer ihn erhält, muss sich weiterhin in diesem Wiki anmelden, um ihn zu öffnen – es sei denn, das gesamte Wiki ist auf öffentlichen Zugriff gestellt. InkRill kann keine einzelne Seite öffentlich machen, während der Rest privat bleibt."
+    "purposeNote": "Dieser Link bleibt nach dem Umbenennen oder Verschieben gültig. Das Kopieren ändert keine Zugriffsrechte.",
+    "checkingAccess": "Zugriffsrechte werden geprüft…",
+    "openEditing": "Alle, die diese Website erreichen, können ohne Anmeldung lesen und bearbeiten.",
+    "publicReading": "Diese Website erlaubt das Lesen ohne Anmeldung.",
+    "externalAccess": "Diese Website nutzt einen externen Anmeldedienst. Empfänger benötigen Zugriff über diesen Dienst.",
+    "accessNote": "Empfänger müssen sich auf dieser Website anmelden, um die Seite zu lesen.",
+    "unknownAccess": "Zugriff konnte nicht geprüft werden. Prüfen Sie vor dem Senden des Links, wer die Seite lesen kann."
   },
   "createByPathDialog": {
     "createdToast": "Seite erfolgreich erstellt",

@@ -13,7 +13,7 @@
   "page404": {
     "heading": "Página No Encontrada",
     "body": "La página que buscas no existe.",
-    "createPrompt": "Crea la página haciendo clic en el botón siguiente.",
+    "home": "Volver al inicio",
     "createButton": "Crear página"
   },
   "unsavedChangesDialog": {

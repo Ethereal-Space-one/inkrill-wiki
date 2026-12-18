@@ -6,23 +6,43 @@ import {
 } from '@/lib/shortcuts/shortcutCatalog'
 import { useAppMode } from '@/lib/useAppMode'
 import { DIALOG_SHORTCUTS_HELP } from '@/lib/registries'
+import { useHotKeysStore } from '@/stores/hotkeys'
+import { useShallow } from 'zustand/react/shallow'
 
 const isMacOS =
   typeof navigator !== 'undefined' &&
   /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 
-export function ShortcutsDialog() {
+export function ShortcutsDialog({
+  onCloseAutoFocus,
+}: {
+  onCloseAutoFocus?: (event: Event) => void
+}) {
   const appMode = useAppMode()
-  const shortcuts = getVisibleShortcutsForModes([appMode, 'dialog'])
+  // A reading route can be missing a page, its outline or the history feature.
+  // Only advertise document actions actually registered behind this dialog.
+  const shortcuts = useHotKeysStore(
+    useShallow(({ registeredHotkeys }) =>
+      getVisibleShortcutsForModes([appMode, 'dialog']).filter((shortcut) => {
+        if (!/^(viewer|editor)\./.test(shortcut.id)) return true
+        // Escape can also belong to the dialog itself.
+        return registeredHotkeys[shortcut.keyCombo]
+          ?.filter((entry) => entry.mode.includes(appMode))
+          .at(-1)?.enabled
+      }),
+    ),
+  )
 
   return (
     <BaseDialog
+      onCloseAutoFocus={onCloseAutoFocus}
       dialogType={DIALOG_SHORTCUTS_HELP}
       dialogTitle={i18next.t('shortcutsHelp.title', { ns: 'viewer' })}
       dialogDescription={i18next.t('shortcutsHelp.description', {
         ns: 'viewer',
       })}
       testidPrefix="shortcuts-help-dialog"
+      contentClassName="max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]"
       cancelButton={{
         label: i18next.t('shortcutsHelp.closeButton', { ns: 'viewer' }),
         variant: 'outline',

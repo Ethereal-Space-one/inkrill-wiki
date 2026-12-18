@@ -5,10 +5,11 @@ import { useDesignModeStore } from './designmode'
 import { TooltipWrapper } from '@/components/TooltipWrapper'
 import { useAppMode } from '@/lib/useAppMode'
 import { useIsMobile } from '@/lib/useIsMobile'
+import { useResolvedDesignMode } from '@/useApplyDesignMode'
 
 export default function DesignToggle() {
   const { t } = useTranslation('viewer')
-  const mode = useDesignModeStore((s) => s.mode)
+  const mode = useResolvedDesignMode()
   const setMode = useDesignModeStore((s) => s.setMode)
   const label =
     mode === 'dark'
@@ -25,23 +26,9 @@ export default function DesignToggle() {
         variant="outline"
         size="icon"
         aria-label={label}
-        onClick={() => {
-          const effectiveMode =
-            mode === 'system'
-              ? window.matchMedia &&
-                window.matchMedia('(prefers-color-scheme: dark)').matches
-                ? 'dark'
-                : 'light'
-              : mode
-          setMode(effectiveMode === 'dark' ? 'light' : 'dark')
-        }}
+        onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
       >
-        <Moon
-          className={
-            mode === 'light' || mode === 'system' ? 'visible' : 'hidden'
-          }
-        />
-        <Sun className={mode === 'dark' ? 'visible' : 'hidden'} />
+        {mode === 'dark' ? <Sun aria-hidden /> : <Moon aria-hidden />}
       </Button>
     </TooltipWrapper>
   )

@@ -1,17 +1,55 @@
 import { returnToPermalink } from '@/features/toolbar/returnToPageActions'
 import BaseDialog from '@/components/BaseDialog'
-import { FormInput } from '@/components/FormInput'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { getConfig } from '@/lib/api/config'
 import type { Page } from '@/lib/api/pages'
 import { DIALOG_PAGE_PERMALINK } from '@/lib/registries'
 import { buildPermalinkPath, withBasePath } from '@/lib/routePath'
 import { useCopyFeedback } from '@/lib/useCopyFeedback'
-import { Check, Copy, ExternalLink, Lock } from 'lucide-react'
-import { useMemo } from 'react'
+import { Check, Copy, ExternalLink, Info } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 type PermalinkDialogProps = {
   page: Pick<Page, 'id' | 'slug' | 'title'>
+}
+
+function AccessNote() {
+  const { t } = useTranslation('page')
+  const [message, setMessage] = useState('checkingAccess')
+
+  useEffect(() => {
+    // Another administrator may have changed the site since this tab loaded.
+    // Check the current policy without mutating the site's settings or language.
+    let active = true
+    void getConfig()
+      .then(({ authDisabled, publicAccess, httpRemoteUserEnabled }) => {
+        if (!active) return
+        if (authDisabled) setMessage('openEditing')
+        else if (publicAccess) setMessage('publicReading')
+        else if (httpRemoteUserEnabled) setMessage('externalAccess')
+        else if (publicAccess === false) setMessage('accessNote')
+        else setMessage('unknownAccess')
+      })
+      .catch(() => {
+        if (active) setMessage('unknownAccess')
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  return (
+    <div
+      role="status"
+      className="bg-muted/50 flex items-start gap-2 rounded border p-3 text-sm"
+      data-testid="permalink-dialog-access-note"
+    >
+      <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span>{t(`permalinkDialog.${message}`)}</span>
+    </div>
+  )
 }
 
 export function PermalinkDialog({ page }: PermalinkDialogProps) {
@@ -43,21 +81,27 @@ export function PermalinkDialog({ page }: PermalinkDialogProps) {
       onClose={handleClose}
       onConfirm={async () => false}
       testidPrefix="permalink-dialog"
+      contentClassName="max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]"
       cancelButton={{
         label: t('permalinkDialog.close'),
         variant: 'outline',
       }}
     >
-      <div className="space-y-3">
-        <FormInput
-          label={t('permalinkDialog.urlLabel')}
-          value={permalink}
-          onChange={() => {}}
-          readOnly={true}
-          testid="permalink-dialog-url-input"
-          autoFocus={true}
-        />
-        <div className="flex items-center justify-end gap-2">
+      <div className="min-w-0 space-y-3">
+        <AccessNote />
+        <label className="form-input">
+          <span className="form-input__label">
+            {t('permalinkDialog.urlLabel')}
+          </span>
+          <Input
+            value={permalink}
+            readOnly
+            data-testid="permalink-dialog-url-input"
+            autoFocus
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </label>
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Button
             type="button"
             variant="outline"
@@ -86,13 +130,6 @@ export function PermalinkDialog({ page }: PermalinkDialogProps) {
         >
           {t('permalinkDialog.purposeNote')}
         </p>
-        <div
-          className="flex items-start gap-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-          data-testid="permalink-dialog-access-note"
-        >
-          <Lock className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{t('permalinkDialog.accessNote')}</span>
-        </div>
       </div>
     </BaseDialog>
   )

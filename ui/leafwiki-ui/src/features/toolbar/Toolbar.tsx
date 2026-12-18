@@ -72,13 +72,12 @@ export function Toolbar({ compact = false }: { compact?: boolean }) {
               }
             }}
             align="end"
-            className="page-action-menu max-h-[var(--radix-dropdown-menu-content-available-height)] w-60 max-w-[95vw] overflow-y-auto overscroll-contain"
+            className="page-action-menu max-h-[var(--radix-dropdown-menu-content-available-height)] w-60 max-w-[95vw] overflow-y-auto overscroll-contain print:hidden"
           >
             {overflowButtons.map((button, index) => (
               <Fragment key={button.id}>
                 {index > 0 &&
-                  (button.destructive ||
-                    overflowButtons[index - 1].id === 'live-download') && (
+                  (button.destructive || button.id === 'copy-page') && (
                     <DropdownMenuSeparator />
                   )}
                 <DropdownMenuItem

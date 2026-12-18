@@ -39,7 +39,7 @@ function App() {
   const loadUserSettings = useUserSettingsStore((s) => s.loadUserSettings)
   const clearUserSettings = useUserSettingsStore((s) => s.clearUserSettings)
 
-  useApplyDesignMode()
+  useApplyDesignMode(authDisabled ? null : userId)
   useEffect(() => {
     loadConfig()
   }, [loadConfig])

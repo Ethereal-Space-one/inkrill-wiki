@@ -30,7 +30,10 @@ export function useResolvedDesignMode() {
   return light ? 'light' : 'dark'
 }
 
-export default function useApplyDesignMode() {
+export default function useApplyDesignMode(userId: string | null) {
+  useLayoutEffect(() => {
+    useDesignModeStore.getState().loadMode(userId)
+  }, [userId])
   const mode = useResolvedDesignMode()
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', mode === 'dark')

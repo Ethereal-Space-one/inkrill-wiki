@@ -63,6 +63,22 @@ describe('UserMenu', () => {
     })
   })
 
+  it('labels the account menu and returns focus when dismissed', async () => {
+    const user = userEvent.setup({ delay: null })
+    render(
+      <MemoryRouter>
+        <UserMenu />
+      </MemoryRouter>,
+    )
+    const trigger = screen.getByRole('button', {
+      name: 'Account menu for alice',
+    })
+    await user.click(trigger)
+    expect(screen.getByTestId('user-menu-settings')).toBeVisible()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(trigger).toHaveFocus())
+  })
+
   it('opens the shortcuts dialog from the user menu', async () => {
     const user = userEvent.setup({ delay: null })
 
