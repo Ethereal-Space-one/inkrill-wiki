@@ -195,6 +195,9 @@ export function DeletePageDialog({
       ]}
     >
       <div className="space-y-3">
+        <p className="dialog__path break-all" data-testid="delete-page-path">
+          /{page.path}
+        </p>
         {authDisabled && (
           <p className="text-muted-foreground text-sm">
             {t('deleteDialog.authRequired')}

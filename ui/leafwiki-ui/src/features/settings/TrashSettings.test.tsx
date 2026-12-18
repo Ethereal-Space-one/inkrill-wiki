@@ -114,10 +114,17 @@ describe('Trash settings', () => {
         'docs',
       ])
       await user.selectOptions(parent, 'docs')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getByTestId('trash-restore-destination')).toHaveTextContent(
+        '/doc/roadmap',
+      )
       const slug = screen.getByTestId('trash-restore-slug')
       await user.clear(slug)
       expect(screen.getByTestId('trash-confirm-restore')).toBeDisabled()
       await user.type(slug, 'new')
+      expect(screen.getByTestId('trash-restore-destination')).toHaveTextContent(
+        '/doc/new',
+      )
       await user.click(screen.getByTestId('trash-confirm-restore'))
       expect(request).toHaveBeenLastCalledWith('/api/trash/del1/restore', {
         method: 'POST',
@@ -135,6 +142,9 @@ describe('Trash settings', () => {
     const user = renderTrash()
     await user.click(await screen.findByTestId('trash-restore-del1'))
     await user.selectOptions(screen.getByTestId('trash-restore-parent'), 'root')
+    expect(screen.getByTestId('trash-restore-destination')).toHaveTextContent(
+      '/roadmap',
+    )
     await user.click(screen.getByTestId('trash-confirm-restore'))
     expect(request).toHaveBeenLastCalledWith('/api/trash/del1/restore', {
       method: 'POST',

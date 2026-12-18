@@ -28,7 +28,9 @@
     "moveErrorFallback": "Error al mover {{item}}",
     "title": "Mover {{item}}",
     "description": "Selecciona un nuevo elemento principal para esta {{item}}",
-    "move": "Mover"
+    "move": "Mover",
+    "keepAssets": "Los adjuntos permanecen con sus páginas.",
+    "noRewrite": "Los enlaces a la ruta anterior pueden dejar de funcionar. La actualización automática está desactivada."
   },
   "deleteDialog": {
     "deletedToast": "{{item}} en la papelera",
@@ -61,7 +63,10 @@
     "descending": "Z → A",
     "sortSections": "Agrupar secciones:",
     "sectionsFirst": "Secciones Primero",
-    "sectionsLast": "Secciones al Final"
+    "sectionsLast": "Secciones al Final",
+    "up": "Subir {{title}}",
+    "down": "Bajar {{title}}",
+    "position": "{{title}}, posición {{index}} de {{total}}"
   },
   "copyDialog": {
     "slugNotGenerated": "No se pudo generar el slug. Introdúcelo manualmente.",
@@ -109,7 +114,10 @@
     "titleLabel": "Título",
     "titlePlaceholder": "Título de la página",
     "pathLabel": "Ruta",
-    "pathPlaceholder": "Ruta de la página"
+    "pathPlaceholder": "Ruta de la página",
+    "checking": "Comprobando la ruta…",
+    "invalidPath": "No se puede crear una página en esta ruta.",
+    "retry": "No se pudo comprobar la ruta. Reintentar"
   },
   "select": {
     "topLevel": "Nivel Superior",

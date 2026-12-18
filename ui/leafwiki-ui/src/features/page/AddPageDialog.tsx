@@ -1,3 +1,4 @@
+import { format } from 'date-fns'
 import BaseDialog, { BaseDialogConfirmButton } from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
 import { Button } from '@/components/ui/button'
@@ -49,8 +50,8 @@ export function AddPageDialog({
       : t('common.sectionCapitalized')
 
   const isCreateButtonDisabled =
-    !title ||
-    !slug ||
+    !title.trim() ||
+    !slug.trim() ||
     loading ||
     (!slugTouched && (slugLoading || title !== lastSlugTitle))
 
@@ -79,9 +80,9 @@ export function AddPageDialog({
       nodeKind?: 'page' | 'section',
     ): Promise<boolean> => {
       if (!nodeKind) nodeKind = NODE_KIND_PAGE
-      if (!title) return false
+      if (loading || !title.trim()) return false
 
-      if (!slug) {
+      if (!slug.trim()) {
         toast.error(t('addDialog.slugNotGenerated'))
         return false
       }
@@ -126,6 +127,7 @@ export function AddPageDialog({
       }
     },
     [
+      loading,
       title,
       slug,
       parentId,
@@ -234,9 +236,7 @@ export function AddPageDialog({
             title={i18next.t('addPageDialog.dateTitleTooltip', {
               ns: 'editor',
             })}
-            onClick={() =>
-              handleTitleChange(new Date().toISOString().slice(0, 10))
-            }
+            onClick={() => handleTitleChange(format(new Date(), 'yyyy-MM-dd'))}
           >
             <CalendarDays size={15} />
           </Button>
@@ -254,9 +254,12 @@ export function AddPageDialog({
           allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
         />
       </div>
-      <span className="dialog__path" data-testid="add-page-path-display">
-        {t('addDialog.pathPrefix')} {parentPath !== '' && `${parentPath}/`}
-        {slug && `${slug}`}
+      <span
+        className="dialog__path break-all"
+        data-testid="add-page-path-display"
+      >
+        {t('addDialog.pathPrefix')} /{parentPath && `${parentPath}/`}
+        {slug}
       </span>
     </BaseDialog>
   )

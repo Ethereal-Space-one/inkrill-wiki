@@ -28,7 +28,9 @@
     "moveErrorFallback": "Fehler beim Verschieben von {{item}}",
     "title": "{{item}} verschieben",
     "description": "Wählen Sie einen neuen übergeordneten Bereich für {{item}}",
-    "move": "Verschieben"
+    "move": "Verschieben",
+    "keepAssets": "Anhänge bleiben bei ihren Seiten.",
+    "noRewrite": "Links zum alten Pfad können ungültig werden. Die automatische Aktualisierung ist deaktiviert."
   },
   "deleteDialog": {
     "deletedToast": "{{item}} in den Papierkorb verschoben",
@@ -61,7 +63,10 @@
     "descending": "Z → A",
     "sortSections": "Bereiche gruppieren:",
     "sectionsFirst": "Bereiche zuerst",
-    "sectionsLast": "Bereiche zuletzt"
+    "sectionsLast": "Bereiche zuletzt",
+    "up": "{{title}} nach oben",
+    "down": "{{title}} nach unten",
+    "position": "{{title}}, Position {{index}} von {{total}}"
   },
   "copyDialog": {
     "slugNotGenerated": "Der Slug konnte nicht generiert werden. Bitte geben Sie ihn manuell ein.",
@@ -109,7 +114,10 @@
     "titleLabel": "Titel",
     "titlePlaceholder": "Seitentitel",
     "pathLabel": "Pfad",
-    "pathPlaceholder": "Seitenpfad"
+    "pathPlaceholder": "Seitenpfad",
+    "checking": "Pfad wird geprüft…",
+    "invalidPath": "Unter diesem Pfad kann keine Seite erstellt werden.",
+    "retry": "Pfadprüfung fehlgeschlagen. Erneut versuchen"
   },
   "select": {
     "topLevel": "Oberste Ebene",

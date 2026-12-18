@@ -28,7 +28,9 @@
     "moveErrorFallback": "Erreur lors du déplacement de {{item}}",
     "title": "Déplacer {{item}}",
     "description": "Sélectionnez un nouveau parent pour {{item}}",
-    "move": "Déplacer"
+    "move": "Déplacer",
+    "keepAssets": "Les pièces jointes restent associées aux pages.",
+    "noRewrite": "Les liens vers l’ancien chemin peuvent ne plus fonctionner. La mise à jour automatique est désactivée."
   },
   "deleteDialog": {
     "deletedToast": "{{item}} dans la corbeille",
@@ -61,7 +63,10 @@
     "descending": "Z → A",
     "sortSections": "Grouper les sections :",
     "sectionsFirst": "Sections en premier",
-    "sectionsLast": "Sections en dernier"
+    "sectionsLast": "Sections en dernier",
+    "up": "Monter {{title}}",
+    "down": "Descendre {{title}}",
+    "position": "{{title}}, position {{index}} sur {{total}}"
   },
   "copyDialog": {
     "slugNotGenerated": "Le slug n'a pas pu être généré. Veuillez le saisir manuellement.",
@@ -109,7 +114,10 @@
     "titleLabel": "Titre",
     "titlePlaceholder": "Titre de la page",
     "pathLabel": "Chemin",
-    "pathPlaceholder": "Chemin de la page"
+    "pathPlaceholder": "Chemin de la page",
+    "checking": "Vérification du chemin…",
+    "invalidPath": "Impossible de créer une page à cet emplacement.",
+    "retry": "Échec de la vérification du chemin. Réessayer"
   },
   "select": {
     "topLevel": "Niveau supérieur",

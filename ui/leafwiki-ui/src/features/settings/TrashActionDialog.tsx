@@ -60,6 +60,8 @@ export default function TrashActionDialog({
         : [],
     [byId, restoring],
   )
+  const parent = parentId || item.parentId || 'root'
+  const parentPath = parent === 'root' ? '' : byId[parent]?.path
   const submit = async () => {
     if (busy) return
     setBusy(true)
@@ -101,7 +103,7 @@ export default function TrashActionDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="bg-surface-alt space-y-1 rounded-md p-3 text-sm">
-          <p className="font-mono">/{item.path}</p>
+          <p className="font-mono break-all">/{item.path}</p>
           <p className="text-muted">
             {t('scope', { pages: item.pages, assets: item.assets })}
           </p>
@@ -117,7 +119,10 @@ export default function TrashActionDialog({
               data-testid="trash-restore-parent"
               value={parentId}
               disabled={busy || loadingTree}
-              onChange={(event) => setParentId(event.target.value)}
+              onChange={(event) => {
+                setParentId(event.target.value)
+                setError('')
+              }}
               className="border-input bg-background mb-4 h-9 w-full rounded-md border px-2 text-sm"
             >
               <option value="">{t('original')}</option>
@@ -146,8 +151,24 @@ export default function TrashActionDialog({
               value={slug}
               disabled={busy}
               spellCheck={false}
-              onChange={(event) => setSlug(event.target.value)}
+              onChange={(event) => {
+                setSlug(event.target.value)
+                setError('')
+              }}
             />
+            {!treeError &&
+              !loadingTree &&
+              parentPath !== undefined &&
+              slug.trim() && (
+                <p
+                  className="dialog__path mt-2 break-all"
+                  data-testid="trash-restore-destination"
+                >
+                  {t('refactorDialog.newPath', { ns: 'page' })} /
+                  {parentPath && `${parentPath}/`}
+                  {slug.trim()}
+                </p>
+              )}
           </div>
         )}
         {error && (

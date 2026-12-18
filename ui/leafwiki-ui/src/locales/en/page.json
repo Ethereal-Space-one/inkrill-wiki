@@ -28,7 +28,9 @@
     "moveErrorFallback": "Error moving {{item}}",
     "title": "Move {{item}}",
     "description": "Select a new parent for this {{item}}",
-    "move": "Move"
+    "move": "Move",
+    "keepAssets": "Attachments stay with their pages.",
+    "noRewrite": "Links to the old path may break. Automatic updates are off."
   },
   "deleteDialog": {
     "deletedToast": "{{item}} moved to the trash",
@@ -61,7 +63,10 @@
     "descending": "Z → A",
     "sortSections": "Group sections:",
     "sectionsFirst": "Sections First",
-    "sectionsLast": "Sections Last"
+    "sectionsLast": "Sections Last",
+    "up": "Move {{title}} up",
+    "down": "Move {{title}} down",
+    "position": "{{title}}, position {{index}} of {{total}}"
   },
   "copyDialog": {
     "slugNotGenerated": "Slug could not be generated. Please enter it manually.",
@@ -109,7 +114,10 @@
     "titleLabel": "Title",
     "titlePlaceholder": "Page title",
     "pathLabel": "Path",
-    "pathPlaceholder": "Page path"
+    "pathPlaceholder": "Page path",
+    "checking": "Checking the path…",
+    "invalidPath": "A page cannot be created at this path.",
+    "retry": "Could not check the path. Retry"
   },
   "select": {
     "topLevel": "Top Level",

@@ -44,7 +44,9 @@ export function CopyPageDialog({
       ? t('common.pageCapitalized')
       : t('common.sectionCapitalized')
 
-  const { tree, reloadTree } = useTreeStore()
+  const { tree, reloadTree, byId } = useTreeStore()
+  const target = targetParentID === 'root' ? tree : byId[targetParentID]
+  const conflict = target?.children?.some((child) => child.slug === slug)
 
   const handleTitleChange = (val: string) => {
     setTitle(val)
@@ -68,8 +70,10 @@ export function CopyPageDialog({
   }
 
   const isCopyButtonDisabled =
-    !title ||
-    !slug ||
+    !target ||
+    !!conflict ||
+    !title.trim() ||
+    !slug.trim() ||
     loading ||
     (!slugTouched && (slugLoading || title !== lastSlugTitle))
 
@@ -99,9 +103,9 @@ export function CopyPageDialog({
   }
 
   const handleCopy = async (redirect: boolean): Promise<boolean> => {
-    if (!title) return false
+    if (!target || conflict || loading || !title.trim()) return false
 
-    if (!slug) {
+    if (!slug.trim()) {
       toast.error(t('copyDialog.slugNotGenerated'))
       return false
     }
@@ -205,13 +209,18 @@ export function CopyPageDialog({
         onSlugTouchedChange={setSlugTouched}
         onSlugLoadingChange={setSlugLoading}
         onLastSlugTitleChange={setLastSlugTitle}
-        error={fieldErrors.slug}
+        error={
+          conflict ? t('createByPathDialog.existsAlert') : fieldErrors.slug
+        }
         allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
       />
       <PageSelect pageID={targetParentID} onChange={setTargetParentID} />
-      <span className="dialog__path">
-        {t('copyDialog.pathPrefix')} {parentPath !== '' && `${parentPath}/`}
-        {slug && `${slug}`}
+      <span
+        className="dialog__path break-all"
+        data-testid="copy-page-path-display"
+      >
+        {t('copyDialog.pathPrefix')} /{parentPath && `${parentPath}/`}
+        {slug}
       </span>
     </BaseDialog>
   )
