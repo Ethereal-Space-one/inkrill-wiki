@@ -73,6 +73,16 @@ export default function SnapshotSettings() {
   const [isSelfRestarting, setIsSelfRestarting] = useState(false)
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [isRestoringUpload, setIsRestoringUpload] = useState(false)
+  const pending =
+    isTriggering ||
+    isRestoring ||
+    isRestoringUpload ||
+    !!restoringId ||
+    !!deletingId ||
+    isSelfRestarting
+  const blocked = pending || isRunning || needsIntervention || !!statusError
+  const invalidFile =
+    uploadFile && (!/\.zip$/i.test(uploadFile.name) || !uploadFile.size)
   const uploadInputRef = useRef<HTMLInputElement>(null)
 
   useSetTitle({ title: t('pageTitle') })
@@ -106,7 +116,20 @@ export default function SnapshotSettings() {
     setIsTriggering(true)
     try {
       await triggerNow()
-      toast.success(t('toast.backupTriggered'))
+      // HTTP 202 means accepted. A failed job or interrupted status poll
+      // must never produce a success notice.
+      const result = useSnapshotStore.getState()
+      if (
+        result.statusError ||
+        result.isRunning ||
+        (!result.lastSnapshotAt && !result.lastError)
+      ) {
+        toast.warning(t('unconfirmed'))
+      } else if (result.lastError) {
+        toast.error(result.lastError)
+      } else {
+        toast.success(t('toast.backupTriggered'))
+      }
     } catch {
       toast.error(t('toast.backupTriggerFailed'))
     } finally {
@@ -175,7 +198,7 @@ export default function SnapshotSettings() {
   }
 
   const handleRestoreFromUpload = async () => {
-    if (!uploadFile) return
+    if (!uploadFile || invalidFile || blocked) return
     setIsRestoringUpload(true)
     try {
       await runRestore(() => triggerUpload(uploadFile))
@@ -197,14 +220,23 @@ export default function SnapshotSettings() {
     : '…'
 
   return (
-    <div className="settings">
+    <div className="settings [overflow-wrap:anywhere] [&_button]:h-auto [&_button]:whitespace-normal">
       <h1 className="settings__title">{t('pageTitle')}</h1>
       <p className="settings__section-description">{t('pageDescription')}</p>
       <p className="settings__section-description">{t('restoreImpact')}</p>
 
       {statusError && (
         <div className="settings__section">
-          <p className="text-error text-sm">{statusError}</p>
+          <p role="alert" className="text-error text-sm">
+            {statusError}
+          </p>
+          <Button
+            disabled={pending || isLoading}
+            variant="outline"
+            onClick={() => void loadStatus()}
+          >
+            {t('refreshStatus')}
+          </Button>
         </div>
       )}
 
@@ -238,7 +270,7 @@ export default function SnapshotSettings() {
 
       {isRestoring && (
         <div className="settings__section">
-          <div className="importer__status-banner">
+          <div role="status" className="importer__status-banner">
             <div className="importer__status-header">
               <div>
                 <div className="settings__preview-label">
@@ -272,7 +304,9 @@ export default function SnapshotSettings() {
 
         <div className="settings__preview">
           <span className="settings__preview-label">{t('statusLabel')}</span>
-          {isLoading ? (
+          {statusError ? (
+            <span>—</span>
+          ) : isLoading ? (
             <Loader2 className="text-muted h-4 w-4 animate-spin" />
           ) : enabled ? (
             <span className="settings__pill settings__pill-success text-success font-medium">
@@ -339,7 +373,7 @@ export default function SnapshotSettings() {
           </>
         )}
 
-        {!isLoading && !enabled && (
+        {!isLoading && !statusError && !enabled && (
           <p className="settings__hint">{t('hintDisabled')}</p>
         )}
       </div>
@@ -354,7 +388,10 @@ export default function SnapshotSettings() {
               {t('manualSectionDescription')}
             </p>
             <div className="settings__actions">
-              <Button onClick={handleTrigger} disabled={isTriggering}>
+              <Button
+                onClick={handleTrigger}
+                disabled={blocked || isListLoading}
+              >
                 {isTriggering ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : (
@@ -378,8 +415,11 @@ export default function SnapshotSettings() {
             <Button
               variant="outline"
               size="sm"
-              disabled={isListLoading}
-              onClick={() => void loadList()}
+              disabled={isListLoading || pending}
+              onClick={() => {
+                if (isRunning) void loadStatus()
+                void loadList()
+              }}
             >
               {t('refreshList')}
             </Button>
@@ -436,12 +476,7 @@ export default function SnapshotSettings() {
                           <Button
                             variant="outline"
                             size="sm"
-                            disabled={
-                              isRestoring ||
-                              Boolean(snap.archiveIssue) ||
-                              restoringId === snap.id ||
-                              needsIntervention
-                            }
+                            disabled={blocked || Boolean(snap.archiveIssue)}
                           >
                             {restoringId === snap.id ? (
                               <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
@@ -451,12 +486,27 @@ export default function SnapshotSettings() {
                             {tRestore('restoreButton')}
                           </Button>
                         </AlertDialogTrigger>
-                        <AlertDialogContent>
+                        <AlertDialogContent className="max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]">
                           <AlertDialogHeader>
                             <AlertDialogTitle>
                               {tRestore('restoreConfirmTitle')}
                             </AlertDialogTitle>
                             <AlertDialogDescription>
+                              <span
+                                className="text-interface-text mb-2 block font-medium break-all"
+                                dir="auto"
+                              >
+                                {snap.id}
+                              </span>
+                              <span className="mb-2 block">
+                                {!snap.archiveIssue &&
+                                  [
+                                    formatDateTime(snap.createdAt),
+                                    formatBytes(snap.sizeBytes),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                              </span>
                               {tRestore('restoreConfirmDescription')}
                             </AlertDialogDescription>
                           </AlertDialogHeader>
@@ -478,7 +528,7 @@ export default function SnapshotSettings() {
                             variant="outline"
                             size="sm"
                             disabled={
-                              deletingId === snap.id ||
+                              blocked ||
                               (Boolean(snap.archiveIssue) &&
                                 snap.archiveIssue !== 'missing' &&
                                 snap.archiveIssue !== 'size_mismatch')
@@ -493,12 +543,27 @@ export default function SnapshotSettings() {
                             {t('delete')}
                           </Button>
                         </AlertDialogTrigger>
-                        <AlertDialogContent>
+                        <AlertDialogContent className="max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]">
                           <AlertDialogHeader>
                             <AlertDialogTitle>
                               {t('deleteConfirmTitle')}
                             </AlertDialogTitle>
                             <AlertDialogDescription>
+                              <span
+                                className="text-interface-text mb-2 block font-medium break-all"
+                                dir="auto"
+                              >
+                                {snap.id}
+                              </span>
+                              <span className="mb-2 block">
+                                {!snap.archiveIssue &&
+                                  [
+                                    formatDateTime(snap.createdAt),
+                                    formatBytes(snap.sizeBytes),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                              </span>
                               {t('deleteConfirmDescription')}
                             </AlertDialogDescription>
                           </AlertDialogHeader>
@@ -529,12 +594,15 @@ export default function SnapshotSettings() {
               {tRestore('uploadSectionDescription')}
             </p>
 
-            <div className="settings__preview">
+            <div className="settings__preview flex-wrap" role="status">
               <span className="settings__preview-label">
                 {tRestore('currentFileLabel')}
               </span>
               {uploadFile ? (
-                <span className="settings__preview-filename">
+                <span
+                  className="settings__preview-filename break-all"
+                  dir="auto"
+                >
                   {uploadFile.name}
                 </span>
               ) : (
@@ -544,10 +612,16 @@ export default function SnapshotSettings() {
               )}
             </div>
 
-            <div className="settings__actions">
+            {invalidFile && (
+              <p role="alert" className="text-error mb-3 text-sm">
+                {t('invalidFile')}
+              </p>
+            )}
+            <div className="settings__actions flex-wrap">
               <input
                 type="file"
                 ref={uploadInputRef}
+                disabled={blocked}
                 accept=".zip"
                 className="hidden"
                 onChange={(e) => {
@@ -556,22 +630,29 @@ export default function SnapshotSettings() {
               />
               <Button
                 variant="outline"
+                disabled={blocked}
                 onClick={() => uploadInputRef.current?.click()}
               >
                 <FileUp className="mr-2 h-4 w-4" />
                 {tRestore('uploadSelectButton')}
               </Button>
 
+              {uploadFile && (
+                <Button
+                  variant="ghost"
+                  disabled={blocked}
+                  onClick={() => {
+                    setUploadFile(null)
+                    if (uploadInputRef.current)
+                      uploadInputRef.current.value = ''
+                  }}
+                >
+                  {t('clearFile')}
+                </Button>
+              )}
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button
-                    disabled={
-                      !uploadFile ||
-                      isRestoring ||
-                      isRestoringUpload ||
-                      needsIntervention
-                    }
-                  >
+                  <Button disabled={!uploadFile || !!invalidFile || blocked}>
                     {isRestoringUpload ? (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     ) : (
@@ -580,12 +661,21 @@ export default function SnapshotSettings() {
                     {tRestore('restoreButton')}
                   </Button>
                 </AlertDialogTrigger>
-                <AlertDialogContent>
+                <AlertDialogContent className="max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]">
                   <AlertDialogHeader>
                     <AlertDialogTitle>
                       {tRestore('uploadConfirmTitle')}
                     </AlertDialogTitle>
                     <AlertDialogDescription>
+                      <span
+                        className="text-interface-text mb-2 block font-medium break-all"
+                        dir="auto"
+                      >
+                        {uploadFile?.name}
+                      </span>
+                      <span className="mb-2 block">
+                        {uploadFile && formatBytes(uploadFile.size)}
+                      </span>
                       {tRestore('uploadConfirmDescription')}
                     </AlertDialogDescription>
                   </AlertDialogHeader>

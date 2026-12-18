@@ -109,7 +109,9 @@ export const useBackupStore = create<BackupState>((set, get) => ({
   },
 
   startPolling: () => {
-    set({ isPolling: true, pollingFromAt: get().lastBackupAt })
+    // A retry must observe a fresh status instead of immediately failing
+    // on the previous attempt's error before its first poll.
+    set({ isPolling: true, pollingFromAt: get().lastBackupAt, lastError: '' })
   },
 
   stopPolling: () => {

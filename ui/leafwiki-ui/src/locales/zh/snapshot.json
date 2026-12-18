@@ -51,5 +51,9 @@
     "backupTriggerFailed": "触发备份失败",
     "deleteSuccess": "备份已删除",
     "deleteFailed": "删除备份失败"
-  }
+  },
+  "refreshStatus": "重新查询状态",
+  "invalidFile": "请选择非空的 ZIP 文件。",
+  "clearFile": "清除选择",
+  "unconfirmed": "暂时无法确认备份是否完成，请刷新列表核对。"
 }

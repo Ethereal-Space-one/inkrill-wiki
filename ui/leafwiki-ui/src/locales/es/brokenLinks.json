@@ -2,14 +2,15 @@
   "menuLabel": "Enlaces rotos",
   "pageTitle": "Enlaces rotos",
   "title": "Enlaces rotos",
-  "description": "Encuentra páginas que enlazan con páginas del wiki que no existen.",
+  "description": "Abre la página de origen bajo cada destino ausente para corregir el enlace. Actualizar solo consulta el índice.",
   "heading": "Páginas que faltan",
   "sortLabel": "Ordenado alfabéticamente",
   "linksTo": "enlaza con",
   "loading": "Cargando enlaces rotos…",
   "button": {
     "text": "Actualizar",
-    "refreshing": "Actualizando…"
+    "refreshing": "Actualizando…",
+    "retry": "Reintentar"
   },
   "summaryCard": {
     "broken": "Enlaces rotos",
@@ -22,9 +23,12 @@
   },
   "empty": {
     "title": "No hay enlaces rotos",
-    "description": "Todos los enlaces del wiki apuntan a páginas existentes."
+    "description": "El índice actual no contiene enlaces rotos a páginas."
   },
   "error": {
-    "loadFailed": "No se pudieron cargar los enlaces rotos."
-  }
+    "loadFailed": "No se pudieron cargar los enlaces rotos.",
+    "scanFailed": "El análisis no terminó. Repite el análisis local."
+  },
+  "scanned": "Último análisis correcto en esta vista · {{time}}",
+  "notScanned": "No se ha completado un análisis desde que se abrió esta vista."
 }

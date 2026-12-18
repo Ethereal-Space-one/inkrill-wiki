@@ -51,5 +51,9 @@
     "backupTriggerFailed": "No se pudo iniciar la copia de seguridad",
     "deleteSuccess": "Copia de seguridad eliminada",
     "deleteFailed": "No se pudo eliminar la copia de seguridad"
-  }
+  },
+  "refreshStatus": "Volver a consultar el estado",
+  "invalidFile": "Elige un ZIP que no esté vacío.",
+  "clearFile": "Quitar selección",
+  "unconfirmed": "No se pudo confirmar la copia. Actualiza la lista para comprobarlo."
 }

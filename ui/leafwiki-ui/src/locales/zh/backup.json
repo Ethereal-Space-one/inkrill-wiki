@@ -1,7 +1,7 @@
 {
   "pageTitle": "Git 内容备份",
   "loadStatusErrorFallback": "加载备份状态失败",
-  "pageDescription": "将 Wiki 页面内容备份到 Git 仓库。仅覆盖内容，不包含完整系统恢复。",
+  "pageDescription": "Git 备份页面和附件。如需同时恢复账号、版本历史和站点设置，请使用完整备份。",
   "sectionTitle": "Git 内容备份",
   "sectionDescription": "自动将 Wiki 变更推送到配置的远端 Git 仓库。请在服务器设置中配置目标仓库与凭据。",
   "statusLabel": "状态",
@@ -19,9 +19,9 @@
   "fileConflictTitle": "冲突——文件在两端均被修改",
   "fileConflictDescription": "远端对某些文件的修改与此 Wiki 中的修改冲突，因此备份已暂停。要解决此问题，请在远端撤销对下面列出的每个文件的修改。在此处编辑页面无法解除冲突。下一次计划备份会自动重试。此处不提供强制推送，因为它会丢弃远端的修改。",
   "hintDisabled": "Git 备份未启用。如需启用，请在服务器环境设置中配置远端仓库。",
-  "manualSectionTitle": "手动备份",
-  "manualSectionDescription": "无需等待下次计划同步，立即触发一次全部 Wiki 内容与远端仓库的同步（先拉取后推送）。",
-  "pushNow": "立即同步",
+  "manualSectionTitle": "手动同步",
+  "manualSectionDescription": "同步会先拉取远端变更，再推送本地内容。单独重扫文件只用服务器上的本地文件重建索引。",
+  "pushNow": "拉取并推送",
   "pushing": "同步中…",
   "menuLabel": "Git 内容备份",
   "warningAriaLabel": "备份警告",
@@ -33,7 +33,7 @@
   },
   "config": {
     "sectionTitle": "仓库与计划",
-    "sectionDescription": "配置 Git 远端、凭据和同步间隔。更改立即生效——无需重启。",
+    "sectionDescription": "测试连接不会保存配置。保存后立即开始首次同步，之后按设定间隔运行。",
     "envManagedHint": "Git 备份通过本机环境变量配置。如需修改，请更新服务器配置，无法在此编辑。",
     "credentialsUnencryptedHint": "本机未启用认证，因此没有用于静态加密凭据的密钥。SSH 密钥和密码以明文存于配置文件（仅服务器用户可读）。",
     "loadError": "加载备份配置失败",
@@ -68,12 +68,14 @@
     "testButton": "测试连接",
     "testSuccess": "连接成功——远端可达且凭据被接受。",
     "testFailed": "连接测试失败",
-    "saveButton": "保存",
+    "saveButton": "保存并应用",
     "saveSuccess": "Git 备份配置已保存",
     "saveFailed": "保存备份配置失败",
     "disableButton": "关闭 Git 备份",
     "disableSuccess": "Git 备份已关闭",
-    "disableFailed": "关闭 Git 备份失败"
+    "disableFailed": "关闭 Git 备份失败",
+    "retry": "重新加载配置",
+    "unavailable": "此服务器未提供 Git 配置。"
   },
   "toast": {
     "backupFailed": "备份失败：{{message}}",
@@ -82,5 +84,6 @@
     "backupTriggerFailed": "触发备份失败",
     "forcePushSuccess": "强制推送成功——冲突已解决",
     "forcePushFailed": "强制推送失败"
-  }
+  },
+  "refreshStatus": "刷新状态"
 }

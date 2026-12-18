@@ -51,5 +51,9 @@
     "backupTriggerFailed": "Impossible de déclencher la sauvegarde",
     "deleteSuccess": "Sauvegarde supprimée",
     "deleteFailed": "Impossible de supprimer la sauvegarde"
-  }
+  },
+  "refreshStatus": "Revérifier l’état",
+  "invalidFile": "Choisissez un fichier ZIP non vide.",
+  "clearFile": "Effacer la sélection",
+  "unconfirmed": "Impossible de confirmer la fin de la sauvegarde. Actualisez la liste pour vérifier."
 }

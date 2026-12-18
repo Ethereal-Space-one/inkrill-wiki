@@ -1,10 +1,15 @@
 import { Link2Off, Loader2, RefreshCw, TriangleAlert } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { fetchBrokenLinks, type BrokenLinksResult } from '@/lib/api/links'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
+import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
+import { useSessionStore } from '@/stores/session'
+import { useConfigStore } from '@/stores/config'
+import { useIndexRebuild } from '../tree/useIndexRebuild'
+import { useSetTitle } from '../viewer/setTitle'
 
 type BrokenLinkReference = {
   from_page_id: string
@@ -19,36 +24,64 @@ type BrokenLinkGroup = {
 
 export default function BrokenLinks() {
   const { t } = useTranslation('brokenLinks')
+  useSetTitle({ title: t('pageTitle') })
+  const { formatDateTime } = useDateTimeFormat()
+  const { busy: rebuildingIndex, rebuild } = useIndexRebuild()
+  const [scanning, setScanning] = useState(false)
+  const busy = rebuildingIndex || scanning
+  const isAdmin = useSessionStore((s) => s.user?.role === 'admin')
+  const authDisabled = useConfigStore((s) => s.authDisabled)
   const [data, setData] = useState<BrokenLinksResult | null>(null)
   const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [scanAt, setScanAt] = useState<string | null>(null)
+  const [scanFailed, setScanFailed] = useState(false)
+  const request = useRef<symbol | null>(null)
 
-  const load = useCallback(
-    async (isRefresh = false) => {
-      if (isRefresh) {
-        setRefreshing(true)
-      } else {
-        setLoading(true)
+  // Reading the current link index does not scan files. Only report a time
+  // after an explicit successful scan in this view, never after a GET.
+  const load = useCallback(async () => {
+    const id = Symbol()
+    request.current = id
+    setLoading(true)
+    setFailed(false)
+    setScanFailed(false)
+    try {
+      const result = await fetchBrokenLinks()
+      if (request.current === id) setData(result)
+    } catch {
+      if (request.current === id) {
+        setData(null)
+        setFailed(true)
       }
-
-      setError(null)
-
-      try {
-        setData(await fetchBrokenLinks())
-      } catch (err) {
-        setError(err instanceof Error ? err.message : t('error.loadFailed'))
-      } finally {
-        setLoading(false)
-        setRefreshing(false)
-      }
-    },
-    [t],
-  )
+    } finally {
+      if (request.current === id) setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    load()
+    void load()
+    return () => {
+      request.current = null
+    }
   }, [load])
+
+  const rescan = async () => {
+    const id = request.current
+    setScanning(true)
+    setFailed(false)
+    setScanFailed(false)
+    const completed = await rebuild()
+    if (id !== request.current) return
+    setScanning(false)
+    if (!completed) {
+      setData(null)
+      setScanFailed(true)
+      return
+    }
+    setScanAt(new Date().toISOString())
+    await load()
+  }
 
   const groups = useMemo<BrokenLinkGroup[]>(() => {
     if (!data) return []
@@ -94,78 +127,86 @@ export default function BrokenLinks() {
       <h1 className="settings__title">{t('pageTitle')}</h1>
 
       <div className="w-full">
-        <div className="mb-6 flex items-start justify-between gap-6">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="border-error/20 bg-error/5 text-error grid h-9 w-9 shrink-0 place-items-center rounded-lg border">
-                <Link2Off className="h-4.5 w-4.5" />
-              </div>
-
-              <h2 className="settings__section-title">{t('title')}</h2>
-            </div>
-
-            <p className="settings__section-description">{t('description')}</p>
-          </div>
-
+        <p className="settings__section-description">{t('description')}</p>
+        <div className="mb-3 flex flex-wrap gap-2">
           <Button
-            className="settings__actions mb-4"
-            onClick={() => load(true)}
-            disabled={loading || refreshing}
+            variant="outline"
+            onClick={() => void load()}
+            disabled={loading || busy}
           >
-            <RefreshCw
-              className={`mr-2 h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
-            />
-            {refreshing ? t('button.refreshing') : t('button.text')}
+            <RefreshCw className={loading ? 'animate-spin' : ''} />
+            {loading
+              ? t('button.refreshing')
+              : failed
+                ? t('button.retry')
+                : t('button.text')}
           </Button>
+          {isAdmin && !authDisabled && (
+            <Button
+              className="h-auto whitespace-normal"
+              onClick={() => void rescan()}
+              disabled={loading || busy}
+            >
+              {busy && <Loader2 className="animate-spin" />}
+              {t('toolbar.retryIndex', { ns: 'viewer' })}
+            </Button>
+          )}
         </div>
-
-        {error && (
-          <div className="border-error/20 bg-error/5 text-error mb-6 rounded-lg border px-4 py-3 text-sm">
-            {error}
-          </div>
+        <p role="status" className="settings__hint mb-4">
+          {scanAt
+            ? t('scanned', { time: formatDateTime(scanAt) })
+            : t('notScanned')}
+        </p>
+        {(failed || scanFailed) && (
+          <p
+            role="alert"
+            className="border-error/20 bg-error/5 text-error mb-6 rounded-lg border px-4 py-3 text-sm"
+          >
+            {failed ? t('error.loadFailed') : t('error.scanFailed')}
+          </p>
         )}
 
-        <div className="mb-6 grid gap-3 sm:grid-cols-3">
-          <Stat
-            label={t('summaryCard.broken')}
-            value={brokenLinks}
-            danger
-            loading={loading}
-          />
-
-          <Stat
-            label={t('summaryCard.missing')}
-            value={missingPages}
-            loading={loading}
-          />
-
-          <Stat
-            label={t('summaryCard.affected')}
-            value={affectedPages}
-            loading={loading}
-          />
-        </div>
-
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="settings__section-title text-sm">{t('heading')}</h2>
-
-          <span className="text-muted text-xs">{t('sortLabel')}</span>
-        </div>
-
-        {loading ? (
-          <div className="border-border text-muted flex items-center justify-center rounded-lg border py-16 text-sm">
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+        {loading || busy ? (
+          <div
+            role="status"
+            className="text-muted flex items-center gap-2 text-sm"
+          >
+            <Loader2 className="h-4 w-4 animate-spin" />
             {t('loading')}
           </div>
-        ) : groups.length === 0 ? (
-          <EmptyState />
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            {groups.map((group) => (
-              <BrokenLinkGroupCard key={group.to_path} group={group} />
-            ))}
-          </div>
-        )}
+        ) : data && !scanFailed ? (
+          <>
+            <div className="mb-6 grid gap-3 sm:grid-cols-3">
+              <Stat
+                label={t('summaryCard.broken')}
+                value={brokenLinks}
+                danger={brokenLinks > 0}
+              />
+
+              <Stat label={t('summaryCard.missing')} value={missingPages} />
+
+              <Stat label={t('summaryCard.affected')} value={affectedPages} />
+            </div>
+
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="settings__section-title text-sm">
+                {t('heading')}
+              </h2>
+
+              <span className="text-muted text-xs">{t('sortLabel')}</span>
+            </div>
+
+            {groups.length === 0 ? (
+              <EmptyState />
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {groups.map((group) => (
+                  <BrokenLinkGroupCard key={group.to_path} group={group} />
+                ))}
+              </div>
+            )}
+          </>
+        ) : null}
       </div>
     </div>
   )
@@ -175,28 +216,22 @@ function Stat({
   label,
   value,
   danger = false,
-  loading,
 }: {
   label: string
   value: number
   danger?: boolean
-  loading: boolean
 }) {
   return (
     <div className="border-border bg-background rounded-lg border px-4 py-3.5">
       <div className="text-muted mb-1 text-xs">{label}</div>
 
-      {loading ? (
-        <Loader2 className="text-muted h-5 w-5 animate-spin" />
-      ) : (
-        <div
-          className={`text-2xl font-semibold ${
-            danger ? 'text-error' : 'text-interface-text'
-          }`}
-        >
-          {value}
-        </div>
-      )}
+      <div
+        className={`text-2xl font-semibold ${
+          danger ? 'text-error' : 'text-interface-text'
+        }`}
+      >
+        {value}
+      </div>
     </div>
   )
 }
@@ -213,7 +248,7 @@ function BrokenLinkGroupCard({ group }: { group: BrokenLinkGroup }) {
       <div className="border-border bg-surface flex items-center gap-2.5 border-b px-4 py-3">
         <TriangleAlert className="text-error h-4 w-4 shrink-0" />
 
-        <span className="text-error min-w-0 truncate font-mono text-[13px] font-semibold">
+        <span className="text-error min-w-0 font-mono text-[13px] font-semibold break-all">
           {displayMissingPage(group.to_path)}
         </span>
 
@@ -237,15 +272,15 @@ function BrokenLinkGroupCard({ group }: { group: BrokenLinkGroup }) {
 
             <div className="min-w-0 flex-1">
               <Link
-                to={reference.from_path}
+                to={reference.from_path || '/'}
                 state={createNavigationVisitState()}
-                className="text-primary text-[13px] font-medium hover:underline"
+                className="text-primary text-[13px] font-medium break-all hover:underline"
               >
-                {reference.from_title}
+                {reference.from_title || reference.from_path || '/'}
               </Link>
 
-              <div className="text-muted mt-0.5 text-[11px]">
-                {t('linksTo')} {displayMissingPage(group.to_path)}
+              <div className="text-muted mt-0.5 text-[11px] break-all">
+                {reference.from_path || '/'}
               </div>
             </div>
           </div>

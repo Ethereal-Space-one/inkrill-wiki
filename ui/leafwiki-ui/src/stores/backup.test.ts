@@ -37,3 +37,17 @@ describe('backup store conflictKind', () => {
     expect(useBackupStore.getState().conflictKind).toBe(want)
   })
 })
+
+it('discards the last failed push when a new sync is accepted', () => {
+  useBackupStore.setState({
+    lastError: 'old failure',
+    lastBackupAt: '2026-01-11T00:00:00Z',
+  })
+  useBackupStore.getState().startPolling()
+  expect(useBackupStore.getState()).toMatchObject({
+    isPolling: true,
+    pollingFromAt: '2026-01-11T00:00:00Z',
+    lastError: '',
+  })
+  useBackupStore.setState(useBackupStore.getInitialState(), true)
+})

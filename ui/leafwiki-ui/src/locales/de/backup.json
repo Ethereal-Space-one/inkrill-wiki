@@ -1,7 +1,7 @@
 {
   "pageTitle": "Git-Inhaltssicherung",
   "loadStatusErrorFallback": "Sicherungsstatus konnte nicht geladen werden",
-  "pageDescription": "Sichert den Inhalt der Wiki-Seiten in ein Git-Repository. Dies umfasst nur Inhalte und beinhaltet keine vollständige Systemwiederherstellung.",
+  "pageDescription": "Git sichert Seiten und Anhänge. Für Konten, Versionsverlauf und Einstellungen benötigen Sie eine vollständige Sicherung.",
   "sectionTitle": "Git-Inhaltssicherung",
   "sectionDescription": "Überträgt Wiki-Änderungen automatisch in das konfigurierte Remote-Git-Repository. Konfigurieren Sie Ziel-Repository und Zugangsdaten in Ihren Servereinstellungen.",
   "statusLabel": "Status",
@@ -19,9 +19,9 @@
   "fileConflictTitle": "Konflikt — Datei auf beiden Seiten geändert",
   "fileConflictDescription": "Das Remote-Repository enthält Änderungen an Dateien, die auch in diesem Wiki geändert wurden, daher sind Sicherungen pausiert. Machen Sie zum Auflösen die Änderung an jeder unten aufgeführten Datei im Remote-Repository rückgängig. Die Seite hier anzupassen, löst den Konflikt nicht. Die nächste geplante Sicherung versucht es dann automatisch erneut. „Force Push“ wird hier nicht angeboten, weil es die Änderungen im Remote-Repository verwerfen würde.",
   "hintDisabled": "Die Git-Sicherung ist nicht aktiviert. Konfigurieren Sie zum Aktivieren ein Remote-Repository in Ihren Server-Umgebungseinstellungen.",
-  "manualSectionTitle": "Manuelle Sicherung",
-  "manualSectionDescription": "Löst eine sofortige Synchronisierung (Pull, dann Push) des gesamten aktuellen Wiki-Inhalts mit dem Remote-Repository aus, ohne auf die nächste geplante Synchronisierung zu warten.",
-  "pushNow": "Jetzt synchronisieren",
+  "manualSectionTitle": "Manuelle Synchronisierung",
+  "manualSectionDescription": "Die Synchronisierung ruft zuerst Änderungen ab und überträgt dann Ihre Inhalte. Der lokale Scan erstellt den Index nur aus Dateien dieses Servers neu.",
+  "pushNow": "Abrufen und übertragen",
   "pushing": "Synchronisierung läuft…",
   "menuLabel": "Git-Inhaltssicherung",
   "warningAriaLabel": "Sicherungswarnung",
@@ -33,7 +33,7 @@
   },
   "config": {
     "sectionTitle": "Repository & Zeitplan",
-    "sectionDescription": "Konfigurieren Sie das Git-Remote, die Zugangsdaten und das Synchronisierungsintervall. Änderungen wirken sofort — kein Neustart nötig.",
+    "sectionDescription": "Beim Verbindungstest wird nichts gespeichert. Das Speichern startet die Synchronisierung sofort und danach im gewählten Intervall.",
     "envManagedHint": "Die Git-Sicherung wird auf diesem Server über Umgebungsvariablen konfiguriert. Passen Sie zum Ändern die Server-Konfiguration an; hier ist keine Bearbeitung möglich.",
     "credentialsUnencryptedHint": "Die Authentifizierung ist auf diesem Server deaktiviert, daher gibt es keinen Schlüssel zum Verschlüsseln der Zugangsdaten. SSH-Schlüssel und Passwort werden im Klartext in der Konfigurationsdatei gespeichert (nur für den Server-Benutzer lesbar).",
     "loadError": "Die Sicherungskonfiguration konnte nicht geladen werden",
@@ -68,12 +68,14 @@
     "testButton": "Verbindung testen",
     "testSuccess": "Verbindung erfolgreich — das Remote ist erreichbar und die Zugangsdaten werden akzeptiert.",
     "testFailed": "Verbindungstest fehlgeschlagen",
-    "saveButton": "Speichern",
+    "saveButton": "Speichern und anwenden",
     "saveSuccess": "Git-Sicherungskonfiguration gespeichert",
     "saveFailed": "Die Sicherungskonfiguration konnte nicht gespeichert werden",
     "disableButton": "Git-Sicherung deaktivieren",
     "disableSuccess": "Git-Sicherung deaktiviert",
-    "disableFailed": "Die Git-Sicherung konnte nicht deaktiviert werden"
+    "disableFailed": "Die Git-Sicherung konnte nicht deaktiviert werden",
+    "retry": "Einstellungen erneut laden",
+    "unavailable": "Auf diesem Server ist keine Git-Konfiguration verfügbar."
   },
   "toast": {
     "backupFailed": "Sicherung fehlgeschlagen: {{message}}",
@@ -82,5 +84,6 @@
     "backupTriggerFailed": "Sicherung konnte nicht ausgelöst werden",
     "forcePushSuccess": "Force Push erfolgreich — Konflikt gelöst",
     "forcePushFailed": "Force Push fehlgeschlagen"
-  }
+  },
+  "refreshStatus": "Status aktualisieren"
 }
