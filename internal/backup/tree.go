@@ -784,13 +784,13 @@ func (r *Repository) applyMaterialize(plans []targetPlan) error {
 	for i, p := range plans {
 		for _, livePath := range paths[i].deletes {
 			if err := os.Remove(livePath); err != nil && !os.IsNotExist(err) {
-				return err
+				return fmt.Errorf("%w: %w", ErrPullIncomplete, err)
 			}
 			removeEmptyParents(filepath.Dir(livePath), p.target.liveDir)
 		}
 		for j, w := range p.writes {
 			if err := r.writeLiveBlob(paths[i].writes[j], w.blob); err != nil {
-				return fmt.Errorf("read remote blob for %s: %w", w.rel, err)
+				return fmt.Errorf("%w: write %s: %w", ErrPullIncomplete, w.rel, err)
 			}
 		}
 	}

@@ -6,6 +6,7 @@ import {
 } from '@/lib/api/pages'
 import { confirmPageRefactor } from '@/features/page/pageRefactorDialogState'
 import { useConfigStore } from '@/stores/config'
+import { preparePageVersion } from '../viewer/preparePageVersion'
 import { DropResolution, ROOT_ID } from './treeDndUtils'
 
 export type TreeCrossParentMoveResult =
@@ -22,13 +23,10 @@ export async function performTreeCrossParentMove(
   dragged: { id: string; version: string },
   resolution: DropResolution,
 ): Promise<TreeCrossParentMoveResult> {
+  const version = await preparePageVersion(dragged.id, dragged.version)
+  if (version === undefined) return { status: 'aborted' }
   if (!useConfigStore.getState().enableLinkRefactor) {
-    await movePage(
-      dragged.id,
-      dragged.version,
-      resolution.parentId,
-      resolution.index,
-    )
+    await movePage(dragged.id, version, resolution.parentId, resolution.index)
     return { status: 'moved', preview: null }
   }
 
@@ -47,7 +45,7 @@ export async function performTreeCrossParentMove(
 
   await applyPageRefactor(dragged.id, {
     kind: 'move',
-    version: dragged.version,
+    version,
     parentId,
     position: resolution.index,
     rewriteLinks,

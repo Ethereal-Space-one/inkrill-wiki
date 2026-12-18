@@ -762,6 +762,165 @@
                 }
             }
         },
+        "/pages/{id}/collaboration": {
+            "get": {
+                "description": "Requires local browser login and enabled collaboration. Returns the signed-in user's current permissions.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Read a Markdown collaboration snapshot",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "503": {
+                        "description": "Site restore in progress",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Local browser editors only. The expected user ID guards against account switches. The version binds the site generation and expires across restores. Empty content clears the body.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Save a Markdown collaboration snapshot",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF cookie value",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Versioned page body",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationWrite"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "503": {
+                        "description": "Site restore in progress",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/{id}/collaboration/live": {
+            "get": {
+                "description": "Same-origin WebSocket for authenticated browser sessions. Editors may submit cursor offsets only. Use PUT for writes. Save events include the authenticated username. A site restore closes existing connections with 4401.",
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Subscribe to live page snapshots and presence",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Per-tab UUID",
+                        "name": "clientId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "101": {
+                        "description": "WebSocket upgrade"
+                    },
+                    "503": {
+                        "description": "Site restore in progress",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    }
+                }
+            }
+        },
         "/pages/{id}/delete-preview": {
             "get": {
                 "security": [
@@ -3088,6 +3247,106 @@
                 },
                 "status": {
                     "description": "Status is \"ok\" when every check passes, otherwise \"degraded\".",
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CollaborationFailure": {
+            "type": "object",
+            "required": [
+                "message"
+            ],
+            "properties": {
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CollaborationPage": {
+            "type": "object",
+            "required": [
+                "content",
+                "generation",
+                "id",
+                "pageVersion",
+                "path",
+                "slug",
+                "title",
+                "version"
+            ],
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "generation": {
+                    "description": "Generation scopes drafts to this site's current data. A site restore\ninvalidates it even when the restored file is identical.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "pageVersion": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "revisionFailed": {
+                    "type": "boolean"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CollaborationResponse": {
+            "type": "object",
+            "required": [
+                "canEdit",
+                "page",
+                "userId",
+                "username"
+            ],
+            "properties": {
+                "canEdit": {
+                    "type": "boolean"
+                },
+                "page": {
+                    "$ref": "#/definitions/pages.CollaborationPage"
+                },
+                "userId": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CollaborationWrite": {
+            "type": "object",
+            "required": [
+                "clientId",
+                "content",
+                "userId",
+                "version"
+            ],
+            "properties": {
+                "clientId": {
+                    "type": "string"
+                },
+                "content": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                },
+                "version": {
                     "type": "string"
                 }
             }

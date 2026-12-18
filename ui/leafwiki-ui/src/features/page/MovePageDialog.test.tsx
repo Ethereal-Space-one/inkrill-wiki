@@ -5,13 +5,14 @@ import { useTreeStore } from '@/stores/tree'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PageNode, PageRefactorPreview } from '@/lib/api/pages'
 import {
   applyPageRefactor,
   movePage,
   previewPageRefactor,
 } from '@/lib/api/pages'
+import { useViewerStore } from '../viewer/viewer'
 import { MovePageDialog } from './MovePageDialog'
 import { confirmPageRefactor } from './pageRefactorDialogState'
 import { refreshAfterPageRefactor } from './pageMutationRefresh'
@@ -112,6 +113,34 @@ describe('MovePageDialog', () => {
         root,
       },
     })
+  })
+
+  afterEach(() => useViewerStore.getState().clear())
+
+  it('waits for the active document to be saved before moving it', async () => {
+    useConfigStore.setState({ enableLinkRefactor: false })
+    const save = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockImplementationOnce(async () => {
+        useTreeStore.getState().patchNodeVersion(child.id, 'v2')
+        return true
+      })
+    useViewerStore.setState({ beforePageAction: save })
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter>
+        <MovePageDialog pageId="page-1" />
+      </MemoryRouter>,
+    )
+    await user.click(screen.getByText('Section B'))
+    const confirm = screen.getByTestId('move-page-dialog-button-confirm')
+    await user.click(confirm)
+    expect(save).toHaveBeenCalledWith(child.id)
+    expect(movePage).not.toHaveBeenCalled()
+    expect(confirm).toBeEnabled()
+    await user.click(confirm)
+    expect(movePage).toHaveBeenCalledWith(child.id, 'v2', sectionB.id)
   })
 
   it('allows skipping the link rewrite when confirming a move', async () => {

@@ -2,6 +2,8 @@
   "pageTitle": "Benutzerverwaltung",
   "loading": "Benutzer werden geladen...",
   "loadErrorFallback": "Fehler beim Laden der Benutzer",
+  "listRefreshFailed": "Die Benutzerliste konnte nicht aktualisiert werden. Einige Angaben sind möglicherweise veraltet.",
+  "retryList": "Erneut laden",
   "noUsersFound": "Keine Benutzer gefunden.",
   "columns": {
     "username": "Benutzername",
@@ -72,6 +74,8 @@
     "body": "Der Benutzer <strong>{{username}}</strong> wird dauerhaft aus dem System entfernt."
   },
   "changeOwnPassword": {
+    "signInAgain": "Passwort geändert. Melde dich mit dem neuen Passwort erneut an.",
+    "sessionUnverified": "Passwort geändert. Die Sitzung konnte nicht geprüft werden. Lade die Seite später neu.",
     "title": "Eigenes Passwort ändern",
     "description": "Ändern Sie Ihr Passwort. Merken Sie es sich gut!",
     "cancel": "Abbrechen",

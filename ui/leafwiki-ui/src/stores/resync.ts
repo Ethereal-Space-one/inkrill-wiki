@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import { triggerPull } from '@/lib/api/backup'
+import { mapApiError } from '@/lib/api/errors'
 import {
   getResyncStatus,
   triggerResync,
@@ -19,20 +21,36 @@ export class ResyncFailure extends Error {
   }
 }
 
+export type ScanSource = 'local' | 'git'
+
 interface ResyncState {
   isLoading: boolean
   phase: string | null
-  trigger: () => Promise<void>
+  trigger: (source?: ScanSource) => Promise<void>
 }
 
 export const useResyncStore = create<ResyncState>((set) => ({
   isLoading: false,
   phase: null,
 
-  trigger: async () => {
+  trigger: async (source = 'local') => {
     // Set loading before the POST so the button is disabled immediately,
     // preventing a second concurrent trigger during the network round-trip.
-    set({ isLoading: true, phase: null })
+    set({ isLoading: true, phase: source === 'git' ? 'pull' : null })
+    if (source === 'git') {
+      try {
+        await triggerPull()
+      } catch (err) {
+        set({ isLoading: false, phase: null })
+        throw new Error(
+          mapApiError(
+            err,
+            i18next.t('toolbar.refreshPullFailed', { ns: 'viewer' }),
+          ).message,
+        )
+      }
+      set({ phase: null })
+    }
     try {
       await triggerResync()
     } catch (err) {

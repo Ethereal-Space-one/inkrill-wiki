@@ -1,3 +1,8 @@
+import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
+import { Toolbar } from '@/features/toolbar/Toolbar'
+import { useDocumentFocus } from './useDocumentFocus'
+import { Maximize2, Minimize2, Users } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import Page404 from '@/components/Page404'
 import { formatRelativeTime } from '@/lib/formatDate'
 import {
@@ -56,6 +61,7 @@ import { TocSidePanel } from '../preview/TocSidePanel'
 import { shouldShowToc } from '../preview/tocVisibility'
 import { useHeadingsSection } from '../preview/useHeadingsSection'
 import Breadcrumbs from './Breadcrumbs'
+import { preparePageVersion, refreshPageMetadata } from './preparePageVersion'
 import EmptySectionChildrenList from './EmptySectionChildrenList'
 import { PageMetadata } from './PageMetadata'
 import { useHighlightsSection } from './useHighlightsSection'
@@ -63,8 +69,12 @@ import { useScrollToHeadline } from './useScrollToHeadline'
 import { useScrollToSearchQuery } from './useScrollToSearchQuery'
 import { useSetPageTitle } from './useSetPageTitle'
 import { useToolbarActions } from './useToolbarActions'
-import { useViewerStore } from './viewer'
+import { isPagePathUpdate, useViewerStore } from './viewer'
 
+const InlineDocument = lazy(() => import('../collaboration/InlineDocument'))
+const CollaborationDialog = lazy(
+  () => import('../collaboration/CollaborationDialog'),
+)
 const PageHistoryDrawer = lazy(() => import('../history/PageHistoryDrawer'))
 
 function displayUser(label?: { username: string }) {
@@ -81,16 +91,40 @@ export default function PageViewer() {
   const unregisterHotkey = useHotKeysStore((state) => state.unregisterHotkey)
   const openNode = useTreeStore((state) => state.openNode)
   const setPinnedLocally = useTreeStore((s) => s.setPinnedLocally)
-  const loading = useViewerStore((s) => s.isLoading)
-  const error = useViewerStore((s) => s.error)
-  const notFound = useViewerStore((s) => s.notFound)
-  const page = useViewerStore((s) => s.page)
+  // The URL changes before the load effect runs. Never render the previous
+  // document's editor or actions under the new address, even for one frame.
+  const lookupPath = toWikiLookupPath(pathname)
+  const movedId = location.state?.leafwikiMovedPageId
+  const current = useViewerStore(
+    (s) =>
+      s.lookupPath === lookupPath || isPagePathUpdate(s, lookupPath, movedId),
+  )
+  const loading = useViewerStore((s) => s.isLoading) || !current
+  const error = useViewerStore((s) => (current ? s.error : null))
+  const notFound = useViewerStore((s) => current && s.notFound)
+  const page = useViewerStore((s) => (current ? s.page : null))
   const loadPageData = useViewerStore((s) => s.loadPageData)
   const clearViewer = useViewerStore((s) => s.clear)
   const isPinned = useTreeStore((s) =>
     page ? (s.byId[page.id]?.pinned ?? false) : false,
   )
-  const isLoggedIn = useSessionStore((s) => s.user !== null)
+  const userId = useSessionStore((s) => s.user?.id)
+  const isLoggedIn = !!userId
+  const enableCollaboration = useConfigStore((s) => s.enableCollaboration)
+  const [liveId, setLiveId] = useState<string | null>(null)
+  const canJoin = enableCollaboration && userId && page?.kind === 'page'
+  const enableInlineEditing = useConfigStore((s) => s.enableInlineEditing)
+  const inline = !!(
+    enableCollaboration &&
+    enableInlineEditing &&
+    userId &&
+    page &&
+    page.id !== 'root' &&
+    (page.kind === 'page' || page.kind === 'section') &&
+    !error &&
+    !notFound
+  )
+  const [liveBar, setLiveBar] = useState<HTMLDivElement | null>(null)
   const authDisabled = useConfigStore((s) => s.authDisabled)
   const enableRevision = useConfigStore((s) => s.enableRevision)
   const canOpenHistory = enableRevision && (isLoggedIn || authDisabled)
@@ -101,14 +135,18 @@ export default function PageViewer() {
   const subheaderHistoryRef = useRef<HTMLButtonElement>(null)
   const panelHistoryRef = useRef<HTMLButtonElement>(null)
   const visit = getNavigationVisitKey(location)
+  const { focused, setFocused } = useDocumentFocus(visit, inline)
+  const focusLabel = t(focused ? 'document.exitFocus' : 'document.focus')
   const historyPageId = page?.id
   const historyOpen =
     canOpenHistory &&
     !!historyPageId &&
     visit === historyVisit?.visit &&
     historyPageId === historyVisit.pageId
-  const openHistory = useCallback(() => {
+  const openHistory = useCallback(async () => {
     if (!historyPageId || loading) return
+    const prepare = useViewerStore.getState().beforePageAction
+    if (prepare && !(await prepare(historyPageId))) return
     setHistoryVisit({ visit, pageId: historyPageId })
   }, [historyPageId, loading, visit])
   const closeHistory = useCallback(() => {
@@ -125,50 +163,77 @@ export default function PageViewer() {
   }, [])
   const onHistoryRestore = useCallback(
     (restored: Page) => {
-      if (page && restored.path !== page.path) {
+      if (
+        restored.id === page?.id &&
+        toWikiLookupPath(restored.path) !== lookupPath
+      ) {
         navigate(buildViewUrl(restored.path), {
           replace: true,
           state: createNavigationVisitState(),
         })
       }
     },
-    [navigate, page],
+    [navigate, page?.id, lookupPath],
   )
 
   const actions = {
+    inline,
     pageKind: !loading && !notFound && !error ? page?.kind : undefined,
     printPage: useCallback(() => {
       window.print()
     }, []),
     editPage: useCallback(() => {
+      if (inline) {
+        document
+          .querySelector<HTMLElement>(
+            '.inline-document:not([hidden]) .live-editor[contenteditable=true]',
+          )
+          ?.focus()
+        return
+      }
       clearViewer()
       navigate(`/e/${page?.path || ''}`)
-    }, [page, navigate, clearViewer]),
+    }, [page, navigate, clearViewer, inline]),
     showHistory: useCallback(() => {
+      if (inline) {
+        if (canOpenHistory) void openHistory()
+        return
+      }
       navigate(buildHistoryUrl(page?.path || pathname), {
         state: createNavigationVisitState(),
       })
-    }, [navigate, page, pathname]),
+    }, [navigate, page, pathname, inline, canOpenHistory, openHistory]),
     showPermalink: useCallback(() => {
       if (!page) return
       openDialog(DIALOG_PAGE_PERMALINK, { page })
     }, [page, openDialog]),
     deletePage: useCallback(() => {
       openDialog(DIALOG_DELETE_PAGE_CONFIRMATION, {
+        onCloseAutoFocus: returnToPageActions,
         pageId: page?.id,
         redirectTo: getParentWikiRoutePath(page?.path || '/'),
       })
     }, [page, openDialog]),
     copyPage: useCallback(() => {
       if (!page) return
-      openDialog(DIALOG_COPY_PAGE, { sourcePage: page })
+      openDialog(DIALOG_COPY_PAGE, {
+        sourcePage: page,
+        onCloseAutoFocus: returnToPageActions,
+      })
     }, [page, openDialog]),
     isPinned,
-    onPinToggle: useCallback(() => {
+    onPinToggle: useCallback(async () => {
       if (!page) return
+      const version = await preparePageVersion(page.id, page.version)
+      if (
+        version === undefined ||
+        useViewerStore.getState().page?.id !== page.id
+      )
+        return
       const newPinned = !isPinned
-      pinPage(page.id, page.version, newPinned)
+      pinPage(page.id, version, newPinned)
         .then((updated) => {
+          refreshPageMetadata(page.id)
           setPinnedLocally(page.id, newPinned, updated.version)
           toast.success(
             isPinned ? t('pinned.unpinSuccess') : t('pinned.pinSuccess'),
@@ -179,18 +244,83 @@ export default function PageViewer() {
   }
 
   useScrollRestoration(visit, loading)
-  useScrollToHeadline({ content: page?.content || '', isLoading: loading })
+  // Acknowledgements and presence updates must not restart scroll
+  // restoration while someone is typing later in a long document.
+  const scrollVisit = inline ? page?.id : page?.content
+  useScrollToHeadline({ content: scrollVisit || '', isLoading: loading })
   const searchLocationUnavailable = useScrollToSearchQuery({
-    content: page?.content,
+    content: scrollVisit,
     isLoading: loading,
   })
   useToolbarActions(actions)
   useSetPageTitle({ page, settled: notFound || !!error })
 
   useEffect(() => {
-    const path = toWikiLookupPath(pathname)
-    loadPageData?.(path)
-  }, [pathname, loadPageData])
+    if (isPagePathUpdate(useViewerStore.getState(), lookupPath, movedId)) {
+      useViewerStore.setState({ lookupPath })
+      return
+    }
+    void loadPageData(lookupPath)
+  }, [lookupPath, movedId, loadPageData])
+
+  // The tree carries paths for the entire subtree, including descendants
+  // whose file versions did not change. Ignore unrelated and stale indexes.
+  useEffect(
+    () =>
+      useTreeStore.subscribe((next, previous) => {
+        const active = useViewerStore.getState().page
+        if (!active || active.id === 'root') return
+        const before = previous.byId[active.id]?.path
+        const after = next.byId[active.id]?.path
+        if (
+          !before ||
+          !after ||
+          before === after ||
+          toWikiLookupPath(before) !== toWikiLookupPath(active.path)
+        )
+          return
+        useViewerStore.setState({ page: { ...active, path: after } })
+      }),
+    [],
+  )
+
+  // A rename or move changes the address, not the visit. Keep the editor,
+  // selection, unsaved tools, query and heading in the same history entry.
+  const path = page?.path && toWikiLookupPath(page.path)
+  useEffect(() => {
+    if (
+      !path ||
+      path === lookupPath ||
+      !page?.id ||
+      page.id === 'root' ||
+      loading ||
+      error ||
+      notFound ||
+      useViewerStore.getState().lookupPath !== lookupPath
+    )
+      return
+    navigate(
+      { pathname: '/' + path, search: location.search, hash: location.hash },
+      {
+        replace: true,
+        state: {
+          ...location.state,
+          leafwikiVisitId: visit,
+          leafwikiMovedPageId: page.id,
+        },
+      },
+    )
+  }, [
+    path,
+    page?.id,
+    loading,
+    error,
+    notFound,
+    lookupPath,
+    navigate,
+    location,
+    visit,
+  ])
 
   useEffect(() => {
     if (!page?.id) return
@@ -239,7 +369,8 @@ export default function PageViewer() {
   // Set on the subheader, metadata bar and viewer alike: the first two are
   // portaled/rendered outside .page-viewer and must follow the same width
   // (index.css, [data-content-width]).
-  const contentWidth = useConfigStore((s) => s.pageDisplay.contentWidth)
+  const preferredWidth = useConfigStore((s) => s.pageDisplay.contentWidth)
+  const contentWidth = focused ? 'wide' : preferredWidth
   const showToc = shouldShowToc(tocEntries.length, alwaysShowToc)
   const visibleTocEntries = useMemo(
     () => (showToc ? tocEntries : []),
@@ -266,7 +397,8 @@ export default function PageViewer() {
     [headingsSection, highlightsSection, attachments, openDialog, pageDisplay],
   )
   // Keep history in the subheader when there is no outline to browse.
-  const showRightPane = visiblePanelSections(panelSections).length > 0
+  const hasSections = visiblePanelSections(panelSections).length > 0
+  const showRightPane = !!page && hasSections && !focused
   const historyAction = canOpenHistory && !loading ? openHistory : undefined
 
   const toggleTocCollapsed = useTocPanelStore((state) => state.toggleCollapsed)
@@ -286,12 +418,20 @@ export default function PageViewer() {
 
   const editorName = displayUser(page?.metadata?.lastAuthor)
   const updatedRelative = formatRelativeTime(page?.metadata?.updatedAt)
-  const showUpdated = updatedRelative
+  const updated =
+    updatedRelative &&
+    (editorName
+      ? t('section.updatedByLabel', {
+          editor: editorName,
+          time: updatedRelative,
+        })
+      : t('section.updatedLabel', { time: updatedRelative }))
   const subheaderRoot = useLayoutPortalsStore((state) => state.subheaderRoot)
   const tocPaneRoot = useLayoutPortalsStore((state) => state.tocPaneRoot)
 
+  // Keep the empty bar mounted so its padding transitions with the TOC pane.
   const subheader =
-    page && !error && subheaderRoot
+    (page || loading) && !error && subheaderRoot
       ? createPortal(
           <div
             className={cn(
@@ -301,28 +441,22 @@ export default function PageViewer() {
                   ? 'page-viewer__subheader--toc-reserved-collapsed'
                   : 'page-viewer__subheader--toc-reserved'),
             )}
+            data-inline={inline || undefined}
             data-content-width={contentWidth}
           >
             <div className="page-viewer__subheader-inner">
               <div className="page-viewer__subheader-main">
                 <div className="page-viewer__subheader-copy">
-                  <Breadcrumbs />
-                  {showUpdated && (
+                  {page && <Breadcrumbs compact={inline} updated={updated} />}
+                  {!inline && updated && (
                     <div className="page-viewer__metadata">
                       <span className="page-viewer__metadata-item">
-                        {editorName
-                          ? t('section.updatedByLabel', {
-                              editor: editorName,
-                              time: updatedRelative,
-                            })
-                          : t('section.updatedLabel', {
-                              time: updatedRelative,
-                            })}
+                        {updated}
                       </span>
                     </div>
                   )}
                 </div>
-                {isLoggedIn && (
+                {page && isLoggedIn && (
                   <FavoriteToggleButton
                     pageId={page.id}
                     size={16}
@@ -330,7 +464,24 @@ export default function PageViewer() {
                   />
                 )}
               </div>
-              {(showRightPane || historyAction) && (
+              {inline && (
+                <div ref={setLiveBar} className="inline-bar print:hidden" />
+              )}
+              {canJoin && !inline && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="live-open"
+                  aria-label={t('collaboration.open')}
+                  onClick={() => setLiveId(page.id)}
+                >
+                  <Users aria-hidden />
+                  <span className="hidden sm:inline">
+                    {t('collaboration.open')}
+                  </span>
+                </Button>
+              )}
+              {page && (hasSections || historyAction) && (
                 <div
                   className={cn(
                     'page-viewer__toc-button',
@@ -338,6 +489,7 @@ export default function PageViewer() {
                   )}
                 >
                   <TocDropdownButton
+                    compact={inline}
                     historyTriggerRef={subheaderHistoryRef}
                     sections={panelSections}
                     onOpenHistory={historyAction}
@@ -345,6 +497,26 @@ export default function PageViewer() {
                   />
                 </div>
               )}
+              {inline && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="document-focus"
+                  aria-pressed={focused}
+                  aria-label={focusLabel}
+                  title={focusLabel}
+                  data-testid="document-focus"
+                  onClick={() => setFocused(!focused)}
+                >
+                  {focused ? (
+                    <Minimize2 aria-hidden />
+                  ) : (
+                    <Maximize2 aria-hidden />
+                  )}
+                </Button>
+              )}
+              {focused && <Toolbar compact />}
             </div>
           </div>,
           subheaderRoot,
@@ -368,6 +540,20 @@ export default function PageViewer() {
     <>
       {subheader}
       {tocPane}
+      {canJoin && !inline && userId && !error && liveId === page.id && (
+        <Suspense fallback={null}>
+          <CollaborationDialog
+            key={page.id}
+            id={page.id}
+            title={page.title}
+            userId={userId}
+            onClose={() => {
+              setLiveId(null)
+              void loadPageData({ pageId: page.id })
+            }}
+          />
+        </Suspense>
+      )}
       {page && !error && historyOpen && (
         <Suspense fallback={null}>
           <PageHistoryDrawer
@@ -378,7 +564,7 @@ export default function PageViewer() {
           />
         </Suspense>
       )}
-      {page && !error && (
+      {page && !error && !inline && (
         <div
           className="page-viewer__metadata-bar hidden sm:block print:hidden"
           data-content-width={contentWidth}
@@ -388,7 +574,16 @@ export default function PageViewer() {
           </div>
         </div>
       )}
-      <div className="page-viewer" data-content-width={contentWidth}>
+      <div
+        className="page-viewer"
+        data-inline={inline || undefined}
+        data-content-width={contentWidth}
+      >
+        {loading && !page && (
+          <p role="status" className="text-muted-foreground text-sm">
+            {t('treeActions.loading')}
+          </p>
+        )}
         {page && !error && (
           <div className="page-viewer__body">
             {searchLocationUnavailable && (
@@ -401,10 +596,28 @@ export default function PageViewer() {
               </p>
             )}
             <article className="page-viewer__content">
-              <MarkdownPreview content={page.content} path={page.path} />
-              <EmptySectionChildrenList page={page} />
+              {inline && userId ? (
+                <Suspense
+                  fallback={
+                    <MarkdownPreview content={page.content} path={page.path} />
+                  }
+                >
+                  <InlineDocument
+                    key={JSON.stringify([page.id, userId])}
+                    page={page}
+                    userId={userId}
+                    bar={liveBar}
+                  />
+                </Suspense>
+              ) : (
+                <MarkdownPreview content={page.content} path={page.path} />
+              )}
+              <EmptySectionChildrenList
+                page={page}
+                keepChildren={enableInlineEditing && enableCollaboration}
+              />
             </article>
-            <BacklinkInfo />
+            <BacklinkInfo compact={inline} />
           </div>
         )}
         {renderError()}

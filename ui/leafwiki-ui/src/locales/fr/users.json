@@ -2,6 +2,8 @@
   "pageTitle": "Gestion des utilisateurs",
   "loading": "Chargement des utilisateurs…",
   "loadErrorFallback": "Erreur lors du chargement des utilisateurs",
+  "listRefreshFailed": "La liste des utilisateurs n’a pas pu être actualisée. Certaines informations peuvent être obsolètes.",
+  "retryList": "Réessayer",
   "noUsersFound": "Aucun utilisateur trouvé.",
   "columns": {
     "username": "Nom d'utilisateur",
@@ -72,6 +74,8 @@
     "body": "L'utilisateur <strong>{{username}}</strong> sera définitivement supprimé du système."
   },
   "changeOwnPassword": {
+    "signInAgain": "Mot de passe modifié. Reconnectez-vous avec votre nouveau mot de passe.",
+    "sessionUnverified": "Mot de passe modifié. La session n’a pas pu être vérifiée. Actualisez la page plus tard.",
     "title": "Modifier mon mot de passe",
     "description": "Modifiez votre mot de passe. Assurez-vous de le retenir !",
     "cancel": "Annuler",

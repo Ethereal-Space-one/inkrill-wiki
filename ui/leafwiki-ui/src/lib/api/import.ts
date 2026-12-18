@@ -6,6 +6,10 @@ export type ImportPlan = {
   tree_hash: string
   items: ImportPlanItem[]
   errors: string[]
+  plan_issues?: {
+    source_path: string
+    reason: 'invalid_path' | 'unavailable'
+  }[]
   execution_status: ImportExecutionStatus
   cancel_requested: boolean
   execution_result?: ImportResult
@@ -46,6 +50,18 @@ export type ImportResult = {
   }[]
   tree_hash: string
   tree_hash_before: string
+}
+
+// The executor records a failed write as "skipped" with an error. Keep those
+// rows out of the ordinary skips, including after reloading a saved plan.
+export function getImportOutcome(item: ImportResult['items'][number]) {
+  return item.error || item.action === 'conflicted' ? 'failed' : item.action
+}
+
+// Older plans stored only error strings. They can contain private paths, so
+// use them for the count only, never for display.
+export function countPlanIssues(plan: ImportPlan | null) {
+  return plan?.plan_issues?.length || plan?.errors?.length || 0
 }
 
 export async function createImportPlanFromZip(file: File): Promise<ImportPlan> {

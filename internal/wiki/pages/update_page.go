@@ -60,7 +60,12 @@ func (uc *UpdatePageUseCase) Execute(_ context.Context, in UpdatePageInput) (out
 	return uc.executeLocked(in)
 }
 
-func (uc *UpdatePageUseCase) executeLocked(in UpdatePageInput) (out *UpdatePageOutput, err error) {
+func (uc *UpdatePageUseCase) executeLocked(in UpdatePageInput) (*UpdatePageOutput, error) {
+	return uc.updateLocked(in, nil, nil)
+}
+
+// A non-nil baseline is the exact, already checked page for a body-only save.
+func (uc *UpdatePageUseCase) updateLocked(in UpdatePageInput, before *tree.Page, onRevisionFailure func()) (out *UpdatePageOutput, err error) {
 	started := time.Now()
 	defer func() {
 		uc.metrics.ObservePageSaveWorkflow(string(pagesave.PageOperationUpdate), err, started)
@@ -79,9 +84,14 @@ func (uc *UpdatePageUseCase) executeLocked(in UpdatePageInput) (out *UpdatePageO
 
 	in.Version = sanitizeClientVersion(in.Version)
 
-	before, err := uc.tree.GetPage(in.ID)
-	if err != nil {
-		return nil, err
+	var expectedRaw *string
+	if before != nil {
+		expectedRaw = &before.RawContent
+	} else {
+		before, err = uc.tree.GetPage(in.ID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := checkSlugChange(uc.slug, "slug", before.Parent, before.PageNode, in.Slug); err != nil {
 		return nil, err
@@ -92,6 +102,9 @@ func (uc *UpdatePageUseCase) executeLocked(in UpdatePageInput) (out *UpdatePageO
 	// Snapshot mutable fields before UpdateNode mutates the live tree node.
 	oldTitle := before.Title
 	oldContent := before.Content
+	if before.RawContent != "" {
+		oldContent = markdown.OriginalBody(before.RawContent)
+	}
 	frontmatterSubmitted := in.Tags != nil || in.Properties != nil || len(in.FrontmatterChanges) > 0 || in.PreserveFrontmatter && in.Content != nil
 	if in.Content == nil && (in.Tags != nil || in.Properties != nil) {
 		in.Content = &oldContent
@@ -112,6 +125,7 @@ func (uc *UpdatePageUseCase) executeLocked(in UpdatePageInput) (out *UpdatePageO
 		Slug:                in.Slug,
 		Content:             in.Content,
 		ExpectedVersion:     in.Version,
+		ExpectedRawContent:  expectedRaw,
 		Tags:                in.Tags,
 		Properties:          in.Properties,
 		FrontmatterChanges:  in.FrontmatterChanges,
@@ -125,19 +139,24 @@ func (uc *UpdatePageUseCase) executeLocked(in UpdatePageInput) (out *UpdatePageO
 		return nil, err
 	}
 
-	contentChanged := oldContent != after.Content
+	newContent := after.Content
+	if after.RawContent != "" {
+		newContent = markdown.OriginalBody(after.RawContent)
+	}
+	contentChanged := oldContent != newContent
 	titleChanged := oldTitle != after.Title
 
 	event := pagesave.PageSaveEvent{
-		Operation:            pagesave.PageOperationUpdate,
-		UserID:               in.UserID,
-		After:                after,
-		OldPath:              oldPath,
-		OldTitle:             oldTitle,
-		ContentChanged:       contentChanged,
-		FrontmatterSubmitted: frontmatterSubmitted,
-		SlugChanged:          slugChanged,
-		TitleChanged:         titleChanged,
+		Operation:                pagesave.PageOperationUpdate,
+		UserID:                   in.UserID,
+		After:                    after,
+		OldPath:                  oldPath,
+		OldTitle:                 oldTitle,
+		ContentChanged:           contentChanged,
+		FrontmatterSubmitted:     frontmatterSubmitted,
+		SlugChanged:              slugChanged,
+		TitleChanged:             titleChanged,
+		OnContentRevisionFailure: onRevisionFailure,
 	}
 
 	if slugChanged {

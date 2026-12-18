@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -133,7 +134,20 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 		authmw.InjectPublicEditor(opts.AuthDisabled),
 		authmw.OptionalAuth(r.authService, ctx.AuthCookies),
 	)
-	meGroup.GET("/auth/me", r.handleMe)
+	meGroup.GET("/auth/me", func(c *gin.Context) {
+		// The client can reopen a document without rotating the cookie pair.
+		// Proxy identities and API keys never supply a browser session lifetime.
+		if !opts.AuthDisabled && !opts.HTTPRemoteUser.Enabled && !authmw.IsAPIKeyAuth(c) {
+			access, _ := ctx.AuthCookies.ReadAccess(c)
+			refresh, _ := ctx.AuthCookies.ReadRefresh(c)
+			if user := authmw.TryGetUser(c); user != nil && access != "" && refresh != "" {
+				if expires := r.authService.BrowserSessionExpiry(access, refresh, user.ID); expires > 0 {
+					c.Header("X-Access-Token-Expires-At", strconv.FormatInt(expires, 10))
+				}
+			}
+		}
+		r.handleMe(c)
+	})
 
 	authGroup := ctx.APIAuthGroup(r.authService)
 
@@ -220,6 +234,7 @@ func (r *Routes) handleConfig(ctx httpinternal.RouterContext) gin.HandlerFunc {
 // baseConfig returns the built-in /api/config fields, before the page
 // display settings are merged in.
 func baseConfig(opts httpinternal.RouterOptions) gin.H {
+	collaboration := opts.EnableCollaboration && !opts.AuthDisabled && !opts.HTTPRemoteUser.Enabled
 	return gin.H{
 		"publicAccess":            opts.PublicAccess.Enabled(),
 		"publicAccessEnvManaged":  opts.PublicAccess.EnvManaged(),
@@ -237,6 +252,8 @@ func baseConfig(opts httpinternal.RouterOptions) gin.H {
 		"enableRevision":           opts.EnableRevision,
 		"enableLinkRefactor":       opts.EnableLinkRefactor,
 		"enableVisualEditor":       opts.EnableVisualEditor,
+		"enableCollaboration":      collaboration,
+		"enableInlineEditing":      collaboration && opts.EnableInlineEditing,
 		"enableApiKeyManagement":   opts.EnableAPIKeyManagement,
 		"gitBackupEnabled":         opts.GitBackupEnabled,
 		"gitBackupEnvManaged":      opts.GitBackupEnvManaged,

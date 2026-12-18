@@ -32,6 +32,7 @@ function createFetchMock(
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input.toString()
     const path = Object.keys(routes).find((p) => url.endsWith(p))
+    if (!path && url.endsWith('/api/auth/me')) return Response.json(null)
     if (!path) {
       return new Response(JSON.stringify({ error: 'unmapped_route' }), {
         status: 404,
@@ -227,7 +228,7 @@ describe('fetchWithAuth', () => {
     ).toHaveLength(1)
   })
 
-  it('still forces a logout when a confirmed session token is genuinely expired', async () => {
+  it('clears an expired local session without revoking a replacement cookie', async () => {
     useConfigStore.setState({ configLoadSucceeded: true })
     useSessionStore.setState({
       user: testUser,
@@ -245,7 +246,7 @@ describe('fetchWithAuth', () => {
 
     expect(
       calledPaths(fetchMock).some((p) => p.endsWith('/api/auth/logout')),
-    ).toBe(true)
+    ).toBe(false)
     expect(useSessionStore.getState().user).toBeNull()
   })
 })

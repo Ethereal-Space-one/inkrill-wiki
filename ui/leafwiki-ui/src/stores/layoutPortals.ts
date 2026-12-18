@@ -7,6 +7,7 @@
 import { create } from 'zustand'
 
 type LayoutPortalsStore = {
+  documentFocused: boolean
   subheaderRoot: HTMLElement | null
   tocPaneRoot: HTMLElement | null
   setSubheaderRoot: (element: HTMLElement | null) => void
@@ -14,6 +15,7 @@ type LayoutPortalsStore = {
 }
 
 export const useLayoutPortalsStore = create<LayoutPortalsStore>()((set) => ({
+  documentFocused: false,
   subheaderRoot: null,
   tocPaneRoot: null,
   setSubheaderRoot: (subheaderRoot) => set({ subheaderRoot }),

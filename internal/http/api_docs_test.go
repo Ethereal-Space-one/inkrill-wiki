@@ -893,6 +893,10 @@ var documentedModels = map[string]reflect.Type{
 	"pages.CopyDraftRequest":               reflect.TypeFor[pages.CopyDraftRequest](),
 	"pages.DeletePageResponse":             reflect.TypeFor[pages.DeletePageResponse](),
 	"pages.DeletePreviewResponse":          reflect.TypeFor[pages.DeletePreviewResponse](),
+	"pages.CollaborationFailure":           reflect.TypeFor[pages.CollaborationFailure](),
+	"pages.CollaborationPage":              reflect.TypeFor[pages.CollaborationPage](),
+	"pages.CollaborationResponse":          reflect.TypeFor[pages.CollaborationResponse](),
+	"pages.CollaborationWrite":             reflect.TypeFor[pages.CollaborationWrite](),
 	"pages.PageErrorDetail":                reflect.TypeFor[pages.PageErrorDetail](),
 	"pages.PageErrorResponse":              reflect.TypeFor[pages.PageErrorResponse](),
 	"pages.TrashItem":                      reflect.TypeFor[pages.TrashItem](),
@@ -1258,6 +1262,7 @@ func newAPIDocsRouterWith(t *testing.T, override func(*httpinternal.RouterOption
 		o.PublicAccess = publicAccess
 		o.PageDisplay = pageDisplay
 		o.EnableRevision = true
+		o.EnableCollaboration = true
 		o.EnableLinkRefactor = true
 		o.EnableAPIKeyManagement = true
 		o.APIKeyService = w.APIKeyService()
@@ -1275,6 +1280,9 @@ func TestAPIDocs_RouterFixture_IncludesOptionalOperations(t *testing.T) {
 	actual := actualAPIRoutes(router, "")
 
 	for _, want := range []apiRoute{
+		{"GET", "/api/pages/{id}/collaboration"},
+		{"GET", "/api/pages/{id}/collaboration/live"},
+		{"PUT", "/api/pages/{id}/collaboration"},
 		{"GET", "/api/pages/{id}/revisions"},
 		{"POST", "/api/pages/{id}/refactor/apply"},
 		{"GET", "/api/api-keys"},

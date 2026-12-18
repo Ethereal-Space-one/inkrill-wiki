@@ -2,6 +2,8 @@
   "pageTitle": "User Management",
   "loading": "Loading users...",
   "loadErrorFallback": "Error loading users",
+  "listRefreshFailed": "The user list could not be refreshed. Some details may be out of date.",
+  "retryList": "Retry refresh",
   "noUsersFound": "No users found.",
   "columns": {
     "username": "Username",
@@ -72,6 +74,8 @@
     "body": "The user <strong>{{username}}</strong> will be permanently removed from the system."
   },
   "changeOwnPassword": {
+    "signInAgain": "Password changed. Sign in again with your new password.",
+    "sessionUnverified": "Password changed. We could not verify your session. Refresh the page later.",
     "title": "Change Own Password",
     "description": "Change your password. Make sure to remember it!",
     "cancel": "Cancel",

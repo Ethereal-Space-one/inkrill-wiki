@@ -43,7 +43,7 @@ export default function PageEditor() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const editorRef = useRef<DocumentEditorHandle>(null)
-  const focusOnConnect = useRef(false)
+  const focusOnConnect = useRef<'history' | 'mode' | null>(null)
   const [historyRevision, setHistoryRevision] = useState(0)
   const sourceSelection = useRef<SourceSelection | null>(null)
   const [sourceVisit, setSourceVisit] = useState<EditorVisit | null>(null)
@@ -108,7 +108,7 @@ export default function PageEditor() {
           editorRef.current?.captureHistory?.(),
         )
         if (next === undefined) return false
-        focusOnConnect.current = true
+        focusOnConnect.current = 'history'
         setContent(next)
         setHistoryRevision((revision) => revision + 1)
         return true
@@ -278,7 +278,7 @@ export default function PageEditor() {
         return
       }
       documentHistory.capture(editorRef.current?.captureHistory?.())
-      focusOnConnect.current = true
+      focusOnConnect.current = 'mode'
       const range =
         sourceRange ??
         editorRef.current?.getSourceSelection?.(
@@ -311,8 +311,15 @@ export default function PageEditor() {
         : null
       if (selection) sourceSelection.current = null
       const focus = focusOnConnect.current
-      focusOnConnect.current = false
+      focusOnConnect.current = null
       if (!selection && !focus) return
+      // Undo across modes remounts the editor. Restore focus during the
+      // commit so a following redo keystroke cannot land on the page body.
+      // A source editor may not have created its view until the next frame.
+      if (focus === 'history' && !selection) {
+        if (!editor.isFocused()) editor.focus()
+        if (editor.isFocused()) return
+      }
       requestAnimationFrame(() => {
         if (editorRef.current !== editor) return
         if (selection?.pathname === pathname && selection.userId === userId)

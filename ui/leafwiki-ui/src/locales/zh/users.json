@@ -2,6 +2,8 @@
   "pageTitle": "用户管理",
   "loading": "正在加载用户…",
   "loadErrorFallback": "加载用户出错",
+  "listRefreshFailed": "未能刷新用户列表，显示的信息可能不是最新的。",
+  "retryList": "重试刷新",
   "noUsersFound": "未找到用户。",
   "columns": {
     "username": "用户名",
@@ -72,6 +74,8 @@
     "body": "用户 <strong>{{username}}</strong> 将被永久移除。"
   },
   "changeOwnPassword": {
+    "signInAgain": "密码已修改，请使用新密码重新登录。",
+    "sessionUnverified": "密码已修改，暂时无法确认登录状态。请稍后刷新页面。",
     "title": "修改自身密码",
     "description": "修改你的密码，请务必牢记！",
     "cancel": "取消",

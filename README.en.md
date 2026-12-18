@@ -100,6 +100,8 @@ test -n "$target_version" && sudo bash update.sh --version "$target_version"
 
 ## Search and draft recovery
 
+Choose **Search knowledge base** or press `⌘⌥P` / `Ctrl+Alt+P`. Recent pages and favorites appear before you type. Recent pages stay in the current tab. Titles and paths match immediately, and content search starts at two characters. Use the path to distinguish pages with the same name. Select with the arrow keys, press Enter to open or Esc to return. Choose **All results and filters** to continue in the sidebar.
+
 A two-character search such as `报销` also finds `申请报销流程` in the body. Use **Filters** to restrict results to a section and its descendants. Pages must match the query, all selected tags and each property filter. For example, either Alice or Bob matches the owner of a page with this YAML frontmatter.
 
 ```yaml
@@ -112,7 +114,11 @@ review_date: 2026-12-14
 
 Property values match exactly and are case-sensitive. Previous full-text results remain available during a rebuild and may be out of date. During an initial build or an index upgrade, search can return partial results if some pages cannot be read. Administrators can fix the files and retry. On pages without a visible outline, highlights or attachments, **Version history** appears above the article.
 
+**Refresh list** only reloads the page tree. After editing Markdown files on disk, an administrator can open the page tree menu and select **Rescan files and rebuild index**. With Git backup enabled, **Pull from Git and rebuild index** is a separate action. If the pull fails, the scan stops and an error is shown. Search shows when the last index rebuild finished and how many pages failed, if any.
+
 The browser keeps unsaved edits in local storage by site, account and page. Open the editor again to recover a draft, review it and save manually. If someone else has saved changes, compare the versions and use **Save as copy** to keep their document intact. Local drafts do not sync across devices and are excluded from server backups. Clearing site data removes drafts. On shared devices, save or discard drafts before leaving.
+
+A page copy has its own attachments. Relative and absolute links to the source page’s attachments point to the copies, so they keep working after you move the original to the trash. Code examples and external links stay unchanged.
 
 ## Import and confirmation checks
 
@@ -131,6 +137,34 @@ Only signed-in administrators can manage Trash. If authentication is disabled, d
 By default, items stay in Trash indefinitely. To keep items for 30 days from deletion, set `LEAFWIKI_TRASH_RETENTION_DAYS=30` in the service environment or pass `--trash-retention-days=30` and restart the service. Choose 1 to 36500 days, or `0` to disable automatic purging. When enabled, the service purges expired items at startup and every 24 hours thereafter.
 
 Purged items can no longer be restored from Trash. Existing backups remain unchanged, and history data shared by multiple revisions may remain on disk.
+
+## Try live collaboration
+
+This branch leaves collaboration off by default. For a single instance with local accounts, start with `--enable-collaboration` or set `LEAFWIKI_ENABLE_COLLABORATION=true`. Forward same-origin WebSocket upgrades through the reverse proxy, preserving the host and scheme. Anonymous access, disabled authentication, header-based sign-in and API keys cannot join.
+
+Choose **Collaborate** on a regular page to use the separate window. To edit directly in the reading layout, start with both `--enable-collaboration --enable-inline-editing` or set `LEAFWIKI_ENABLE_INLINE_EDITING=true` alongside collaboration. Both flags default to off. Disable just the inline flag and restart to restore the separate window.
+
+With inline editing enabled, edit the body or section introduction directly on the page. Creating, copying and following an old `/e/` bookmark all open the page itself. Child pages stay visible below a section introduction.
+
+- When a collaborator renames the page or moves a parent section, the address bar and page tree follow the open document. Edits in manual save mode stay local. Use a permalink for long-term sharing.
+- Click the title for the full path, last update, tags and properties. The expand icon widens the document and temporarily hides navigation. Page actions remain under **…**. Press `Esc` to close an open menu or dialog, then again to exit focus view.
+- Select text to format it. Press `Alt+F10` and use the arrow keys to navigate the selection toolbar. Hover to the left of a paragraph or press `Shift+F10` for block actions. Start a paragraph with `##`, `-` or `>` followed by a space for a heading, list or quote. Type `/` to find a command or use **+ Format** for tables, images, attachments and links.
+- Press `⌘F` or `Ctrl+F` in the body to find and replace. Matches stay within a single run of editable text. They skip link destinations, protected blocks and phrases spanning different styles. Undo a batch replacement in one step.
+- The top-right menu offers page properties, preview, Markdown source and a download of the current body. Close the preview to resume typing. You can jump to the source of an equation or Mermaid diagram from its block. Apply source corrections explicitly. If the document changes while the source is open, copy your edits and check them against the new version.
+
+- Use `Cmd+V` or `Ctrl+V` to paste responses from ChatGPT and similar apps. Supported headings, lists, tables and code become editable blocks. Code preserves literal text. Unsupported blocks may appear as code or plain text.
+- Use `Cmd+Shift+V` or `Ctrl+Shift+V` for literal text, or choose **+ Format → Paste as plain text once**. Escape cancels this choice. Click **Undo** in the paste notification or press `Cmd+Z` or `Ctrl+Z` once to undo the entire paste.
+- Choose a writer in the participant list to jump to their active cursor and use the return button to go back. Click link text to reveal its destination. Choose **Preview** to read embeds. Viewers keep the reading layout and receive confirmed updates automatically.
+
+Editors and administrators can write. Viewers can follow live. By default, changes save after about 650 ms of inactivity or every three seconds during continuous typing. The server checks the version and writes Markdown before broadcasting the result. History follows the site settings. The writer sees a warning if recording a revision fails. Edit around protected Markdown blocks without changing their source. To change protected blocks, review and confirm the edits in **Markdown source**. You can compare and download local drafts from the old editor. They never overwrite the shared page automatically.
+
+Turn off auto-save in your account preferences to keep body edits local in both the reading layout and the collaboration window. Click **Save** or press `⌘S` / `Ctrl+S` to share them. Navigating, reconnecting or recovering a draft will leave the edits local. If you turn auto-save back on in another tab, save the existing draft manually once to resume automatic saves.
+
+If you lose edit access, the current page keeps unapplied Markdown and property edits in memory. Copy them before leaving or reloading. Once access returns, you can resume editing and confirm the changes if the account, document and version still match. If the document has changed, copy your input and compare it with the latest version. Draft recovery also rechecks the local record in case another tab has withdrawn or replaced it.
+
+Independent online edits to separate blocks or table cells can merge automatically. Overlapping changes and divergent offline drafts pause saving. Choose which changes to keep and check the preview before confirming. Review again if the server version changes. If the structure is ambiguous, download your draft and reconcile the changes manually.
+
+Unconfirmed drafts stay in this browser, scoped by site, account, page and site restore generation. Reconnecting checks the latest version first. After a site restore, sign in again. Earlier drafts remain separate. Before upgrading an experimental build, restoring a site or disabling collaboration, ask participants to confirm saves or download drafts. Drafts from early builds without a restore generation will no longer appear. To turn collaboration off, remove the flag and restart. Regular editing remains available.
 
 ## Backup and restore
 

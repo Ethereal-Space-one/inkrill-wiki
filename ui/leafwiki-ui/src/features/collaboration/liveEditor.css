@@ -1,0 +1,148 @@
+.live-editor.ProseMirror {
+  max-width: none;
+  min-height: max(18rem, 45vh);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.live-editor > :first-child {
+  margin-top: 0;
+}
+
+.live-editor:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-brand) 48%, transparent);
+  outline-offset: 0.6rem;
+}
+
+.live-editor :is(th, td) {
+  border: 1px solid var(--color-surface-border);
+  padding: 0.35rem 0.6rem;
+}
+
+.inline-document .live-editor .column-resize-handle {
+  background: var(--color-brand);
+}
+
+.inline-document .live-editor table:has(> colgroup > col[style*='width:']) {
+  min-width: 0;
+}
+
+.live-editor [data-visual-link],
+.live-editor [data-inline-link] {
+  color: var(--color-brand);
+  text-decoration: underline;
+}
+
+.live-editor [data-inline-link] {
+  cursor: pointer;
+}
+
+.live-editor img[src] {
+  display: inline-block;
+  margin-block: 0;
+  cursor: zoom-in;
+}
+
+.live-editor .visual-editor__task {
+  position: relative;
+  list-style-type: none;
+}
+
+.live-editor li > div > p {
+  margin: 0;
+}
+
+.live-editor [data-protected-kind] {
+  margin-block: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-surface-border);
+  border-inline-start-width: 3px;
+  border-radius: 0.375rem;
+  background: var(--color-surface-alt);
+  color: var(--color-muted-foreground);
+  font: 0.875rem/1.6 var(--font-mono, monospace);
+  white-space: pre-wrap;
+  cursor: text;
+}
+
+.live-editor li[data-checked] {
+  list-style: none;
+}
+
+.live-editor li[data-checked]::before {
+  position: absolute;
+  inset-inline-start: -1.3em;
+  content: '☐';
+}
+
+.live-editor li[data-checked='true']::before {
+  content: '☑';
+  color: var(--color-brand);
+}
+
+.live-peer-selection {
+  background: color-mix(in srgb, var(--peer-color) 23%, transparent);
+  box-decoration-break: clone;
+}
+
+.live-peer-caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline-start: 2px solid var(--peer-color);
+  pointer-events: none;
+  user-select: none;
+}
+
+.live-peer-caret::before {
+  content: attr(data-username);
+  position: absolute;
+  inset-inline-start: -2px;
+  bottom: 100%;
+  z-index: 1;
+  max-width: 9rem;
+  overflow: hidden;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem 0.25rem 0.25rem 0;
+  background: var(--peer-color);
+  color: white;
+  font:
+    500 0.7rem/1.2 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  animation: live-peer-label 2.8s ease-out forwards;
+}
+
+@keyframes live-peer-label {
+  0%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-peer-caret::before {
+    animation-timing-function: steps(1, end);
+  }
+}
+
+@media (pointer: coarse) {
+  .visual-editor__selection button.live-format-button {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+}
+
+@media print {
+  .live-peer-selection {
+    background: transparent;
+  }
+
+  .live-peer-caret,
+  .visual-editor__selection:not([hidden]) {
+    display: none;
+  }
+}

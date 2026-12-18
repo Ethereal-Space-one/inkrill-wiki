@@ -348,6 +348,32 @@ func splitFrontmatter(md string) (yamlPart string, body string, has bool) {
 	return yamlPart, body, true
 }
 
+// OriginalBody uses the same fence detection as ParseFrontmatter but returns
+// the literal body from disk. Live editors must preserve mixed line endings
+// and source offsets, including those of protected Markdown blocks.
+func OriginalBody(raw string) string {
+	if !strings.Contains(raw, "\r") {
+		_, body, _ := splitFrontmatter(raw)
+		return body
+	}
+	header, _, has := splitFrontmatter(raw)
+	if !has {
+		return raw
+	}
+	body := raw
+	for lines := strings.Count(header, "\n") + 2; lines > 0; lines-- {
+		i := strings.IndexAny(body, "\r\n")
+		if i < 0 {
+			return "" // Closing fence at EOF.
+		}
+		if strings.HasPrefix(body[i:], "\r\n") {
+			i++
+		}
+		body = body[i+1:]
+	}
+	return body
+}
+
 // ParseFrontmatter splits already loaded markdown into frontmatter and body.
 // Use this on raw content that is already in memory when you only need parsing,
 // not path-based title fallback or write-back via MarkdownFile.

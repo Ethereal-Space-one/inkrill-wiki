@@ -138,6 +138,81 @@ func TestDraftCopyAssetDestinations(t *testing.T) {
 	}
 }
 
+func TestCopyPageAssetDestinationsSurviveTrashingSource(t *testing.T) {
+	d, uc, in := draftCopyFixture(t)
+	id := in.SourcePageID
+	original := "/assets/" + id + "/image.png"
+	// Reuse the exact same destination in prose, examples, metadata on a
+	// link, and a remote URL. Only the local destinations should change.
+	examples := "plain " + original + " and `![example](" + original + ")`\n\n" +
+		"```md\n![example](" + original + ")\n" + original + "\n```\n\n" +
+		"    [example](" + original + ")\n\n" +
+		"[external](https://example.org" + original + ") [other](/assets/another/image.png)\n\n" +
+		"<!-- <img src=\"" + original + "\"> -->\n\n"
+	body := func(pageID string) string {
+		base := "assets/" + pageID + "/"
+		return examples +
+			"![relative](" + base + "image.png?size=600#top) ![absolute](/" + base + "image.png)\n\n" +
+			"[" + original + "](/" + base + "image.png#part \"" + original + "\")\n\n" +
+			"![one][ref] [two][ref]\n\n[ref]: <" + base + "image.png?x=2#here>\n\n" +
+			"<img title=\"" + original + "\" src=\"/" + base + "image.png\">"
+	}
+	content := body(id)
+	if err := d.tree.UpdateNode(tree.UpdateNodeInput{
+		ID: id, UserID: "author", Title: "SOP", Slug: "sop", ExpectedVersion: in.Draft.Version, Content: &content,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	in.Draft = nil
+	out, err := uc.Execute(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := d.tree.GetPage(id)
+	if err != nil || source.Content != content {
+		t.Fatalf("source changed during copy: %v", err)
+	}
+	trash := pages.NewDeletePageUseCase(d.tree, d.revision, d.links, d.favorites, d.orchestrator(), slog.Default(), nil)
+	if err := trash.Execute(t.Context(), pages.DeletePageInput{ID: id, UserID: "author", Version: source.Version()}); err != nil {
+		t.Fatal(err)
+	}
+	copied, err := d.tree.GetPage(out.Page.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := body(copied.ID); copied.Content != want {
+		t.Fatalf("unexpected copy after trashing source:\n%s\nwant:\n%s", copied.Content, want)
+	}
+	data, err := os.ReadFile(filepath.Join(d.assets.GetAssetsDir(), copied.ID, "image.png"))
+	if err != nil || string(data) != "original image" {
+		t.Fatalf("copied attachment after trashing source: %q, %v", data, err)
+	}
+}
+
+func TestCopyPageKeepsWorkingWithBrokenReferences(t *testing.T) {
+	d, uc, in := draftCopyFixture(t)
+	id := in.SourcePageID
+	invalid := "[invalid](/assets/" + id + "/bad%2Fpath)\n\n"
+	body := func(pageID string) string {
+		base := "assets/" + pageID + "/"
+		return invalid + "[missing](/" + base + "missing.pdf) ![valid](" + base + "image.png)"
+	}
+	content := body(id)
+	if err := d.tree.UpdateNode(tree.UpdateNodeInput{
+		ID: id, UserID: "author", Title: "SOP", Slug: "sop", ExpectedVersion: in.Draft.Version, Content: &content,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	in.Draft = nil
+	out, err := uc.Execute(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := body(out.Page.ID); out.Page.Content != want {
+		t.Fatalf("unexpected copy:\n%s\nwant:\n%s", out.Page.Content, want)
+	}
+}
+
 func TestDraftCopyRejectsMissingOrMovedAssets(t *testing.T) {
 	d, uc, in := draftCopyFixture(t)
 	page, err := d.tree.GetPage(in.SourcePageID)

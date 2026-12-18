@@ -1,0 +1,664 @@
+import { baseKeymap, toggleMark } from 'prosemirror-commands'
+import { closeHistory, history, redo, undo } from 'prosemirror-history'
+import { keymap } from 'prosemirror-keymap'
+import { DOMParser, type Node, type ParseOptions } from 'prosemirror-model'
+import { EditorState, TextSelection, type Transaction } from 'prosemirror-state'
+import { columnResizingPluginKey, tableEditing } from 'prosemirror-tables'
+import { ReplaceStep } from 'prosemirror-transform'
+import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
+import type { ReactNode } from 'react'
+import 'prosemirror-view/style/prosemirror.css'
+import 'prosemirror-tables/style/tables.css'
+import {
+  createVisualDraftWriter,
+  visualSchema,
+  type VisualDraft,
+} from '../editor/visual/model'
+import { retainEditedListOrigin } from '../editor/visual/visualCommands'
+import { visualOrderedListNumbers } from '../editor/visual/visualOrderedListNumbers'
+import { createVisualTableResizing } from '../editor/visual/visualTableResize'
+import {
+  finishInlineInput,
+  preserveInlineInput,
+} from '../editor/visual/visualInlineInput'
+import {
+  clipboardSerializer,
+  copySelection,
+} from '../editor/visual/visualInput'
+import { createHeadlineIdAllocator } from '../preview/rehypeLineNumber'
+import { inlineTaskItem } from './inlineCommandActions'
+import { inlineBlockViews, type RegisterInlineBlock } from './InlineBlocksViews'
+import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
+import { livePaste } from './livePaste'
+import { editedTable } from './liveTable'
+import { typingKeys, typedBlock } from './liveTyping'
+import { createSelectionTools } from './selectionTools'
+import {
+  readLiveDraft,
+  retainedProtected,
+  touchesProtected,
+} from './protectedMarkdown'
+import './liveEditor.css'
+
+type LiveOptions = {
+  editable: boolean
+  inline?: boolean
+  onBlock?: RegisterInlineBlock
+  offerPasteUndo?: (action: () => void) => () => void
+  onSelectionTools?: (tools: ReactNode) => void
+  label: string
+  onChange: (markdown: string) => void
+  onSelection: (anchor: number, head: number) => void
+  onComposition?: (active: boolean) => void
+  onInvalid: () => void
+}
+
+type Peer = {
+  clientId: string
+  username: string
+  anchor: number
+  head: number
+  color: string
+}
+
+const { marks } = visualSchema
+
+// Preserve soft line breaks when the browser reparses an edited text block.
+class LiveDOMParser extends DOMParser {
+  override parse(dom: globalThis.Node, options: ParseOptions = {}) {
+    return super.parse(
+      dom,
+      options.topNode?.isTextblock
+        ? { ...options, preserveWhitespace: 'full' }
+        : options,
+    )
+  }
+}
+
+const domParser = new LiveDOMParser(
+  visualSchema,
+  DOMParser.fromSchema(visualSchema).rules,
+)
+
+function patchContent(
+  tr: Transaction,
+  before: Node,
+  after: Node,
+  offset: number,
+) {
+  const start = before.content.findDiffStart(after.content)
+  if (start === null) return
+  const end = before.content.findDiffEnd(after.content)!
+  // A repeated substring can be both the common prefix and common suffix.
+  const overlap = Math.max(0, start - Math.min(end.a, end.b))
+  // The slice already fits this exact document. Clipboard-style fitting
+  // can split a table when the same update also adds another block.
+  tr.step(
+    new ReplaceStep(
+      offset + start,
+      offset + end.a + overlap,
+      after.slice(start, end.b + overlap),
+    ),
+  )
+}
+
+// A slice spanning two table cells crosses isolating boundaries. Apply the
+// changes inside each cell instead, keeping selections in untouched cells.
+function patchBlock(tr: Transaction, before: Node, after: Node, pos: number) {
+  if (before.eq(after)) return
+  const tableNode = before.type.spec.tableRole
+  if (
+    !before.sameMarkup(after) ||
+    (tableNode && before.childCount !== after.childCount)
+  ) {
+    tr.replaceWith(pos, pos + before.nodeSize, after)
+    return
+  }
+  if (!tableNode) {
+    patchContent(tr, before, after, pos + 1)
+    return
+  }
+  let end = pos + 1 + before.content.size
+  for (let i = before.childCount - 1; i >= 0; i--) {
+    const child = before.child(i)
+    end -= child.nodeSize
+    patchBlock(tr, child, after.child(i), end)
+  }
+}
+
+function patchDocument(state: EditorState, doc: Node) {
+  const tr = state.tr
+  // Keep a local edit between two incoming edits in the undo history.
+  // Work backwards so every offset still points at the original block.
+  if (state.doc.childCount === doc.childCount) {
+    let pos = state.doc.content.size
+    for (let i = doc.childCount - 1; i >= 0; i--) {
+      const before = state.doc.child(i)
+      const after = doc.child(i)
+      pos -= before.nodeSize
+      patchBlock(tr, before, after, pos)
+    }
+  } else patchContent(tr, state.doc, doc, 0)
+  if (!tr.docChanged) return state
+  return state.apply(closeHistory(tr).setMeta('addToHistory', false))
+}
+
+// Match the reader's heading anchors, counting all heading levels.
+// Decorations are display-only and never become Markdown or undo steps.
+function headingAnchors(doc: Node) {
+  const allocateId = createHeadlineIdAllocator()
+  const items = inlineLinks(doc)
+  doc.descendants((node, pos) => {
+    if (node.type !== visualSchema.nodes.heading) return !node.isTextblock
+    const id = allocateId(node.textContent)
+    if (!id) return false
+    items.push(
+      Decoration.node(pos, pos + node.nodeSize, {
+        id,
+        'data-leafwiki-generated-id': 'true',
+      }),
+    )
+    return false
+  })
+  return DecorationSet.create(doc, items)
+}
+
+function cursors(doc: Node, peers: Peer[], headings: DecorationSet) {
+  const items: Decoration[] = []
+  const valid = (pos: number) =>
+    Number.isInteger(pos) && pos >= 0 && pos <= doc.content.size
+  for (const { clientId, username, anchor, head, color } of peers) {
+    if (
+      !valid(anchor) ||
+      !valid(head) ||
+      !doc.resolve(head).parent.inlineContent
+    )
+      continue
+    const tint = /^#[a-f\d]{6}$/i.test(color) ? color : '#2563eb'
+    if (anchor !== head) {
+      items.push(
+        Decoration.inline(Math.min(anchor, head), Math.max(anchor, head), {
+          class: 'live-peer-selection',
+          style: '--peer-color:' + tint,
+        }),
+      )
+    }
+    items.push(
+      Decoration.widget(
+        head,
+        () => {
+          const caret = document.createElement('span')
+          caret.className = 'live-peer-caret'
+          caret.dataset.peerHead = String(head)
+          // The name is presentation only. Text nodes would become part
+          // of the paragraph when selected, copied or read by the browser.
+          caret.dataset.username = username
+          caret.style.setProperty('--peer-color', tint)
+          caret.setAttribute('aria-hidden', 'true')
+          return caret
+        },
+        {
+          key: JSON.stringify([clientId, username, tint, head, anchor]),
+          side: -1,
+          ignoreSelection: true,
+        },
+      ),
+    )
+  }
+  return headings.add(doc, items)
+}
+
+// The writer relies on object identity to preserve unchanged bytes. Rebind
+// reparsed source spans to the actual nodes retained by the editor.
+function writerFor(draft: VisualDraft, doc: Node) {
+  // Empty editing rows after a table have no matching source span.
+  if (draft.blocks.length !== doc.childCount)
+    return createVisualDraftWriter(draft)
+  return createVisualDraftWriter({
+    ...draft,
+    doc,
+    blocks: draft.blocks.map((block, i) => ({ ...block, node: doc.child(i) })),
+  })
+}
+
+export function openLiveEditor(
+  host: HTMLElement,
+  initial: string,
+  options: LiveOptions,
+) {
+  const draft = readLiveDraft(initial)
+  const resizing = options.inline ? createVisualTableResizing() : null
+  let write = createVisualDraftWriter(draft)
+  let markdown = initial
+  let editable = options.editable
+  let dismissPaste: (() => void) | undefined
+  function clearPaste() {
+    dismissPaste?.()
+    dismissPaste = undefined
+  }
+  let plainOnce = false
+  let plainShortcut = false
+  const anchors = (doc: Node) =>
+    options.inline ? headingAnchors(doc) : DecorationSet.empty
+  let headings = anchors(draft.doc)
+  let decorations = headings
+  let composing: EditorState | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const localBlocks = new Set<number>()
+  let localStructureChanged = false
+
+  function trackLocalHistory(before: Node, after: Node) {
+    if (before.childCount !== after.childCount) localStructureChanged = true
+    if (localStructureChanged) return
+    for (let i = 0; i < before.childCount; i++) {
+      if (before.child(i) !== after.child(i)) localBlocks.add(i)
+    }
+  }
+
+  function guardHistory(state: EditorState) {
+    // addToHistory:false still maps older inverses over remote replacements.
+    // Undoing 48 → 12 after a peer changed 12 → 24 could restore 48 over 24.
+    // Only keep history when the edited blocks are demonstrably disjoint.
+    const before = view.state.doc
+    if (
+      !localStructureChanged &&
+      before.childCount === state.doc.childCount &&
+      !Array.from(localBlocks).some(
+        (i) => !before.child(i).eq(state.doc.child(i)),
+      )
+    )
+      return state
+    localBlocks.clear()
+    localStructureChanged = false
+    return EditorState.create({
+      doc: state.doc,
+      selection: state.selection,
+      plugins: state.plugins,
+    })
+  }
+
+  function reject(previous: EditorState) {
+    view.updateState(previous)
+    options.onInvalid()
+  }
+
+  function commit(previous: EditorState, next: EditorState) {
+    let content = markdown
+    if (previous.doc !== next.doc) {
+      if (!retainedProtected(previous.doc, next.doc)) return reject(previous)
+      try {
+        const table = editedTable(markdown, previous.doc, next.doc, write)
+        if (table) {
+          content = table.markdown
+          write = writerFor(table, next.doc)
+        } else content = write(next.doc)
+      } catch {
+        return reject(previous)
+      }
+      clearPaste()
+      trackLocalHistory(previous.doc, next.doc)
+      decorations = headings = anchors(next.doc)
+    }
+    view.updateState(next)
+    tools?.update()
+    if (content !== markdown) {
+      markdown = content
+      options.onChange(content)
+    }
+    if (editable && !previous.selection.eq(next.selection))
+      options.onSelection(next.selection.anchor, next.selection.head)
+  }
+
+  // A pointer drag holds a preview of the old table. Clear both the DOM
+  // preview and the library's pending mouseup before rebasing the document.
+  function cancelResize() {
+    if (!resizing || view.isDestroyed) return
+    const resize = columnResizingPluginKey.getState(view.state)
+    if (!resize || (!resize.dragging && resize.activeHandle < 0)) return
+    const reset = view.state.tr.setMeta(columnResizingPluginKey, {
+      setHandle: -1,
+    })
+    resizing.prepare(view, reset)
+    view.updateState(view.state.apply(reset))
+  }
+
+  function dispatch(transaction: Transaction) {
+    if (!editable && transaction.docChanged) return
+    const { tr, resized } = resizing?.prepare(view, transaction) ?? {
+      tr: transaction,
+      resized: false,
+    }
+    if (tr.docChanged && !resized) cancelResize()
+    const previous = view.state
+    if (tr.docChanged && touchesProtected(tr)) return reject(previous)
+    let next: EditorState
+    try {
+      if (!composing && !resized) {
+        preserveInlineInput(previous, tr)
+        if (tr.docChanged) retainEditedListOrigin(tr)
+      }
+      const separate = resized || tr.getMeta('liveBlockEdit')
+      next = previous.apply(separate ? closeHistory(tr) : tr)
+      if (separate) next = next.apply(closeHistory(next.tr))
+    } catch {
+      return reject(previous)
+    }
+    if (!composing) return commit(previous, next)
+    if (previous.doc === composing.doc) composing = previous
+    view.updateState(next)
+  }
+
+  function finishComposition(cancelled: boolean) {
+    if (!composing || view.isDestroyed || view.composing) return
+    const previous = composing
+    composing = null
+    if (
+      cancelled &&
+      previous.selection instanceof TextSelection &&
+      !previous.selection.empty &&
+      previous.tr.deleteSelection().doc.eq(view.state.doc)
+    )
+      view.updateState(previous)
+    else commit(previous, finishInlineInput(previous, view.state))
+    if (cancelled) tools?.update()
+    options.onComposition?.(false)
+  }
+
+  const attributes = () => ({
+    class: 'live-editor prose dark:prose-invert',
+    role: 'textbox',
+    'aria-multiline': 'true',
+    'aria-label': options.label,
+    'aria-readonly': String(!editable),
+  })
+
+  const view: EditorView = new EditorView(host, {
+    state: EditorState.create({
+      doc: draft.doc,
+      plugins: [
+        history(),
+        keymap({
+          'Mod-z': undo,
+          'Shift-Mod-z': redo,
+          'Mod-y': redo,
+          'Mod-b': toggleMark(marks.strong),
+          'Mod-i': toggleMark(marks.em),
+          Escape: () => tools?.escape() ?? false,
+          ...typingKeys(!!options.inline),
+        }),
+        keymap(baseKeymap),
+        ...(resizing ? [resizing.plugin] : []),
+        tableEditing(),
+        visualOrderedListNumbers,
+      ],
+    }),
+    domParser,
+    clipboardSerializer,
+    nodeViews: options.inline
+      ? {
+          ...inlineBlockViews(options.onBlock),
+          list_item: inlineTaskItem(() => !!commandView()),
+          image: inlineImage,
+        }
+      : undefined,
+    editable: () => editable,
+    attributes,
+    decorations: () =>
+      options.inline && host.hidden ? DecorationSet.empty : decorations,
+    dispatchTransaction: dispatch,
+    handleTextInput(view, from, to, text, deflt) {
+      if (!options.inline || !commandView()) return false
+      const current = view.state
+      const next = typedBlock(current, from, to, text, deflt)
+      if (!next) return false
+      commit(current, next)
+      return view.state === next
+    },
+    handleDOMEvents: {
+      click(view, event) {
+        if (!options.inline || !commandView()) return false
+        return clickInlineMedia(event, (href, anchor) => {
+          if (!view.hasFocus()) view.focus()
+          tools?.showLink(href, anchor)
+        })
+      },
+      focus(view) {
+        if (options.inline && editable && !host.hidden && !composing) {
+          const { anchor, head } = view.state.selection
+          options.onSelection(anchor, head)
+        }
+        return false
+      },
+      beforeinput(_view, event) {
+        const command =
+          event.inputType === 'historyUndo'
+            ? undo
+            : event.inputType === 'historyRedo'
+              ? redo
+              : null
+        if (!command) return false
+        event.preventDefault()
+        if (editable && !composing) command(view.state, dispatch)
+        return true
+      },
+      compositionstart() {
+        if (!editable) return false
+        cancelResize()
+        clearTimeout(timer)
+        composing ??= view.state
+        tools?.hide()
+        options.onComposition?.(true)
+        return false
+      },
+      compositionend(_view, event) {
+        // Wait for the last native mutation before publishing a single edit.
+        timer = setTimeout(finishComposition, 0, event.data === '')
+        return false
+      },
+      keydown(_view, event) {
+        // Let the IME accept or cancel its own candidate without also
+        // splitting a paragraph or taking a history step.
+        if (event.isComposing || event.keyCode === 229) return true
+        if (event.key === 'Escape') plainOnce = false
+        plainShortcut =
+          (event.metaKey || event.ctrlKey) &&
+          event.shiftKey &&
+          (event.code === 'KeyV' || event.key?.toLowerCase() === 'v')
+        // Let the browser supply the paste event and its clipboard data.
+        return false
+      },
+      keyup() {
+        plainShortcut = false
+        return false
+      },
+      blur() {
+        plainShortcut = false
+        return false
+      },
+      copy: copySelection,
+      cut(view, event) {
+        event.preventDefault()
+        if (!commandView() || view.state.selection.empty) return true
+        const tr = view.state.tr.deleteSelection()
+        // Do not change the clipboard if the selection could not be cut.
+        if (touchesProtected(tr)) {
+          options.onInvalid()
+          return true
+        }
+        try {
+          if (!copySelection(view, event)) return true
+        } catch {
+          options.onInvalid()
+          return true
+        }
+        dispatch(closeHistory(tr).setMeta('uiEvent', 'cut').scrollIntoView())
+        dispatch(closeHistory(view.state.tr))
+        return true
+      },
+      paste(_view, event) {
+        event.preventDefault()
+        const plain = plainOnce || plainShortcut
+        plainOnce = plainShortcut = false
+        if (!commandView()) return true
+        let tr: Transaction | null | undefined
+        try {
+          tr =
+            event.clipboardData &&
+            livePaste(view.state, event.clipboardData, plain, !!options.inline)
+        } catch {
+          tr = null
+        }
+        if (!tr?.docChanged) {
+          options.onInvalid()
+          return true
+        }
+        const before = view.state.doc
+        dispatch(
+          closeHistory(tr)
+            .setMeta('paste', true)
+            .setMeta('uiEvent', 'paste')
+            .scrollIntoView(),
+        )
+        // Isolate both sides so immediately typing after a paste remains
+        // a separate undo, even inside the normal history grouping delay.
+        dispatch(closeHistory(view.state.tr))
+        const pasted = view.state.doc
+        if (!plain && pasted !== before && options.offerPasteUndo) {
+          dismissPaste = options.offerPasteUndo(() => {
+            // The toast can outlive its paste during an animation. Never undo
+            // a later edit, a remote patch, or another document.
+            if (!commandView() || view.state.doc !== pasted || !dismissPaste)
+              return
+            undo(view.state, dispatch)
+            view.focus()
+          })
+        }
+        return true
+      },
+    },
+  })
+
+  const tools =
+    options.inline && options.onSelectionTools
+      ? createSelectionTools(view, options.onSelectionTools)
+      : undefined
+
+  // Reading mode renders the ordinary preview next to a hidden editor.
+  // Only one surface can own the heading ids. Reuse the cached decorations
+  // and update them only when the host actually switches visibility.
+  const visibility = options.inline
+    ? new MutationObserver(() => {
+        if (view.isDestroyed) return
+        if (host.hidden) {
+          cancelResize()
+          tools?.hide()
+        }
+        view.updateState(view.state)
+      })
+    : undefined
+  visibility?.observe(host, { attributeFilter: ['hidden'] })
+
+  function commandView() {
+    if (
+      editable &&
+      !host.hidden &&
+      !view.isDestroyed &&
+      !composing &&
+      !view.composing
+    )
+      return view
+  }
+
+  return {
+    commandView,
+    pastePlainOnce() {
+      if (!commandView()) return
+      plainOnce = true
+      view.focus()
+    },
+    focusedSelection() {
+      if (
+        !editable ||
+        host.hidden ||
+        view.isDestroyed ||
+        composing ||
+        view.composing ||
+        !view.hasFocus()
+      )
+        return
+      const { anchor, head } = view.state.selection
+      return { anchor, head }
+    },
+    locate(position: number) {
+      if (
+        view.isDestroyed ||
+        host.hidden ||
+        composing ||
+        view.composing ||
+        !Number.isInteger(position)
+      )
+        return false
+      const caret = view.dom.querySelector<HTMLElement>(
+        `.live-peer-caret[data-peer-head="${position}"]`,
+      )
+      if (!caret) return false
+      caret.scrollIntoView({ block: 'center', inline: 'nearest' })
+      // A deliberate jump should reveal the name again, without focusing
+      // the peer's paragraph or replacing the local selection.
+      caret.getAnimations?.({ subtree: true }).forEach((animation) => {
+        animation.currentTime = 0
+      })
+      return true
+    },
+    applyRemote(content: string) {
+      if (view.isDestroyed || composing || view.composing) return false
+      if (content === markdown) return true
+      try {
+        cancelResize()
+        const incoming = readLiveDraft(content, view.state.doc)
+        const patched = patchDocument(view.state, incoming.doc)
+        if (!patched.doc.eq(incoming.doc)) return false
+        const next = guardHistory(patched)
+        const rebased = writerFor(incoming, next.doc)
+        decorations = headings = anchors(next.doc)
+        view.updateState(next)
+        clearPaste()
+        write = rebased
+        markdown = content
+        tools?.update()
+        return true
+      } catch {
+        return false
+      }
+    },
+    setPeers(peers: Peer[]) {
+      if (view.isDestroyed || composing) return
+      decorations = cursors(view.state.doc, peers, headings)
+      if (!options.inline || !host.hidden) view.updateState(view.state)
+    },
+    setEditable(value: boolean) {
+      if (view.isDestroyed || editable === value) return
+      cancelResize()
+      clearPaste()
+      editable = value
+      plainOnce = plainShortcut = false
+      if (!editable && composing) {
+        clearTimeout(timer)
+        view.updateState(composing)
+        composing = null
+        options.onComposition?.(false)
+      }
+      view.setProps({ editable: () => editable, attributes })
+      tools?.update()
+    },
+    destroy() {
+      cancelResize()
+      resizing?.destroy()
+      clearPaste()
+      clearTimeout(timer)
+      visibility?.disconnect()
+      tools?.hide()
+      view.destroy()
+    },
+  }
+}

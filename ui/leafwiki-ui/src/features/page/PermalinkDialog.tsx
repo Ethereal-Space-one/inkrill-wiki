@@ -1,14 +1,14 @@
+import { returnToPermalink } from '@/features/toolbar/returnToPageActions'
 import BaseDialog from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
 import { Button } from '@/components/ui/button'
 import type { Page } from '@/lib/api/pages'
 import { DIALOG_PAGE_PERMALINK } from '@/lib/registries'
 import { buildPermalinkPath, withBasePath } from '@/lib/routePath'
-import copy from 'copy-to-clipboard'
-import { Copy, ExternalLink, Lock } from 'lucide-react'
+import { useCopyFeedback } from '@/lib/useCopyFeedback'
+import { Check, Copy, ExternalLink, Lock } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 
 type PermalinkDialogProps = {
   page: Pick<Page, 'id' | 'slug' | 'title'>
@@ -24,19 +24,17 @@ export function PermalinkDialog({ page }: PermalinkDialogProps) {
     return new URL(path, window.location.origin).toString()
   }, [page.id, page.slug])
 
-  const handleCopy = () => {
-    if (!copy(permalink)) {
-      toast.error(t('permalinkDialog.copyErrorToast'))
-      return
-    }
-
-    toast.success(t('permalinkDialog.copiedToast'))
-  }
+  const { copied, copyText } = useCopyFeedback(
+    permalink,
+    t('permalinkDialog.copiedToast'),
+    t('permalinkDialog.copyErrorToast'),
+  )
 
   const handleClose = () => true
 
   return (
     <BaseDialog
+      onCloseAutoFocus={returnToPermalink}
       dialogTitle={t('permalinkDialog.title')}
       dialogDescription={t('permalinkDialog.description', {
         title: page.title,
@@ -63,10 +61,11 @@ export function PermalinkDialog({ page }: PermalinkDialogProps) {
           <Button
             type="button"
             variant="outline"
-            onClick={handleCopy}
+            onClick={copyText}
+            data-copied={copied}
             data-testid="permalink-dialog-copy-button"
           >
-            <Copy />
+            {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
             {t('permalinkDialog.copyLink')}
           </Button>
           <Button

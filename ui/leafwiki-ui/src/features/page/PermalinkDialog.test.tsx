@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
+import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PermalinkDialog } from './PermalinkDialog'
 
@@ -38,7 +39,7 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
-const copyMock = vi.fn<(text: string) => boolean>(() => true)
+const copyMock = vi.fn<(text: string) => Promise<boolean>>()
 vi.mock('copy-to-clipboard', () => ({
   default: (text: string) => copyMock(text),
 }))
@@ -52,6 +53,7 @@ const page = { id: 'abc123', slug: 'my-page', title: 'My Page' }
 describe('PermalinkDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    copyMock.mockResolvedValue(true)
   })
 
   it('explains that the link is permanent and still requires sign-in', () => {
@@ -69,11 +71,44 @@ describe('PermalinkDialog', () => {
     const user = userEvent.setup()
     render(<PermalinkDialog page={page} />)
 
-    await user.click(screen.getByTestId('permalink-dialog-copy-button'))
+    const button = screen.getByTestId('permalink-dialog-copy-button')
+    await user.click(button)
 
     expect(copyMock).toHaveBeenCalledTimes(1)
     expect(copyMock).toHaveBeenCalledWith(
       expect.stringContaining('/p/abc123/my-page'),
     )
+    expect(button).toHaveAttribute('data-copied', 'true')
+    expect(toast.success).toHaveBeenCalledWith('Permalink copied')
+
+    copyMock.mockResolvedValueOnce(false)
+    await user.click(button)
+    expect(button).toHaveAttribute('data-copied', 'false')
+    expect(toast.error).toHaveBeenCalledWith('Could not copy permalink')
+    expect(toast.success).toHaveBeenCalledOnce()
+  })
+
+  it('ignores late clipboard success after a newer attempt was denied', async () => {
+    const user = userEvent.setup()
+    let complete!: (ok: boolean) => void
+    const pending = new Promise<boolean>((resolve) => {
+      complete = resolve
+    })
+    copyMock
+      .mockReturnValueOnce(pending)
+      .mockRejectedValueOnce(new Error('denied'))
+    render(<PermalinkDialog page={page} />)
+    const button = screen.getByTestId('permalink-dialog-copy-button')
+    await user.click(button)
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(button).toHaveAttribute('data-copied', 'false')
+    await user.click(button)
+    expect(toast.error).toHaveBeenCalledWith('Could not copy permalink')
+    await act(async () => {
+      complete(true)
+      await pending
+    })
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(button).toHaveAttribute('data-copied', 'false')
   })
 })

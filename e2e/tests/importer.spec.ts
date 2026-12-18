@@ -3,6 +3,7 @@ import test, { expect } from '@playwright/test';
 import { browserFetch, expectOk, pageByPathUrl } from '../helpers/api';
 import EditPage from '../pages/EditPage';
 import ImporterPage from '../pages/ImporterPage';
+import { toAppPath } from '../pages/appPath';
 import LoginPage from '../pages/LoginPage';
 import ViewPage from '../pages/ViewPage';
 
@@ -64,6 +65,30 @@ test.describe('Importer', () => {
     await importerPage.clearImportPlan();
   });
 
+  test('planning omissions remain visible alongside successful imports after reload', async ({
+    page,
+  }) => {
+    const importerPage = new ImporterPage(page);
+    await importerPage.goto();
+    await importerPage.clearImportPlanIfPresent();
+    const zip = path.resolve(__dirname, '../../internal/importer/fixtures/import-partial.zip');
+    await importerPage.uploadZip(zip, 'import-partial.zip');
+    await page.getByRole('button', { name: 'Import from Zip' }).click();
+    const warning = page.locator('.importer [role="alert"]');
+    await expect(warning).toContainText('!!!/a.md');
+    await expect(warning).toContainText('Invalid page path');
+    await importerPage.expectPlanItemCount(1);
+    await importerPage.executeImportPlan();
+    const summary = page.locator('.importer [role="status"]');
+    await expect(summary).toContainText('excluded from the import plan');
+    await page.reload();
+    await expect(summary).toContainText('excluded from the import plan');
+    await expect(warning).toContainText('!!!/a.md');
+    const open = page.getByRole('link', { name: 'Open page ok', exact: true });
+    await expect(open).toHaveAttribute('href', toAppPath('/ok'));
+    await importerPage.startNewImport();
+  });
+
   test('conflicting destinations block import before the first write', async ({ page }) => {
     const importerPage = new ImporterPage(page);
     await importerPage.goto();
@@ -107,6 +132,17 @@ test.describe('Importer', () => {
       'read completed import',
     );
     expect(current.execution_result).toMatchObject({ imported_count: 1, skipped_count: 1 });
+    const skipped = page.getByRole('row').filter({ hasText: 'review-page.md' });
+    await expect(skipped).toContainText('Skipped during review');
+    await expect(skipped.getByRole('link')).toHaveCount(0);
+    const imported = page.getByRole('row').filter({ hasText: 'Review Page.md' });
+    await expect(imported.getByRole('cell', { name: renamed, exact: true })).toBeVisible();
+    const open = imported.getByRole('link', { name: 'Open page ' + renamed });
+    await expect(open).toHaveAttribute('href', toAppPath('/' + renamed));
+    await open.click();
+    await expect(page.locator('.page-viewer__content')).toContainText('First body');
+    await page.goBack();
+    await expect(open).toBeVisible();
     await importerPage.startNewImport();
   });
 

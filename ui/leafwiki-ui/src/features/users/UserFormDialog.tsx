@@ -12,6 +12,7 @@ import { User } from '@/lib/api/users'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_USER_FORM } from '@/lib/registries'
 import { useConfigStore } from '@/stores/config'
+import { useDialogsStore } from '@/stores/dialogs'
 import { useSessionStore } from '@/stores/session'
 import { useUserStore } from '@/stores/users'
 import { useState } from 'react'
@@ -36,17 +37,25 @@ export function UserFormDialog({ user }: UserFormDialogProps) {
   const [username, setUsername] = useState(user?.username || '')
   const [email, setEmail] = useState(user?.email || '')
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState<'admin' | 'editor' | 'viewer'>(
-    user?.role || 'editor',
-  )
+  const [role, setRole] = useState<User['role']>(user?.role ?? 'viewer')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
 
   const { createUser, updateUser, inviteUser } = useUserStore()
   const { user: currentUser } = useSessionStore()
   const isOwnUser = user?.id === currentUser?.id
+  const instanceId = useDialogsStore((s) => s.instanceId)
+
+  // A dismissed form's request can finish while another form is open.
+  const isCurrent = () => {
+    const dialog = useDialogsStore.getState()
+    return (
+      dialog.dialogType === DIALOG_USER_FORM && dialog.instanceId === instanceId
+    )
+  }
 
   const handleSubmit = async (): Promise<boolean> => {
+    if (!isCurrent()) return false
     if (!username || !email || (!isEdit && !isInvite && !password)) {
       return false // Should not happen due to button disabling
     }
@@ -61,22 +70,25 @@ export function UserFormDialog({ user }: UserFormDialogProps) {
 
     setLoading(true)
     try {
+      let emailSent = false
       if (isEdit) {
         await updateUser({ ...userData, password: password || undefined })
-        toast.success(t('userForm.successToast'))
       } else if (isInvite) {
-        const { emailSent } = await inviteUser({ username, email, role })
-        if (emailSent) {
-          toast.success(t('userForm.inviteSuccessToast'))
-        } else {
-          toast.warning(t('invite.emailNotSentWarning'))
-        }
+        emailSent = (await inviteUser({ username, email, role })).emailSent
       } else {
         await createUser(userData)
-        toast.success(t('userForm.successToast'))
       }
-      return true // Close the dialog
+      if (!isCurrent()) return false
+      if (!isInvite) {
+        toast.success(t('userForm.successToast'))
+      } else if (emailSent) {
+        toast.success(t('userForm.inviteSuccessToast'))
+      } else {
+        toast.warning(t('invite.emailNotSentWarning'))
+      }
+      return true
     } catch (err) {
+      if (!isCurrent()) return false
       console.warn(err)
       handleFieldErrors(err, setFieldErrors, t('userForm.errorFallback'))
       return false // Keep the dialog open
@@ -175,11 +187,11 @@ export function UserFormDialog({ user }: UserFormDialogProps) {
           disabled={isOwnUser}
           value={role}
           onValueChange={(role) => {
-            setRole(role as 'admin' | 'editor' | 'viewer')
+            setRole(role as User['role'])
             setFieldErrors((prev) => ({ ...prev, role: '' }))
           }}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label={t('columns.role')}>
             <SelectValue placeholder={t('userForm.rolePlaceholder')} />
           </SelectTrigger>
           <SelectContent>

@@ -1,5 +1,5 @@
 import { ApiLocalizedError, mapApiError } from '@/lib/api/errors'
-import { ResyncFailure, useResyncStore } from '@/stores/resync'
+import { ResyncFailure, type ScanSource, useResyncStore } from '@/stores/resync'
 import { useTreeStore } from '@/stores/tree'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -11,16 +11,16 @@ export function useIndexRebuild() {
   const busy = useResyncStore((s) => s.isLoading)
   const reloadTree = useTreeStore((s) => s.reloadTree)
 
-  const rebuild = async (success: string) => {
+  const rebuild = async (source: ScanSource = 'local') => {
     if (useResyncStore.getState().isLoading) return
     try {
-      await useResyncStore.getState().trigger()
-      await reloadTree()
+      await useResyncStore.getState().trigger(source)
+      await reloadTree({ silent: true })
       // reloadTree records failures in the store instead of rejecting.
       if (useTreeStore.getState().error) {
         toast.error(t('toolbar.refreshError'))
       } else {
-        toast.success(success)
+        toast.success(t('toolbar.indexSuccess'))
       }
     } catch (err) {
       if (
@@ -31,7 +31,7 @@ export function useIndexRebuild() {
       } else if (err instanceof ResyncFailure) {
         if (err.status.phase === 'search') {
           // Tree reconciliation completed even when some documents failed.
-          await reloadTree()
+          await reloadTree({ silent: true })
         }
         toast.error(
           err.status.failed

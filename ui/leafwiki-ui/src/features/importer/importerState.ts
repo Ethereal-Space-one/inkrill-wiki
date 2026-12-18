@@ -1,15 +1,26 @@
-import type {
-  ConflictResolution,
-  ImportPlan,
-  ImportResult,
+import {
+  countPlanIssues,
+  getImportOutcome,
+  type ConflictResolution,
+  type ImportPlan,
+  type ImportResult,
 } from '@/lib/api/import'
 
 // Pure view-state derivation for the importer page. Labels are returned as
 // i18n keys in the "importer" namespace so they can be tested without i18n.
 
-export type ResultFilter = 'all' | 'created' | 'skipped' | 'failed'
+export type ResultFilter = 'all' | ReturnType<typeof getImportOutcome>
 export type ImportStep = 1 | 2 | 3 | 4
 type ResultItem = ImportResult['items'][number]
+
+// Only link to completed writes. A skipped target may belong to an entirely
+// different page. Saved plans may include a leading slash or an invalid path.
+export function getImportedPageRoute(item: ResultItem) {
+  const outcome = getImportOutcome(item)
+  if (outcome !== 'created' && outcome !== 'updated') return null
+  const path = item.target_path.replace(/^\//, '')
+  return /^[a-zA-Z0-9_]+([-/][a-zA-Z0-9_]+)*$/.test(path) ? `/${path}` : null
+}
 
 // Older saved plans can predate conflict annotations. Check their final paths
 // as well, using the same target grouping as the server.
@@ -144,6 +155,12 @@ export function getClearButtonLabelKey(importPlan: ImportPlan | null): string {
 
 export function getNextActionKey(importPlan: ImportPlan | null): string {
   const importStatus = importPlan?.execution_status ?? null
+  if (
+    (importStatus === 'planned' || importStatus === 'completed') &&
+    countPlanIssues(importPlan)
+  ) {
+    return 'nextAction.reviewOmissions'
+  }
   return !importPlan
     ? 'nextAction.chooseZip'
     : importStatus === 'planned'
@@ -165,20 +182,15 @@ export function filterResultItems(
   resultItems: ResultItem[],
   resultFilter: ResultFilter,
   resultSearch: string,
+  labels: Partial<Record<ResultFilter, string[]>> = {},
 ): ResultItem[] {
+  const normalizedSearch = resultSearch.trim().toLowerCase()
   return resultItems.filter((item) => {
-    const matchesFilter =
-      resultFilter === 'all'
-        ? true
-        : resultFilter === 'failed'
-          ? Boolean(item.error)
-          : item.action === resultFilter
-
-    if (!matchesFilter) {
+    const outcome = getImportOutcome(item)
+    if (resultFilter !== 'all' && outcome !== resultFilter) {
       return false
     }
 
-    const normalizedSearch = resultSearch.trim().toLowerCase()
     if (normalizedSearch === '') {
       return true
     }
@@ -186,7 +198,10 @@ export function filterResultItems(
     return (
       item.source_path.toLowerCase().includes(normalizedSearch) ||
       item.target_path.toLowerCase().includes(normalizedSearch) ||
-      item.action.toLowerCase().includes(normalizedSearch) ||
+      outcome.includes(normalizedSearch) ||
+      labels[outcome]?.some((label) =>
+        label.toLowerCase().includes(normalizedSearch),
+      ) ||
       (item.error ?? '').toLowerCase().includes(normalizedSearch)
     )
   })

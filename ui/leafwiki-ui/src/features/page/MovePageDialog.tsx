@@ -15,6 +15,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { preparePageVersion } from '../viewer/preparePageVersion'
 import { PageSelect } from './PageSelect'
 import { refreshAfterPageRefactor } from './pageMutationRefresh'
 import { confirmPageRefactor } from './pageRefactorDialogState'
@@ -86,6 +87,9 @@ export function MovePageDialog({ pageId }: { pageId: string }) {
 
     setLoading(true)
     try {
+      const version = await preparePageVersion(pageId, page.version)
+      if (version === undefined) return false
+
       let preview: PageRefactorPreview
 
       if (enableLinkRefactor) {
@@ -102,12 +106,12 @@ export function MovePageDialog({ pageId }: { pageId: string }) {
 
         await applyPageRefactor(pageId, {
           kind: 'move',
-          version: page.version,
+          version,
           parentId: newParentId,
           rewriteLinks,
         })
       } else {
-        await movePage(pageId, page.version, newParentId)
+        await movePage(pageId, version, newParentId)
         preview = getSyntheticMovePreview()
       }
 

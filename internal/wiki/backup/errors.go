@@ -5,6 +5,7 @@ import "github.com/gin-gonic/gin"
 const (
 	ErrCodeBackupNotEnabled        = "backup_not_enabled"
 	ErrCodeBackupInternalError     = "backup_internal_error"
+	ErrCodeBackupPullIncomplete    = "backup_pull_incomplete"
 	ErrCodeBackupEnvManaged        = "backup_env_managed"
 	ErrCodeBackupInvalidConfig     = "backup_invalid_config"
 	ErrCodeBackupRemoteUnreachable = "backup_remote_unreachable"

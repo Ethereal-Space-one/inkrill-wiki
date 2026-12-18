@@ -1,4 +1,6 @@
 import { HotKeyHandler } from '@/components/HotKeyHandler'
+import { InlineFind } from '@/features/collaboration/InlineFind'
+import i18next from '@/lib/i18n'
 import { ApiLocalizedError } from '@/lib/api/errors'
 import { getSearchStatus, searchPages } from '@/lib/api/search'
 import { useResyncStore } from '@/stores/resync'
@@ -345,6 +347,45 @@ describe('Search', () => {
     )
     expect(screen.getByTestId('search-results-list')).toBeInTheDocument()
     expect(screen.queryByTestId('retry-search-index')).toBeNull()
+  })
+
+  it('shows the rebuild time, distinguishes failed attempts and hides invalid timestamps', async () => {
+    renderSearch()
+    await typeQuery('archive')
+    expect(screen.getByTestId('search-index-time')).toHaveTextContent(
+      'Last index rebuild',
+    )
+    expect(
+      screen.getByTestId('search-index-time').querySelector('time'),
+    ).toHaveAttribute('datetime', ready.finished_at)
+    statusMock.mockResolvedValue({ ...ready, failed: 1 })
+    await typeQuery('folder')
+    expect(screen.getByTestId('search-index-time')).toHaveTextContent(
+      'Last rebuild attempt',
+    )
+    expect(screen.getByTestId('search-index-status')).toHaveTextContent('1')
+    for (const finished_at of ['0001-01-01T00:00:00Z', 'invalid']) {
+      statusMock.mockResolvedValue({ ...ready, finished_at })
+      await typeQuery(finished_at)
+      expect(screen.queryByTestId('search-index-time')).toBeNull()
+    }
+  })
+
+  it('renders a natural Chinese count and separates the active query', async () => {
+    const language = i18next.language
+    await i18next.changeLanguage('zh')
+    try {
+      searchPagesMock.mockResolvedValue(twoResults)
+      const { container } = renderSearch()
+      await typeQuery('报销')
+      expect(
+        container.querySelector('.browse-results__summary'),
+      ).toHaveTextContent('找到 2 条结果 · “报销”')
+    } finally {
+      await act(async () => {
+        await i18next.changeLanguage(language)
+      })
+    }
   })
 
   it('does not announce an empty result while indexing, then refreshes the query', async () => {
@@ -895,6 +936,38 @@ describe('Search', () => {
       expect(exitHistory).toHaveBeenCalledTimes(1)
       expect(getHelpButton()).toHaveAttribute('aria-expanded', 'true')
     })
+
+    it.each(['live-find-query', 'live-replacement', 'live-find-expand'])(
+      'leaves Escape to the document find bar while focus is on %s',
+      (target) => {
+        renderSearch('/docs/page')
+        fireEvent.click(getHelpButton())
+        const onClose = vi.fn()
+        render(
+          <InlineFind
+            session={{ current: null }}
+            revision="1"
+            onClose={onClose}
+          />,
+        )
+        fireEvent.click(screen.getByTestId('live-find-expand'))
+        const control = screen.getByTestId(target)
+        control.focus()
+
+        fireEvent.keyDown(control, { key: 'Escape' })
+
+        expect(onClose).toHaveBeenCalledOnce()
+        expect(getHelpPanel()).toBeVisible()
+        expect(getHelpButton()).not.toHaveFocus()
+
+        const input = screen.getByTestId('search-input')
+        input.focus()
+        fireEvent.keyDown(input, { key: 'Escape' })
+        expect(getHelpPanel()).not.toBeVisible()
+        expect(getHelpButton()).toHaveFocus()
+        expect(onClose).toHaveBeenCalledOnce()
+      },
+    )
 
     it('leaves Escape to CodeMirror while focus is in the editor', () => {
       renderSearch('/e/docs/page')

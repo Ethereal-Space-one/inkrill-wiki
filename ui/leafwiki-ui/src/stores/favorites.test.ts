@@ -9,6 +9,7 @@ vi.mock('@/lib/api/favorites', () => ({
 
 import * as favoritesAPI from '@/lib/api/favorites'
 import { useFavoritesStore } from './favorites'
+import { useSessionStore } from './session'
 
 function makePage(id: string): Page {
   return {
@@ -129,5 +130,65 @@ describe('useFavoritesStore', () => {
 
     expect(useFavoritesStore.getState().favoritePageIds.size).toBe(0)
     expect(useFavoritesStore.getState().loaded).toBe(false)
+  })
+
+  it('rejects a response from a prior user after a direct account switch', async () => {
+    const user = {
+      id: 'one',
+      username: 'one',
+      email: '',
+      totpEnabled: false,
+      role: 'viewer' as const,
+    }
+    useSessionStore.getState().setUser(user)
+    try {
+      useFavoritesStore.setState({
+        favoritePageIds: new Set(['old']),
+        loaded: true,
+      })
+      let resolveOld!: (pages: Page[]) => void
+      vi.mocked(favoritesAPI.getFavorites)
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveOld = resolve
+          }),
+        )
+        .mockResolvedValueOnce([makePage('new')])
+      const pending = useFavoritesStore.getState().loadFavorites()
+      useSessionStore.getState().setUser({ ...user, id: 'two' })
+      expect(useFavoritesStore.getState().favoritePageIds.size).toBe(0)
+      await useFavoritesStore.getState().loadFavorites()
+      resolveOld([makePage('old')])
+      await pending
+      expect(useFavoritesStore.getState().favoritePageIds).toEqual(
+        new Set(['new']),
+      )
+    } finally {
+      useSessionStore.getState().setUser(null)
+    }
+  })
+
+  it('rolls back a failed toggle without reverting a different page', async () => {
+    vi.mocked(favoritesAPI.addFavorite)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(undefined)
+    const first = useFavoritesStore.getState().addFavorite('first')
+    const second = useFavoritesStore.getState().addFavorite('second')
+    await expect(first).rejects.toThrow('offline')
+    await second
+    expect(useFavoritesStore.getState().favoritePageIds).toEqual(
+      new Set(['second']),
+    )
+  })
+
+  it('does not restore private IDs on a failed write after logout', async () => {
+    useFavoritesStore.setState({ favoritePageIds: new Set(['old']) })
+    vi.mocked(favoritesAPI.removeFavorite).mockRejectedValueOnce(
+      new Error('logout'),
+    )
+    const pending = useFavoritesStore.getState().removeFavorite('old')
+    useFavoritesStore.getState().clearFavorites()
+    await expect(pending).rejects.toThrow('logout')
+    expect(useFavoritesStore.getState().favoritePageIds.size).toBe(0)
   })
 })

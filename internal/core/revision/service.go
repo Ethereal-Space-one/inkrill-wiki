@@ -755,6 +755,13 @@ func (s *Service) revisionStateFromPage(page *tree.Page) *RevisionState {
 		parentID = page.Parent.ID
 	}
 
+	// Page.Content normalizes CRLF in files with frontmatter. Store and hash
+	// the same literal bytes so a restore can reproduce mixed line endings.
+	// Bulk rewrites may supply the body alone, without a RawContent snapshot.
+	body := page.Content
+	if strings.Contains(page.RawContent, "\r") {
+		body = markdown.OriginalBody(page.RawContent)
+	}
 	return &RevisionState{
 		PageID:        page.ID,
 		ParentID:      parentID,
@@ -762,8 +769,8 @@ func (s *Service) revisionStateFromPage(page *tree.Page) *RevisionState {
 		Slug:          page.Slug,
 		Kind:          string(page.Kind),
 		Path:          page.CalculatePath(),
-		Content:       page.Content,
-		ContentHash:   sha256HexBytes([]byte(page.Content)),
+		Content:       body,
+		ContentHash:   sha256HexBytes([]byte(body)),
 		PageCreatedAt: page.Metadata.CreatedAt.UTC(),
 		PageUpdatedAt: page.Metadata.UpdatedAt.UTC(),
 		CreatorID:     strings.TrimSpace(page.Metadata.CreatorID),

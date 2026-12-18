@@ -20,8 +20,12 @@ export default class EditPage {
     const searchInput = this.page.locator('.cm-search input[main-field="true"]');
     const replaceInput = this.page.locator('.cm-search input[name="replace"]');
 
-    await searchInput.fill(search);
-    await replaceInput.fill(replace);
+    // CodeMirror commits the query on keyup or change. Exercise both fields
+    // through the keyboard, including when the panel opens with a selection.
+    await searchInput.selectText();
+    await searchInput.pressSequentially(search);
+    await replaceInput.selectText();
+    await replaceInput.pressSequentially(replace);
     await this.page.locator('.cm-search button[name="replaceAll"]').click();
   }
 

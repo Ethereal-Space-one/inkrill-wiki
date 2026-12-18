@@ -53,13 +53,8 @@ func RestoreOffline(dataDir, zipPath string) error {
 		}
 	}
 
-	sessions, err := auth.NewSessionStore(dataDir)
-	if err != nil {
-		return fmt.Errorf("failed to open session store before swap: %w", err)
-	}
-	rotationErr := sessions.InvalidateAllSessions()
-	if err := errors.Join(rotationErr, sessions.Close()); err != nil {
-		return fmt.Errorf("failed to invalidate sessions before swap: %w", err)
+	if err := invalidateStoredSessions(dataDir); err != nil {
+		return err
 	}
 
 	sw := newSwapper(dataDir, stagingDir)
@@ -71,5 +66,19 @@ func RestoreOffline(dataDir, zipPath string) error {
 	}
 
 	sw.CommitAll()
+	return nil
+}
+
+// Used without a running AuthService, including a live restore performed
+// while authentication is disabled. Old sessions must stay revoked when
+// the operator later turns authentication back on.
+func invalidateStoredSessions(dataDir string) error {
+	sessions, err := auth.NewSessionStore(dataDir)
+	if err != nil {
+		return fmt.Errorf("failed to open session store before swap: %w", err)
+	}
+	if err := errors.Join(sessions.InvalidateAllSessions(), sessions.Close()); err != nil {
+		return fmt.Errorf("failed to invalidate sessions before swap: %w", err)
+	}
 	return nil
 }

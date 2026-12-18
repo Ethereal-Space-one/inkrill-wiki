@@ -3,6 +3,9 @@ import { FormInput } from '@/components/FormInput'
 import { copyPage, NODE_KIND_PAGE, PageNode } from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_COPY_PAGE } from '@/lib/registries'
+import { useViewerStore } from '../viewer/viewer'
+import { useConfigStore } from '@/stores/config'
+import { normalizeWikiRoutePath } from '@/lib/wikiPath'
 import { buildEditUrl } from '@/lib/routePath'
 import { useTreeStore } from '@/stores/tree'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -16,7 +19,13 @@ const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
 
 type CopyPageSource = Pick<PageNode, 'id' | 'title' | 'kind'>
 
-export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
+export function CopyPageDialog({
+  sourcePage,
+  onCloseAutoFocus,
+}: {
+  sourcePage: CopyPageSource
+  onCloseAutoFocus?: (event: Event) => void
+}) {
   const { t } = useTranslation('page')
   const [targetParentID, setTargetParentID] = useState<string>('root')
   const [title, setTitle] = useState<string>('')
@@ -105,12 +114,18 @@ export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
     setLoading(true)
     setFieldErrors({})
     try {
+      const prepare = useViewerStore.getState().beforePageAction
+      if (prepare && !(await prepare(sourcePage.id))) return false
       await copyPage(sourcePage.id, targetParentID, title, slug)
       toast.success(t('copyDialog.copiedToast', { item: itemLabelCapitalized }))
       await reloadTree()
       if (redirect) {
         const fullPath = parentPath !== '' ? `${parentPath}/${slug}` : slug
-        navigate(buildEditUrl(fullPath))
+        navigate(
+          useConfigStore.getState().enableInlineEditing
+            ? normalizeWikiRoutePath(fullPath)
+            : buildEditUrl(fullPath),
+        )
       }
       resetForm()
       return true
@@ -139,6 +154,7 @@ export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
 
   return (
     <BaseDialog
+      onCloseAutoFocus={onCloseAutoFocus}
       dialogTitle={t('copyDialog.title', { item: itemLabelCapitalized })}
       dialogDescription={t('copyDialog.description', { item: itemLabel })}
       dialogType={DIALOG_COPY_PAGE}

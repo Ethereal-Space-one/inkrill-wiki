@@ -82,6 +82,12 @@ export default defineConfig(({ command }: ConfigEnv) => ({
   plugins: [react(), devShellPlaceholders],
   server: {
     proxy: {
+      // Preserve Host and Origin for the same-origin socket handshake.
+      '^/api/pages/[^/]+/collaboration/live(?:[?]|$)': {
+        target: 'http://localhost:8080',
+        ws: true,
+        changeOrigin: false,
+      },
       [backendProxyPattern]: {
         target: 'http://localhost:8080',
         changeOrigin: true,

@@ -363,6 +363,9 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 		resumeSessions = resume
 		defer resumeSessions()
 		m.job.requireLogin()
+	} else if err := invalidateStoredSessions(m.cfg.DataDir); err != nil {
+		m.recoverPreparation(err)
+		return
 	}
 
 	m.job.SetPhase(PhaseSwapping)
@@ -372,8 +375,7 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 		return
 	}
 
-	// AuthService is nil when the server runs with --disable-auth: there's no
-	// user/session state to reopen or invalidate in that mode.
+	// With --disable-auth there is no live user store to reopen.
 	if m.cfg.AuthService != nil {
 		m.job.SetPhase(PhaseReopeningAuth)
 		if err := m.cfg.AuthService.ReplaceUserStore(m.cfg.DataDir); err != nil {

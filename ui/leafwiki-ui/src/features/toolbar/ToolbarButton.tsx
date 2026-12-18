@@ -3,6 +3,7 @@ import { TooltipWrapper } from '../../components/TooltipWrapper'
 import { Button } from '../../components/ui/button'
 
 export type ToolbarButtonProps = {
+  permalink?: boolean
   testId?: string
   label: string
   hotkey: string
@@ -16,6 +17,7 @@ export type ToolbarButtonProps = {
 
 export function ToolbarButton({
   testId,
+  permalink,
   label,
   hotkey,
   onClick,
@@ -45,6 +47,7 @@ export function ToolbarButton({
         disabled={disabled}
         aria-label={label}
         aria-pressed={active}
+        data-permalink={permalink || undefined}
         data-testid={
           testId ?? `${label.toLowerCase().replace(/ /g, '-')}-button`
         }

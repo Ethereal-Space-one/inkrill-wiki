@@ -24,10 +24,6 @@ function normalizeRoutePath(path: string) {
   return path.startsWith('/') ? path : `/${path}`
 }
 
-function toPageLookupPath(path: string) {
-  return normalizeRoutePath(path).replace(/^\/+/, '')
-}
-
 function buildRefactorRoutePath(currentPath: string, nextWikiPath: string) {
   const normalizedCurrentPath = normalizeRoutePath(currentPath)
 
@@ -56,44 +52,34 @@ export async function refreshAfterPageRefactor({
   await useTreeStore.getState().reloadTree({ silent: silentReload })
 
   const currentViewerPage = useViewerStore.getState().page
-  const normalizedViewerPath = normalizeWikiRoutePath(
-    currentViewerPage?.path || '',
-  )
   const normalizedRoutePath = normalizeWikiRoutePath(buildViewUrl(currentPath))
   const normalizedOldPath = normalizeWikiRoutePath(preview.oldPath)
   const normalizedNewPath = normalizeWikiRoutePath(preview.newPath)
-  const isViewingMovedPage =
-    normalizedViewerPath === normalizedOldPath ||
-    normalizedViewerPath === normalizedNewPath ||
-    normalizedRoutePath === normalizedOldPath ||
-    normalizedRoutePath === normalizedNewPath
+  const isViewingMovedPage = currentViewerPage
+    ? currentViewerPage.id === preview.pageId
+    : normalizedRoutePath === normalizedOldPath ||
+      normalizedRoutePath === normalizedNewPath
 
-  let nextPath: string | null = null
-
-  if (isViewingMovedPage) {
-    nextPath = preview.newPath
+  // The viewer follows the confirmed path by ID, including an open child.
+  // History and standalone editing still require their own route prefix.
+  if (
+    isViewingMovedPage &&
+    (!currentViewerPage ||
+      normalizeRoutePath(currentPath) !== normalizedRoutePath)
+  ) {
     const nextRoutePath = buildRefactorRoutePath(currentPath, preview.newPath)
     if (normalizeRoutePath(currentPath) !== nextRoutePath) {
       navigate(nextRoutePath, {
         replace: true,
         state: createNavigationVisitState(),
       })
+      return
     }
-  } else if (currentViewerPage) {
-    nextPath = normalizedViewerPath
   }
 
-  if (!nextPath) {
-    return
-  }
-
-  await useViewerStore.getState().loadPageData(toPageLookupPath(nextPath))
-
-  const viewerPageID = useViewerStore.getState().page?.id
-  if (!viewerPageID) {
-    useLinkStatusStore.getState().clear()
-    return
-  }
-
-  await useLinkStatusStore.getState().fetchLinkStatusForPage(viewerPageID)
+  if (!currentViewerPage) return
+  const pageId = currentViewerPage.id
+  await useViewerStore.getState().loadPageData({ pageId })
+  if (useViewerStore.getState().page?.id !== pageId) return
+  await useLinkStatusStore.getState().fetchLinkStatusForPage(pageId)
 }

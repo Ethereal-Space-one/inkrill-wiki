@@ -1,3 +1,7 @@
+import {
+  preparePageVersion,
+  refreshPageMetadata,
+} from '../viewer/preparePageVersion'
 import { pinPage } from '@/lib/api/pages'
 import { useTreeStore } from '@/stores/tree'
 import { useTranslation } from 'react-i18next'
@@ -13,7 +17,10 @@ export function PinnedSection() {
 
   const handleUnpin = async (id: string, version: string) => {
     try {
-      const updated = await pinPage(id, version, false)
+      const latest = await preparePageVersion(id, version)
+      if (latest === undefined) return
+      const updated = await pinPage(id, latest, false)
+      refreshPageMetadata(id)
       setPinnedLocally(id, false, updated.version)
       toast.success(t('pinned.unpinSuccess'))
     } catch {

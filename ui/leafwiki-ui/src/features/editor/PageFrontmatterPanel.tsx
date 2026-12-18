@@ -20,6 +20,8 @@ import {
 const METADATA_ALLOWED_HOTKEYS = 'Mod+KeyS Escape'
 
 type PageFrontmatterPanelProps = {
+  defaultExpanded?: boolean
+  onPendingTagChange?: (value: string) => void
   tags: string[]
   fields: EditorPropertyField[]
   errors: Record<string, string>
@@ -42,6 +44,8 @@ function getFieldValue(field: EditorPropertyField) {
 }
 
 export function PageFrontmatterPanel({
+  defaultExpanded = false,
+  onPendingTagChange,
   tags,
   fields,
   errors,
@@ -120,6 +124,7 @@ export function PageFrontmatterPanel({
       <Accordion
         type="single"
         collapsible
+        defaultValue={defaultExpanded ? 'metadata' : undefined}
         className="page-frontmatter-panel__accordion"
       >
         <AccordionItem
@@ -155,6 +160,7 @@ export function PageFrontmatterPanel({
                   <TagInputWithSuggestions
                     tags={normalizedTags}
                     onTagsChange={onTagsChange}
+                    onPendingTagChange={onPendingTagChange}
                     placeholder={t('frontmatterPanel.addTagPlaceholder')}
                     variant="metadata"
                     inputTestId="page-frontmatter-tag-input"

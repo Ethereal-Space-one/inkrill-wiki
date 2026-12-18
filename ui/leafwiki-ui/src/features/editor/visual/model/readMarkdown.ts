@@ -1,11 +1,7 @@
 import { normalizeMarkdownListIndentation } from '@/lib/normalizeMarkdownListIndentation'
 import { getMarkdownTableWidths } from '@/lib/markdownTableWidths'
+import { parseMarkdown } from '@/lib/parseMarkdown'
 import type { Definition, PhrasingContent, RootContent } from 'mdast'
-import { fromMarkdown } from 'mdast-util-from-markdown'
-import { gfmFromMarkdown } from 'mdast-util-gfm'
-import { mathFromMarkdown } from 'mdast-util-math'
-import { gfm } from 'micromark-extension-gfm'
-import { math } from 'micromark-extension-math'
 import { Mark, type Node } from 'prosemirror-model'
 import type { Point } from 'unist'
 import { visit } from 'unist-util-visit'
@@ -23,10 +19,6 @@ class ProtectedSource {
 }
 
 const { nodes, marks } = visualSchema
-const options = {
-  extensions: [gfm(), math({ singleDollarTextMath: false })],
-  mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
-}
 const unknownInline = /==[^=\n]*==|=[\w-]+=[^\n]*==|(?:^|\n)[ \t]*:{3,}/
 const widthSyntax = /^\s*\{width=([^}]*)\}/
 
@@ -44,7 +36,7 @@ export function readMarkdown(
   const bom = markdown.startsWith('\uFEFF') ? 1 : 0
   const source = markdown.slice(bom).replace(/\r(?!\n)/g, '\n')
   const normalized = normalizeMarkdownListIndentation(source)
-  const tree = fromMarkdown(normalized, options)
+  const tree = parseMarkdown(normalized)
   const lines = source.split('\n')
   const offsets = lineOffsets(lines, bom)
   const normalizedLines = normalized.split('\n')

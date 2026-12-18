@@ -19,6 +19,9 @@ type MarkdownFile struct {
 	content string
 	fm      Frontmatter
 	mapping *yaml.Node
+	// Keep the original body for metadata-only writes and history restores.
+	// GetContent continues to expose the parser's normalized view.
+	originalBody string
 }
 
 // LoadMarkdownFile reads a markdown file from disk and returns a MarkdownFile.
@@ -49,12 +52,13 @@ func NewMarkdownFileFromRaw(filePath string, raw string) (*MarkdownFile, error) 
 		fm = Frontmatter{}
 	}
 
-	return &MarkdownFile{
+	file := &MarkdownFile{
 		path:    filePath,
-		content: content,
 		fm:      fm,
 		mapping: parseFrontmatterMapping(raw),
-	}, nil
+	}
+	file.setParsedContent(raw, content)
+	return file, nil
 }
 
 // NewMarkdownFile constructs a MarkdownFile from explicit content and parsed
@@ -90,11 +94,15 @@ func (mf *MarkdownFile) WriteToPath(filePath string) error {
 
 // Render serializes the same YAML and body as WriteToPath, without touching disk.
 func (mf *MarkdownFile) Render() (string, error) {
+	body := mf.content
+	if mf.originalBody != "" {
+		body = mf.originalBody
+	}
 	if mf.mapping == nil {
-		return BuildMarkdownWithFrontmatter(mf.fm, mf.content)
+		return BuildMarkdownWithFrontmatter(mf.fm, body)
 	}
 	mf.syncManagedMapping()
-	return buildMarkdownFromMapping(mf.mapping, mf.content)
+	return buildMarkdownFromMapping(mf.mapping, body)
 }
 
 // GetTitle resolves the effective title from leafwiki_title first, then from
@@ -131,6 +139,14 @@ func (mf *MarkdownFile) GetContent() string {
 
 func (mf *MarkdownFile) SetContent(content string) {
 	mf.content = content
+	mf.originalBody = ""
+}
+
+func (mf *MarkdownFile) setParsedContent(raw, body string) {
+	mf.SetContent(body)
+	if strings.Contains(raw, "\r") {
+		mf.originalBody = OriginalBody(raw)
+	}
 }
 
 func (mf *MarkdownFile) SetExtraFields(fields map[string]interface{}) {
@@ -196,11 +212,11 @@ func (mf *MarkdownFile) SetRawContentPreservingManagedFrontmatter(raw string) er
 	}
 
 	if !has {
-		mf.content = raw
+		mf.SetContent(raw)
 		return nil
 	}
 
-	mf.content = body
+	mf.setParsedContent(raw, body)
 	mf.fm.ExtraFields = incomingFM.ExtraFields
 	mf.mapping = parseFrontmatterMapping(raw)
 	return nil

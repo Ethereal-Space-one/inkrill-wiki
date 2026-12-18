@@ -403,6 +403,8 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 		MaxAssetUploadSizeBytes: maxAssetUploadSize,
 		EnableRevision:          cfg.frontend.enableRevision,
 		EnableVisualEditor:      cfg.frontend.enableVisualEditor,
+		EnableCollaboration:     cfg.frontend.enableCollaboration,
+		EnableInlineEditing:     cfg.frontend.enableInlineEditing,
 		EnableLinkRefactor:      cfg.frontend.enableLinkRefactor,
 		EnableAPIKeyManagement:  cfg.frontend.enableAPIKeyManagement,
 		Metrics:                 metrics,

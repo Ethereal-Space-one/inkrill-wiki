@@ -1,6 +1,6 @@
 import '@/lib/i18n'
 import { useConfigStore } from '@/stores/config'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PublicAccessSettings from './PublicAccessSettings'
@@ -50,9 +50,36 @@ describe('PublicAccessSettings', () => {
     // Not applied until the dialog is confirmed.
     expect(setPublicAccess).not.toHaveBeenCalled()
 
-    await user.click(await screen.findByTestId('public-access-confirm'))
+    const confirm = await screen.findByTestId('public-access-confirm')
+    expect(confirm).toHaveAccessibleName('Make entire site public')
+    expect(confirm).toHaveClass('bg-destructive')
+    expect(confirm).not.toHaveClass('bg-primary')
+    await user.click(confirm)
     expect(setPublicAccess).toHaveBeenCalledWith(true)
     expect(toast.success).toHaveBeenCalled()
+  })
+
+  it('focuses Cancel first and returns focus without publishing on Enter', async () => {
+    const user = userEvent.setup()
+    setConfig({ publicAccess: false })
+    render(<PublicAccessSettings />)
+
+    const trigger = screen.getByRole('button', {
+      name: 'Make entire site public',
+    })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveAccessibleDescription(
+      /read every page without signing in/i,
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus(),
+    )
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(trigger).toHaveFocus())
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(setPublicAccess).not.toHaveBeenCalled()
   })
 
   it('settings-managed + on: disabling applies immediately without a dialog', async () => {

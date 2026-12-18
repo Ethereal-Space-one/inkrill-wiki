@@ -22,3 +22,26 @@ func TestBaseConfig_PageDisplayFields_DoNotShadowBuiltInKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestBaseConfig_InlineEditingRequiresLocalCollaboration(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		opts                  httpinternal.RouterOptions
+		collaboration, inline bool
+	}{
+		{"defaults", httpinternal.RouterOptions{}, false, false},
+		{"no collaboration", httpinternal.RouterOptions{EnableInlineEditing: true}, false, false},
+		{"separate editor", httpinternal.RouterOptions{EnableCollaboration: true}, true, false},
+		{"page editor", httpinternal.RouterOptions{EnableCollaboration: true, EnableInlineEditing: true}, true, true},
+		{"no login", httpinternal.RouterOptions{EnableCollaboration: true, EnableInlineEditing: true, AuthDisabled: true}, false, false},
+		{"remote user", httpinternal.RouterOptions{EnableCollaboration: true, EnableInlineEditing: true, HTTPRemoteUser: httpinternal.HTTPRemoteUserConfig{Enabled: true}}, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.opts.PublicAccess = publicaccess.Fixed(false)
+			cfg := baseConfig(tc.opts)
+			if cfg["enableCollaboration"] != tc.collaboration || cfg["enableInlineEditing"] != tc.inline {
+				t.Fatalf("unexpected collaboration=%v inline=%v", cfg["enableCollaboration"], cfg["enableInlineEditing"])
+			}
+		})
+	}
+}

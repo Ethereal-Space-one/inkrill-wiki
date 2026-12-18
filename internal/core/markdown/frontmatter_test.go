@@ -423,6 +423,23 @@ func TestParseFrontmatter(t *testing.T) {
 	}
 }
 
+func TestOriginalBody(t *testing.T) {
+	for _, newline := range []string{"\n", "\r\n", "\r"} {
+		header := strings.ReplaceAll("\ufeff---\nfield: |\n  pre\n  ---\n  post\n---\n", "\n", newline)
+		const body = "top\r\n\r\n~~~js\n1\r\n~~~\r\n"
+		if got := OriginalBody(header + body); got != body {
+			t.Fatalf("line endings %q: %q", newline, got)
+		}
+		if got := OriginalBody(strings.TrimSuffix(header, newline)); got != "" {
+			t.Fatalf("closing fence at EOF: %q", got)
+		}
+	}
+	const raw = "---\r\nnot metadata\r\n---\r\n"
+	if OriginalBody(raw) != raw {
+		t.Error("thematic breaks must remain in the original Markdown")
+	}
+}
+
 func TestBuildMarkdownWithFrontmatter(t *testing.T) {
 	tests := []struct {
 		name    string

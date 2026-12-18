@@ -1021,6 +1021,9 @@ async function expectSearchAndReplaceWorks(page: import('@playwright/test').Page
   const editPage = new EditPage(page);
   await editPage.openReplacePanel();
   await editPage.replaceAll('Alpha', 'Beta');
+  const draft = page.locator('.cm-content');
+  await expect(draft).toContainText('Beta paragraph');
+  await expect(draft).not.toContainText('Alpha');
   await editPage.savePage();
   await editPage.closeEditor();
 

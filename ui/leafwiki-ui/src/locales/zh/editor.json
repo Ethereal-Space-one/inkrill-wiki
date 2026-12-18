@@ -203,6 +203,10 @@
     "unavailable": "暂时无法打开当前编辑模式。可以继续在 Markdown 中编辑。"
   },
   "visual": {
+    "inlineLabel": "格式",
+    "inlineCommands": "格式与插入",
+    "pastePlainOnce": "下次粘贴原文",
+    "pastePlainHint": "下一次粘贴将保留原文，按 Esc 取消。",
     "contentLabel": "文档正文",
     "contentHint": "输入 / 查看可用格式",
     "toolbarLabel": "正文格式工具栏",

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strings"
 
 	"github.com/perber/wiki/internal/core/assets"
 	"github.com/perber/wiki/internal/core/markdown"
@@ -99,16 +98,17 @@ func (uc *CopyPageUseCase) Execute(_ context.Context, in CopyPageInput) (*CopyPa
 	}
 
 	var draft *markdown.MarkdownFile
-	var links draftAssetLinks
+	body := page.Content
 	if in.Draft != nil {
 		draft, err = in.Draft.prepare(page)
 		if err != nil {
 			return nil, err
 		}
-		links, err = findDraftAssets(in.Draft.Content, page.ID)
-		if err != nil {
-			return nil, draftCopyError(err)
-		}
+		body = in.Draft.Content
+	}
+	links := findCopyAssets(body, page.ID)
+	if draft != nil && links.invalid {
+		return nil, draftCopyError(assets.ErrAssetNotFound)
 	}
 
 	kind := tree.NodeKindPage
@@ -137,9 +137,9 @@ func (uc *CopyPageUseCase) Execute(_ context.Context, in CopyPageInput) (*CopyPa
 		return nil, err
 	}
 
-	var updatedContent string
+	updatedContent := links.rewrite(body, page.ID, copyPage.ID)
 	if draft != nil {
-		draft.SetContent(links.rewrite(in.Draft.Content, page.ID, copyPage.ID))
+		draft.SetContent(updatedContent)
 		updatedContent, err = draft.Render()
 		if err != nil {
 			return nil, err
@@ -153,7 +153,6 @@ func (uc *CopyPageUseCase) Execute(_ context.Context, in CopyPageInput) (*CopyPa
 			return nil, err
 		}
 		createdAssets = true
-		updatedContent = strings.ReplaceAll(page.Content, "/assets/"+page.ID+"/", "/assets/"+copyPage.ID+"/")
 	}
 	if err := uc.tree.UpdateNode(tree.UpdateNodeInput{
 		UserID:              in.UserID,

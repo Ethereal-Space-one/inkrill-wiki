@@ -161,6 +161,28 @@ describe('TreeNodeActionsMenu', () => {
     expect(applyPageRefactor).not.toHaveBeenCalled()
   })
 
+  it('never renames a different page that reused the old address', async () => {
+    vi.mocked(getPageByPath).mockResolvedValueOnce({
+      ...node,
+      id: 'other',
+      content: 'Other document',
+    })
+    render(
+      <MemoryRouter>
+        <TreeNodeActionsMenu node={node} />
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByTestId('tree-view-action-button-rename'))
+    const onChange = useDialogsStore.getState().dialogProps?.onChange as (
+      title: string,
+      slug: string,
+    ) => Promise<void>
+    vi.mocked(updatePage).mockClear()
+    await onChange('Renamed', 'renamed')
+    expect(updatePage).not.toHaveBeenCalled()
+    expect(applyPageRefactor).not.toHaveBeenCalled()
+  })
+
   it('offers "convert to section" for a page, and converts it on click', async () => {
     vi.mocked(convertPage).mockResolvedValue(undefined)
 

@@ -29,6 +29,7 @@
   "circular reference detected": "Le déplacement créerait une référence circulaire",
   "convert not allowed": "Opération de conversion non autorisée",
   "editor limit reached for this plan": "La limite d'éditeurs de ce plan a été atteinte. Mettez à niveau votre plan pour ajouter plus d'éditeurs.",
+  "git pull incomplete": "Échec de la récupération depuis Git. Des fichiers locaux ont peut-être changé. Dans le menu de l’arborescence, choisissez « Relire les fichiers et reconstruire l’index ».",
   "force push refused: the remote has changes the local backup has not applied yet": "Force push refusé : le dépôt distant contient des modifications que ce wiki n'a pas encore appliquées. Les écraser ferait perdre ces modifications.",
   "email disabled": "L'e-mail n'est pas configuré sur ce serveur",
   "failed to clear authentication cookies": "Impossible d'effacer les cookies d'authentification",

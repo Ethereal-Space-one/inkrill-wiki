@@ -29,6 +29,7 @@ type CurrentPlanState struct {
 	TreeHash        string           `json:"tree_hash"`
 	Items           []PlanItem       `json:"items"`
 	Errors          []string         `json:"errors"`
+	PlanIssues      []PlanIssue      `json:"plan_issues,omitempty"`
 	ExecutionStatus ExecutionStatus  `json:"execution_status"`
 	CancelRequested bool             `json:"cancel_requested"`
 	ExecutionResult *ExecutionResult `json:"execution_result,omitempty"`
@@ -339,11 +340,21 @@ func currentPlanStateFromStored(sp *StoredPlan) *CurrentPlanState {
 		return nil
 	}
 
+	// Plans from older versions held raw filesystem errors. Preserve the
+	// number of omissions without sending absolute paths to clients.
+	messages := sp.Plan.Errors
+	if len(messages) > 0 && len(sp.Plan.PlanIssues) == 0 {
+		messages = make([]string, len(messages))
+		for i := range messages {
+			messages[i] = "source unavailable"
+		}
+	}
 	return &CurrentPlanState{
 		ID:              sp.Plan.ID,
 		TreeHash:        sp.Plan.TreeHash,
 		Items:           sp.Plan.Items,
-		Errors:          sp.Plan.Errors,
+		Errors:          messages,
+		PlanIssues:      sp.Plan.PlanIssues,
 		ExecutionStatus: sp.ExecutionStatus,
 		CancelRequested: sp.CancelRequested,
 		ExecutionResult: sp.ExecutionResult,

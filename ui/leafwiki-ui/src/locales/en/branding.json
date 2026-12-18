@@ -20,6 +20,7 @@
     "currentLabel": "Current Logo:",
     "noLogo": "No logo uploaded",
     "uploadLabel": "Upload Logo",
+    "deleteButton": "Delete site logo",
     "uploadButton": "Upload Image",
     "hint": "Accepts {{exts}}, max size {{size}} MB"
   },
@@ -29,6 +30,7 @@
     "currentLabel": "Current Favicon:",
     "noFavicon": "Using default favicon",
     "uploadLabel": "Upload Favicon",
+    "deleteButton": "Delete site icon",
     "uploadButton": "Upload Favicon",
     "hint": "Accepts {{exts}}, max size {{size}} MB"
   },

@@ -19,6 +19,7 @@ import { Button } from './ui/button'
 // It also registers hotkeys for dialog actions like confirm and cancel.
 
 export type BaseDialogProps = {
+  onCloseAutoFocus?: (event: Event) => void
   dialogTitle: string
   dialogDescription: string
   dialogType: string
@@ -59,6 +60,7 @@ export type BaseDialogConfirmButton = {
 
 export default function BaseDialog({
   dialogTitle,
+  onCloseAutoFocus,
   dialogDescription,
   dialogType,
   onClose,
@@ -144,6 +146,7 @@ export default function BaseDialog({
       }}
     >
       <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
         className={contentClassName}
         onEscapeKeyDown={(e: KeyboardEvent) => {
           // The dialog isn't responsible to handle key events!

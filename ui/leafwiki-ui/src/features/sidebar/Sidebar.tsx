@@ -1,19 +1,27 @@
 import ScrollableContainer from '@/components/ScrollableContainer'
 import { TooltipWrapper } from '@/components/TooltipWrapper'
-import { panelItemRegistry, SIDEBAR_SEARCH_PANEL_ID } from '@/lib/registries'
-import { createHotkeyDefinition } from '@/lib/shortcuts/shortcutCatalog'
+import {
+  panelItemRegistry,
+  SIDEBAR_SEARCH_PANEL_ID,
+  SIDEBAR_TREE_PANEL_ID,
+} from '@/lib/registries'
+import {
+  createHotkeyDefinition,
+  SIDEBAR_OPEN_HOTKEYS,
+} from '@/lib/shortcuts/shortcutCatalog'
 import { useAppMode } from '@/lib/useAppMode'
 import { useHotKeysStore } from '@/stores/hotkeys'
+import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { useSidebarStore } from '@/stores/sidebar'
-import { JSX, Suspense, useEffect, useMemo } from 'react'
+import { JSX, Suspense, useEffect, useMemo, useReducer, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 const registeredItems = panelItemRegistry.getAllItems()
 const sidebarShortcutIds: Partial<
   Record<string, 'sidebar.explorer.open' | 'sidebar.search.open'>
 > = {
-  tree: 'sidebar.explorer.open',
-  search: 'sidebar.search.open',
+  [SIDEBAR_TREE_PANEL_ID]: 'sidebar.explorer.open',
+  [SIDEBAR_SEARCH_PANEL_ID]: 'sidebar.search.open',
 }
 
 export default function Sidebar() {
@@ -67,6 +75,14 @@ export default function Sidebar() {
   const registerHotkey = useHotKeysStore((s) => s.registerHotkey)
   const unregisterHotkey = useHotKeysStore((s) => s.unregisterHotkey)
 
+  // Focus mode hides the panel without changing its saved mode or visibility.
+  // Handle each explicit shortcut after the frame has dropped its inert flag.
+  const treeTab = useRef<HTMLButtonElement>(null)
+  const [treeFocusRequest, requestTreeFocus] = useReducer((id) => id + 1, 0)
+  useEffect(() => {
+    if (treeFocusRequest) treeTab.current?.focus({ preventScroll: true })
+  }, [treeFocusRequest])
+
   // Create stable action functions outside of the map using useMemo
   // This prevents actions from being recreated on every render
   const actions = useMemo(() => {
@@ -76,9 +92,12 @@ export default function Sidebar() {
         const state = useSidebarStore.getState()
         const alreadyActive =
           state.sidebarVisible && state.sidebarMode === item.id
-        setSidebarVisible(true)
-        setSidebarMode(item.id)
-        if (alreadyActive && item.id === SIDEBAR_SEARCH_PANEL_ID) {
+        if (!state.sidebarVisible) setSidebarVisible(true)
+        if (state.sidebarMode !== item.id) setSidebarMode(item.id)
+        if (item.id === SIDEBAR_TREE_PANEL_ID) {
+          useLayoutPortalsStore.setState({ documentFocused: false })
+          requestTreeFocus()
+        } else if (alreadyActive && item.id === SIDEBAR_SEARCH_PANEL_ID) {
           requestSearchFocus()
         }
       })
@@ -135,11 +154,21 @@ export default function Sidebar() {
                 <TooltipWrapper
                   label={tab.label}
                   key={tab.id}
-                  parentClassName="min-w-0"
+                  parentClassName="min-w-0 flex-1"
                 >
                   <button
+                    ref={tab.id === SIDEBAR_TREE_PANEL_ID ? treeTab : undefined}
+                    data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
                     data-testid={`sidebar-${tab.id}-tab-button`}
-                    onClick={() => setSidebarMode(tab.id)}
+                    aria-pressed={sidebarMode === tab.id}
+                    onClick={() => {
+                      if (
+                        tab.id === SIDEBAR_SEARCH_PANEL_ID &&
+                        sidebarMode === tab.id
+                      )
+                        requestSearchFocus()
+                      setSidebarMode(tab.id)
+                    }}
                     className={`sidebar__tab-button ${
                       sidebarMode === tab.id
                         ? 'sidebar__tab-button--active'

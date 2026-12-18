@@ -16,6 +16,8 @@ type frontendOptions struct {
 	maxAssetUploadSize      string
 	enableRevision          bool
 	enableVisualEditor      bool
+	enableCollaboration     bool
+	enableInlineEditing     bool
 	enableLinkRefactor      bool
 	enableAPIKeyManagement  bool
 	enableShareLinks        bool
@@ -86,6 +88,20 @@ func (o *frontendOptions) Flags() []cli.Flag {
 			Usage:       "offer visual editing alongside the Markdown editor",
 			Value:       true,
 			Sources:     envBoolVars("LEAFWIKI_ENABLE_VISUAL_EDITOR"),
+		},
+		&cli.BoolFlag{
+			Name:        "enable-collaboration",
+			Destination: &o.enableCollaboration,
+			Category:    catFeatures,
+			Usage:       "allow signed-in local users to collaborate on Markdown pages (experimental)",
+			Sources:     envBoolVars("LEAFWIKI_ENABLE_COLLABORATION"),
+		},
+		&cli.BoolFlag{
+			Name:        "enable-inline-editing",
+			Destination: &o.enableInlineEditing,
+			Category:    catFeatures,
+			Usage:       "edit Markdown in the page view (experimental, requires --enable-collaboration and local accounts)",
+			Sources:     envBoolVars("LEAFWIKI_ENABLE_INLINE_EDITING"),
 		},
 		&cli.BoolFlag{
 			Name:        "enable-link-refactor",

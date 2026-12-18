@@ -246,6 +246,12 @@ func atomicWriteDir(filename string) string {
 // WriteFileAtomic writes data to filename atomically by writing to a temp file
 // in the same directory and then renaming it over the target.
 func WriteFileAtomic(filename string, data []byte, perm os.FileMode) error {
+	return WriteFileAtomicChecked(filename, data, perm, nil)
+}
+
+// WriteFileAtomicChecked runs check after syncing the temporary file and
+// immediately before replacing the destination. Callers serialize writers.
+func WriteFileAtomicChecked(filename string, data []byte, perm os.FileMode, check func() error) error {
 	dir := atomicWriteDir(filename)
 
 	tmpFile, err := os.CreateTemp(dir, ".tmp-*")
@@ -289,6 +295,11 @@ func WriteFileAtomic(filename string, data []byte, perm os.FileMode) error {
 		return fmt.Errorf("close temp file: %w", err)
 	}
 
+	if check != nil {
+		if err := check(); err != nil {
+			return err
+		}
+	}
 	if err := atomicReplace(tmpName, filename); err != nil {
 		return fmt.Errorf("rename temp file: %w", err)
 	}

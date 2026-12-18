@@ -86,7 +86,7 @@ describe('UserMenu', () => {
       expect(screen.getByTestId('shortcuts-help-dialog')).toBeInTheDocument()
     })
     expect(screen.getByText('Available keyboard shortcuts')).toBeInTheDocument()
-    expect(screen.getByText('Go to page')).toBeInTheDocument()
+    expect(screen.getByText('Search knowledge base')).toBeInTheDocument()
     expect(screen.getByText('Ctrl+/')).toBeInTheDocument()
   })
 

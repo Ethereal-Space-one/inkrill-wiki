@@ -198,6 +198,55 @@ func (f *NodeStore) UpsertContent(entry *PageNode, content string) error {
 	return nil
 }
 
+// replacePageBody writes the server metadata and literal Markdown body in the
+// same replacement. The on-disk file can change outside the tree's write lock.
+func (f *NodeStore) replacePageBody(updated *PageNode, expectedRaw, content string) error {
+	path, err := f.contentPathForNodeRead(updated)
+	if err != nil {
+		return err
+	}
+	mdFile, err := markdown.NewMarkdownFileFromRaw(path, expectedRaw)
+	if err != nil {
+		return err
+	}
+	mdFile.SetContent(content)
+	f.syncManagedFrontmatter(mdFile, updated)
+	raw, err := mdFile.Render()
+	if err != nil {
+		return err
+	}
+	// Render emits an LF header. Retain the old header's BOM and newline
+	// convention, without translating any byte of the submitted body.
+	original := strings.TrimPrefix(expectedRaw, "\ufeff")
+	if strings.HasPrefix(original, "---\r\n") || strings.HasPrefix(original, "---\r") {
+		eol := "\r"
+		if strings.HasPrefix(original, "---\r\n") {
+			eol = "\r\n"
+		}
+		raw = strings.ReplaceAll(strings.TrimSuffix(raw, content), "\n", eol) + content
+	}
+	if original != expectedRaw && strings.HasPrefix(original, "---") {
+		raw = "\ufeff" + raw
+	}
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrVersionConflict
+	}
+	if err != nil {
+		return err
+	}
+	return shared.WriteFileAtomicChecked(path, []byte(raw), info.Mode(), func() error {
+		current, err := f.ReadPageRaw(updated)
+		if err != nil {
+			return err
+		}
+		if current != expectedRaw {
+			return ErrVersionConflict
+		}
+		return nil
+	})
+}
+
 // UpsertContentPreservingFrontmatter is the importer variant of UpsertContent.
 // It parses any frontmatter block at the top of content and merges the extra
 // fields into the system-managed frontmatter block written to disk.

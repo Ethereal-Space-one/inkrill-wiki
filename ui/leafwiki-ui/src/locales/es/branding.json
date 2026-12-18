@@ -20,6 +20,7 @@
     "currentLabel": "Logotipo actual:",
     "noLogo": "No se ha subido ningún logotipo",
     "uploadLabel": "Subir Logotipo",
+    "deleteButton": "Eliminar logotipo del sitio",
     "uploadButton": "Subir Imagen",
     "hint": "Se acepta: {{exts}}; tamaño máximo: {{size}} MB"
   },
@@ -29,6 +30,7 @@
     "currentLabel": "Favicon actual:",
     "noFavicon": "Se está utilizando el favicon predeterminado",
     "uploadLabel": "Subir Favicon",
+    "deleteButton": "Eliminar icono del sitio",
     "uploadButton": "Subir Favicon",
     "hint": "Se acepta: {{exts}}; tamaño máximo: {{size}} MB"
   },

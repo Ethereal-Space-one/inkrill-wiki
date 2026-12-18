@@ -27,6 +27,8 @@
     "apply": "Appliquer"
   },
   "index": {
+    "lastRebuild": "Dernière reconstruction de l’index · {{time}}",
+    "lastAttempt": "Dernière tentative de reconstruction · {{time}}",
     "building": "Indexation en cours ({{indexed}} pages). Les résultats peuvent être incomplets.",
     "partial": "{{indexed}} pages traitées, {{failed}} échecs. L’index précédent, s’il existe, reste utilisé. Les résultats peuvent être obsolètes ou incomplets.",
     "aborted": "Indexation interrompue. Les résultats peuvent être incomplets.",
@@ -37,8 +39,8 @@
     "retry": "Réessayer",
     "loading": "Chargement des résultats…",
     "noResults": "Aucun résultat.",
-    "resultSummary_one": "<bold>{{count}}</bold> résultat trouvé pour",
-    "resultSummary_other": "<bold>{{count}}</bold> résultats trouvés pour",
+    "resultSummary_one": "<bold>{{count}}</bold> résultat trouvé",
+    "resultSummary_other": "<bold>{{count}}</bold> résultats trouvés",
     "filterQuery": "\"{{query}}\"",
     "filterQueryWithTags_one": "\"{{query}}\" avec {{count}} tag",
     "filterQueryWithTags_other": "\"{{query}}\" avec {{count}} tags",

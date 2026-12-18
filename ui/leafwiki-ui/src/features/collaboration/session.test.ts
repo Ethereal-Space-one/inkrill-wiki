@@ -1,0 +1,735 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { draftStore } from './draft'
+import { mergeParagraphs } from './merge'
+import { colorMembers, joinDocument, type LiveState } from './session'
+
+const { apiFetch, editor } = vi.hoisted(() => ({
+  apiFetch: vi.fn(),
+  editor: vi.fn(),
+}))
+vi.mock('@/lib/api/auth', () => ({
+  fetchWithAuth: apiFetch,
+  ApiError: class extends Error {},
+}))
+vi.mock('./liveEditor', () => ({ openLiveEditor: editor }))
+
+const original = {
+  id: 'page',
+  slug: 'notes',
+  path: '/notes',
+  content: 'Stock 48\n\nInitial',
+  title: 'Test',
+  version: 'original',
+  pageVersion: 'tree-version',
+  generation: 'epoch',
+}
+const session = {
+  page: original,
+  userId: 'author',
+  username: 'test',
+  canEdit: true,
+}
+let connection: ReturnType<typeof joinDocument>
+let state: LiveState
+let update: (value: string) => void
+let socket: MockSocket
+class MockSocket {
+  send = vi.fn()
+  readyState = 1
+  close = vi.fn()
+  onclose!: (event: { code: number }) => void
+  onmessage!: (message: { data: string }) => void
+  page(page: typeof original, previousVersion?: string) {
+    this.onmessage({
+      data: JSON.stringify({ type: 'page', page, previousVersion }),
+    })
+  }
+}
+beforeEach(async () => {
+  vi.useFakeTimers()
+  socket = new MockSocket()
+  vi.stubGlobal(
+    'WebSocket',
+    class {
+      static OPEN = 1
+      constructor() {
+        return socket
+      }
+    },
+  )
+  localStorage.clear()
+  apiFetch.mockReset().mockResolvedValueOnce(session)
+  editor.mockReset().mockImplementation((_host, _markdown, options) => {
+    update = options.onChange
+    return {
+      applyRemote: () => true,
+      locate: vi.fn(() => true),
+      focusedSelection: vi.fn(),
+      setPeers: vi.fn(),
+      setEditable: vi.fn(),
+      destroy: vi.fn(),
+    }
+  })
+  connection = joinDocument(
+    document.createElement('div'),
+    'page',
+    'author',
+    'doc',
+    (s) => {
+      state = s
+    },
+    vi.fn(),
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  socket.page(original)
+})
+afterEach(() => {
+  connection.destroy()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  localStorage.clear()
+})
+
+it('keeps member and caret colors distinct for a small room even when the IDs collide', () => {
+  const group = Array.from({ length: 8 }, (_, i) => ({
+    clientId: 'abcdef' + i,
+    username: 'test',
+    canEdit: true,
+  }))
+  const colors = colorMembers(group).map((m) => m.color)
+  expect(new Set(colors.slice(0, 6)).size).toBe(6)
+  expect(colors[6]).toBe(colors[0])
+})
+
+it('distinguishes a failed revision from a failed document and never resends it', async () => {
+  const content = 'record one'
+  apiFetch.mockResolvedValueOnce({
+    ...session,
+    page: { ...original, content, version: 'written', revisionFailed: true },
+  })
+  update(content)
+  expect(state.status).toBe('pending')
+  await vi.advanceTimersByTimeAsync(650)
+  expect(state.status).toBe('historyFailed')
+  expect(state.dirty).toBe(false)
+  socket.page({ ...original, content, version: 'written' })
+  expect(state.status).toBe('historyFailed')
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+})
+
+it('preserves typing across a metadata-only version change and saves against the new version', async () => {
+  const content = original.content + ' while renaming'
+  const renamed = {
+    ...original,
+    version: 'renamed',
+    path: '/changed',
+    slug: 'changed',
+  }
+  apiFetch.mockResolvedValueOnce({
+    ...session,
+    page: { ...renamed, content, version: 'written' },
+  })
+  update(content)
+  socket.page(renamed)
+  expect(state.status).toBe('pending')
+  expect(connection.text()).toBe(content)
+  await vi.advanceTimersByTimeAsync(650)
+  expect(JSON.parse(apiFetch.mock.calls[1][1].body)).toMatchObject({
+    version: 'renamed',
+    content,
+  })
+  expect(state.status).toBe('saved')
+})
+
+it('limits the wait when a writer never pauses', async () => {
+  apiFetch.mockImplementation((_path, { body }) => ({
+    ...session,
+    page: {
+      ...original,
+      content: JSON.parse(body).content,
+      version: 'written',
+    },
+  }))
+  for (let i = 1; i <= 6; i++) {
+    update('line ' + i)
+    await vi.advanceTimersByTimeAsync(500)
+  }
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+  expect(state.status).toBe('saved')
+  expect(connection.text()).toBe('line 6')
+})
+
+it('protects the local draft after an external restore even for separate paragraphs', async () => {
+  update('Stock 24\n\nInitial')
+  socket.page({
+    ...original,
+    version: 'restored',
+    content: 'Stock 48\n\nRestored',
+  })
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(state.status).toBe('conflict')
+  expect(state.conflict).toContain('Restored')
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+  expect(
+    draftStore('author', 'page', 'other', 'epoch').read()[0].content,
+  ).toContain('Stock 24')
+  expect(draftStore('viewer', 'page', 'other', 'epoch').read()).toEqual([])
+  expect(draftStore('author', 'different', 'other', 'epoch').read()).toEqual([])
+  connection.adopt('restored')
+  expect(connection.text()).toContain('Restored')
+  expect(draftStore('author', 'page', 'other', 'epoch').read()).toEqual([])
+})
+
+it('does not send drafts under a new session identity', async () => {
+  update('private')
+  apiFetch.mockResolvedValueOnce({ ...session, userId: 'other' })
+  connection.retry()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(state.status).toBe('denied')
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+  expect(apiFetch.mock.calls[1][1].method).toBeUndefined()
+})
+
+it('never treats a malformed acknowledgement as durable', async () => {
+  apiFetch.mockResolvedValueOnce(session)
+  update('private')
+  await vi.advanceTimersByTimeAsync(700)
+  expect(state.status).toBe('invalid')
+  expect(state.dirty).toBe(true)
+  expect(draftStore('author', 'page', 'other', 'epoch').read()[0].content).toBe(
+    'private',
+  )
+})
+
+it('releases the IME navigation guard when a failed acknowledgement freezes the editor', async () => {
+  apiFetch.mockResolvedValueOnce(session)
+  update('draft')
+  const save = connection.flush()
+  editor.mock.calls[0][2].onComposition(true)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(await save).toBe(false)
+  expect(state).toMatchObject({
+    status: 'invalid',
+    composing: false,
+    dirty: true,
+  })
+  expect(connection.text()).toBe('draft')
+})
+
+it('merges separate blocks with line breaks but pauses on overlapping edits', () => {
+  expect(mergeParagraphs('48', '12', '24')).toBeNull()
+  expect(mergeParagraphs('a\nb', 'x\nb', 'a\ny')).toBeNull()
+  expect(mergeParagraphs('a\n\nb', 'a\n\nb\nc', 'x\n\nb')).toBe('x\n\nb\nc')
+  expect(mergeParagraphs('a\n\nb', 'x\n\nb', 'a\n\ny')).toBe('x\n\ny')
+})
+
+it('keeps a stale draft quarantined across restore, even with identical bytes', async () => {
+  update('from old site')
+  const originalStore = draftStore('author', 'page', 'rejoin', 'epoch')
+  expect(originalStore.read()).toHaveLength(1)
+  expect(
+    draftStore('author', 'page', 'rejoin', 'restored').read(),
+  ).toHaveLength(0)
+  apiFetch.mockResolvedValueOnce({
+    ...session,
+    page: { ...original, generation: 'restored' },
+  })
+  connection.retry()
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state.status).toBe('restored')
+  expect(state.drafts).toHaveLength(0)
+  expect(connection.text()).toBe('')
+  expect(originalStore.read()[0].content).toBe('from old site')
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+})
+it('forces a fresh choice when another writer saves during review', async () => {
+  update('Stock 12\n\nInitial')
+  socket.page(
+    { ...original, content: 'Stock 24\n\nInitial', version: 'second' },
+    original.version,
+  )
+  expect(state.review?.plan?.differences[0].original).toBe('Stock 48')
+  socket.page(
+    { ...original, content: 'Stock 24\n\nNew', version: 'third' },
+    'second',
+  )
+  connection.resolve('second', ['local'])
+  connection.adopt('second')
+  expect(state.status).toBe('conflict')
+  expect(state.review?.version).toBe('third')
+  expect(connection.text()).toContain('Stock 12')
+  apiFetch.mockResolvedValueOnce({
+    ...session,
+    page: { ...original, version: 'fourth', content: 'Stock 12\n\nNew' },
+  })
+  connection.resolve('third', ['local'])
+  await vi.advanceTimersByTimeAsync(900)
+  expect(state.status).toBe('saved')
+  expect(JSON.parse(apiFetch.mock.calls[1][1].body)).toMatchObject({
+    version: 'third',
+    content: 'Stock 12\n\nNew',
+  })
+})
+it('never replays an unacknowledged write that was already committed', async () => {
+  const page = { ...original, content: 'accepted', version: 'written' }
+  apiFetch
+    .mockRejectedValueOnce(new Error('response lost'))
+    .mockResolvedValueOnce({ ...session, page })
+  update(page.content)
+  await vi.advanceTimersByTimeAsync(1800)
+  socket.page(page)
+  await vi.advanceTimersByTimeAsync(7000)
+  expect(state.status).toBe('saved')
+  expect(state.dirty).toBe(false)
+  expect(
+    apiFetch.mock.calls.filter(([, init]) => init.method === 'PUT'),
+  ).toHaveLength(1)
+})
+it('keeps later input when the network goes away during a write', async () => {
+  let release!: (value: unknown) => void
+  const pending = new Promise((resolve) => {
+    release = resolve
+  })
+  const page = { ...original, version: 'written', content: 'first' }
+  apiFetch
+    .mockReturnValueOnce(pending)
+    .mockResolvedValueOnce({ ...session, page })
+  update('first')
+  await vi.advanceTimersByTimeAsync(700)
+  window.dispatchEvent(new Event('offline'))
+  update('first and second')
+  window.dispatchEvent(new Event('online'))
+  await vi.advanceTimersByTimeAsync(10)
+  release({ ...session, page })
+  await vi.advanceTimersByTimeAsync(1100)
+  socket.page(page)
+  expect(state.status).toBe('conflict')
+  expect(connection.text()).toBe('first and second')
+  expect(state.conflict).toBe('first')
+  expect(
+    apiFetch.mock.calls.filter(([, init]) => init.method === 'PUT'),
+  ).toHaveLength(1)
+})
+it('retains a draft when writing storage fails and allows a safe recovery', async () => {
+  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('full')
+  })
+  try {
+    update('changed')
+    expect(state.storageFailed).toBe(true)
+    expect(connection.text()).toBe('changed')
+  } finally {
+    spy.mockRestore()
+  }
+  update('recovered')
+  expect(state.storageFailed).toBe(false)
+  expect(
+    draftStore('author', 'page', 'second', 'epoch').read()[0].content,
+  ).toBe('recovered')
+})
+it('does not overtake a second tab writing a newer draft within one millisecond', () => {
+  const other = draftStore('author', 'page', 'tab', 'epoch')
+  const owner = draftStore('author', 'page', 'owner', 'epoch')
+  other.write('one', 'a', 'base')
+  const first = owner.read()[0]
+  other.write('two', 'a', 'base')
+  owner.remove(first)
+  expect(owner.read()[0].content).toBe('two')
+})
+
+async function joinInline(canEdit = true) {
+  connection.destroy()
+  editor.mockClear()
+  socket = new MockSocket()
+  apiFetch.mockReset().mockResolvedValueOnce({ ...session, canEdit })
+  const onSelectionTools = vi.fn()
+  connection = joinDocument(
+    document.createElement('div'),
+    'page',
+    'author',
+    'doc',
+    (s) => {
+      state = s
+    },
+    vi.fn(),
+    { inline: true, onSelectionTools },
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  socket.page(original)
+  return onSelectionTools
+}
+
+it('removes a withdrawn recovery choice before a queued storage event can arrive', async () => {
+  const other = draftStore('author', 'page', 'tab', 'epoch')
+  other.write('withdrawn', original.version, original.content)
+  await joinInline()
+  const offered = state.drafts[0]
+  other.remove()
+  connection.restore(offered)
+  expect(state.drafts).toEqual([])
+  expect(connection.text()).toBe(original.content)
+  expect(connection.dirty()).toBe(false)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('tracks changed and cleared candidates without importing live typing or stale event data', async () => {
+  const other = draftStore('author', 'page', 'tab', 'epoch')
+  other.write('first', original.version, original.content)
+  await joinInline()
+  const offered = state.drafts[0]
+  const active = draftStore('author', 'page', 'active', 'epoch')
+  active.write('typing', original.version, original.content)
+  const key = other.read()[0].key
+  window.dispatchEvent(new StorageEvent('storage', { key }))
+  expect(state.drafts).toEqual([offered])
+  other.write('latest', original.version, original.content)
+  window.dispatchEvent(
+    new StorageEvent('storage', { key: offered.key, newValue: null }),
+  )
+  expect(state.drafts.map((d) => d.content)).toEqual(['latest'])
+  connection.restore(offered)
+  connection.forget(offered)
+  expect(connection.text()).toBe(original.content)
+  expect(active.read()[0].content).toBe('latest')
+  localStorage.clear()
+  window.dispatchEvent(new StorageEvent('storage', { key: null }))
+  expect(state.drafts).toEqual([])
+})
+
+it('will not discard a replacement with a different base but identical content and timestamp', async () => {
+  const other = draftStore('author', 'page', 'tab', 'epoch')
+  other.write('same', original.version, original.content)
+  await joinInline()
+  const offered = state.drafts[0]
+  other.write('same', original.version, 'new base')
+  connection.forget(offered)
+  expect(state.drafts[0]).toEqual({ ...offered, original: 'new base' })
+  connection.forget(state.drafts[0])
+  expect(state.drafts).toEqual([])
+  expect(localStorage.getItem(offered.key)).toBeNull()
+})
+
+it('accepts a valid recovery only for this account, page and site generation', async () => {
+  for (const [user, id, generation] of [
+    ['other', 'page', 'epoch'],
+    ['author', 'other', 'epoch'],
+    ['author', 'page', 'restored'],
+  ]) {
+    draftStore(user, id, 'tab', generation).write(
+      'unrelated',
+      original.version,
+      original.content,
+    )
+  }
+  draftStore('author', 'page', 'tab', 'epoch').write(
+    'valid',
+    original.version,
+    original.content,
+  )
+  await joinInline()
+  expect(state.drafts.map((d) => d.content)).toEqual(['valid'])
+  const offered = state.drafts[0]
+  connection.restore(offered)
+  expect(connection.text()).toBe('valid')
+  expect(connection.dirty()).toBe(true)
+  expect(state.drafts).toEqual([])
+  expect(localStorage.getItem(offered.key)).toBeNull()
+  expect(draftStore('author', 'page', 'other', 'epoch').read()[0].content).toBe(
+    'valid',
+  )
+})
+
+it('follows confirmed snapshots in the reading view without mounting a hidden editor', async () => {
+  await joinInline(false)
+  expect(state).toMatchObject({
+    status: 'viewer',
+    canEdit: false,
+    snapshot: original,
+  })
+  const page = {
+    ...original,
+    content: 'Next',
+    version: 'v2',
+    pageVersion: 'tree2',
+  }
+  socket.page(page, original.version)
+  expect(state.snapshot).toEqual(page)
+  expect(editor).not.toHaveBeenCalled()
+  expect(await connection.flush()).toBe(false)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+  socket.page({ ...page, generation: 'other-site' })
+  expect(state.status).toBe('restored')
+  expect(state.snapshot).toBeUndefined()
+})
+
+it('cancels scheduled writes, keeps a local copy and never flushes a manual draft on reconnect', async () => {
+  update('local')
+  connection.setAutoSave(false)
+  expect(state).toMatchObject({
+    manualSave: true,
+    status: 'pending',
+    dirty: true,
+  })
+  expect(await connection.flush()).toBe(false)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+  expect(
+    draftStore('author', 'page', 'another', 'epoch').read()[0].content,
+  ).toBe('local')
+  apiFetch.mockResolvedValueOnce(session)
+  connection.retry()
+  await vi.advanceTimersByTimeAsync(0)
+  socket.page(original)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+  expect(connection.text()).toBe('local')
+  expect(state.status).toBe('pending')
+})
+
+it('still requires consent when a manual draft is restored in a new auto-save session', async () => {
+  connection.setAutoSave(false)
+  update('private')
+  await joinInline()
+  expect(state.manualSave).toBe(false)
+  const draft = state.drafts[0]
+  expect(draft.manualSave).toBe(true)
+  connection.restore(draft)
+  expect(state).toMatchObject({ manualSave: true, status: 'pending' })
+  expect(await connection.flush()).toBe(false)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+  expect(connection.text()).toBe('private')
+})
+
+it('a manual save only sends the text present at the time of the click', async () => {
+  connection.setAutoSave(false)
+  update('ready')
+  let ack!: (value: unknown) => void
+  apiFetch.mockReturnValueOnce(
+    new Promise((resolve) => {
+      ack = resolve
+    }),
+  )
+  const saving = connection.saveNow()
+  expect(JSON.parse(apiFetch.mock.calls[1][1].body).content).toBe('ready')
+  update('ready and still editing')
+  ack({ ...session, page: { ...original, content: 'ready', version: 'v2' } })
+  await saving
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+  expect(connection.text()).toBe('ready and still editing')
+  expect(state).toMatchObject({ status: 'pending', manualSave: true })
+})
+
+it('enabling auto-save does not publish an existing private draft without consent', async () => {
+  connection.setAutoSave(false)
+  update('private')
+  connection.setAutoSave(true)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+  expect(state.manualSave).toBe(true)
+  apiFetch.mockResolvedValueOnce({
+    ...session,
+    page: { ...original, content: 'private', version: 'v2' },
+  })
+  await connection.saveNow()
+  expect(state).toMatchObject({ status: 'saved', manualSave: false })
+  update('auto')
+  apiFetch.mockResolvedValueOnce({
+    ...session,
+    page: { ...original, content: 'auto', version: 'v3' },
+  })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(apiFetch).toHaveBeenCalledTimes(3)
+  expect(state.status).toBe('saved')
+})
+
+it('joins a pending autosave and flushes further changes once against the acknowledged version', async () => {
+  const onSelectionTools = await joinInline()
+  expect(editor.mock.calls[0][2]).toMatchObject({
+    inline: true,
+    onSelectionTools,
+  })
+  let release!: (value: unknown) => void
+  const first = { ...original, content: 'first', version: 'v2' }
+  const next = { ...original, content: 'last', version: 'v3' }
+  apiFetch
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve
+      }),
+    )
+    .mockResolvedValueOnce({ ...session, page: next })
+  update('first')
+  await vi.advanceTimersByTimeAsync(650)
+  const leaving = connection.flush()
+  update('last')
+  const keyboard = connection.flush()
+  expect(state.snapshot).toEqual(original)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+  socket.page(first, original.version)
+  release({ ...session, page: first })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(await Promise.all([leaving, keyboard])).toEqual([true, true])
+  expect(state.snapshot).toEqual(next)
+  expect(state.dirty).toBe(false)
+  expect(JSON.parse(apiFetch.mock.calls[2][1].body)).toMatchObject({
+    content: 'last',
+    version: 'v2',
+  })
+  expect(await connection.flush()).toBe(true)
+  await vi.advanceTimersByTimeAsync(15000)
+  expect(apiFetch).toHaveBeenCalledTimes(3)
+})
+
+it('does not send an IME candidate or an unresolved draft on flush', async () => {
+  const { onComposition } = editor.mock.calls[0][2]
+  onComposition(true)
+  expect(state.composing).toBe(true)
+  expect(await connection.flush()).toBe(false)
+  const page = { ...original, content: 'Stock 12\n\nInitial', version: 'v2' }
+  socket.page(page, original.version)
+  expect(state.snapshot).toEqual(original)
+  update('Stock 72\n\nInitial')
+  onComposition(false)
+  expect(state.composing).toBe(false)
+  expect(state.status).toBe('conflict')
+  expect(state.snapshot).toEqual(page)
+  expect(await connection.flush()).toBe(false)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('limits a navigation wait without cancelling or retrying the pending save', async () => {
+  let release!: (value: unknown) => void
+  apiFetch.mockReturnValueOnce(
+    new Promise((resolve) => {
+      release = resolve
+    }),
+  )
+  update('last')
+  const leaving = connection.flush()
+  expect(state.status).toBe('saving')
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(await leaving).toBe(false)
+  expect(state.dirty).toBe(true)
+  const pending = connection.flush()
+  release({ ...session, page: { ...original, content: 'last', version: 'v2' } })
+  expect(await pending).toBe(true)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+})
+
+it('rejects pending flushes on disconnect and ignores callbacks from a destroyed page', async () => {
+  let release!: (value: unknown) => void
+  apiFetch.mockReturnValueOnce(
+    new Promise((resolve) => {
+      release = resolve
+    }),
+  )
+  update('offline')
+  const saving = connection.flush()
+  window.dispatchEvent(new Event('offline'))
+  expect(await saving).toBe(false)
+  expect(await connection.flush()).toBe(false)
+  connection.destroy()
+  update('stale callback')
+  release({
+    ...session,
+    page: { ...original, content: 'offline', version: 'v2' },
+  })
+  await vi.advanceTimersByTimeAsync(15000)
+  expect(draftStore('author', 'page', 'next', 'epoch').read()[0].content).toBe(
+    'offline',
+  )
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+})
+
+it('publishes the remapped selection after a remote save only if the inline editor has focus', async () => {
+  await joinInline()
+  const { focusedSelection } = editor.mock.results[0].value
+  const { onSelection } = editor.mock.calls[0][2]
+  onSelection(1, 3)
+  focusedSelection.mockReturnValue({ anchor: 6, head: 8 })
+  socket.page(
+    { ...original, content: 'Other ' + original.content, version: 'v2' },
+    original.version,
+  )
+  await vi.advanceTimersByTimeAsync(100)
+  expect(socket.send).toHaveBeenCalledTimes(1)
+  expect(JSON.parse(socket.send.mock.calls[0][0])).toEqual({
+    type: 'cursor',
+    version: 'v2',
+    anchor: 6,
+    head: 8,
+  })
+  focusedSelection.mockReturnValue(undefined)
+  socket.page({ ...original, version: 'v3' }, 'v2')
+  await vi.advanceTimersByTimeAsync(100)
+  expect(socket.send).toHaveBeenCalledTimes(1)
+})
+
+it('jump targets must be active editors with a cursor on the confirmed local version', async () => {
+  await joinInline()
+  const { locate } = editor.mock.results[0].value
+  const peer = {
+    clientId: 'abcdef',
+    username: 'peer',
+    canEdit: true,
+    version: 'original',
+    anchor: 1,
+    head: 4,
+  }
+  socket.onmessage({
+    data: JSON.stringify({
+      type: 'presence',
+      members: [
+        peer,
+        { ...peer, clientId: state.clientId },
+        { ...peer, clientId: 'bbbbbb', canEdit: false },
+        { ...peer, clientId: '222222', version: 'old' },
+        { ...peer, clientId: '333333', anchor: -1 },
+      ],
+    }),
+  })
+  for (const id of [state.clientId!, 'bbbbbb', '222222', '333333', 'missing']) {
+    expect(connection.locate(id)).toBe(false)
+  }
+  expect(connection.locate(peer.clientId)).toBe(true)
+  expect(locate).toHaveBeenCalledExactlyOnceWith(4)
+  update('rebase required')
+  expect(connection.locate(peer.clientId)).toBe(false)
+  expect(locate).toHaveBeenCalledTimes(1)
+})
+
+it('drops the editor immediately on a role change and never publishes a draft on promotion', async () => {
+  await joinInline()
+  const oldEditor = editor.mock.results[0].value
+  const firstId = state.clientId
+  const stale = update
+  update('unconfirmed')
+  apiFetch.mockResolvedValueOnce({ ...session, canEdit: false })
+  socket.onclose({ code: 4403 })
+  expect(oldEditor.destroy).toHaveBeenCalledTimes(1)
+  expect(state.snapshot).toBeUndefined()
+  expect(state.canEdit).toBe(false)
+  stale('discarded')
+  expect(connection.text()).toBe('')
+  await vi.advanceTimersByTimeAsync(0)
+  socket.page(original)
+  expect(state.status).toBe('viewer')
+  expect(state.drafts).toEqual([])
+  expect(state.clientId).not.toBe(firstId)
+  expect(editor).toHaveBeenCalledTimes(1)
+  apiFetch.mockResolvedValueOnce(session)
+  socket.onclose({ code: 4403 })
+  await vi.advanceTimersByTimeAsync(0)
+  socket.page(original)
+  expect(editor).toHaveBeenCalledTimes(2)
+  expect(state.status).toBe('saved')
+  expect(state.drafts[0].content).toBe('unconfirmed')
+  stale('stale from editor one')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(connection.text()).toBe(original.content)
+  expect(apiFetch.mock.calls.every(([, init]) => !init.method)).toBe(true)
+})

@@ -9,6 +9,7 @@
 // defaultLanguage (stores/config.ts) once user settings load, so it wins
 // over the instance default for that user's session.
 
+import { BASE_PATH } from '@/lib/config'
 import { mapApiError } from '@/lib/api/errors'
 import { getUserSettings, updateUserSettings } from '@/lib/api/userSettings'
 import i18next, { getAvailableLanguages } from '@/lib/i18n'
@@ -101,14 +102,36 @@ const dateFormatWriter = makePrefWriter<string>(DEFAULT_DATE_FORMAT)
 const timeFormatWriter = makePrefWriter<string>(DEFAULT_TIME_FORMAT)
 let settingsRequestId = 0
 
+let autoSaveChannel: BroadcastChannel | undefined
+
+// Notify other tabs only after the server has accepted the change. Invalidate
+// the old setting immediately and check the authenticated server preference
+// before enabling automatic writes again.
+export function watchAutoSave(userId: string) {
+  if (typeof BroadcastChannel === 'undefined') return
+  const channel = new BroadcastChannel('inkrill:autosave:' + BASE_PATH)
+  autoSaveChannel = channel
+  channel.onmessage = ({ data }) => {
+    if (data !== userId) return
+    useUserSettingsStore.setState({ autoSave: false })
+    void useUserSettingsStore.getState().loadUserSettings()
+  }
+  return () => {
+    if (autoSaveChannel === channel) autoSaveChannel = undefined
+    channel.close()
+  }
+}
+
 const savedToast = () => toast.success(t('account.preferences.savedToast'))
 
 type UserSettingsStore = {
   autoSave: boolean
+  autoSavePending: boolean
   language: string
   dateFormat: string
   timeFormat: string
   loaded: boolean
+  loadedFor?: string
   loadUserSettings: () => Promise<void>
   toggleAutoSave: () => Promise<void>
   setLanguage: (language: string) => Promise<void>
@@ -119,25 +142,32 @@ type UserSettingsStore = {
 
 export const useUserSettingsStore = create<UserSettingsStore>()((set, get) => ({
   autoSave: true,
+  autoSavePending: false,
   language: DEFAULT_LANGUAGE,
   dateFormat: DEFAULT_DATE_FORMAT,
   timeFormat: DEFAULT_TIME_FORMAT,
   loaded: false,
   loadUserSettings: async () => {
     const requestId = ++settingsRequestId
+    const saveSeq = autoSaveWriter.seq
+    const pending = get().autoSavePending
     try {
       const settings = await getUserSettings()
       if (requestId !== settingsRequestId) return
       const dateFormat = settings.dateFormat ?? DEFAULT_DATE_FORMAT
       const timeFormat = settings.timeFormat ?? DEFAULT_TIME_FORMAT
+      // A GET started before or during a preference write may still carry
+      // the old value. It must not re-enable saving or reset a queued PUT.
+      const hydrateAutoSave = !pending && saveSeq === autoSaveWriter.seq
       set({
-        autoSave: settings.autoSave,
+        ...(hydrateAutoSave && { autoSave: settings.autoSave }),
         language: settings.language,
         dateFormat,
         timeFormat,
         loaded: true,
+        loadedFor: settings.userId,
       })
-      resetPrefWriter(autoSaveWriter, settings.autoSave)
+      if (hydrateAutoSave) resetPrefWriter(autoSaveWriter, settings.autoSave)
       resetPrefWriter(languageWriter, settings.language)
       resetPrefWriter(dateFormatWriter, dateFormat)
       resetPrefWriter(timeFormatWriter, timeFormat)
@@ -153,11 +183,20 @@ export const useUserSettingsStore = create<UserSettingsStore>()((set, get) => ({
       const result = await writePref(
         autoSaveWriter,
         !get().autoSave,
-        (v) => set({ autoSave: v }),
-        (v) => updateUserSettings({ autoSave: v }),
+        (v) => set({ autoSave: v, autoSavePending: true }),
+        async (v) => {
+          const settings = await updateUserSettings({ autoSave: v })
+          // Even a superseded PUT can be the last successful write. Other
+          // tabs must recheck it if a following toggle fails.
+          autoSaveChannel?.postMessage(settings.userId)
+        },
       )
-      if (result === 'saved') savedToast()
+      if (result === 'saved') {
+        set({ autoSavePending: false })
+        savedToast()
+      }
     } catch (err) {
+      set({ autoSavePending: false })
       toast.error(
         mapApiError(err, t('account.preferences.autoSaveToggleError')).message,
       )
@@ -228,10 +267,12 @@ export const useUserSettingsStore = create<UserSettingsStore>()((set, get) => ({
     resetPrefWriter(timeFormatWriter, DEFAULT_TIME_FORMAT)
     set({
       autoSave: true,
+      autoSavePending: false,
       language,
       dateFormat: DEFAULT_DATE_FORMAT,
       timeFormat: DEFAULT_TIME_FORMAT,
       loaded: false,
+      loadedFor: undefined,
     })
     applyLanguageIfShipped(language)
   },

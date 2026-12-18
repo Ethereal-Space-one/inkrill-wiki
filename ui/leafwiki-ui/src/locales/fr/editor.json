@@ -203,6 +203,10 @@
     "unavailable": "Ce mode d’édition n’a pas pu être ouvert. Vous pouvez continuer à modifier le texte en Markdown."
   },
   "visual": {
+    "inlineLabel": "Format",
+    "inlineCommands": "Format et insertion",
+    "pastePlainOnce": "Coller une fois en texte brut",
+    "pastePlainHint": "Le prochain collage conservera le texte original. Échap pour annuler.",
     "contentLabel": "Contenu du document",
     "contentHint": "Tapez / pour afficher les formats",
     "toolbarLabel": "Mise en forme du document",

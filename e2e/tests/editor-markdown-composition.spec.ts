@@ -73,7 +73,19 @@ test('Markdown autosave excludes IME candidates from page content and revisions'
     await expect(editor).toHaveText('甲先gai乙');
     await page.clock.fastForward(2500);
     expect((await stored()).content).toBe('甲先乙');
-    await cdp.send('Input.insertText', { text: '改' });
+    // The page can be readable before its revision is recorded. Wait for the
+    // save of the committed text to finish before listing the new revisions.
+    const [savedResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' &&
+          new URL(response.url()).pathname === toAppPath(`/api/pages/${id}`) &&
+          response.request().postDataJSON().content === '甲先改乙',
+        { timeout: 10000 },
+      ),
+      cdp.send('Input.insertText', { text: '改' }),
+    ]);
+    expect(savedResponse.ok()).toBe(true);
     await expect(editor).toHaveText('甲先改乙');
     await expect.poll(async () => (await stored()).content, { timeout: 10000 }).toBe('甲先改乙');
 

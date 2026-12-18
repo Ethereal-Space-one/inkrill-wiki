@@ -278,7 +278,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h1 {...props}>{children}</h1>
+          <h1 {...props} id={undefined}>
+            {children}
+          </h1>
         ),
       h2: ({
         children,
@@ -291,7 +293,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h2 {...props}>{children}</h2>
+          <h2 {...props} id={undefined}>
+            {children}
+          </h2>
         ),
       h3: ({
         children,
@@ -304,7 +308,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h3 {...props}>{children}</h3>
+          <h3 {...props} id={undefined}>
+            {children}
+          </h3>
         ),
       h4: ({
         children,
@@ -317,7 +323,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h4 {...props}>{children}</h4>
+          <h4 {...props} id={undefined}>
+            {children}
+          </h4>
         ),
       h5: ({
         children,
@@ -330,7 +338,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h5 {...props}>{children}</h5>
+          <h5 {...props} id={undefined}>
+            {children}
+          </h5>
         ),
       h6: ({
         children,
@@ -343,7 +353,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h6 {...props}>{children}</h6>
+          <h6 {...props} id={undefined}>
+            {children}
+          </h6>
         ),
       table: ({
         node,

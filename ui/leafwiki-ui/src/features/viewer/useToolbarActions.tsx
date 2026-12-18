@@ -11,6 +11,11 @@ import { useConfigStore } from '@/stores/config'
 import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
 import {
   Copy,
+  Download,
+  Eye,
+  FileCode2,
+  ListFilter,
+  TextSearch,
   History,
   Link2,
   Pencil,
@@ -23,9 +28,12 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type ToolbarButton, useToolbarStore } from '../toolbar/toolbarStore'
 
+import { useViewerStore, type DocumentTool } from './viewer'
+
 export interface ToolbarActionsOptions {
   pageKind?: Page['kind']
   printPage: () => void
+  inline?: boolean
   editPage: () => void
   showHistory: () => void
   showPermalink: () => void
@@ -37,6 +45,7 @@ export interface ToolbarActionsOptions {
 
 export function useToolbarActions({
   pageKind,
+  inline,
   printPage,
   editPage,
   showHistory,
@@ -47,6 +56,9 @@ export function useToolbarActions({
   onPinToggle,
 }: ToolbarActionsOptions) {
   const { t } = useTranslation('viewer')
+  const tools = useViewerStore((s) =>
+    s.documentTools?.id === s.page?.id ? s.documentTools : undefined,
+  )
   const setButtons = useToolbarStore((state) => state.setButtons)
   const appMode = useAppMode()
   const readOnlyMode = useIsReadOnly()
@@ -129,7 +141,40 @@ export function useToolbarActions({
       })
     }
 
-    setButtons(toolbarButtons)
+    if (inline) {
+      // Page actions live in one overflow menu. History stays next to the
+      // outline, and its existing keyboard shortcut remains available.
+      const actions = toolbarButtons.filter(
+        (b) => b.id !== 'edit-page' && b.id !== 'page-history',
+      )
+      const tool = (
+        id: DocumentTool,
+        label: string,
+        icon: React.ReactNode,
+      ): ToolbarButton => ({
+        id: 'live-' + id,
+        label,
+        icon,
+        hotkey: '',
+        variant: 'outline',
+        disabled: !tools,
+        action: () => tools?.open(id),
+      })
+      actions.splice(
+        1,
+        0,
+        tool('find', t('collaboration.find'), <TextSearch size={18} />),
+        tool('details', t('collaboration.details'), <ListFilter size={18} />),
+        tool('preview', t('collaboration.pagePreview'), <Eye size={18} />),
+        tool('source', t('collaboration.source'), <FileCode2 size={18} />),
+        tool(
+          'download',
+          t('collaboration.exportMarkdown'),
+          <Download size={18} />,
+        ),
+      )
+      setButtons(actions)
+    } else setButtons(toolbarButtons)
 
     const copyHotkey: HotKeyDefinition = createHotkeyDefinition(
       'viewer.page.copy',
@@ -182,6 +227,8 @@ export function useToolbarActions({
     }
   }, [
     appMode,
+    tools,
+    inline,
     pageKind,
     readOnlyMode,
     enableRevision,

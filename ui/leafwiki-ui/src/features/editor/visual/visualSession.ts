@@ -39,24 +39,17 @@ import {
   changeListIndent,
   enterListItem,
   exitEmptyQuote,
+  insertDivider,
+  insertHardBreak,
   isVisualActionAvailable,
   joinParagraphAfterList,
   removeEmptyParagraph,
   retainEditedListOrigin,
-  slashFormats,
   type VisualAction,
 } from './visualCommands'
-import {
-  preserveInlineInput,
-  sharedInlineMarks,
-  finishInlineInput,
-} from './visualInlineInput'
-import {
-  keepVisualUploads,
-  markdownSlice,
-  safeVisualUrl,
-  visualInput,
-} from './visualInput'
+import { preserveInlineInput, finishInlineInput } from './visualInlineInput'
+import { keepVisualUploads, markdownSlice, visualInput } from './visualInput'
+import { selectedLinkHref, visualLink } from './visualLink'
 import {
   isVisualLineInsertion,
   prepareVisualLineAction,
@@ -94,7 +87,7 @@ const domParser = new VisualDOMParser(
   DOMParser.fromSchema(visualSchema).rules,
 )
 
-type SlashQuery = { from: number; to: number; query: string }
+import { readSlash, matchingFormats, type SlashQuery } from './visualSlash'
 type FormatMenu = SlashQuery & {
   origin: EditorState
   active: number
@@ -124,7 +117,7 @@ type SessionOptions = Pick<
   onTablePasteError?: Parameters<typeof visualInput>[0]['onTablePasteError']
 }
 
-const { marks, nodes } = visualSchema
+const { marks } = visualSchema
 
 export function openVisualSession(
   host: HTMLElement,
@@ -676,9 +669,7 @@ export function openVisualSession(
       return view.state.doc.textBetween(from, to, '\n')
     },
     getSelectedLinkHref() {
-      const { from, to } = view.state.selection
-      return marks.link.isInSet(sharedInlineMarks(view.state.doc, from, to))
-        ?.attrs.href
+      return selectedLinkHref(view.state)
     },
     insertMarkdown(fragment) {
       if (composingFrom) return false
@@ -692,34 +683,9 @@ export function openVisualSession(
       }
     },
     insertLink(text, href) {
-      if (
-        composingFrom ||
-        !isVisualActionAvailable(view.state, 'link') ||
-        !text.trim() ||
-        !safeVisualUrl(href, ['http:', 'https:', 'mailto:'])
-      )
-        return false
-      const { from, to } = view.state.selection
-      const commonMarks = sharedInlineMarks(view.state.doc, from, to)
-      const previousLink = marks.link.isInSet(commonMarks)
-      const mark =
-        previousLink?.attrs.href === href.trim()
-          ? previousLink
-          : marks.link.create({
-              href: href.trim(),
-              title: previousLink?.attrs.title,
-            })
-      const tr = view.state.tr
-      if (from !== to && handle.getSelectedText() === text) {
-        tr.removeMark(from, to, marks.link).addMark(from, to, mark)
-      } else {
-        const styles = commonMarks.filter((style) => style.type !== marks.link)
-        tr.replaceSelectionWith(
-          visualSchema.text(text, [...styles, mark]),
-          false,
-        )
-      }
-      return dispatchFormat(tr.scrollIntoView())
+      if (composingFrom) return false
+      const tr = visualLink(view.state, text, href)
+      return tr ? dispatchFormat(tr) : false
     },
     formatInline: run,
     insertHeading: (level) => run(`heading${level}`),
@@ -767,81 +733,4 @@ export function openVisualSession(
       view.destroy()
     },
   }
-}
-
-const insertDivider: Command = (state, dispatch) => {
-  const { $from, empty } = state.selection
-  if (
-    !empty ||
-    $from.depth !== 1 ||
-    $from.parent.type !== nodes.paragraph ||
-    $from.parentOffset !== 3 ||
-    $from.parent.childCount !== 1 ||
-    $from.parent.firstChild?.marks.length ||
-    $from.parent.textContent !== '---'
-  )
-    return false
-  if (dispatch) {
-    const start = $from.before()
-    const tr = state.tr.replaceWith(start, $from.after(), [
-      nodes.horizontal_rule.create(),
-      nodes.paragraph.create(),
-    ])
-    dispatch(
-      tr.setSelection(TextSelection.create(tr.doc, start + 2)).scrollIntoView(),
-    )
-  }
-  return true
-}
-
-const insertHardBreak: Command = (state, dispatch) => {
-  if (
-    state.selection.$from.parent.type !== nodes.paragraph ||
-    !(state.selection instanceof TextSelection) ||
-    !state.selection.$from.sameParent(state.selection.$to)
-  )
-    return false
-  dispatch?.(
-    state.tr.replaceSelectionWith(nodes.hard_break.create()).scrollIntoView(),
-  )
-  return true
-}
-
-function readSlash(state: EditorState): SlashQuery | null {
-  const selection = state.selection
-  if (!(selection instanceof TextSelection) || !selection.empty) return null
-  const { $from } = selection
-  if (
-    $from.parent.type !== nodes.paragraph ||
-    $from
-      .marks()
-      .some((mark) => mark.type === marks.code || mark.type === marks.link)
-  )
-    return null
-  const match = /^\/([\p{L}\p{N}][\p{L}\p{N}\p{M} -]{0,23})?$/u.exec(
-    $from.parent.textBetween(0, $from.parentOffset, '', '\ufffc'),
-  )
-  return match
-    ? { from: $from.start(), to: $from.pos, query: match[1] ?? '' }
-    : null
-}
-
-function matchingFormats(
-  state: EditorState,
-  query: string,
-  label: SessionOptions['commandLabel'],
-) {
-  const fold = (value: string) =>
-    value
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/\p{Diacritic}/gu, '')
-  const term = fold(query.trim())
-  return slashFormats.filter(
-    (action) =>
-      (action === 'paragraph' || isVisualActionAvailable(state, action)) &&
-      [label(action), action, action.replace(/^heading/, 'h')].some((text) =>
-        fold(text).includes(term),
-      ),
-  )
 }
