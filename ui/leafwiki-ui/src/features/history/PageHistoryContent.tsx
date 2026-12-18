@@ -51,19 +51,22 @@ export type PageHistoryContentProps = {
 const DEFAULT_HISTORY_LIST_WIDTH = 345
 const MIN_HISTORY_LIST_WIDTH = 220
 const MAX_HISTORY_LIST_WIDTH = 800
+const HISTORY_LIST_WIDTH_KEY = 'leafwiki-history-list-width'
 
 function getInitialHistoryListWidth() {
   if (typeof window === 'undefined') return DEFAULT_HISTORY_LIST_WIDTH
 
-  const storedValue = window.localStorage.getItem('leafwiki-history-list-width')
-  const parsed = Number.parseInt(storedValue ?? '', 10)
-
-  if (Number.isNaN(parsed)) return DEFAULT_HISTORY_LIST_WIDTH
-
-  return Math.min(
-    MAX_HISTORY_LIST_WIDTH,
-    Math.max(MIN_HISTORY_LIST_WIDTH, parsed),
-  )
+  try {
+    const stored = window.localStorage.getItem(HISTORY_LIST_WIDTH_KEY)
+    const width = Number.parseInt(stored ?? '', 10)
+    if (Number.isNaN(width)) return DEFAULT_HISTORY_LIST_WIDTH
+    return Math.min(
+      MAX_HISTORY_LIST_WIDTH,
+      Math.max(MIN_HISTORY_LIST_WIDTH, width),
+    )
+  } catch {
+    return DEFAULT_HISTORY_LIST_WIDTH
+  }
 }
 
 // --- Revision list types and helpers ---
@@ -170,7 +173,6 @@ export function PageHistoryContent({
   const [isResizingList, setIsResizingList] = useState(false)
   const [isListResizeHovered, setIsListResizeHovered] = useState(false)
   const [mobileListVisible, setMobileListVisible] = useState(true)
-  const liveListWidthRef = useRef(listWidth)
   const resizeHandlersRef = useRef<{
     onMouseMove: (event: MouseEvent) => void
     onMouseUp: () => void
@@ -308,18 +310,6 @@ export function PageHistoryContent({
     activeTab === 'changes' ? compareLoading : previewLoading
 
   useEffect(() => {
-    liveListWidthRef.current = listWidth
-  }, [listWidth])
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    window.localStorage.setItem(
-      'leafwiki-history-list-width',
-      String(listWidth),
-    )
-  }, [listWidth])
-
-  useEffect(() => {
     if (!isMobile) {
       setMobileListVisible(true)
       return
@@ -439,25 +429,30 @@ export function PageHistoryContent({
 
     const startX = event.clientX
     const startWidth = listWidth
+    let width = startWidth
 
     const onMouseMove = (moveEvent: MouseEvent) => {
       const delta = moveEvent.clientX - startX
       const viewportWidth = window.innerWidth
       const maxWidth = Math.min(viewportWidth - 320, MAX_HISTORY_LIST_WIDTH)
-      const nextWidth = Math.min(
+      width = Math.min(
         maxWidth,
         Math.max(MIN_HISTORY_LIST_WIDTH, startWidth + delta),
       )
 
-      liveListWidthRef.current = nextWidth
-      setListWidth(nextWidth)
+      setListWidth(width)
     }
 
     const onMouseUp = () => {
-      setListWidth(liveListWidthRef.current)
       setIsResizingList(false)
       setIsListResizeHovered(false)
       resizeHandlersRef.current = null
+      if (width === startWidth) return
+      try {
+        window.localStorage.setItem(HISTORY_LIST_WIDTH_KEY, String(width))
+      } catch {
+        // Keep the chosen width for this view if storage is full or blocked.
+      }
     }
 
     resizeHandlersRef.current = { onMouseMove, onMouseUp }
