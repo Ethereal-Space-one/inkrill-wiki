@@ -199,6 +199,10 @@ function cursors(doc: Node, peers: Peer[], headings: DecorationSet) {
         },
         {
           key: JSON.stringify([clientId, username, tint, head, anchor]),
+          // The caret is an empty span painted by CSS. A default widget
+          // becomes a non-editable island: Shift+Arrow then spends a step
+          // on the marker rather than extending across the next character.
+          raw: true,
           side: -1,
           ignoreSelection: true,
         },
