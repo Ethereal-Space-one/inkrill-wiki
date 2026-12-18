@@ -6,7 +6,9 @@
 
 InkRill is a self-hosted wiki for writing, searching, and revisiting team documents. Pages are stored on disk as Markdown. A single executable ships with the server and web interface.
 
-**[Download latest release](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest)** · [Quick start](#quick-start) · [Server deployment](#server-deployment) · [Backup and restore](#backup-and-restore)
+**[Download latest release](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest)** · [Quick start](#quick-start) · [Editing modes](#try-live-collaboration) · [Server deployment](#server-deployment) · [Backup and restore](#backup-and-restore)
+
+**v0.4.0** supports live collaboration. With inline editing enabled, click in the document to start typing. Pasted Markdown becomes editable headings, lists and tables. Upgrading keeps the existing editor until an administrator enables collaboration.
 
 ![InkRill showing a fictional trail handbook with a document tree, a route table, and access to version history](assets/readme/inkrill-preview.png)
 
@@ -140,9 +142,15 @@ Purged items can no longer be restored from Trash. Existing backups remain uncha
 
 ## Try live collaboration
 
-For a single instance with local accounts, start with `--enable-collaboration` or set `LEAFWIKI_ENABLE_COLLABORATION=true`. Forward same-origin WebSocket upgrades through the reverse proxy, preserving the host and scheme. Anonymous access, disabled authentication, header-based sign-in and API keys cannot join.
+| Mode | Flags to add at startup | How to start writing |
+| --- | --- | --- |
+| Standard editor (default) | None | Open a page and choose **Edit** |
+| Separate collaboration window | `--enable-collaboration` | Choose **Collaborate** on the page |
+| Inline editing | `--enable-collaboration --enable-inline-editing` | Click in the page body or section introduction |
 
-Choose **Collaborate** on a regular page to use the separate window. To edit directly in the reading layout, start with both `--enable-collaboration --enable-inline-editing` or set `LEAFWIKI_ENABLE_INLINE_EDITING=true` alongside collaboration. Both flags default to off. Disable just the inline flag and restart to restore the separate window.
+Alternatively, set `LEAFWIKI_ENABLE_COLLABORATION=true` for collaboration and add `LEAFWIKI_ENABLE_INLINE_EDITING=true` for inline editing. Both settings default to off. Save or download drafts before switching modes, then restart the service with the new settings.
+
+Collaboration requires a single instance and signed-in local accounts. Forward same-origin WebSocket upgrades through the reverse proxy, preserving the host and scheme. Anonymous access, disabled authentication, header-based sign-in and API keys cannot join.
 
 With inline editing enabled, edit the body or section introduction directly on the page. Creating, copying and following an old `/e/` bookmark all open the page itself. Child pages stay visible below a section introduction.
 

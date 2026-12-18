@@ -6,7 +6,9 @@
 
 墨溪是一款自托管 Wiki。团队可以在网页里写作、搜索和回看变更，正文以 Markdown 保存在磁盘上。服务端和网页界面随同一个可执行文件分发。
 
-**[下载最新正式版](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest)** · [快速开始](#快速开始) · [服务器部署](#服务器部署) · [备份与恢复](#备份与恢复)
+**[下载最新正式版](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest)** · [快速开始](#快速开始) · [编辑模式](#试用实时协作) · [服务器部署](#服务器部署) · [备份与恢复](#备份与恢复)
+
+**v0.4.0** 支持多人在同一篇文档里写作。开启页面直接编辑后，点击正文即可输入，粘贴 Markdown 会转成可编辑的标题、列表和表格。升级后仍沿用原编辑方式，管理员可按需开启协作。
 
 ![墨溪中的野径地图示例，左侧为文档树，中央显示路线表格，右侧可打开版本历史](assets/readme/inkrill-preview.png)
 
@@ -140,9 +142,15 @@ ZIP 中的多个文件可能对应同一路径，例如 `My Page.md` 和 `my-pag
 
 ## 试用实时协作
 
-使用本地账号登录的单实例可在启动时加 `--enable-collaboration` 或设置 `LEAFWIKI_ENABLE_COLLABORATION=true`。反向代理需转发同源 WebSocket 升级请求，保留原始主机和协议。匿名访问、关闭登录、请求头代登录和 API 密钥均无法加入。
+| 模式 | 启动时追加的参数 | 怎样开始写作 |
+| --- | --- | --- |
+| 常规编辑（默认） | 无 | 打开文档，点击「编辑」 |
+| 独立协作窗口 | `--enable-collaboration` | 在文档页点击「实时协作」 |
+| 页面直接编辑 | `--enable-collaboration --enable-inline-editing` | 点击正文或章节介绍，直接输入 |
 
-默认入口是普通文档页上的「实时协作」。如需直接编辑正文，同时启用 `--enable-collaboration --enable-inline-editing`，或在协作已开启时设置 `LEAFWIKI_ENABLE_INLINE_EDITING=true`。两个开关均默认关闭。只关闭后者并重启即可恢复独立协作窗口。
+也可用环境变量 `LEAFWIKI_ENABLE_COLLABORATION=true` 开启协作，另加 `LEAFWIKI_ENABLE_INLINE_EDITING=true` 启用页面直接编辑。两项默认关闭。切换模式前请保存或下载草稿，修改启动配置后重启服务。
+
+协作适用于单实例和已登录的本地账号。反向代理需转发同源 WebSocket 升级请求，保留原始主机和协议。匿名访问、关闭登录、请求头代登录和 API 密钥均无法加入。
 
 启用阅读即编辑后，打开文档或章节就能直接修改正文或章节介绍。新建、复制和旧的 `/e/` 书签都回到正文页。填写章节介绍后，子页列表仍在下方。
 
