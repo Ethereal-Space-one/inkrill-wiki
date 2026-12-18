@@ -77,21 +77,10 @@ func NewImporterService(planner *Planner, planStore *PlanStore, workspaceBaseDir
 
 // CreateImportPlanFromFolder creates an import plan from a folder path
 func (is *ImporterService) CreateImportPlanFromFolder(folderPath string, targetBasePath string) (*PlanResult, error) {
-	// single-plan semantics: cleanup old plan workspace if present
-	if old, err := is.planStore.Get(); err == nil && old != nil {
-		if old.ExecutionStatus == ExecutionStatusRunning {
-			return nil, ErrImportExecutionRunning
-		}
-		err = os.RemoveAll(old.WorkspaceRoot)
-		if err != nil {
-			return nil, fmt.Errorf("cleanup old import workspace: %w", err)
-		}
-		if _, err := is.planStore.Clear(); err != nil {
-			return nil, err
-		}
-		is.logger.Info("Old import workspace cleaned up")
-	}
+	return is.createImportPlanFromFolder(folderPath, targetBasePath, false)
+}
 
+func (is *ImporterService) createImportPlanFromFolder(folderPath, targetBasePath string, requireEmpty bool) (*PlanResult, error) {
 	entries, err := FindMarkdownEntries(folderPath)
 	if err != nil {
 		return nil, err
@@ -107,14 +96,18 @@ func (is *ImporterService) CreateImportPlanFromFolder(folderPath string, targetB
 		return nil, err
 	}
 
-	if err := is.planStore.Set(&StoredPlan{
+	old, err := is.planStore.publish(&StoredPlan{
 		Plan:            plan,
 		PlanOptions:     opts,
 		WorkspaceRoot:   folderPath,
 		CreatedAt:       time.Now(),
 		ExecutionStatus: ExecutionStatusPlanned,
-	}); err != nil {
+	}, requireEmpty)
+	if err != nil {
 		return nil, err
+	}
+	if old != nil && old.WorkspaceRoot != folderPath {
+		is.cleanupWorkspace(old.WorkspaceRoot)
 	}
 	is.logger.Info("Import plan created", "entries", len(entries), "workspace", folderPath)
 	return plan, nil
@@ -141,6 +134,20 @@ func (is *ImporterService) ClearCurrentPlan() error {
 	}
 	_, err := is.planStore.Clear()
 	return err
+}
+
+// CancelOrClearCurrentPlan preserves the original unconditioned DELETE for
+// older clients. Only remove the workspace detached by this operation.
+func (is *ImporterService) CancelOrClearCurrentPlan(expected *PlanCondition) (*CurrentPlanState, error) {
+	sp, err := is.planStore.cancelOrClear(expected)
+	if err != nil || sp == nil {
+		return nil, err
+	}
+	if sp.ExecutionStatus == ExecutionStatusRunning {
+		return currentPlanStateFromStored(sp), nil
+	}
+	is.cleanupWorkspace(sp.WorkspaceRoot)
+	return nil, nil
 }
 
 func (is *ImporterService) CancelCurrentPlan() (*CurrentPlanState, bool, error) {
@@ -260,12 +267,18 @@ func (is *ImporterService) CreateImportPlanFromZipUpload(
 	r io.Reader,
 	targetBasePath string,
 ) (*PlanResult, error) {
+	return is.PlanZipUpload(r, targetBasePath, false)
+}
+
+// PlanZipUpload lets clients that selected a ZIP on an empty screen require
+// that no newer import is already under review when their plan is ready.
+func (is *ImporterService) PlanZipUpload(r io.Reader, targetBasePath string, requireEmpty bool) (*PlanResult, error) {
 	ws, err := is.extractZipReaderToTemp(r)
 	if err != nil {
 		return nil, fmt.Errorf("extract zip to temp: %w", err)
 	}
 
-	plan, err := is.CreateImportPlanFromFolder(ws.Root, targetBasePath)
+	plan, err := is.createImportPlanFromFolder(ws.Root, targetBasePath, requireEmpty)
 	if err != nil {
 		if err := ws.Cleanup(); err != nil {
 			is.logger.Error("cleanup failed", "error", err)

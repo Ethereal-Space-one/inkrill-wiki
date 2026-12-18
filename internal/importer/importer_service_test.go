@@ -660,3 +660,44 @@ func TestFindMarkdownEntries_FindsMixedCaseMdExtensions(t *testing.T) {
 		t.Fatalf("should not include non-markdown files")
 	}
 }
+
+func TestPlanZipUploadKeepsFirstPlanAndCleansRejectedWorkspace(t *testing.T) {
+	service := newServiceWithFakeWiki(t, &fakeWiki{treeHash: "h1", lookups: map[string]*tree.PathLookup{}})
+	service.SetZipExtractionLimits(shared.DefaultZipExtractionLimits)
+	upload := func() (*PlanResult, error) {
+		t.Helper()
+		f, err := os.Open("fixtures/import-conflict.zip")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		return service.PlanZipUpload(f, "", true)
+	}
+	first, err := upload()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadDir(service.workspaceBaseDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = upload(); !errors.Is(err, ErrPlanChanged) {
+		t.Fatalf("second upload: %v", err)
+	}
+	after, err := os.ReadDir(service.workspaceBaseDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before) != len(after) {
+		t.Fatal("rejected upload left a workspace")
+	}
+	for i := range before {
+		if before[i].Name() != after[i].Name() {
+			t.Fatal("first workspace was replaced")
+		}
+	}
+	current, err := service.GetCurrentPlan()
+	if err != nil || current.ID != first.ID {
+		t.Fatal("first plan was replaced")
+	}
+}

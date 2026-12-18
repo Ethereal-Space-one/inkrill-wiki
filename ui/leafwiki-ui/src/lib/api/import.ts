@@ -67,6 +67,7 @@ export function countPlanIssues(plan: ImportPlan | null) {
 export async function createImportPlanFromZip(file: File): Promise<ImportPlan> {
   const formData = new FormData()
   formData.append('file', file)
+  formData.append('require_empty', 'true')
 
   return await fetchWithAuth<ImportPlan>('/api/import/plan', {
     method: 'POST',
@@ -100,8 +101,14 @@ export async function executeImportPlan(
   })
 }
 
-export async function cancelImportPlan(): Promise<ImportPlan | null> {
-  const response = await fetchWithAuth('/api/import/plan', {
+export async function cancelImportPlan(
+  plan: ImportPlan,
+): Promise<ImportPlan | null> {
+  const query = new URLSearchParams({
+    plan_id: plan.id,
+    expected_status: plan.execution_status,
+  })
+  const response = await fetchWithAuth('/api/import/plan?' + query, {
     method: 'DELETE',
   })
 

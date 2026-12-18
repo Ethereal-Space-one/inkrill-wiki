@@ -12,6 +12,7 @@ import (
 
 const errWrapFmt = "%w: %v"
 
+var ErrPlanChanged = errors.New("import plan changed")
 var ErrNoPlan = errors.New("no plan available")
 var ErrImportExecutionRunning = errors.New("import execution already running")
 var ErrImportCanceled = errors.New("import execution canceled")
@@ -64,6 +65,30 @@ func (ps *PlanStore) Set(sp *StoredPlan) error {
 	if ps.stateErr != nil {
 		return ps.stateErr
 	}
+	return ps.setLocked(sp)
+}
+
+// Publish only after the complete archive has been reviewed by the planner.
+// Concurrent clients must not replace an active job or each other's new plans.
+func (ps *PlanStore) publish(sp *StoredPlan, requireEmpty bool) (*StoredPlan, error) {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	if ps.stateErr != nil {
+		return nil, ps.stateErr
+	}
+	old := ps.plan
+	if old != nil {
+		if requireEmpty {
+			return nil, ErrPlanChanged
+		}
+		if old.ExecutionStatus == ExecutionStatusRunning {
+			return nil, ErrImportExecutionRunning
+		}
+	}
+	return old, ps.setLocked(sp)
+}
+
+func (ps *PlanStore) setLocked(sp *StoredPlan) error {
 	ps.plan = sp
 	if err := ps.persistLocked(); err != nil {
 		ps.stateErr = fmt.Errorf(errWrapFmt, ErrImportStateUnavailable, err)
@@ -90,6 +115,10 @@ func (ps *PlanStore) Clear() (*StoredPlan, error) {
 	if ps.stateErr != nil {
 		return nil, ps.stateErr
 	}
+	return ps.clearLocked()
+}
+
+func (ps *PlanStore) clearLocked() (*StoredPlan, error) {
 	old := ps.plan
 	ps.plan = nil
 	if err := ps.persistLocked(); err != nil {
@@ -247,6 +276,10 @@ func (ps *PlanStore) RequestCancel() (*StoredPlan, bool, error) {
 	if ps.plan.ExecutionStatus != ExecutionStatusRunning {
 		return cloneStoredPlan(ps.plan), false, nil
 	}
+	return ps.requestCancelLocked()
+}
+
+func (ps *PlanStore) requestCancelLocked() (*StoredPlan, bool, error) {
 	if ps.plan.CancelRequested {
 		return cloneStoredPlan(ps.plan), false, nil
 	}
@@ -257,6 +290,35 @@ func (ps *PlanStore) RequestCancel() (*StoredPlan, bool, error) {
 		return nil, false, ps.stateErr
 	}
 	return cloneStoredPlan(ps.plan), true, nil
+}
+
+// PlanCondition binds a request to the view the administrator reviewed.
+// A running plan may only be canceled, every other state may only be cleared.
+type PlanCondition struct {
+	ID     string
+	Status ExecutionStatus
+}
+
+// The state check and mutation must share one lock. Otherwise finishing a
+// job between a cancel attempt and a clear can discard its final report.
+func (ps *PlanStore) cancelOrClear(expected *PlanCondition) (*StoredPlan, error) {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	if ps.stateErr != nil {
+		return nil, ps.stateErr
+	}
+	if expected != nil && (expected.ID == "" || ps.plan == nil || ps.plan.Plan == nil ||
+		ps.plan.Plan.ID != expected.ID || ps.plan.ExecutionStatus != expected.Status) {
+		return nil, ErrPlanChanged
+	}
+	if ps.plan == nil {
+		return nil, nil
+	}
+	if ps.plan.ExecutionStatus == ExecutionStatusRunning {
+		plan, _, err := ps.requestCancelLocked()
+		return plan, err
+	}
+	return ps.clearLocked()
 }
 
 func (ps *PlanStore) IsCancelRequested(planID string) bool {

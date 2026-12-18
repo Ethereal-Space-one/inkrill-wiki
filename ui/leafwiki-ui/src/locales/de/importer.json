@@ -13,7 +13,8 @@
     "canceledBeforeCompletion": "Der Import wurde vor dem Abschluss des Abbruchs beendet",
     "planClearedSuccess": "Importplan gelöscht",
     "cancelOrClearErrorFallback": "Importplan konnte nicht abgebrochen oder gelöscht werden",
-    "unexpectedCancelResponse": "Unerwartete Antwort beim Abbrechen des Imports"
+    "unexpectedCancelResponse": "Unerwartete Antwort beim Abbrechen des Imports",
+    "planChanged": "Der Importplan wurde geändert. Prüfen Sie vor dem Fortfahren den aktuellen Status."
   },
   "planActions": {
     "create": "Seite erstellen",
@@ -81,7 +82,8 @@
     "selectZipFile": "ZIP-Datei auswählen",
     "supportedInputHint": "Unterstützte Eingabe: ein einzelnes `.zip`-Archiv mit Ihrer Markdown-Wissensdatenbank.",
     "importFromZip": "Aus ZIP importieren",
-    "planOnlyHint": "Dies erstellt nur den Prüfplan. Es werden keine Seiten importiert, bis Sie auf „Importplan ausführen“ klicken."
+    "planOnlyHint": "Dies erstellt nur den Prüfplan. Es werden keine Seiten importiert, bis Sie auf „Importplan ausführen“ klicken.",
+    "invalidZip": "Eine nicht leere ZIP-Datei auswählen."
   },
   "plan": {
     "excludedTitle": "Vom Plan ausgeschlossene Dateien ({{total}})",
@@ -111,7 +113,9 @@
     "startedAtLabel": "Gestartet am:",
     "finishedAtLabel": "Beendet am:",
     "startNewImport": "Neuen Import starten",
-    "closeAndClear": "Schließen und löschen"
+    "closeAndClear": "Schließen und löschen",
+    "slugHint": "Buchstaben a–z, Zahlen und Unterstriche verwenden. Wörter mit einem Bindestrich trennen. Die Namen assets und index sind reserviert.",
+    "details": "Plandetails"
   },
   "plannedItems": {
     "title": "Geplante Elemente ({{count}})",
@@ -133,7 +137,8 @@
     "executeImportPlan": "Importplan ausführen",
     "cancelRequested": "Abbruch angefordert",
     "cancelImport": "Import abbrechen",
-    "clearImportPlan": "Importplan löschen"
+    "clearImportPlan": "Importplan löschen",
+    "checkStatus": "Importstatus prüfen"
   },
   "result": {
     "writeFailures": "Schreibfehler",
@@ -172,7 +177,8 @@
       "updated": "Aktualisiert",
       "skipped": "Übersprungen",
       "failed": "Fehlgeschlagen"
-    }
+    },
+    "reset": "Filter löschen"
   },
   "status": {
     "running": "Läuft",

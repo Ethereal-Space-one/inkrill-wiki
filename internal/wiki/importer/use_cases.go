@@ -16,6 +16,7 @@ import (
 type CreateImportPlanInput struct {
 	File           io.Reader
 	TargetBasePath string
+	RequireEmpty   bool
 }
 
 type CreateImportPlanOutput struct {
@@ -31,7 +32,14 @@ func NewCreateImportPlanUseCase(svc *coreimporter.ImporterService) *CreateImport
 }
 
 func (uc *CreateImportPlanUseCase) Execute(_ context.Context, in CreateImportPlanInput) (*CreateImportPlanOutput, error) {
-	if _, err := uc.svc.CreateImportPlanFromZipUpload(in.File, in.TargetBasePath); err != nil {
+	created, err := uc.svc.PlanZipUpload(in.File, in.TargetBasePath, in.RequireEmpty)
+	if err != nil {
+		if errors.Is(err, coreimporter.ErrPlanChanged) {
+			return nil, planChangedError(err)
+		}
+		if errors.Is(err, coreimporter.ErrImportExecutionRunning) {
+			return nil, sharederrors.NewLocalizedError(ErrCodeImporterExecutionRunning, "Import is already running", "import is already running", err)
+		}
 		// Deliberately static, user-facing messages: err's wrapped chain
 		// (e.g. "extract zip to temp: extract zip: write file: file too
 		// large: 200 bytes (max 100)") is internal implementation detail —
@@ -81,6 +89,9 @@ func (uc *CreateImportPlanUseCase) Execute(_ context.Context, in CreateImportPla
 	plan, err := uc.svc.GetCurrentPlan()
 	if err != nil {
 		return nil, err
+	}
+	if plan.ID != created.ID {
+		return nil, planChangedError(coreimporter.ErrPlanChanged)
 	}
 	return &CreateImportPlanOutput{Plan: plan}, nil
 }
@@ -163,19 +174,21 @@ func NewClearImportPlanUseCase(svc *coreimporter.ImporterService) *ClearImportPl
 	return &ClearImportPlanUseCase{svc: svc}
 }
 
-func (uc *ClearImportPlanUseCase) Execute(_ context.Context) (*coreimporter.CurrentPlanState, error) {
-	state, _, err := uc.svc.CancelCurrentPlan()
-	if err == nil && state != nil && state.ExecutionStatus == coreimporter.ExecutionStatusRunning && state.CancelRequested {
-		return state, nil
+func (uc *ClearImportPlanUseCase) Execute(ctx context.Context) (*coreimporter.CurrentPlanState, error) {
+	return uc.ExecuteIf(ctx, nil)
+}
+
+func (uc *ClearImportPlanUseCase) ExecuteIf(_ context.Context, expected *coreimporter.PlanCondition) (*coreimporter.CurrentPlanState, error) {
+	state, err := uc.svc.CancelOrClearCurrentPlan(expected)
+	if errors.Is(err, coreimporter.ErrPlanChanged) {
+		return nil, planChangedError(err)
 	}
-	if err != nil && !errors.Is(err, coreimporter.ErrNoPlan) {
-		if errors.Is(err, coreimporter.ErrImportStateUnavailable) {
-			return nil, sharederrors.NewLocalizedError("importer_state_unavailable", "Import state is unavailable", "import state is unavailable", err)
-		}
-		return nil, err
+	if errors.Is(err, coreimporter.ErrImportStateUnavailable) {
+		return nil, sharederrors.NewLocalizedError(ErrCodeImporterStateUnavailable, "Import state is unavailable", "import state is unavailable", err)
 	}
-	if err := uc.svc.ClearCurrentPlan(); err != nil {
-		return nil, err
-	}
-	return nil, nil
+	return state, err
+}
+
+func planChangedError(err error) error {
+	return sharederrors.NewLocalizedError(ErrCodeImporterPlanChanged, "Import plan changed. Review the latest status.", "import plan changed", err)
 }

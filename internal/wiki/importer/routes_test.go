@@ -185,3 +185,60 @@ func TestHandleCreatePlan_UncreatableTargetBasePath_Returns400(t *testing.T) {
 		})
 	}
 }
+
+func TestClearPlanRequiresReviewedPlanAndState(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	store := coreimporter.NewPlanStore()
+	service := coreimporter.NewImporterService(nil, store, t.TempDir(), 0)
+	routes := &Routes{clearPlan: NewClearImportPlanUseCase(service)}
+	remove := func(suffix string, want int) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodDelete, "/api/import/plan"+suffix, nil)
+		routes.handleClearPlan(c)
+		if rec.Code != want {
+			t.Fatalf("%s: got %d, want %d: %s", suffix, rec.Code, want, rec.Body.String())
+		}
+	}
+	newPlan := func(status coreimporter.ExecutionStatus) string {
+		t.Helper()
+		dir := t.TempDir()
+		if err := store.Set(&coreimporter.StoredPlan{Plan: &coreimporter.PlanResult{ID: "new"}, WorkspaceRoot: dir, ExecutionStatus: status}); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	dir := newPlan(coreimporter.ExecutionStatusCompleted)
+	remove("?plan_id=new", 400)
+	remove("?plan_id=old&expected_status=completed", 409)
+	remove("?plan_id=new&expected_status=running", 409)
+	remove("?plan_id=new&expected_status=planned", 409)
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatal(err)
+	}
+	remove("?plan_id=new&expected_status=completed", 200)
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("cleared plan workspace still exists")
+	}
+	remove("?plan_id=new&expected_status=completed", 409)
+	dir = newPlan(coreimporter.ExecutionStatusRunning)
+	remove("?plan_id=new&expected_status=planned", 409)
+	remove("?plan_id=old&expected_status=running", 409)
+	state, err := store.Get()
+	if err != nil || state.CancelRequested {
+		t.Fatal("stale request canceled another job")
+	}
+	remove("?plan_id=new&expected_status=running", 202)
+	state, err = store.Get()
+	if err != nil || !state.CancelRequested {
+		t.Fatal("cancel not requested")
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatal(err)
+	}
+	remove("", 202)
+	newPlan(coreimporter.ExecutionStatusPlanned)
+	remove("", 200)
+	remove("", 200)
+}
