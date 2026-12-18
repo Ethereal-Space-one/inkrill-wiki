@@ -173,9 +173,29 @@ test('the navigation shortcut returns to the editable body without losing typing
   await page.keyboard.insertText(' live');
   await page.keyboard.press('ControlOrMeta+Alt+p');
   await expect(input).toBeFocused();
+  // Capture the caret before the browser can process the next keystroke.
+  // A later assertion on focus alone can miss a jump to the first line.
+  const caret = await editor.evaluateHandle((node) => {
+    const result = { prefix: '' };
+    node.addEventListener(
+      'focus',
+      () =>
+        queueMicrotask(() => {
+          const selection = window.getSelection();
+          if (!selection?.focusNode || !node.contains(selection.focusNode)) return;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          range.setEnd(selection.focusNode, selection.focusOffset);
+          result.prefix = range.toString();
+        }),
+      { once: true },
+    );
+    return result;
+  });
   await input.press('Escape');
   await expect(editor).toBeFocused();
   await page.keyboard.insertText(' edit');
+  expect(await caret.evaluate((value) => value.prefix)).toBe('Accounting live');
   await expect(editor).toContainText('Accounting live edit');
   await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
   await page.reload();

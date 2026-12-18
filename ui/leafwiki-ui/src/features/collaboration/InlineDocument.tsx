@@ -239,6 +239,13 @@ export default function InlineDocument({ page, userId, bar }: Props) {
     const documentTools = {
       id: page.id,
       open: openTool,
+      focusEditor: (origin: HTMLElement) => {
+        const view = session.current?.commandView()
+        if (!view || view.dom !== origin) return false
+        // Restore the mapped selection synchronously, before the next input.
+        view.focus()
+        return true
+      },
       refreshMetadata: () => {
         const current = session.current
         if (current && !current.dirty() && !composing.current) current.retry()

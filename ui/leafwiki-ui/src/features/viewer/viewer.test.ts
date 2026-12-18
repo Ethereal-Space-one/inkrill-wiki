@@ -26,7 +26,12 @@ async function openFirstPage() {
   vi.mocked(getPageByPath).mockResolvedValueOnce(page('a'))
   await load('a')
   const tools = {
-    documentTools: { id: 'a', open: vi.fn(), refreshMetadata: vi.fn() },
+    documentTools: {
+      id: 'a',
+      open: vi.fn(),
+      focusEditor: vi.fn(),
+      refreshMetadata: vi.fn(),
+    },
     beforePageAction: vi.fn(),
   }
   useViewerStore.setState(tools)

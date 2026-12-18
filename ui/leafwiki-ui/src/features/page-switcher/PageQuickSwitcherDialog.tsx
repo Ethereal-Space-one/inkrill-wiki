@@ -26,6 +26,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import HighlightedSearchTitle from '../search/HighlightedSearchTitle'
+import { useViewerStore } from '../viewer/viewer'
 import {
   useNavigationResults,
   type NavigationItem,
@@ -118,8 +119,11 @@ export function PageQuickSwitcherDialog() {
           event.preventDefault()
           if (destination.current === 'results')
             useSidebarStore.getState().requestSearchFocus()
-          else if (!destination.current)
-            origin.current?.focus({ preventScroll: true })
+          else if (!destination.current && origin.current?.isConnected) {
+            const tools = useViewerStore.getState().documentTools
+            if (!tools?.focusEditor(origin.current))
+              origin.current.focus({ preventScroll: true })
+          }
         }}
       >
         <DialogTitle className="sr-only">{t('dialogTitle')}</DialogTitle>
