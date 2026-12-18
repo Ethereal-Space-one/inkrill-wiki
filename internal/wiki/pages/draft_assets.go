@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/perber/wiki/internal/core/assets"
 	"github.com/perber/wiki/internal/core/markdown"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -17,20 +16,23 @@ import (
 	xhtml "golang.org/x/net/html"
 )
 
-type draftAssetLinks struct {
+type copyAssetLinks struct {
 	names   map[string]struct{}
 	offsets []int
+	invalid bool
 }
 
 // Inspect only real destinations, never code examples, prose or frontmatter.
 // Goldmark keeps link/image destinations as slices of the input (including
 // reference-style definitions). Map those slices to exact source locations so
 // identical text in labels, titles or examples is left alone.
-func findDraftAssets(body, pageID string) (draftAssetLinks, error) {
-	var links draftAssetLinks
+// Only draft copies require every local reference to be valid. A malformed
+// link in a saved page must not prevent rewriting the remaining destinations.
+func findCopyAssets(body, pageID string) copyAssetLinks {
+	var links copyAssetLinks
 	prefix := markdown.AssetLinkPrefix + pageID + "/"
 	if !strings.Contains(body, prefix) {
-		return links, nil
+		return links
 	}
 	source := append([]byte(body), '\n')
 	positions := make(map[*byte]int)
@@ -44,14 +46,15 @@ func findDraftAssets(body, pageID string) (draftAssetLinks, error) {
 		base += len(prefix)
 	}
 	links.names = make(map[string]struct{})
-	record := func(destination []byte) error {
+	record := func(destination []byte) {
 		raw := bytes.TrimPrefix(destination, []byte("/"))
 		if !bytes.HasPrefix(raw, []byte(prefix)) {
-			return nil
+			return
 		}
 		offset, ok := positions[&raw[0]]
 		if !ok {
-			return assets.ErrAssetNotFound
+			links.invalid = true
+			return
 		}
 		path := string(util.UnescapePunctuations(raw[len(prefix):]))
 		if i := strings.IndexAny(path, "?#"); i >= 0 {
@@ -59,50 +62,49 @@ func findDraftAssets(body, pageID string) (draftAssetLinks, error) {
 		}
 		name, err := url.PathUnescape(html.UnescapeString(path))
 		if err != nil || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
-			return assets.ErrAssetNotFound
+			links.invalid = true
+			return
 		}
 		links.names[name] = struct{}{}
 		links.offsets = append(links.offsets, offset)
-		return nil
 	}
 	doc := goldmark.DefaultParser().Parse(text.NewReader(source))
-	err := ast.Walk(doc, func(node ast.Node, enter bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(doc, func(node ast.Node, enter bool) (ast.WalkStatus, error) {
 		if !enter {
 			return ast.WalkContinue, nil
 		}
-		var err error
 		switch n := node.(type) {
 		case *ast.Link:
-			err = record(n.Destination)
+			record(n.Destination)
 		case *ast.Image:
-			err = record(n.Destination)
+			record(n.Destination)
 		case *ast.RawHTML:
-			err = recordDraftMedia(n.Segments, source, record)
+			recordCopyMedia(n.Segments, source, record)
 		case *ast.HTMLBlock:
-			err = recordDraftMedia(n.Lines(), source, record)
+			recordCopyMedia(n.Lines(), source, record)
 		}
-		return ast.WalkContinue, err
+		return ast.WalkContinue, nil
 	})
 	slices.Sort(links.offsets)
 	links.offsets = slices.Compact(links.offsets)
-	return links, err
+	return links
 }
 
 // The editor inserts audio and video as HTML. Tokenize first to exclude
 // comments and raw text, then walk complete attributes (including quoted
 // values) in the original bytes so rewriting does not reformat the tag.
-var draftAttribute = regexp.MustCompile(`(?i)\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
+var mediaAttribute = regexp.MustCompile(`(?i)\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
 
-func recordDraftMedia(lines *text.Segments, source []byte, record func([]byte) error) error {
+func recordCopyMedia(lines *text.Segments, source []byte, record func([]byte)) {
 	if lines.Len() == 0 {
-		return nil
+		return
 	}
 	data := source[lines.At(0).Start:lines.At(lines.Len()-1).Stop]
 	z := xhtml.NewTokenizer(bytes.NewReader(data))
 	for {
 		kind := z.Next()
 		if kind == xhtml.ErrorToken {
-			return nil
+			return
 		}
 		tag := data[:len(z.Raw())]
 		data = data[len(tag):]
@@ -115,14 +117,12 @@ func recordDraftMedia(lines *text.Segments, source []byte, record func([]byte) e
 		default:
 			continue
 		}
-		for _, match := range draftAttribute.FindAllSubmatch(tag, -1) {
+		for _, match := range mediaAttribute.FindAllSubmatch(tag, -1) {
 			switch strings.ToLower(string(match[1])) {
 			case "src", "href", "poster":
 				for _, val := range match[2:] {
 					if len(val) > 0 {
-						if err := record(val); err != nil {
-							return err
-						}
+						record(val)
 					}
 				}
 			}
@@ -130,7 +130,7 @@ func recordDraftMedia(lines *text.Segments, source []byte, record func([]byte) e
 	}
 }
 
-func (a draftAssetLinks) rewrite(body, oldID, newID string) string {
+func (a copyAssetLinks) rewrite(body, oldID, newID string) string {
 	if len(a.offsets) == 0 {
 		return body
 	}
