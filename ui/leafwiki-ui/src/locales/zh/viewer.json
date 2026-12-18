@@ -237,7 +237,8 @@
     "playbackFailed": "浏览器无法播放此视频，可下载后打开。"
   },
   "imagePreview": {
-    "openInNewTab": "在新标签页打开"
+    "openInNewTab": "在新标签页打开",
+    "failed": "图片加载失败，可重试或查看原文件。"
   },
   "pdfEmbed": {
     "defaultTitle": "PDF"

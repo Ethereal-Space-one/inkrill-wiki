@@ -237,7 +237,8 @@
     "playbackFailed": "Das Video kann im Browser nicht abgespielt werden. Laden Sie es herunter, um es zu öffnen."
   },
   "imagePreview": {
-    "openInNewTab": "In neuem Tab öffnen"
+    "openInNewTab": "In neuem Tab öffnen",
+    "failed": "Bild nicht verfügbar. Erneut versuchen oder Originaldatei öffnen."
   },
   "pdfEmbed": {
     "defaultTitle": "PDF"

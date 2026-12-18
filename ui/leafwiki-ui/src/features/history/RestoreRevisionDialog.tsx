@@ -1,21 +1,25 @@
 import BaseDialog from '@/components/BaseDialog'
 import { type Revision } from '@/lib/api/revisions'
 import { DIALOG_RESTORE_REVISION_CONFIRMATION } from '@/lib/registries'
+import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
 import { useRef } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 
 export type RestoreRevisionDialogProps = {
   revision: Revision
   currentSlug: string
+  assetCount?: number
   onResolve: (confirmed: boolean | null) => void
 }
 
 export function RestoreRevisionDialog({
   revision,
   currentSlug,
+  assetCount,
   onResolve,
 }: RestoreRevisionDialogProps) {
   const { t } = useTranslation('history')
+  const { formatDateTime } = useDateTimeFormat()
   // The dialog remains mounted briefly for its exit animation. A new
   // confirmation in that interval has its own resolver.
   const resolved = useRef<RestoreRevisionDialogProps['onResolve'] | null>(null)
@@ -60,7 +64,29 @@ export function RestoreRevisionDialog({
         },
       ]}
     >
-      <div className="space-y-3 text-sm">
+      <div className="space-y-3 text-sm [overflow-wrap:anywhere]">
+        <div
+          data-testid="restore-revision-dialog-target"
+          className="bg-muted/40 rounded-md p-3"
+        >
+          <div className="font-medium">{t('restoreDialog.target')}</div>
+          <div>
+            {t('header.revisionBy', {
+              author:
+                revision.author?.username ||
+                revision.authorId ||
+                t('common.unknown'),
+              time:
+                formatDateTime(revision.createdAt) ||
+                revision.createdAt ||
+                t('common.unknownTime'),
+            })}
+          </div>
+          <code className="text-xs">{revision.id}</code>
+          {assetCount !== undefined && (
+            <div>{t('chips.assetsCount', { count: assetCount })}</div>
+          )}
+        </div>
         <div>
           <span className="font-medium">
             {t('restoreDialog.restoredTitleLabel')}

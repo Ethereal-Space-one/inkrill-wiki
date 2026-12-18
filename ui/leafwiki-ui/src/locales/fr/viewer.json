@@ -237,7 +237,8 @@
     "playbackFailed": "Le navigateur ne peut pas lire cette vidéo. Téléchargez-la pour l’ouvrir."
   },
   "imagePreview": {
-    "openInNewTab": "Ouvrir dans un nouvel onglet"
+    "openInNewTab": "Ouvrir dans un nouvel onglet",
+    "failed": "Image indisponible. Réessayez ou ouvrez le fichier original."
   },
   "pdfEmbed": {
     "defaultTitle": "PDF"

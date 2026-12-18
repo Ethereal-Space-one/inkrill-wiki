@@ -10,6 +10,7 @@ import {
   getNavigationVisitKey,
 } from '@/lib/navigationVisit'
 import {
+  DIALOG_ASSET_MANAGER,
   DIALOG_COPY_PAGE,
   DIALOG_DELETE_PAGE_CONFIRMATION,
   DIALOG_PAGE_PERMALINK,
@@ -344,6 +345,11 @@ export default function PageViewer() {
     [page],
   )
   const [attachments, setAttachments] = useState<PageAttachment[]>([])
+  const managingFiles = useDialogsStore(
+    (s) =>
+      s.dialogType === DIALOG_ASSET_MANAGER &&
+      s.dialogProps?.pageId === page?.id,
+  )
 
   useEffect(() => {
     if (!page?.id) {
@@ -351,6 +357,9 @@ export default function PageViewer() {
       return
     }
 
+    // A file-only upload or deletion invalidates the list without editing
+    // the document. Re-read it on return, reusing the cache after cancel.
+    if (managingFiles) return
     let cancelled = false
     getPageAttachments(page.id)
       .then((files) => {
@@ -363,7 +372,7 @@ export default function PageViewer() {
     return () => {
       cancelled = true
     }
-  }, [page?.id, page?.version])
+  }, [page?.id, page?.version, managingFiles])
 
   const alwaysShowToc = useConfigStore((s) => s.pageDisplay.alwaysShowToc)
   // Set on the subheader, metadata bar and viewer alike: the first two are

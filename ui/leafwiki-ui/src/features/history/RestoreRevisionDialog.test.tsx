@@ -6,8 +6,9 @@ import { expect, it, vi } from 'vitest'
 import { RestoreRevisionDialog } from './RestoreRevisionDialog'
 
 vi.mock('@/components/BaseDialog', () => ({
-  default: ({ onClose, onConfirm }: BaseDialogProps) => (
+  default: ({ children, onClose, onConfirm }: BaseDialogProps) => (
     <>
+      {children}
       <button onClick={() => onClose()}>Cancel</button>
       <button onClick={() => void onConfirm('confirm')}>Confirm</button>
     </>
@@ -35,9 +36,14 @@ it('resolves a new confirmation while the previous dialog is still mounted', () 
     <RestoreRevisionDialog
       revision={revision}
       currentSlug="page"
+      assetCount={2}
       onResolve={cancel}
     />,
   )
+  const target = screen.getByTestId('restore-revision-dialog-target')
+  expect(target).toHaveTextContent('revision-a')
+  expect(target).toHaveTextContent('author')
+  expect(target).toHaveTextContent('2')
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(cancel).toHaveBeenCalledExactlyOnceWith(null)
 

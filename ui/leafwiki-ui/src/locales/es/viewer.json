@@ -237,7 +237,8 @@
     "playbackFailed": "El navegador no pudo reproducir este vídeo. Descárgalo para abrirlo."
   },
   "imagePreview": {
-    "openInNewTab": "Abrir en una pestaña nueva"
+    "openInNewTab": "Abrir en una pestaña nueva",
+    "failed": "Imagen no disponible. Reintenta o abre el archivo original."
   },
   "pdfEmbed": {
     "defaultTitle": "PDF"

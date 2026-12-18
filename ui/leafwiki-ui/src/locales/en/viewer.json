@@ -237,7 +237,8 @@
     "playbackFailed": "The browser could not play this video. Download it to open it."
   },
   "imagePreview": {
-    "openInNewTab": "Open in new tab"
+    "openInNewTab": "Open in new tab",
+    "failed": "Image unavailable. Retry or open the original file."
   },
   "pdfEmbed": {
     "defaultTitle": "PDF"

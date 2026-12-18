@@ -1,3 +1,4 @@
+import type { AssetPickerMode } from '../assets/AssetManager'
 import { VisualLineHandle } from '../editor/visual/VisualLineHandle'
 import {
   isVisualLineInsertion,
@@ -16,7 +17,7 @@ import { getHotkeyComboFromEvent } from '@/lib/hotkeys'
 import { openInlineLink } from './openInlineLink'
 import { getShortcutDefinition } from '@/lib/shortcuts/shortcutCatalog'
 import { useDialogsStore } from '@/stores/dialogs'
-import { Baseline, ClipboardType, Plus, Unlink } from 'lucide-react'
+import { Baseline, ClipboardType, FolderOpen, Plus, Unlink } from 'lucide-react'
 import type { EditorState } from 'prosemirror-state'
 import { isInTable } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
@@ -66,7 +67,7 @@ export function InlineCommands({
 }: {
   session: SessionRef
   composing?: boolean
-  picker?: (kind: 'image' | 'attachment') => void
+  picker?: (kind: AssetPickerMode) => void
 }) {
   const { t } = useTranslation('editor')
   const [editor, setEditor] = useState<EditorView>()
@@ -345,6 +346,18 @@ export function InlineCommands({
               </DropdownMenuItem>
             )}
             {items('image', 'attachment')}
+            {picker && (
+              <DropdownMenuItem
+                data-testid="live-command-files"
+                disabled={!state}
+                onSelect={() => {
+                  if (target()) picker('files')
+                }}
+              >
+                <FolderOpen aria-hidden="true" />
+                <span>{t('dialog.title', { ns: 'assets' })}</span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               data-testid="live-command-pastePlain"
               className="odd:col-span-2"

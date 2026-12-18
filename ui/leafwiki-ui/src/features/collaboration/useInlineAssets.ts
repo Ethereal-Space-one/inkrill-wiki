@@ -1,3 +1,4 @@
+import type { AssetPickerMode } from '../assets/AssetManager'
 import { useRef, type ClipboardEvent, type DragEvent } from 'react'
 import { TextSelection, type EditorState } from 'prosemirror-state'
 import { DIALOG_ASSET_MANAGER } from '@/lib/registries'
@@ -36,7 +37,7 @@ export function useInlineAssets(
     }
   }
 
-  function picker(mode: 'image' | 'attachment') {
+  function picker(mode: AssetPickerMode) {
     const state = session.current?.commandView()?.state
     if (!state) return
     useDialogsStore.getState().openDialog(DIALOG_ASSET_MANAGER, {

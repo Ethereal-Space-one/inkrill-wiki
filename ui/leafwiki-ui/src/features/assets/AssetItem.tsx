@@ -15,12 +15,13 @@ import {
 import { withBasePath } from '@/lib/routePath'
 import { createHotkeyDefinition } from '@/lib/shortcuts/shortcutCatalog'
 import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
-import { Check, FileText, Link2, Pencil, Play, Trash2, X } from 'lucide-react'
+import { Check, FileText, Link2, Pencil, Play, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { AssetPickerMode } from './AssetManager'
 import { AssetPreviewTooltip } from './AssetPreviewTooltip'
+import { DeleteAssetButton } from './DeleteAssetButton'
 
 type Props = {
   pageId: string
@@ -60,21 +61,26 @@ export function AssetItem({
   const isPlayableMedia = isAudio || isVideo
   const isEmbeddable = isImage || isPdf
   const baseName = filename.split('/').pop() ?? filename
+  const suffixAt = baseName.lastIndexOf('.')
+  const stem = suffixAt > 0 ? baseName.slice(0, suffixAt) : baseName
+  const suffix = baseName.slice(stem.length)
   const isEditing = editingFilename === filename
   const registerHotkey = useHotKeysStore((s) => s.registerHotkey)
   const unregisterHotkey = useHotKeysStore((s) => s.unregisterHotkey)
 
-  const [newName, setNewName] = useState(baseName.replace(/\.[^/.]+$/, ''))
+  const [newName, setNewName] = useState(stem)
 
   const handleRename = useCallback(async () => {
     try {
-      const newFilename = `${newName}.${ext}`
+      if (!newName.trim()) return
+      const newFilename = newName.trim() + suffix
       if (newFilename === baseName) {
         setEditingFilename(null)
         return
       }
 
       await renameAsset(pageId, baseName, newFilename)
+      setEditingFilename(null)
       toast.success(t('item.renameSuccess'))
       onFilenameChange?.(baseName, newFilename)
       onAssetVersionChange?.()
@@ -86,7 +92,7 @@ export function AssetItem({
     pageId,
     baseName,
     newName,
-    ext,
+    suffix,
     onReload,
     onFilenameChange,
     onAssetVersionChange,
@@ -100,9 +106,10 @@ export function AssetItem({
       toast.success(t('item.deleteSuccess'))
       onReload()
       onAssetVersionChange?.()
+      return true
     } catch (err) {
       toast.error(mapApiError(err, t('item.deleteErrorFallback')).message)
-      console.error('Delete failed', err)
+      return false
     }
   }
 
@@ -140,7 +147,7 @@ export function AssetItem({
       'asset.rename.cancel',
       () => {
         setEditingFilename(null)
-        setNewName(baseName.replace(/\.[^/.]+$/, ''))
+        setNewName(stem)
       },
     )
     registerHotkey(enterHotkey)
@@ -152,7 +159,7 @@ export function AssetItem({
     }
   }, [
     isEditing,
-    baseName,
+    stem,
     registerHotkey,
     unregisterHotkey,
     handleRename,
@@ -162,7 +169,13 @@ export function AssetItem({
   return (
     <li
       className="group asset-item"
-      onDoubleClick={handleInsertMarkdown}
+      onDoubleClick={(event) => {
+        if (
+          event.target instanceof Element &&
+          !event.target.closest('button,input,[role="alertdialog"]')
+        )
+          handleInsertMarkdown()
+      }}
       data-testid="asset-item"
     >
       <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -185,31 +198,43 @@ export function AssetItem({
         {isEditing ? (
           <input
             autoFocus
+            data-allow-hotkeys="Enter"
+            aria-label={t('item.rename')}
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             className="asset-item__filename--editing-input"
           />
         ) : (
-          <span className="asset-item__filename">{baseName}</span>
+          <span title={baseName} className="asset-item__filename">
+            {baseName}
+          </span>
         )}
       </div>
 
       <div className="asset-item__actions">
         {mode ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleInsertMarkdown}
-            data-testid="asset-insert-default-button"
-          >
-            {t(mode === 'image' ? 'item.insertImage' : 'item.insertAttachment')}
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleInsertMarkdown}
+              data-testid="asset-insert-default-button"
+            >
+              {t(
+                mode === 'image' ? 'item.insertImage' : 'item.insertAttachment',
+              )}
+            </Button>
+            {mode === 'files' && (
+              <DeleteAssetButton name={baseName} onDelete={handleDelete} />
+            )}
+          </>
         ) : isEditing ? (
           <>
             <Button
               variant="outline"
               size="icon"
               className="asset-item__action-button asset-item__action-button--save"
+              disabled={!newName.trim()}
               onClick={handleRename}
               title={t('item.save')}
             >
@@ -221,7 +246,7 @@ export function AssetItem({
               className="asset-item__action-button asset-item__action-button--cancel"
               onClick={() => {
                 setEditingFilename(null)
-                setNewName(baseName.replace(/\.[^/.]+$/, ''))
+                setNewName(stem)
               }}
               title={t('item.cancel')}
             >
@@ -291,25 +316,14 @@ export function AssetItem({
               className="asset-item__action-button"
               onClick={(e) => {
                 e.stopPropagation()
-                setNewName(baseName.replace(/\.[^/.]+$/, ''))
+                setNewName(stem)
                 setEditingFilename(filename)
               }}
               title={t('item.rename')}
             >
               <Pencil size={16} />
             </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              className="asset-item__action-button asset-item__action-button--delete"
-              onClick={(e) => {
-                e.stopPropagation()
-                handleDelete()
-              }}
-              title={t('item.delete')}
-            >
-              <Trash2 size={16} />
-            </Button>
+            <DeleteAssetButton name={baseName} onDelete={handleDelete} />
           </>
         )}
       </div>
