@@ -37,35 +37,25 @@ export function ChangePasswordDialog({
 
   if (!user) return null
 
+  const passwordError =
+    password && password.length < 8
+      ? t('validation.passwordTooShort')
+      : fieldErrors.password
+  const confirmError =
+    confirm && password !== confirm
+      ? t('validation.passwordsDoNotMatch')
+      : fieldErrors.confirm
   const submitDisabled =
-    loading ||
-    password.length < 8 ||
-    password !== confirm ||
-    fieldErrors.password !== '' ||
-    fieldErrors.confirm !== ''
+    loading || !password || !confirm || !!passwordError || !!confirmError
 
   const handlePasswordChange = (val: string) => {
     setPassword(val)
-    if (val.length < 8) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        password: t('validation.passwordTooShort'),
-      }))
-    } else {
-      setFieldErrors((prev) => ({ ...prev, password: '' }))
-    }
+    setFieldErrors((prev) => ({ ...prev, password: '', confirm: '' }))
   }
 
   const handleConfirmChange = (val: string) => {
     setConfirm(val)
-    if (val !== password) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        confirm: t('validation.passwordsDoNotMatch'),
-      }))
-    } else {
-      setFieldErrors((prev) => ({ ...prev, confirm: '' }))
-    }
+    setFieldErrors((prev) => ({ ...prev, confirm: '' }))
   }
 
   const handleChange = async (): Promise<boolean> => {
@@ -138,7 +128,7 @@ export function ChangePasswordDialog({
           onChange={handlePasswordChange}
           placeholder={t('changePasswordDialog.newPasswordLabel')}
           autoComplete="new-password"
-          error={fieldErrors.password}
+          error={passwordError}
           allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
         />
         <FormInput
@@ -149,7 +139,7 @@ export function ChangePasswordDialog({
           onChange={handleConfirmChange}
           placeholder={t('changePasswordDialog.confirmPasswordLabel')}
           autoComplete="new-password"
-          error={fieldErrors.confirm}
+          error={confirmError}
           allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
         />
       </div>
