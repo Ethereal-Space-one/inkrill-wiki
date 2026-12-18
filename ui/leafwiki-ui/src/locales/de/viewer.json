@@ -1,4 +1,10 @@
 {
+  "library": {
+    "empty": "Noch keine Dokumente",
+    "create": "Erstes Dokument erstellen",
+    "reader": "Aktualisiere die Liste, sobald dein Team ein Dokument erstellt hat.",
+    "loadError": "Der Seitenbaum konnte nicht geladen werden"
+  },
   "document": {
     "info": "Dokumentinformationen",
     "focus": "Fokusansicht",
@@ -125,7 +131,7 @@
     "brokenIncomingTitle": "Seiten, die auf einen alten Pfad verweisen"
   },
   "pinned": {
-    "sectionTitle": "Angeheftet",
+    "sectionTitle": "Für alle angeheftet",
     "pagesSectionTitle": "Seiten",
     "pinPage": "Anheften",
     "unpinPage": "Lösen",
@@ -137,7 +143,7 @@
     "unpinPageAriaLabel": "Seite lösen"
   },
   "favorites": {
-    "sectionTitle": "Favoriten",
+    "sectionTitle": "Meine Favoriten",
     "addFavorite": "Zu Favoriten hinzufügen",
     "removeFavorite": "Aus Favoriten entfernen",
     "addSuccess": "Zu Favoriten hinzugefügt",

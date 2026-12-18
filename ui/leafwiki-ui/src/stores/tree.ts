@@ -1,3 +1,4 @@
+import { readingPositions } from '@/lib/navigationStorage'
 import {
   fetchTree,
   NODE_KIND_PAGE,
@@ -302,7 +303,7 @@ export const useTreeStore = create<TreeStore>()(
     }),
     {
       name: 'leafwiki-tree-open-node-ids',
-      storage: createJSONStorage(() => sessionStorage),
+      storage: createJSONStorage(() => readingPositions),
       partialize: (state) => ({
         openNodeIds: state.openNodeIds,
       }),

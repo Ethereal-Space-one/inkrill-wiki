@@ -2,8 +2,9 @@
 // Tracks which sidebar accordion sections (Pinned Pages, Pages, ...) are
 // expanded. The state is persisted across sessions using localStorage.
 
+import { sidebarPreferences } from '@/lib/navigationStorage'
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 
 type SidebarPanelsStore = {
   openSections: string[]
@@ -17,7 +18,8 @@ export const useSidebarPanelsStore = create<SidebarPanelsStore>()(
       setOpenSections: (ids) => set({ openSections: ids }),
     }),
     {
-      name: 'leafwiki-sidebar-panels', // localStorage key
+      name: 'leafwiki-sidebar-panels',
+      storage: createJSONStorage(() => sidebarPreferences),
       merge: (persistedState, currentState) => {
         const openSections = (
           persistedState as Partial<SidebarPanelsStore> | null | undefined

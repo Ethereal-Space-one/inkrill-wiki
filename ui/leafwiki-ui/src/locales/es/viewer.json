@@ -1,4 +1,10 @@
 {
+  "library": {
+    "empty": "Aún no hay documentos",
+    "create": "Crear el primer documento",
+    "reader": "Actualiza la lista cuando tu equipo añada un documento.",
+    "loadError": "No se pudo cargar el árbol de páginas"
+  },
   "document": {
     "info": "Información del documento",
     "focus": "Vista de concentración",
@@ -125,7 +131,7 @@
     "brokenIncomingTitle": "Páginas que enlazan con una ruta antigua"
   },
   "pinned": {
-    "sectionTitle": "Fijadas",
+    "sectionTitle": "Fijados para todos",
     "pagesSectionTitle": "Páginas",
     "pinPage": "Fijar",
     "unpinPage": "Desfijar",
@@ -137,7 +143,7 @@
     "unpinPageAriaLabel": "Desfijar página"
   },
   "favorites": {
-    "sectionTitle": "Favoritos",
+    "sectionTitle": "Mis favoritos",
     "addFavorite": "Añadir a favoritos",
     "removeFavorite": "Quitar de favoritos",
     "addSuccess": "Añadido a favoritos",

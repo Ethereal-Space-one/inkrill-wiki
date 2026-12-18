@@ -7,6 +7,7 @@ import { useTreeStore } from '@/stores/tree'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { PinnedPageItem } from './PinnedPageItem'
+import { duplicateTitles } from './shortcutPaths'
 
 export function PinnedSection() {
   const { t } = useTranslation('viewer')
@@ -14,6 +15,7 @@ export function PinnedSection() {
   const setPinnedLocally = useTreeStore((s) => s.setPinnedLocally)
 
   if (pinnedPages.length === 0) return null
+  const duplicates = duplicateTitles(pinnedPages)
 
   const handleUnpin = async (id: string, version: string) => {
     try {
@@ -34,6 +36,7 @@ export function PinnedSection() {
         <PinnedPageItem
           key={node.id}
           node={node}
+          showPath={duplicates.has(node.title)}
           onUnpin={() => handleUnpin(node.id, node.version)}
         />
       ))}

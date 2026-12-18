@@ -9,10 +9,11 @@ import { Link } from 'react-router'
 
 type Props = {
   node: PageNode
+  showPath?: boolean
   onUnpin: () => void
 }
 
-export function PinnedPageItem({ node, onUnpin }: Props) {
+export function PinnedPageItem({ node, showPath, onUnpin }: Props) {
   const { t } = useTranslation('viewer')
   const activeNodeId = useTreeStore((s) => s.activeNodeId)
   const isActive = activeNodeId === node.id
@@ -28,7 +29,7 @@ export function PinnedPageItem({ node, onUnpin }: Props) {
     >
       <Link
         to={buildViewUrl(`/${node.path}`)}
-        title={node.title}
+        title={`${node.title}\n${node.path}`}
         aria-current={isActive ? 'page' : undefined}
         className="tree-view__pinned-item-link"
       >
@@ -38,7 +39,14 @@ export function PinnedPageItem({ node, onUnpin }: Props) {
           aria-hidden="true"
           className="tree-view__pinned-item-icon"
         />
-        <span className="tree-view__pinned-item-title">{node.title}</span>
+        <span className="flex min-w-0 flex-col">
+          <span className="tree-view__pinned-item-title">{node.title}</span>
+          {showPath && (
+            <span className="text-muted-foreground text-xs font-normal wrap-anywhere whitespace-normal">
+              {node.path}
+            </span>
+          )}
+        </span>
       </Link>
       {!readOnly && (
         <button

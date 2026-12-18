@@ -1,4 +1,10 @@
 {
+  "library": {
+    "empty": "Aucun document pour le moment",
+    "create": "Créer le premier document",
+    "reader": "Actualisez la liste quand votre équipe aura ajouté un document.",
+    "loadError": "Impossible de charger l’arborescence"
+  },
   "document": {
     "info": "Informations sur le document",
     "focus": "Mode concentration",
@@ -125,7 +131,7 @@
     "brokenIncomingTitle": "Pages pointant vers un ancien chemin"
   },
   "pinned": {
-    "sectionTitle": "Épinglées",
+    "sectionTitle": "Épinglés pour tous",
     "pagesSectionTitle": "Pages",
     "pinPage": "Épingler",
     "unpinPage": "Désépingler",
@@ -137,7 +143,7 @@
     "unpinPageAriaLabel": "Désépingler la page"
   },
   "favorites": {
-    "sectionTitle": "Favoris",
+    "sectionTitle": "Mes favoris",
     "addFavorite": "Ajouter aux favoris",
     "removeFavorite": "Retirer des favoris",
     "addSuccess": "Ajouté aux favoris",

@@ -1,4 +1,10 @@
 {
+  "library": {
+    "empty": "还没有文档",
+    "create": "新建第一篇文档",
+    "reader": "同事创建文档后，刷新即可查看。",
+    "loadError": "暂时无法加载目录"
+  },
   "document": {
     "info": "文档信息",
     "focus": "专注写作",
@@ -125,7 +131,7 @@
     "brokenIncomingTitle": "有页面链接到了旧路径"
   },
   "pinned": {
-    "sectionTitle": "置顶",
+    "sectionTitle": "全站置顶",
     "pagesSectionTitle": "页面",
     "pinPage": "置顶",
     "unpinPage": "取消置顶",
@@ -137,7 +143,7 @@
     "unpinPageAriaLabel": "取消置顶页面"
   },
   "favorites": {
-    "sectionTitle": "收藏",
+    "sectionTitle": "我的收藏",
     "addFavorite": "加入收藏",
     "removeFavorite": "取消收藏",
     "addSuccess": "已加入收藏",

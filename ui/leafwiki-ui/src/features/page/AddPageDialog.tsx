@@ -21,11 +21,13 @@ const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
 
 type AddPageDialogProps = {
   parentId: string
+  returnFocus?: HTMLButtonElement
   nodeKind?: 'page' | 'section'
 }
 
 export function AddPageDialog({
   parentId,
+  returnFocus,
   nodeKind = NODE_KIND_PAGE,
 }: AddPageDialogProps) {
   const { t } = useTranslation('page')
@@ -182,6 +184,15 @@ export function AddPageDialog({
       }
       dialogType={DIALOG_ADD_PAGE}
       onClose={handleCancel}
+      onCloseAutoFocus={(event) => {
+        if (
+          !returnFocus?.isConnected ||
+          useDialogsStore.getState().isAnyDialogOpen()
+        )
+          return
+        event.preventDefault()
+        returnFocus.focus({ preventScroll: true })
+      }}
       onConfirm={async (actionType: string): Promise<boolean> => {
         // Only "Create & Edit" ('confirm') opens the editor. The Enter key
         // always sends 'confirm', so a section, which has no such button,

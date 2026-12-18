@@ -1,4 +1,10 @@
 {
+  "library": {
+    "empty": "No documents yet",
+    "create": "Create your first document",
+    "reader": "Refresh after a teammate adds a document.",
+    "loadError": "Could not load the document tree"
+  },
   "document": {
     "info": "Document information",
     "focus": "Focus view",
@@ -125,7 +131,7 @@
     "brokenIncomingTitle": "Pages linking to an old path"
   },
   "pinned": {
-    "sectionTitle": "Pinned",
+    "sectionTitle": "Pinned for everyone",
     "pagesSectionTitle": "Pages",
     "pinPage": "Pin",
     "unpinPage": "Unpin",
@@ -137,7 +143,7 @@
     "unpinPageAriaLabel": "Unpin page"
   },
   "favorites": {
-    "sectionTitle": "Favorites",
+    "sectionTitle": "My favorites",
     "addFavorite": "Add to favorites",
     "removeFavorite": "Remove from favorites",
     "addSuccess": "Added to favorites",

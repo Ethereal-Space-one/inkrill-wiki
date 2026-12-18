@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react'
+import { readingPositions } from './navigationStorage'
 import { MIN_SEARCH_QUERY_LENGTH } from './scrollToSearchQuery'
 
 const DEFAULT_SCROLL_CONTAINER_ID = 'scroll-container'
@@ -23,7 +24,7 @@ export function useScrollRestoration(
     if (isLoading) return
 
     const el = document.getElementById(containerId)
-    const stored = sessionStorage.getItem(
+    const stored = readingPositions.getItem(
       `${SCROLL_STORAGE_PREFIX}${restorationKey}`,
     )
 
@@ -60,7 +61,7 @@ export function useScrollRestoration(
     el.addEventListener('scroll', remember, { passive: true })
     return () => {
       el.removeEventListener('scroll', remember)
-      sessionStorage.setItem(
+      readingPositions.setItem(
         `${SCROLL_STORAGE_PREFIX}${restorationKey}`,
         String(top),
       )
