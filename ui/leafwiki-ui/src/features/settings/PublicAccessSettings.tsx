@@ -23,15 +23,18 @@ export default function PublicAccessSettings() {
   useSetTitle({ title: t('pageTitle') })
 
   const publicAccess = useConfigStore((s) => s.publicAccess)
+  const authDisabled = useConfigStore((s) => s.authDisabled)
   const envManaged = useConfigStore((s) => s.publicAccessEnvManaged)
   const setPublicAccess = useConfigStore((s) => s.setPublicAccess)
 
+  const [target, setTarget] = useState<boolean | null>(null)
   const [saving, setSaving] = useState(false)
 
   const apply = async (enabled: boolean) => {
     setSaving(true)
     try {
       await setPublicAccess(enabled)
+      setTarget(null)
       toast.success(enabled ? t('enabledToast') : t('disabledToast'))
     } catch (err) {
       toast.error(mapApiError(err, t('updateError')).message)
@@ -46,20 +49,22 @@ export default function PublicAccessSettings() {
       <div className="settings__section">
         <h2 className="settings__section-title">{t('sectionTitle')}</h2>
         <p className="settings__section-description">
-          {t('sectionDescription')}
+          {authDisabled ? t('noAuth') : t('sectionDescription')}
         </p>
 
         <div className="settings__field">
-          <p className="settings__status-line">
-            {publicAccess ? (
-              <Globe className="settings__status-icon" aria-hidden />
-            ) : (
-              <Lock className="settings__status-icon" aria-hidden />
-            )}
-            {publicAccess ? t('statusOn') : t('statusOff')}
-          </p>
+          {!authDisabled && (
+            <p className="settings__status-line" role="status">
+              {publicAccess ? (
+                <Globe className="settings__status-icon" aria-hidden />
+              ) : (
+                <Lock className="settings__status-icon" aria-hidden />
+              )}
+              {publicAccess ? t('statusOn') : t('statusOff')}
+            </p>
+          )}
 
-          {envManaged ? (
+          {authDisabled ? null : envManaged ? (
             <div
               className="settings__notice"
               data-testid="public-access-env-managed"
@@ -67,46 +72,56 @@ export default function PublicAccessSettings() {
               <strong>{t('envManagedTitle')}</strong>
               <span>{t('envManagedDescription')}</span>
             </div>
-          ) : publicAccess ? (
-            <Button
-              variant="outline"
-              className="h-auto max-w-full whitespace-normal"
-              disabled={saving}
-              onClick={() => void apply(false)}
-              data-testid="public-access-disable"
-            >
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {t('disableButton')}
-            </Button>
           ) : (
-            <AlertDialog>
+            <AlertDialog
+              open={target !== null}
+              onOpenChange={(open) => {
+                if (!saving) setTarget(open ? !publicAccess : null)
+              }}
+            >
               <AlertDialogTrigger asChild>
                 <Button
                   variant="outline"
                   className="h-auto max-w-full whitespace-normal"
-                  disabled={saving}
-                  data-testid="public-access-enable"
+                  data-testid={
+                    publicAccess
+                      ? 'public-access-disable'
+                      : 'public-access-enable'
+                  }
                 >
-                  <Globe aria-hidden />
-                  {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {t('enableButton')}
+                  {publicAccess ? <Lock aria-hidden /> : <Globe aria-hidden />}
+                  {publicAccess ? t('disableButton') : t('enableButton')}
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>{t('confirmTitle')}</AlertDialogTitle>
+                  <AlertDialogTitle>
+                    {target ? t('confirmTitle') : t('disableTitle')}
+                  </AlertDialogTitle>
                   <AlertDialogDescription>
-                    {t('confirmDescription')}
+                    {target ? t('confirmDescription') : t('disableDescription')}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+                  <AlertDialogCancel disabled={saving}>
+                    {t('cancel')}
+                  </AlertDialogCancel>
                   <AlertDialogAction
-                    className={buttonVariants({ variant: 'destructive' })}
-                    onClick={() => void apply(true)}
+                    disabled={saving}
+                    className={buttonVariants({
+                      variant: 'destructive',
+                      className: 'h-auto max-w-full whitespace-normal',
+                    })}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      if (target !== null) void apply(target)
+                    }}
                     data-testid="public-access-confirm"
                   >
-                    {t('confirmAction')}
+                    {saving && (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    )}
+                    {target ? t('confirmAction') : t('disableButton')}
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>

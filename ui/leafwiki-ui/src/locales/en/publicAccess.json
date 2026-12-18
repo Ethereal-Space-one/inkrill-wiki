@@ -2,7 +2,7 @@
   "menuLabel": "Public access",
   "pageTitle": "Public access",
   "sectionTitle": "Public mode",
-  "sectionDescription": "When public mode is on, every page can be read without signing in. Editing still requires an account.",
+  "sectionDescription": "To share just one link, copy it in the document. A link never changes who can read the site.",
   "statusOn": "Public mode is on — every page is readable without signing in.",
   "statusOff": "Public mode is off — visitors must sign in to read pages.",
   "enableButton": "Make entire site public",
@@ -15,5 +15,8 @@
   "disabledToast": "Public mode is now off",
   "updateError": "Could not update public mode",
   "envManagedTitle": "Set by environment configuration",
-  "envManagedDescription": "Public mode is controlled by the LEAFWIKI_PUBLIC_ACCESS / --public-access setting (or --disable-auth) on this instance and can only be changed there."
+  "envManagedDescription": "Public mode is controlled by the LEAFWIKI_PUBLIC_ACCESS / --public-access setting (or --disable-auth) on this instance and can only be changed there.",
+  "disableTitle": "Require sign-in to read the site?",
+  "disableDescription": "Visitors following existing links will need to sign in. Account permissions will stay the same.",
+  "noAuth": "Authentication is disabled on this site. Visitors can read and edit without signing in. This setting is managed on the server."
 }

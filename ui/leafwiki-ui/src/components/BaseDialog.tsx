@@ -23,6 +23,7 @@ export type BaseDialogProps = {
   dialogTitle: string
   dialogDescription: string
   dialogType: string
+  preventDismiss?: boolean
   defaultAction?: 'confirm' | 'cancel'
   testidPrefix?: string
   onClose: () => boolean
@@ -65,6 +66,7 @@ export default function BaseDialog({
   dialogType,
   onClose,
   onConfirm,
+  preventDismiss = false,
   defaultAction = 'confirm',
   children,
   testidPrefix,
@@ -86,6 +88,7 @@ export default function BaseDialog({
     const confirmHotkey: HotKeyDefinition = createHotkeyDefinition(
       'dialog.confirm',
       async () => {
+        if (preventDismiss) return
         if (defaultAction === 'cancel') {
           onClose()
           closeDialog()
@@ -112,6 +115,7 @@ export default function BaseDialog({
     const cancelHotkey: HotKeyDefinition = createHotkeyDefinition(
       'dialog.close',
       () => {
+        if (preventDismiss) return
         onClose()
         closeDialog()
       },
@@ -131,6 +135,7 @@ export default function BaseDialog({
     dialogType,
     registerHotkey,
     unregisterHotkey,
+    preventDismiss,
     defaultAction,
     buttons,
   ])
@@ -139,7 +144,7 @@ export default function BaseDialog({
     <Dialog
       open={open}
       onOpenChange={(isOpen) => {
-        if (!isOpen) {
+        if (!isOpen && !preventDismiss) {
           onClose()
           closeDialog()
         }
@@ -148,6 +153,7 @@ export default function BaseDialog({
       <DialogContent
         onCloseAutoFocus={onCloseAutoFocus}
         className={contentClassName}
+        aria-busy={preventDismiss || undefined}
         onEscapeKeyDown={(e: KeyboardEvent) => {
           // The dialog isn't responsible to handle key events!
           e.preventDefault()
@@ -168,7 +174,7 @@ export default function BaseDialog({
                   closeDialog()
                 }
               }}
-              disabled={cancelButton.disabled}
+              disabled={preventDismiss || cancelButton.disabled}
               data-testid={
                 testidPrefix ? `${testidPrefix}-button-cancel` : undefined
               }

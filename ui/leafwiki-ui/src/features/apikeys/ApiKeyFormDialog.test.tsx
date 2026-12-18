@@ -80,6 +80,36 @@ describe('ApiKeyFormDialog', () => {
     ).not.toBeDisabled()
   })
 
+  it('keeps the dialog open during generation and hands it back after failure', async () => {
+    const user = userEvent.setup()
+    let release!: () => void
+    vi.mocked(apiKeyAPI.createApiKey).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          release = () => reject(new Error('not created'))
+        }),
+    )
+    render(<ApiKeyFormDialog />)
+    await user.type(
+      screen.getByPlaceholderText('e.g. research-agent'),
+      'one key',
+    )
+    await user.click(screen.getByTestId('api-key-owner-select'))
+    await user.click(await screen.findByRole('option', { name: 'agent-owner' }))
+    const submit = screen.getByTestId('api-key-form-dialog-button-confirm')
+    await user.click(submit)
+    expect(submit).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent(/creating the key/i)
+    const close = screen.getByRole('button', { name: 'Close' })
+    await user.click(close)
+    expect(useDialogsStore.getState().dialogType).toBe(DIALOG_API_KEY_FORM)
+    expect(apiKeyAPI.createApiKey).toHaveBeenCalledTimes(1)
+    release()
+    await waitFor(() => expect(submit).toBeEnabled())
+    await user.click(close)
+    expect(useDialogsStore.getState().dialogType).toBeNull()
+  })
+
   it('reveals the one-time secret after creation and copies it', async () => {
     const user = userEvent.setup()
     // userEvent.setup() installs its own navigator.clipboard stub, so ours
@@ -144,7 +174,7 @@ describe('ApiKeyFormDialog', () => {
     // calendar day for timezones east of UTC. The expected value is computed
     // the same way the component does, so this test is correct regardless of
     // which timezone it runs in.
-    const expectedExpiresAt = new Date('2026-07-07T23:59:59').toISOString()
+    const expectedExpiresAt = new Date('2099-07-07T23:59:59').toISOString()
     const user = userEvent.setup()
     ;(apiKeyAPI.createApiKey as ReturnType<typeof vi.fn>).mockResolvedValue({
       key: {
@@ -167,7 +197,7 @@ describe('ApiKeyFormDialog', () => {
     )
     await user.click(screen.getByTestId('api-key-owner-select'))
     await user.click(await screen.findByRole('option', { name: 'agent-owner' }))
-    await user.type(screen.getByTestId('api-key-expires-at'), '2026-07-07')
+    await user.type(screen.getByTestId('api-key-expires-at'), '2099-07-07')
     await user.click(screen.getByTestId('api-key-form-dialog-button-confirm'))
 
     await waitFor(() =>

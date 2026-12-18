@@ -2,7 +2,7 @@
   "menuLabel": "Acceso público",
   "pageTitle": "Acceso público",
   "sectionTitle": "Modo público",
-  "sectionDescription": "Cuando el modo público está activado, todas las páginas se pueden leer sin iniciar sesión. Para editar sigue siendo necesaria una cuenta.",
+  "sectionDescription": "Para compartir un enlace, cópialo en el documento. Los permisos del sitio no cambian.",
   "statusOn": "El modo público está activado — todas las páginas se pueden leer sin iniciar sesión.",
   "statusOff": "El modo público está desactivado — los visitantes deben iniciar sesión para leer las páginas.",
   "enableButton": "Hacer público todo el sitio",
@@ -15,5 +15,8 @@
   "disabledToast": "El modo público está desactivado",
   "updateError": "No se pudo actualizar el modo público",
   "envManagedTitle": "Establecido mediante la configuración del entorno",
-  "envManagedDescription": "El modo público está controlado por el ajuste LEAFWIKI_PUBLIC_ACCESS / --public-access (o --disable-auth) en esta instancia y solo se puede cambiar allí."
+  "envManagedDescription": "El modo público está controlado por el ajuste LEAFWIKI_PUBLIC_ACCESS / --public-access (o --disable-auth) en esta instancia y solo se puede cambiar allí.",
+  "disableTitle": "¿Exigir iniciar sesión para leer?",
+  "disableDescription": "Los visitantes con enlaces existentes tendrán que iniciar sesión. Los permisos de las cuentas no cambian.",
+  "noAuth": "La autenticación está desactivada. Los visitantes pueden leer y editar sin iniciar sesión. Esta opción se controla desde el servidor."
 }

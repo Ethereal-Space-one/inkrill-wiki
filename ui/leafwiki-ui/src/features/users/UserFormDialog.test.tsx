@@ -130,6 +130,21 @@ describe('UserFormDialog invite mode', () => {
     expect(screen.getByPlaceholderText('password')).toBeInTheDocument()
   })
 
+  it.each([{ loginUrl: '/sso' }, { httpRemoteUserEnabled: true }])(
+    'rejects an invitation shortcut when sign-in is external %j',
+    (managed) => {
+      const initial = useConfigStore.getState()
+      useConfigStore.setState({ smtpEnabled: true, ...managed })
+      try {
+        render(<UserFormDialog invite />)
+        expect(screen.queryByText('Send invite email')).not.toBeInTheDocument()
+        expect(screen.getByPlaceholderText('password')).toBeInTheDocument()
+      } finally {
+        useConfigStore.setState(initial)
+      }
+    },
+  )
+
   it('shows the mode toggle when SMTP is enabled and hides the password field in invite mode', async () => {
     useConfigStore.setState({ smtpEnabled: true })
     const user = userEvent.setup()

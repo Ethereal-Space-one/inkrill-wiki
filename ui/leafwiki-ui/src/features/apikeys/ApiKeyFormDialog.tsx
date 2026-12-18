@@ -12,9 +12,11 @@ import type { CreateApiKeyResult } from '@/lib/api/apikeys'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_API_KEY_FORM } from '@/lib/registries'
 import { useApiKeyStore } from '@/stores/apikeys'
+import { sessionGuard } from '@/lib/api/browserSession'
 import { useUserStore } from '@/stores/users'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useKeyTime } from './useKeyTime'
 import { toast } from 'sonner'
 
 const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
@@ -41,6 +43,7 @@ function toExpiresAtRFC3339(dateOnly: string): string | undefined {
 
 export function ApiKeyFormDialog() {
   const { t } = useTranslation('apikeys')
+  const now = useKeyTime()
   const [name, setName] = useState('')
   const [userId, setUserId] = useState('')
   const [expiresAt, setExpiresAt] = useState('')
@@ -51,8 +54,12 @@ export function ApiKeyFormDialog() {
   const { createApiKey } = useApiKeyStore()
   const users = useUserStore((s) => s.users)
 
+  const past = expiresAt && !(Date.parse(expiresAt + 'T23:59:59') > now)
+  const disabled = loading || !name.trim() || !userId || !!past
+
   const handleCreate = async (): Promise<boolean> => {
-    if (!name || !userId) return false // Should not happen due to button disabling
+    if (disabled || result) return false
+    const current = sessionGuard()
 
     setLoading(true)
     try {
@@ -66,6 +73,7 @@ export function ApiKeyFormDialog() {
         // them in this dialog is a separate product decision.
         expiresAt: toExpiresAtRFC3339(expiresAt),
       })
+      if (!current()) return false
       toast.success(t('create.successToast'))
       setResult(created)
       return false // Keep the dialog open to reveal the secret
@@ -96,6 +104,7 @@ export function ApiKeyFormDialog() {
       dialogDescription={
         result ? t('secret.description') : t('create.description')
       }
+      preventDismiss={loading}
       onClose={() => true}
       onConfirm={handleCreate}
       testidPrefix="api-key-form-dialog"
@@ -116,7 +125,7 @@ export function ApiKeyFormDialog() {
                 label: t('create.submit'),
                 actionType: 'confirm',
                 loading,
-                disabled: loading || !name || !userId,
+                disabled,
               },
             ]
       }
@@ -126,6 +135,8 @@ export function ApiKeyFormDialog() {
           <FormInput
             label={t('secret.label')}
             name="secret"
+            autoComplete="off"
+            autoFocus
             value={result.secret}
             onChange={() => {}}
             readOnly
@@ -143,50 +154,58 @@ export function ApiKeyFormDialog() {
         </div>
       ) : (
         <div className="space-y-4 pt-2">
-          <FormInput
-            autoFocus={true}
-            label={t('create.nameLabel')}
-            name="name"
-            value={name}
-            onChange={(val) => {
-              setName(val)
-              setFieldErrors((prev) => ({ ...prev, name: '' }))
-            }}
-            placeholder={t('create.namePlaceholder')}
-            error={fieldErrors.name}
-            allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
-          />
-          <Select
-            value={userId}
-            onValueChange={(val) => {
-              setUserId(val)
-              setFieldErrors((prev) => ({ ...prev, userId: '' }))
-            }}
-          >
-            <SelectTrigger data-testid="api-key-owner-select">
-              <SelectValue placeholder={t('create.userPlaceholder')} />
-            </SelectTrigger>
-            <SelectContent>
-              {users.map((user) => (
-                <SelectItem key={user.id} value={user.id}>
-                  {user.username}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <FormInput
-            label={t('create.expiresLabel')}
-            name="expiresAt"
-            type="date"
-            value={expiresAt}
-            onChange={(val) => {
-              setExpiresAt(val)
-              setFieldErrors((prev) => ({ ...prev, expiresAt: '' }))
-            }}
-            error={fieldErrors.expiresAt}
-            testid="api-key-expires-at"
-          />
-          <p className="text-muted text-sm">{t('create.roleHelper')}</p>
+          <fieldset className="min-w-0 space-y-4" disabled={loading}>
+            <FormInput
+              autoFocus={true}
+              label={t('create.nameLabel')}
+              name="name"
+              value={name}
+              onChange={(val) => {
+                setName(val)
+                setFieldErrors((prev) => ({ ...prev, name: '' }))
+              }}
+              placeholder={t('create.namePlaceholder')}
+              error={fieldErrors.name}
+              allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
+            />
+            <Select
+              disabled={loading}
+              value={userId}
+              onValueChange={(val) => {
+                setUserId(val)
+                setFieldErrors((prev) => ({ ...prev, userId: '' }))
+              }}
+            >
+              <SelectTrigger
+                aria-label={t('create.userPlaceholder')}
+                data-testid="api-key-owner-select"
+              >
+                <SelectValue placeholder={t('create.userPlaceholder')} />
+              </SelectTrigger>
+              <SelectContent>
+                {users.map((user) => (
+                  <SelectItem key={user.id} value={user.id}>
+                    {user.username}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FormInput
+              label={t('create.expiresLabel')}
+              name="expiresAt"
+              type="date"
+              value={expiresAt}
+              onChange={(val) => {
+                setExpiresAt(val)
+                setFieldErrors((prev) => ({ ...prev, expiresAt: '' }))
+              }}
+              error={past ? t('create.past') : fieldErrors.expiresAt}
+              testid="api-key-expires-at"
+            />
+          </fieldset>
+          <p className="text-muted text-sm" role="status">
+            {loading ? t('create.pending') : t('create.roleHelper')}
+          </p>
         </div>
       )}
     </BaseDialog>
