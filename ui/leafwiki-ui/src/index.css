@@ -3228,6 +3228,14 @@
     @apply mx-auto w-full max-w-4xl px-4 pt-4 pb-4 sm:px-8 sm:pt-8;
   }
 
+  .settings .settings__actions {
+    @apply flex-wrap;
+  }
+
+  .settings .settings__actions > button {
+    @apply h-auto min-h-9 max-w-full whitespace-normal;
+  }
+
   .settings-nav .list-view__header {
     @apply border-b-surface-border bg-surface h-12 min-h-0 border-b px-2;
   }
@@ -3241,7 +3249,7 @@
   }
 
   .settings-nav .list-view__item {
-    @apply flex items-center gap-2.5 rounded-none text-sm;
+    @apply flex w-full items-center gap-2.5 rounded-none text-sm;
   }
 
   .settings-nav .list-view__item--active {
@@ -3254,7 +3262,7 @@
   }
 
   .settings__section {
-    @apply border-surface-border bg-surface mb-6 rounded-lg border p-6;
+    @apply border-surface-border bg-surface mb-4 min-w-0 rounded-lg border p-4 sm:mb-6 sm:p-6;
   }
 
   .settings__section-title {

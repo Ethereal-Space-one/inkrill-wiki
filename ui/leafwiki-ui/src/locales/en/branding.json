@@ -46,5 +46,7 @@
     "logoUploadFailed": "Failed to upload logo",
     "faviconUploaded": "Favicon uploaded successfully",
     "faviconUploadFailed": "Failed to upload favicon"
-  }
+  },
+  "preview": "Site name preview",
+  "instant": "Images update immediately. Save the site name separately."
 }

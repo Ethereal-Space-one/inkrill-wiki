@@ -131,9 +131,19 @@ test('"wide" keeps the 680px column in the editor preview', async ({ page }) => 
   await viewPage.expectUserLoggedIn();
 
   await page.goto(toAppPath(`/e/${slug}`));
-  const previewParagraph = page.locator('.markdown-editor__preview p').first();
+  // Direct editing redirects old edit links to the document and shows
+  // the reading preview in its own dialog.
+  if (inline) {
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    await page.getByTestId('toolbar-overflow-button').click();
+    await page.getByTestId('live-preview-menu-item').click();
+  }
+  const pane = inline
+    ? page.getByTestId('live-preview')
+    : page.locator('.markdown-editor__preview');
+  const previewParagraph = pane.locator('p').first();
   await expect(previewParagraph).toBeVisible();
-  const preview = await page.locator('.markdown-editor__preview').boundingBox();
+  const preview = await pane.boundingBox();
   const prose = await previewParagraph.boundingBox();
   expect(preview!.width, 'precondition: the preview pane is wider than the column').toBeGreaterThan(
     readingColumn,

@@ -45,6 +45,7 @@ export default function DisplaySettings() {
   return (
     <div className="settings" data-testid="display-settings">
       <h1 className="settings__title">{t('pageTitle')}</h1>
+      <DisplayPreview />
       <div className="settings__section">
         <h2 className="settings__section-title">{t('sectionTitle')}</h2>
         <p className="settings__section-description">
@@ -186,5 +187,48 @@ function PanelSectionToggle({ section }: { section: HideablePanelSection }) {
         {t(section.labelKey)}
       </label>
     </div>
+  )
+}
+
+// Render only server-confirmed choices. A failed save must leave the example unchanged.
+function DisplayPreview() {
+  const { t } = useTranslation('display')
+  const display = useConfigStore((s) => s.pageDisplay)
+  const sections = HIDEABLE_PANEL_SECTIONS.filter(
+    (section) => display[section.settingKey],
+  )
+  return (
+    <figure
+      data-testid="display-preview"
+      className="border-surface-border bg-surface-alt mb-5 rounded-lg border p-4"
+    >
+      <figcaption className="mb-3 text-sm">
+        <strong className="mr-2">{t('preview')}</strong>
+        <span className="text-muted">{t('scope')}</span>
+      </figcaption>
+      <div className="flex min-h-16 items-stretch gap-3 text-xs">
+        <div className="flex min-w-0 flex-1 items-center">
+          <div
+            data-width={display.contentWidth}
+            className="border-surface-border bg-surface mx-auto w-2/3 space-y-1.5 rounded border p-2 data-[width=wide]:w-full"
+          >
+            <span className="break-words">
+              {t(`contentWidthOptions.${display.contentWidth}`)}
+            </span>
+            <div className="bg-brand/40 h-1 rounded" />
+            <div className="bg-brand/30 h-1 rounded" />
+            <div className="bg-brand/20 h-1 w-3/5 rounded" />
+          </div>
+        </div>
+        {(display.alwaysShowToc || sections.length > 0) && (
+          <div className="border-surface-border text-muted flex max-w-[43%] flex-col justify-center gap-1 border-l pl-3 break-words">
+            {display.alwaysShowToc && <span>{t('sectionTitle')}</span>}
+            {sections.map((s) => (
+              <span key={s.id}>{t(s.labelKey)}</span>
+            ))}
+          </div>
+        )}
+      </div>
+    </figure>
   )
 }
