@@ -37,7 +37,7 @@ import {
   preparePageVersion,
   refreshPageMetadata,
 } from '../viewer/preparePageVersion'
-import { useViewerStore } from '@/features/viewer/viewer'
+import { canApplyPageUpdate, useViewerStore } from '@/features/viewer/viewer'
 import { useTreeStore } from '@/stores/tree'
 import {
   Copy,
@@ -180,6 +180,11 @@ export default function TreeNodeActionsMenu({
         const prepare = useViewerStore.getState().beforePageAction
         if (prepare && !(await prepare(nodeId))) return
         const page = await getPageByPath(node.path)
+        if (page.id !== nodeId) {
+          await reloadTree()
+          toast.error(t('treeActions.conflictRetryMessage'))
+          return
+        }
         const titleChanged = page.title !== title
         const slugChanged = page.slug !== slug
 
@@ -224,7 +229,7 @@ export default function TreeNodeActionsMenu({
         await reloadTree()
 
         const viewerPage = useViewerStore.getState().page
-        if (viewerPage?.id === nodeId && updatedPage) {
+        if (updatedPage && canApplyPageUpdate(viewerPage, page, updatedPage)) {
           refreshPageMetadata(nodeId)
           useViewerStore.setState({
             page: {
@@ -236,13 +241,6 @@ export default function TreeNodeActionsMenu({
             notFound: false,
             error: null,
           })
-        }
-
-        const currentRoutePath = getCurrentRoutePath()
-        const currentRouterPath =
-          stripBasePath(currentRoutePath) ?? currentRoutePath
-        if (currentRouterPath === `/${node.path}` && updatedPage?.path) {
-          navigate(`/${updatedPage.path}`)
         }
 
         toast.success(
@@ -263,8 +261,6 @@ export default function TreeNodeActionsMenu({
     [
       currentEditorPageId,
       enableLinkRefactor,
-      getCurrentRoutePath,
-      navigate,
       node.path,
       nodeId,
       reloadTree,

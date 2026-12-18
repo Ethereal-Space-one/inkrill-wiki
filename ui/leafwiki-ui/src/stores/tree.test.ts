@@ -1,6 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useTreeStore } from './tree'
-import type { PageNode } from '@/lib/api/pages'
+import { fetchTree, type PageNode } from '@/lib/api/pages'
+
+vi.mock('@/lib/api/pages', async (original) => ({
+  ...(await original<typeof import('@/lib/api/pages')>()),
+  fetchTree: vi.fn(),
+}))
 
 const makeNode = (id: string, title: string, path: string): PageNode => ({
   id,
@@ -10,6 +15,28 @@ const makeNode = (id: string, title: string, path: string): PageNode => ({
   version: '1',
   kind: 'page',
   children: null,
+})
+
+it('ignores a slow tree from before a silent path refresh', async () => {
+  let finish!: (tree: PageNode) => void
+  vi.mocked(fetchTree)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    .mockResolvedValueOnce(makeNode('a', 'Article', 'archive/a'))
+  const { reloadTree } = useTreeStore.getState()
+  const pending = reloadTree()
+  await reloadTree({ silent: true })
+  finish(makeNode('a', 'Article', 'a'))
+  await pending
+  const { byId, byPath, loading } = useTreeStore.getState()
+  expect(byId.a.path).toBe('archive/a')
+  expect(byPath['archive/a'].id).toBe('a')
+  expect(byPath.a).toBeUndefined()
+  expect(loading).toBe(false)
 })
 
 describe('useTreeStore — getPagesByTitle', () => {

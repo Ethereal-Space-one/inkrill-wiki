@@ -69,7 +69,7 @@ import { useScrollToHeadline } from './useScrollToHeadline'
 import { useScrollToSearchQuery } from './useScrollToSearchQuery'
 import { useSetPageTitle } from './useSetPageTitle'
 import { useToolbarActions } from './useToolbarActions'
-import { useViewerStore } from './viewer'
+import { isPagePathUpdate, useViewerStore } from './viewer'
 
 const InlineDocument = lazy(() => import('../collaboration/InlineDocument'))
 const CollaborationDialog = lazy(
@@ -94,7 +94,11 @@ export default function PageViewer() {
   // The URL changes before the load effect runs. Never render the previous
   // document's editor or actions under the new address, even for one frame.
   const lookupPath = toWikiLookupPath(pathname)
-  const current = useViewerStore((s) => s.lookupPath === lookupPath)
+  const movedId = location.state?.leafwikiMovedPageId
+  const current = useViewerStore(
+    (s) =>
+      s.lookupPath === lookupPath || isPagePathUpdate(s, lookupPath, movedId),
+  )
   const loading = useViewerStore((s) => s.isLoading) || !current
   const error = useViewerStore((s) => (current ? s.error : null))
   const notFound = useViewerStore((s) => current && s.notFound)
@@ -252,8 +256,71 @@ export default function PageViewer() {
   useSetPageTitle({ page, settled: notFound || !!error })
 
   useEffect(() => {
+    if (isPagePathUpdate(useViewerStore.getState(), lookupPath, movedId)) {
+      useViewerStore.setState({ lookupPath })
+      return
+    }
     void loadPageData(lookupPath)
-  }, [lookupPath, loadPageData])
+  }, [lookupPath, movedId, loadPageData])
+
+  // The tree carries paths for the entire subtree, including descendants
+  // whose file versions did not change. Ignore unrelated and stale indexes.
+  useEffect(
+    () =>
+      useTreeStore.subscribe((next, previous) => {
+        const active = useViewerStore.getState().page
+        if (!active || active.id === 'root') return
+        const before = previous.byId[active.id]?.path
+        const after = next.byId[active.id]?.path
+        if (
+          !before ||
+          !after ||
+          before === after ||
+          toWikiLookupPath(before) !== toWikiLookupPath(active.path)
+        )
+          return
+        useViewerStore.setState({ page: { ...active, path: after } })
+      }),
+    [],
+  )
+
+  // A rename or move changes the address, not the visit. Keep the editor,
+  // selection, unsaved tools, query and heading in the same history entry.
+  const path = page?.path && toWikiLookupPath(page.path)
+  useEffect(() => {
+    if (
+      !path ||
+      path === lookupPath ||
+      !page?.id ||
+      page.id === 'root' ||
+      loading ||
+      error ||
+      notFound ||
+      useViewerStore.getState().lookupPath !== lookupPath
+    )
+      return
+    navigate(
+      { pathname: '/' + path, search: location.search, hash: location.hash },
+      {
+        replace: true,
+        state: {
+          ...location.state,
+          leafwikiVisitId: visit,
+          leafwikiMovedPageId: page.id,
+        },
+      },
+    )
+  }, [
+    path,
+    page?.id,
+    loading,
+    error,
+    notFound,
+    lookupPath,
+    navigate,
+    location,
+    visit,
+  ])
 
   useEffect(() => {
     if (!page?.id) return
@@ -482,7 +549,7 @@ export default function PageViewer() {
             userId={userId}
             onClose={() => {
               setLiveId(null)
-              void loadPageData(lookupPath)
+              void loadPageData({ pageId: page.id })
             }}
           />
         </Suspense>

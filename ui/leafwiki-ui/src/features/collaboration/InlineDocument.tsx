@@ -2,19 +2,24 @@ import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
 import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useBlocker, useNavigate } from 'react-router'
+import { useBlocker } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { fetchMe } from '@/lib/api/auth'
-import { getPageByPath, type Page } from '@/lib/api/pages'
+import type { Page } from '@/lib/api/pages'
 import { useSessionStore } from '@/stores/session'
-import { useViewerStore, type DocumentTool } from '../viewer/viewer'
+import {
+  canApplyPageUpdate,
+  isPagePathUpdate,
+  useViewerStore,
+  type DocumentTool,
+} from '../viewer/viewer'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import { useDocumentSession } from './useDocumentSession'
 import { RecoveryActions, RecoveryPanel } from './RecoveryPanel'
 import { InlineStatus } from './InlineStatus'
 import { useTreeStore } from '@/stores/tree'
-import { normalizeWikiRoutePath } from '@/lib/wikiPath'
+import { toWikiLookupPath } from '@/lib/wikiPath'
 import {
   Dialog,
   DialogContent,
@@ -39,9 +44,18 @@ function useSaveBeforeLeave(
   toolDirtyRef: { current: boolean },
 ) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
-  const blocker = useBlocker(
-    () => dirty.current || composing.current || toolDirtyRef.current,
-  )
+  const blocker = useBlocker(({ historyAction, nextLocation }) => {
+    if (
+      historyAction === 'REPLACE' &&
+      isPagePathUpdate(
+        useViewerStore.getState(),
+        toWikiLookupPath(nextLocation.pathname),
+        nextLocation.state?.leafwikiMovedPageId,
+      )
+    )
+      return false
+    return dirty.current || composing.current || toolDirtyRef.current
+  })
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     if (toolDirtyRef.current) {
@@ -76,9 +90,7 @@ function useSaveBeforeLeave(
   }, [blocker, session, composing, toolDirtyRef, t])
 }
 
-// The viewer's pin, copy and history actions use the ordinary page version.
-// Never reload the editor or replace a newer snapshot with a slow response.
-function useConfirmedPage(
+function useConfirmedRole(
   { state: { snapshot, connected, canEdit } }: Connection,
   userId: string,
 ) {
@@ -98,42 +110,6 @@ function useConfirmedPage(
       cancelled = true
     }
   }, [connected, role, userId, snapshot, canEdit])
-  useEffect(() => {
-    if (!snapshot) return
-    const current = useViewerStore.getState().page
-    if (current?.id === snapshot.id) {
-      const tree = useTreeStore.getState()
-      if (tree.byId[snapshot.id]?.version !== snapshot.pageVersion)
-        tree.patchNodeVersion(snapshot.id, snapshot.pageVersion)
-    }
-    if (current?.id !== snapshot.id || current.version === snapshot.pageVersion)
-      return
-    const controller = new AbortController()
-    useViewerStore.setState({
-      page: {
-        ...current,
-        title: snapshot.title,
-        content: snapshot.content,
-        version: snapshot.pageVersion,
-      },
-    })
-    void getPageByPath(snapshot.path, controller.signal)
-      .then((page) => {
-        const actual = useViewerStore.getState().page
-        if (
-          !controller.signal.aborted &&
-          page.id === snapshot.id &&
-          page.version === snapshot.pageVersion &&
-          actual?.id === page.id &&
-          actual.version === page.version
-        )
-          useViewerStore.setState({ page })
-      })
-      .catch(() => {
-        /* The next acknowledged version will refresh the metadata. */
-      })
-    return () => controller.abort()
-  }, [snapshot])
 }
 
 type Props = { page: Page; userId: string; bar: HTMLDivElement | null }
@@ -150,13 +126,12 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   const subheader = useLayoutPortalsStore((s) => s.subheaderRoot)
   const [finding, setFinding] = useState(false)
   const recovery = useRef<HTMLDivElement>(null)
-  const navigate = useNavigate()
   const { picker, ...fileHandlers } = useInlineAssets(page.id, session)
   const [form, setForm] = useState<FormRequest>()
   const blockTrigger = useRef<HTMLElement | null>(null)
   const toolDirtyRef = useRef(false)
   useSaveBeforeLeave(connection, toolDirtyRef)
-  useConfirmedPage(connection, userId)
+  useConfirmedRole(connection, userId)
   useEffect(() => {
     if (!canEdit) return
     // Page actions may originate from either the tree or the viewer.
@@ -287,11 +262,8 @@ export default function InlineDocument({ page, userId, bar }: Props) {
     // body stay the same. Fetch a fresh base before accepting the next edit.
     session.current.retry()
     void useTreeStore.getState().reloadTree({ silent: true })
-    if (updated.path !== page.path) {
-      navigate(normalizeWikiRoutePath(updated.path), { replace: true })
-      return
-    }
-    useViewerStore.setState({ page: updated })
+    if (canApplyPageUpdate(useViewerStore.getState().page, page, updated))
+      useViewerStore.setState({ page: updated })
   }
   const indicator = (
     <InlineStatus

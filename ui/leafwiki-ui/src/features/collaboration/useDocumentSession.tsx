@@ -3,7 +3,11 @@ import i18next from '@/lib/i18n'
 import { useUserSettingsStore } from '@/stores/userSettings'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
-import { joinDocument, type LiveState } from './session'
+import { getPageById } from '@/lib/api/pages'
+import { toWikiLookupPath } from '@/lib/wikiPath'
+import { useTreeStore } from '@/stores/tree'
+import { useViewerStore } from '../viewer/viewer'
+import { joinDocument, type LiveState, type Snapshot } from './session'
 import { useInlineBlocks } from './InlineBlocksViews'
 
 function offerPasteUndo(action: () => void) {
@@ -17,6 +21,68 @@ function offerPasteUndo(action: () => void) {
   return () => {
     toast.dismiss(id)
   }
+}
+
+// The viewer's pin, copy and history actions use the ordinary page version.
+// Never reload the editor or replace a newer snapshot with a slow response.
+function useConfirmedPage(snapshot: Snapshot | undefined, inline: boolean) {
+  useEffect(() => {
+    if (!snapshot) return
+    const current = useViewerStore.getState().page
+    if (current?.id !== snapshot.id) return
+    const tree = useTreeStore.getState()
+    const node = tree.byId[snapshot.id]
+    const path = toWikiLookupPath(snapshot.path)
+    const moved = toWikiLookupPath(current.path) !== path
+    const renamed =
+      current.title !== snapshot.title || current.slug !== snapshot.slug
+    if (node?.version !== snapshot.pageVersion)
+      tree.patchNodeVersion(snapshot.id, snapshot.pageVersion)
+    // The dialog refreshes the background article on close. While it is
+    // open, only location and title changes need to reach the viewer.
+    if (
+      !moved &&
+      !renamed &&
+      (!inline || current.version === snapshot.pageVersion)
+    )
+      return
+    if (
+      (moved || renamed) &&
+      (!node ||
+        toWikiLookupPath(node.path) !== path ||
+        node.title !== snapshot.title)
+    )
+      void tree.reloadTree({ silent: true })
+    const controller = new AbortController()
+    useViewerStore.setState({
+      page: {
+        ...current,
+        title: snapshot.title,
+        path,
+        slug: snapshot.slug,
+        content: snapshot.content,
+        version: snapshot.pageVersion,
+      },
+    })
+    void getPageById(snapshot.id, controller.signal)
+      .then((page) => {
+        const actual = useViewerStore.getState().page
+        if (
+          !controller.signal.aborted &&
+          page.id === snapshot.id &&
+          page.version === snapshot.pageVersion &&
+          actual?.id === page.id &&
+          actual.version === page.version &&
+          toWikiLookupPath(page.path) === path &&
+          toWikiLookupPath(actual.path) === path
+        )
+          useViewerStore.setState({ page })
+      })
+      .catch(() => {
+        /* The next acknowledged version will refresh the metadata. */
+      })
+    return () => controller.abort()
+  }, [snapshot, inline])
 }
 
 export type LivePage = { id: string; userId: string; title: string }
@@ -40,6 +106,7 @@ export function useDocumentSession(
     drafts: [],
   })
 
+  useConfirmedPage(state.snapshot, inline)
   const [tools, setTools] = useState<ReactNode>(null)
   const { blocks, onBlock } = useInlineBlocks()
   const localDirty = useRef(false)

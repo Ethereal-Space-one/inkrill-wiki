@@ -1,6 +1,6 @@
 import { getPageById, getPageByPath, type Page } from '@/lib/api/pages'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useViewerStore } from './viewer'
+import { canApplyPageUpdate, isPagePathUpdate, useViewerStore } from './viewer'
 
 vi.mock('@/lib/api/pages', () => ({
   getPageById: vi.fn(),
@@ -91,6 +91,46 @@ describe('document loading', () => {
       isLoading: false,
     })
     expect(getPageByPath).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a late rename after another update or ancestor move', () => {
+    const original = page('a')
+    const renamed = { ...original, path: 'b', version: '2' }
+    expect(canApplyPageUpdate(original, original, renamed)).toBe(true)
+    expect(
+      canApplyPageUpdate({ ...original, path: '/b' }, original, renamed),
+    ).toBe(true)
+    expect(
+      canApplyPageUpdate({ ...renamed, path: 'c' }, original, renamed),
+    ).toBe(false)
+    expect(
+      canApplyPageUpdate({ ...renamed, version: '3' }, original, renamed),
+    ).toBe(false)
+    expect(canApplyPageUpdate(page('b'), original, renamed)).toBe(false)
+  })
+
+  it('only transfers a live document to its confirmed path with the same ID', async () => {
+    await openFirstPage()
+    useViewerStore.setState({ page: { ...page('a'), path: '/archive/a' } })
+    expect(isPagePathUpdate(viewer(), 'archive/a', 'a')).toBe(true)
+    expect(isPagePathUpdate(viewer(), 'archive/a', 'b')).toBe(false)
+    expect(isPagePathUpdate(viewer(), 'archive/a', undefined)).toBe(false)
+    expect(isPagePathUpdate(viewer(), 'archive/b', 'a')).toBe(false)
+    expect(isPagePathUpdate(viewer(), 'a', 'a')).toBe(false)
+  })
+
+  it('does not let a delayed ID refresh undo a newer move with the same file version', async () => {
+    const tools = await openFirstPage()
+    vi.mocked(getPageById).mockResolvedValueOnce(page('a'))
+    const pending = load({ pageId: 'a' })
+    const changed = { ...page('a'), path: 'new/a' }
+    useViewerStore.setState({ page: changed })
+    await pending
+    expect(viewer()).toMatchObject({
+      ...tools,
+      page: changed,
+      isLoading: false,
+    })
   })
 
   it('does not let a stale background action interrupt a navigation', async () => {

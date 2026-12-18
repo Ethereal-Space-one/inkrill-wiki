@@ -60,11 +60,15 @@ export async function refreshAfterPageRefactor({
     : normalizedRoutePath === normalizedOldPath ||
       normalizedRoutePath === normalizedNewPath
 
-  if (isViewingMovedPage) {
+  // The viewer follows the confirmed path by ID, including an open child.
+  // History and standalone editing still require their own route prefix.
+  if (
+    isViewingMovedPage &&
+    (!currentViewerPage ||
+      normalizeRoutePath(currentPath) !== normalizedRoutePath)
+  ) {
     const nextRoutePath = buildRefactorRoutePath(currentPath, preview.newPath)
     if (normalizeRoutePath(currentPath) !== nextRoutePath) {
-      // The live editor can veto this navigation. Only the new route may
-      // unload it and start a lookup under the destination path.
       navigate(nextRoutePath, {
         replace: true,
         state: createNavigationVisitState(),
