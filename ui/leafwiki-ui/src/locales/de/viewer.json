@@ -78,7 +78,11 @@
     "adopt": "Serverversion nutzen",
     "retry": "Erneut versuchen",
     "close": "Zurück zum Lesen",
-    "leave": "Ungesicherte Änderungen. Lade eine Kopie herunter. Jetzt verlassen?"
+    "leave": "Ungesicherte Änderungen. Lade eine Kopie herunter. Jetzt verlassen?",
+    "draftManual": "Lokaler Entwurf · manuell",
+    "draftNewer": "Das Dokument wurde geändert. Prüfe zuerst beide Versionen.",
+    "draftCurrent": "Aktuell gespeicherter Text",
+    "draftPreview": "Entwurf anzeigen"
   },
   "searchLocationUnavailable": "Die Seite wurde geöffnet, aber der Treffer konnte im angezeigten Text nicht gefunden werden.",
   "layout": {

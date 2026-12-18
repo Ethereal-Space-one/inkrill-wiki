@@ -27,9 +27,41 @@ export function RecoveryPanel({
           key={d.key}
           className="flex flex-wrap items-center gap-2 border-b bg-slate-50 px-5 py-2 text-sm dark:bg-slate-900"
         >
-          <span>
-            {t('draft')} · {new Date(d.savedAt).toLocaleString()}
-          </span>
+          <div className="min-w-0 basis-full">
+            <span className="break-words">
+              {t(d.manualSave ? 'draftManual' : 'draft')} ·{' '}
+              {new Date(d.savedAt).toLocaleString()}
+            </span>
+            {state.snapshot && d.original !== state.snapshot.content && (
+              <p
+                data-testid="live-draft-changed"
+                className="text-muted-foreground text-xs"
+              >
+                {t('draftNewer')}
+              </p>
+            )}
+            <details data-testid="live-draft-preview" className="mt-1">
+              <summary className="text-brand w-fit cursor-pointer">
+                {t('draftPreview')}
+              </summary>
+              <div className="grid gap-2 py-2 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <p>{t('draft')}</p>
+                  <pre className="max-h-44 overflow-auto px-2 py-1 text-xs break-all whitespace-pre-wrap">
+                    {d.content}
+                  </pre>
+                </div>
+                {state.snapshot && (
+                  <div className="min-w-0">
+                    <p>{t('draftCurrent')}</p>
+                    <pre className="max-h-44 overflow-auto px-2 py-1 text-xs break-all whitespace-pre-wrap">
+                      {state.snapshot.content}
+                    </pre>
+                  </div>
+                )}
+              </div>
+            </details>
+          </div>
           <Button
             size="sm"
             data-testid="live-resume"

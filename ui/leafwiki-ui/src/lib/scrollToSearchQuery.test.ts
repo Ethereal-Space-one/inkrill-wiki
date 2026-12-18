@@ -126,6 +126,24 @@ describe('findSearchQueryRange', () => {
 })
 
 describe('scrollToSearchQuery', () => {
+  it.each(['pointerdown', 'keydown', 'wheel'])(
+    'does not send a delayed miss to the viewer after %s',
+    (event) => {
+      vi.useFakeTimers()
+      try {
+        const onLocated = vi.fn()
+        const cancel = scrollToSearchQuery('not-in-the-body', { onLocated })
+        document
+          .getElementById('scroll-container')!
+          .dispatchEvent(new Event(event, { bubbles: true }))
+        vi.runAllTimers()
+        expect(onLocated).not.toHaveBeenCalled()
+        cancel()
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
   it.each(['ready', 'late', 'inline', 'cancelled'])(
     'checks mounted reading content on the first frame and waits for delayed targets (%s)',
     (scenario) => {

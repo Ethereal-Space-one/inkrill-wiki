@@ -99,14 +99,7 @@ function canHighlight(): boolean {
   )
 }
 
-function scrollRangeIntoView(
-  range: Range,
-  scrollContainer: HTMLElement,
-  behavior: ScrollBehavior,
-  onlyIfHidden = false,
-) {
-  const rangeRect = range.getBoundingClientRect()
-  const containerRect = scrollContainer.getBoundingClientRect()
+export function revealTableHit(range: Range, rangeRect: DOMRect) {
   const table = range.startContainer.parentElement?.closest<HTMLElement>(
     '.table-wrapper, .tableWrapper',
   )
@@ -117,6 +110,17 @@ function scrollRangeIntoView(
         rangeRect.left - box.left - (table.clientWidth - rangeRect.width) / 2
     }
   }
+}
+
+function scrollRangeIntoView(
+  range: Range,
+  scrollContainer: HTMLElement,
+  behavior: ScrollBehavior,
+  onlyIfHidden = false,
+) {
+  const rangeRect = range.getBoundingClientRect()
+  const containerRect = scrollContainer.getBoundingClientRect()
+  revealTableHit(range, rangeRect)
   if (
     onlyIfHidden &&
     rangeRect.top >= containerRect.top &&
@@ -229,6 +233,9 @@ export function scrollToPageRange(
         cancelWait = waitUntilHeightStabilizes(scrollContainer, run)
         return
       }
+      // The missing-hit callback also moves the viewport to the top. Don't
+      // displace a selection or typing that began while layout was settling.
+      if (listeners.signal.aborted) return
       stopFollowing()
       onLocated?.(false)
       return

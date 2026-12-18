@@ -109,11 +109,11 @@ export function PageFrontmatterPanel({
 
   const hasErrors = Object.keys(errors).length > 0
 
+  const protectedFields =
+    typed && visibleFields.some(({ field }) => !isEditableProperty(field))
   const summaryParts = [
-    normalizedTags.length === 1 ? '1 tag' : `${normalizedTags.length} tags`,
-    visibleFields.length === 1
-      ? '1 property'
-      : `${visibleFields.length} properties`,
+    t('frontmatterPanel.tagCount', { count: normalizedTags.length }),
+    t('frontmatterPanel.propertyCount', { count: visibleFields.length }),
   ]
 
   return (
@@ -448,6 +448,14 @@ export function PageFrontmatterPanel({
                     />
                   </p>
 
+                  {protectedFields && !hasUnsupportedFields && (
+                    <p
+                      className="page-frontmatter-panel__notice"
+                      data-testid="page-frontmatter-protected"
+                    >
+                      {t('frontmatterPanel.protectedHint')}
+                    </p>
+                  )}
                   {hasUnsupportedFields ? (
                     <p
                       className="page-frontmatter-panel__notice"

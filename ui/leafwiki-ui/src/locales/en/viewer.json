@@ -78,7 +78,11 @@
     "adopt": "Use server version",
     "retry": "Retry",
     "close": "Back to reading",
-    "leave": "Some edits are unconfirmed. Download a copy before leaving. Leave now?"
+    "leave": "Some edits are unconfirmed. Download a copy before leaving. Leave now?",
+    "draftManual": "Local draft · manual save",
+    "draftNewer": "The saved document has changed. Review both versions before resuming.",
+    "draftCurrent": "Current saved text",
+    "draftPreview": "Preview draft"
   },
   "searchLocationUnavailable": "Page opened, but the match could not be located in the displayed text.",
   "layout": {

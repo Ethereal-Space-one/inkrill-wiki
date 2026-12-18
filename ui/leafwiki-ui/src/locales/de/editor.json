@@ -128,7 +128,9 @@
     "urlPlaceholder": "https:// oder Seiten durchsuchen…",
     "cancelButton": "Abbrechen",
     "insertButton": "Einfügen",
-    "invalidUrl": "Gib einen Wiki-Pfad oder einen HTTP-, HTTPS- oder E-Mail-Link ein."
+    "invalidUrl": "Gib einen Wiki-Pfad oder einen HTTP-, HTTPS- oder E-Mail-Link ein.",
+    "internal": "Wiki-Seiten",
+    "external": "Externer Link"
   },
   "frontmatterPanel": {
     "valueLabel": "Wert für {{field}}",
@@ -158,7 +160,12 @@
     "internalFieldsToggle": "Interne Felder",
     "addPropertyButton": "Eigenschaft hinzufügen",
     "flatHint": "Halten Sie die Felder vorerst flach. Wenn Sie später verschachtelte Metadaten benötigen, verwenden Sie Punkt-Schlüssel wie <code>seo.title</code>.",
-    "unsupportedNotice": "Vorhandene erweiterte Frontmatter bleibt im Hintergrund erhalten, ist in dieser kompakten Ansicht aber noch nicht bearbeitbar."
+    "unsupportedNotice": "Vorhandene erweiterte Frontmatter bleibt im Hintergrund erhalten, ist in dieser kompakten Ansicht aber noch nicht bearbeitbar.",
+    "tagCount_one": "{{count}} Tag",
+    "tagCount_other": "{{count}} Tags",
+    "propertyCount_one": "{{count}} Eigenschaft",
+    "propertyCount_other": "{{count}} Eigenschaften",
+    "protectedHint": "Schreibgeschützte Werte behalten beim Speichern ihre YAML-Struktur."
   },
   "tagInput": {
     "loading": "Wird geladen…",
@@ -301,6 +308,7 @@
         "mergedCells": "Der kopierte Bereich enthält verbundene Zellen. Beim Einfügen als Werte bleibt Text in der linken oberen Zelle. Die anderen Zellen bleiben leer. Zeilenumbrüche werden zu Leerzeichen. Formatierungen und Linkziele entfallen.",
         "multilineCell": "Der kopierte Bereich enthält Zeilenumbrüche innerhalb von Zellen. Beim Einfügen als Werte werden die Umbrüche zu Leerzeichen. Formatierungen und Linkziele entfallen."
       }
-    }
+    },
+    "clearStyles": "Textformatierung entfernen"
   }
 }

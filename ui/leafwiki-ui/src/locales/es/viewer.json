@@ -78,7 +78,11 @@
     "adopt": "Usar versión del servidor",
     "retry": "Reintentar",
     "close": "Volver a la lectura",
-    "leave": "Hay cambios sin confirmar. Descarga una copia antes de salir. ¿Salir ahora?"
+    "leave": "Hay cambios sin confirmar. Descarga una copia antes de salir. ¿Salir ahora?",
+    "draftManual": "Borrador local · manual",
+    "draftNewer": "El documento cambió. Revisa las dos versiones antes de continuar.",
+    "draftCurrent": "Texto guardado actual",
+    "draftPreview": "Ver borrador"
   },
   "searchLocationUnavailable": "Se abrió la página, pero no se pudo localizar la coincidencia en el texto mostrado.",
   "layout": {

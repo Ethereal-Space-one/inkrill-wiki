@@ -544,7 +544,7 @@ export function openLiveEditor(
 
   const tools =
     options.inline && options.onSelectionTools
-      ? createSelectionTools(view, options.onSelectionTools)
+      ? createSelectionTools(view, options.onSelectionTools, commandView)
       : undefined
 
   // Reading mode renders the ordinary preview next to a hidden editor.

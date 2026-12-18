@@ -78,7 +78,11 @@
     "adopt": "采用线上版本",
     "retry": "重试",
     "close": "返回阅读",
-    "leave": "仍有改动未确认写入服务器。离开前建议先下载草稿。确定离开？"
+    "leave": "仍有改动未确认写入服务器。离开前建议先下载草稿。确定离开？",
+    "draftManual": "本地草稿 · 手动保存",
+    "draftNewer": "线上正文已变化，继续前请核对两份内容。",
+    "draftCurrent": "当前已保存的正文",
+    "draftPreview": "查看草稿"
   },
   "searchLocationUnavailable": "已打开页面，但未能在显示的正文中定位命中内容。",
   "layout": {
@@ -284,33 +288,87 @@
       "dialog": "对话框"
     },
     "items": {
-      "goToPage": { "action": "搜索知识库" },
-      "openShortcutsHelp": { "action": "打开键盘快捷键" },
-      "editPage": { "action": "编辑页面" },
-      "sharePage": { "action": "分享页面" },
-      "printPage": { "action": "打印页面" },
-      "copyPage": { "action": "复制页面" },
-      "deletePage": { "action": "删除页面" },
-      "pageHistory": { "action": "页面历史" },
-      "toggleToc": { "action": "切换目录" },
-      "openExplorer": { "action": "打开导航" },
-      "openSearch": { "action": "打开搜索" },
-      "savePage": { "action": "保存页面" },
-      "closeEditor": { "action": "关闭编辑器" },
-      "formatBold": { "action": "加粗" },
-      "formatItalic": { "action": "斜体" },
-      "insertHeadingOne": { "action": "插入一级标题" },
-      "insertHeadingTwo": { "action": "插入二级标题" },
-      "insertHeadingThree": { "action": "插入三级标题" },
-      "formatInlineCode": { "action": "行内代码" },
-      "insertLink": { "action": "插入链接" },
-      "backToPage": { "action": "返回页面" },
-      "exitSettings": { "action": "退出设置" },
-      "closeDialog": { "action": "关闭对话框" },
-      "confirmDialog": { "action": "对话框默认操作" },
-      "confirmRename": { "action": "确认重命名" },
-      "cancelRename": { "action": "取消重命名" },
-      "closeSearchSyntaxHelp": { "action": "关闭搜索语法帮助" }
+      "goToPage": {
+        "action": "搜索知识库"
+      },
+      "openShortcutsHelp": {
+        "action": "打开键盘快捷键"
+      },
+      "editPage": {
+        "action": "编辑页面"
+      },
+      "sharePage": {
+        "action": "分享页面"
+      },
+      "printPage": {
+        "action": "打印页面"
+      },
+      "copyPage": {
+        "action": "复制页面"
+      },
+      "deletePage": {
+        "action": "删除页面"
+      },
+      "pageHistory": {
+        "action": "页面历史"
+      },
+      "toggleToc": {
+        "action": "切换目录"
+      },
+      "openExplorer": {
+        "action": "打开导航"
+      },
+      "openSearch": {
+        "action": "打开搜索"
+      },
+      "savePage": {
+        "action": "保存页面"
+      },
+      "closeEditor": {
+        "action": "关闭编辑器"
+      },
+      "formatBold": {
+        "action": "加粗"
+      },
+      "formatItalic": {
+        "action": "斜体"
+      },
+      "insertHeadingOne": {
+        "action": "插入一级标题"
+      },
+      "insertHeadingTwo": {
+        "action": "插入二级标题"
+      },
+      "insertHeadingThree": {
+        "action": "插入三级标题"
+      },
+      "formatInlineCode": {
+        "action": "行内代码"
+      },
+      "insertLink": {
+        "action": "插入链接"
+      },
+      "backToPage": {
+        "action": "返回页面"
+      },
+      "exitSettings": {
+        "action": "退出设置"
+      },
+      "closeDialog": {
+        "action": "关闭对话框"
+      },
+      "confirmDialog": {
+        "action": "对话框默认操作"
+      },
+      "confirmRename": {
+        "action": "确认重命名"
+      },
+      "cancelRename": {
+        "action": "取消重命名"
+      },
+      "closeSearchSyntaxHelp": {
+        "action": "关闭搜索语法帮助"
+      }
     }
   }
 }

@@ -78,7 +78,11 @@
     "adopt": "Utiliser la version du serveur",
     "retry": "Réessayer",
     "close": "Retour à la lecture",
-    "leave": "Modifications non confirmées. Téléchargez une copie avant de quitter. Quitter maintenant ?"
+    "leave": "Modifications non confirmées. Téléchargez une copie avant de quitter. Quitter maintenant ?",
+    "draftManual": "Brouillon local · manuel",
+    "draftNewer": "Le document a changé. Vérifiez les deux versions avant de reprendre.",
+    "draftCurrent": "Texte enregistré actuel",
+    "draftPreview": "Voir le brouillon"
   },
   "searchLocationUnavailable": "La page a été ouverte, mais le résultat n’a pas pu être localisé dans le texte affiché.",
   "layout": {

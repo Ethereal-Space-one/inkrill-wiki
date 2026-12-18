@@ -128,7 +128,9 @@
     "urlPlaceholder": "https:// o buscar páginas…",
     "cancelButton": "Cancelar",
     "insertButton": "Insertar",
-    "invalidUrl": "Introduce una ruta del wiki o un enlace HTTP, HTTPS o de correo."
+    "invalidUrl": "Introduce una ruta del wiki o un enlace HTTP, HTTPS o de correo.",
+    "internal": "Páginas de la wiki",
+    "external": "Enlace externo"
   },
   "frontmatterPanel": {
     "valueLabel": "Valor de {{field}}",
@@ -158,7 +160,12 @@
     "internalFieldsToggle": "Campos internos",
     "addPropertyButton": "Añadir propiedad",
     "flatHint": "Por ahora, mantén los campos planos. Si más adelante necesitas metadatos anidados, usa claves con puntos como <code>seo.title</code>.",
-    "unsupportedNotice": "El frontmatter avanzado existente se conserva en segundo plano, pero todavía no se puede editar en esta vista compacta."
+    "unsupportedNotice": "El frontmatter avanzado existente se conserva en segundo plano, pero todavía no se puede editar en esta vista compacta.",
+    "tagCount_one": "{{count}} etiqueta",
+    "tagCount_other": "{{count}} etiquetas",
+    "propertyCount_one": "{{count}} propiedad",
+    "propertyCount_other": "{{count}} propiedades",
+    "protectedHint": "Los valores de solo lectura conservan su estructura YAML al guardar."
   },
   "tagInput": {
     "loading": "Cargando…",
@@ -301,6 +308,7 @@
         "mergedCells": "El rango copiado contiene celdas combinadas. Al pegar como valores, el texto se queda en la celda superior izquierda y las demás quedan vacías. Los saltos de línea se sustituyen por espacios. Se pierden el formato y los destinos de los enlaces.",
         "multilineCell": "El rango copiado contiene saltos de línea dentro de celdas. Al pegar como valores, se sustituyen por espacios y se pierden el formato y los destinos de los enlaces."
       }
-    }
+    },
+    "clearStyles": "Borrar formato de texto"
   }
 }

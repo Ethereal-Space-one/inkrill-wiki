@@ -111,6 +111,17 @@ export function PageDetails({
     : ''
   const parentId = useTreeStore((s) => s.getPageByPath(parentPath)?.id ?? '')
   const mounted = useRef(false)
+  const form = useRef<HTMLFieldSetElement>(null)
+  useLayoutEffect(() => {
+    if (saving || !Object.keys(errors).length) return
+    // A long metadata form can put the failing field several screens away.
+    const bad = form.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]:not([readonly])',
+    )
+    if (!bad) return
+    bad.focus({ preventScroll: true })
+    bad.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [errors, saving])
 
   // A completed inline save may have advanced the page since it was opened.
   // Freeze this snapshot for the entire edit, including any link preview.
@@ -315,6 +326,7 @@ export function PageDetails({
         <div className="min-w-0 overflow-y-auto p-1">
           {page ? (
             <fieldset
+              ref={form}
               disabled={saving}
               className="min-w-0 space-y-3"
               onKeyDown={(event) => {

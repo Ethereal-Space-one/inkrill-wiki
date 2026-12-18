@@ -213,6 +213,10 @@ test.describe('draft protection on the document page', () => {
     await page.reload();
     await status(page, 'saved');
     await expect(page.getByTestId('live-save')).toHaveCount(0);
+    const preview = page.getByTestId('live-draft-preview');
+    await preview.locator('summary').click();
+    await expect(preview.locator('pre')).toHaveText([initial + ' local', initial]);
+    expect((await doc.read()).content).toBe(initial);
     await page.getByTestId('live-resume').click();
     await expect(editor(page)).toHaveText(initial + ' local');
     await page.waitForTimeout(1200);

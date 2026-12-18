@@ -183,6 +183,8 @@ test.describe('Importer', () => {
 
     const viewPage = new ViewPage(page);
     await viewPage.goto(importedMetadataPagePath);
+    const inline = process.env.E2E_INLINE_EDITING === '1';
+    if (inline) await page.getByTestId('document-info').click();
 
     await expect(
       page.locator('.page-metadata__tag-chip').filter({ hasText: 'imported-e2e-tag' }),
@@ -218,9 +220,31 @@ test.describe('Importer', () => {
       ]),
     );
 
-    await viewPage.clickEditPageButton();
+    if (inline) await page.keyboard.press('Escape');
     const editPage = new EditPage(page);
-    await editPage.openFrontmatterPanel();
+    if (inline) {
+      await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+      await page.getByTestId('toolbar-overflow-button').click();
+      await page.getByTestId('live-details-menu-item').click();
+      await expect(page.getByTestId('page-frontmatter-protected')).toBeVisible();
+      const integer = page.locator(
+        'input[data-testid^="page-frontmatter-field-value-"][value="9007199254740993"]',
+      );
+      await integer.fill('invalid');
+      await page.getByTestId('page-details-save').click();
+      await expect(
+        page.locator('[data-testid^="page-frontmatter-field-value-"][aria-invalid=true]'),
+      ).toBeFocused();
+      expect(expectOk(await browserFetch<ImportedPage>(page, url), 'check invalid edit')).toEqual(
+        before,
+      );
+      await page
+        .locator('[data-testid^="page-frontmatter-field-value-"][aria-invalid=true]')
+        .fill('9007199254740993');
+    } else {
+      await viewPage.clickEditPageButton();
+      await editPage.openFrontmatterPanel();
+    }
 
     await expect(
       page.locator('.page-frontmatter-panel__chip').filter({ hasText: 'imported-e2e-tag' }),
@@ -233,8 +257,13 @@ test.describe('Importer', () => {
       'input[data-testid^="page-frontmatter-field-value-"][value="importer-e2e"]',
     );
     await owner.fill('Chen');
-    await editPage.savePage();
-    await editPage.closeEditor();
+    if (inline) {
+      await page.getByTestId('page-details-save').click();
+      await expect(page.getByTestId('page-details')).toBeHidden();
+    } else {
+      await editPage.savePage();
+      await editPage.closeEditor();
+    }
 
     const after = expectOk(await browserFetch<ImportedPage>(page, url), 'reload edited page');
     expect(after.content).toBe(before.content);
