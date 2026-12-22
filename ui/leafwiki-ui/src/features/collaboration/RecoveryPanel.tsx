@@ -32,6 +32,7 @@ export function RecoveryPanel({
               {t(d.manualSave ? 'draftManual' : 'draft')} ·{' '}
               {new Date(d.savedAt).toLocaleString()}
             </span>
+            {d.inMemory && <p role="alert">{t('noStorage')}</p>}
             {state.snapshot && d.original !== state.snapshot.content && (
               <p
                 data-testid="live-draft-changed"

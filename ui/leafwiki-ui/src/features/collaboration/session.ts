@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { fetchWithAuth, ApiError } from '@/lib/api/auth'
 import { API_BASE_URL } from '@/lib/config'
-import { draftStore, type Draft } from './draft'
+import { draftStore, hasVolatileDraft, type Draft } from './draft'
 import { openLiveEditor } from './liveEditor'
 import { planMerge, type Choice, type MergePlan } from './merge'
 import { sameProtectedBlocks } from './protectedMarkdown'
@@ -713,7 +713,12 @@ export function joinDocument(
     }
   }
   function warn(event: BeforeUnloadEvent) {
-    if (!dirty() && !composing) return
+    if (
+      !dirty() &&
+      !composing &&
+      !(siteGeneration && hasVolatileDraft(userId, id, siteGeneration))
+    )
+      return
     event.preventDefault()
     event.returnValue = true
   }
@@ -859,7 +864,9 @@ export function joinDocument(
         )
       }
       backup()
-      if (!storageFailed) this.forget(draft)
+      // A failed write still moves an in-memory recovery to this editor's
+      // key. Leaving both copies would offer stale text on the next rejoin.
+      if (!storageFailed || draft.inMemory) this.forget(draft)
       schedule()
     },
     forget(draft: Draft) {

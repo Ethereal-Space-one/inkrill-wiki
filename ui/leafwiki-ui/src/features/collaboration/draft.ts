@@ -7,6 +7,34 @@ export type Draft = {
   version: string
   savedAt: number
   manualSave?: boolean
+  inMemory?: true
+}
+
+// This tab can outlive its editor (e.g. a temporary loss of write access).
+// Only keep failed writes here. Use the same full identity as storage so a
+// different account, page or restored site cannot pick up an old draft.
+const unsaved = new Map<string, Draft>()
+
+function draftPrefix(userId: string, pageId: string, generation: string) {
+  return (
+    'inkrill:live:v2:' +
+    JSON.stringify([BASE_PATH, generation, userId, pageId]) +
+    ':'
+  )
+}
+
+// The visible recovery list must stay empty while the author is read-only.
+// Check only for the presence of a volatile copy, even during reconnection.
+export function hasVolatileDraft(
+  userId: string,
+  pageId: string,
+  generation: string,
+) {
+  const prefix = draftPrefix(userId, pageId, generation)
+  for (const key of unsaved.keys()) {
+    if (key.startsWith(prefix)) return true
+  }
+  return false
 }
 
 // Keep each tab's unconfirmed text separate, even for the same account.
@@ -16,13 +44,12 @@ export function draftStore(
   clientId: string,
   generation: string,
 ) {
-  const prefix =
-    'inkrill:live:v2:' +
-    JSON.stringify([BASE_PATH, generation, userId, pageId]) +
-    ':'
+  const prefix = draftPrefix(userId, pageId, generation)
   const key = prefix + clientId
   function readOther(k: string): Draft | undefined {
     if (!k.startsWith(prefix) || k === key) return
+    const pending = unsaved.get(k)
+    if (pending) return pending
     try {
       const d = JSON.parse(localStorage.getItem(k) ?? 'null')
       if (
@@ -52,6 +79,7 @@ export function draftStore(
     if (
       current &&
       current.savedAt === draft.savedAt &&
+      current.inMemory === draft.inMemory &&
       current.manualSave === draft.manualSave &&
       current.original === draft.original &&
       current.version === draft.version &&
@@ -68,28 +96,33 @@ export function draftStore(
       original: string,
       manualSave = false,
     ) {
+      const record = {
+        content,
+        version,
+        original,
+        manualSave,
+        savedAt: Date.now(),
+      }
       try {
-        localStorage.setItem(
-          key,
-          JSON.stringify({
-            content,
-            version,
-            original,
-            manualSave,
-            savedAt: Date.now(),
-          }),
-        )
+        localStorage.setItem(key, JSON.stringify(record))
+        unsaved.delete(key)
         return true
       } catch {
+        // Retain the latest text over any older successful write, but still
+        // signal failure: a reload can lose this copy. Recovery is explicit.
+        unsaved.set(key, { ...record, key, inMemory: true, manualSave: true })
         return false
       }
     },
     read(): Draft[] {
-      const drafts: Draft[] = []
+      const drafts = Array.from(unsaved.values()).filter(
+        (d) => d.key.startsWith(prefix) && d.key !== key,
+      )
       try {
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i)
-          const draft = k && readOther(k)
+          if (!k || unsaved.has(k)) continue
+          const draft = readOther(k)
           if (draft) drafts.push(draft)
         }
       } catch {
@@ -98,11 +131,13 @@ export function draftStore(
       return drafts.sort((a, b) => b.savedAt - a.savedAt)
     },
     remove(draft?: Draft) {
+      if (draft && recheck(draft) !== draft) return
+      const target = draft?.key ?? key
+      unsaved.delete(target)
       try {
-        if (!draft) localStorage.removeItem(key)
-        else if (recheck(draft) === draft) localStorage.removeItem(draft.key)
+        localStorage.removeItem(target)
       } catch {
-        /* Keep the backup if another tab changed it. */
+        /* Storage may be unavailable. */
       }
     },
   }

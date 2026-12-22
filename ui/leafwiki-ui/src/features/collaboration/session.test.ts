@@ -733,3 +733,112 @@ it('drops the editor immediately on a role change and never publishes a draft on
   expect(connection.text()).toBe(original.content)
   expect(apiFetch.mock.calls.every(([, init]) => !init.method)).toBe(true)
 })
+
+it.each([4403, 4401])(
+  'keeps the newest draft through a full store and role change (socket %i)',
+  async (code) => {
+    await joinInline()
+    connection.setAutoSave(false)
+    update('older copy on disk')
+    const storage = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError')
+      })
+    async function changeRole(canEdit: boolean) {
+      apiFetch.mockResolvedValueOnce({ ...session, canEdit })
+      socket.onclose({ code })
+      await vi.advanceTimersByTimeAsync(0)
+      socket.page(original)
+    }
+    try {
+      update('first failed write')
+      update('latest private text')
+      expect(state.storageFailed).toBe(true)
+      const stale = update
+      await changeRole(false)
+      stale('late callback')
+      const readOnlyUnload = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(readOnlyUnload)
+      expect(readOnlyUnload.defaultPrevented).toBe(true)
+      expect(state).toMatchObject({
+        status: 'viewer',
+        drafts: [],
+        storageFailed: false,
+        snapshot: original,
+      })
+      expect(connection.text()).toBe(original.content)
+      connection.setAutoSave(true)
+      await changeRole(true)
+      expect(state.drafts).toEqual([
+        expect.objectContaining({
+          content: 'latest private text',
+          inMemory: true,
+          manualSave: true,
+        }),
+      ])
+      const recovery = state.drafts[0]
+      window.dispatchEvent(new StorageEvent('storage', { key: recovery.key }))
+      const unload = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(unload)
+      expect(unload.defaultPrevented).toBe(true)
+      expect(connection.text()).toBe(original.content)
+      connection.restore(recovery)
+      expect(connection.text()).toBe('latest private text')
+      expect(state.drafts).toEqual([])
+      expect(await connection.flush()).toBe(false)
+      update('after recovery')
+      await changeRole(false)
+      await changeRole(true)
+      expect(state.drafts.map((d) => d.content)).toEqual(['after recovery'])
+      connection.restore(recovery)
+      expect(connection.text()).toBe(original.content)
+      connection.restore(state.drafts[0])
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(apiFetch.mock.calls.every(([, init]) => !init.method)).toBe(true)
+      expect(state).toMatchObject({ manualSave: true, storageFailed: true })
+      apiFetch.mockResolvedValueOnce({
+        ...session,
+        page: { ...original, version: 'saved', content: 'after recovery' },
+      })
+      await connection.saveNow()
+      expect(state).toMatchObject({
+        status: 'saved',
+        dirty: false,
+        storageFailed: false,
+      })
+      expect(draftStore('author', 'page', 'check', 'epoch').read()).toEqual([])
+      const savedUnload = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(savedUnload)
+      expect(savedUnload.defaultPrevented).toBe(false)
+    } finally {
+      storage.mockRestore()
+    }
+  },
+)
+
+it('isolates failed writes and does not discard a newer in-memory draft', () => {
+  const author = draftStore('a', 'doc', 'first', 'site')
+  const reader = draftStore('a', 'doc', 'other', 'site')
+  const storage = vi
+    .spyOn(Storage.prototype, 'setItem')
+    .mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+  try {
+    author.write('one', 'v', 'base')
+    const stale = reader.read()[0]
+    author.write('two', 'v', 'base')
+    reader.remove(stale)
+    expect(reader.read().map((d) => d.content)).toEqual(['two'])
+    expect(author.read()).toEqual([])
+    expect(draftStore('b', 'doc', 'other', 'site').read()).toEqual([])
+    expect(draftStore('a', 'new', 'other', 'site').read()).toEqual([])
+    expect(draftStore('a', 'doc', 'other', 'restored').read()).toEqual([])
+    reader.remove(reader.read()[0])
+    expect(reader.read()).toEqual([])
+  } finally {
+    storage.mockRestore()
+    author.remove()
+  }
+})

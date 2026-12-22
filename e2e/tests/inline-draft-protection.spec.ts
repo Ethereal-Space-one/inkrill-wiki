@@ -358,4 +358,70 @@ test.describe('draft protection on the document page', () => {
     await expect(page.getByTestId('live-tool-draft-resume')).toBeHidden();
     expect((await doc.read()).content).toBe('Updated elsewhere');
   });
+
+  test('a read-only interval protects the newest unsaved text when storage fills up', async ({
+    page,
+    doc,
+  }) => {
+    const before = await doc.read();
+    expectOk(
+      await browserFetch(page, toAppPath('/api/user-settings'), {
+        method: 'PUT',
+        body: { autoSave: false },
+      }),
+      'disable autosave',
+    );
+    await page.reload();
+    await status(page, 'saved');
+    const submitted: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/collaboration'))
+        submitted.push(request.postDataJSON().content);
+    });
+    const append = async (text: string) => {
+      await placeCaret(editor(page).locator('p').last());
+      await page.keyboard.insertText(text);
+      await expect(page.getByTestId('live-save')).toBeEnabled();
+    };
+    await append(' earlier');
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Object.entries(localStorage)
+            .filter(([key]) => key.startsWith('inkrill:live:'))
+            .map(([, draft]) => JSON.parse(draft).content),
+        ),
+      )
+      .toEqual([initial + ' earlier']);
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.startsWith('inkrill:live:'))
+          throw new DOMException('Storage full', 'QuotaExceededError');
+        return write.call(this, key, value);
+      };
+    });
+    await append(' newest');
+    const latest = initial + ' earlier newest';
+    await expect(editor(page)).toHaveText(latest);
+    await doc.setRole('viewer');
+    await expect(page.getByTestId('live-resume')).toHaveCount(0);
+    await expect(page.locator('article')).not.toContainText('newest');
+    const guarded = () =>
+      page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+    expect(await guarded()).toBe(true);
+    await doc.setRole('editor');
+    await page.getByTestId('live-resume').click();
+    await expect(editor(page)).toHaveText(latest);
+    expect((await doc.read()).version).toBe(before.version);
+    expect(submitted).toEqual([]);
+    await page.getByTestId('live-save').click();
+    await status(page, 'saved');
+    expect(submitted).toEqual([latest]);
+    expect((await doc.read()).content).toBe(latest);
+    expect(await guarded()).toBe(false);
+    await page.reload();
+    await status(page, 'saved');
+    await expect(page.getByTestId('live-resume')).toHaveCount(0);
+  });
 });
