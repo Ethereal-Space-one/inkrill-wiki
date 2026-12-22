@@ -177,13 +177,51 @@ describe('rotating browser session', () => {
       await expect(
         fetchWithAuth('/api/page', { method: 'PUT', body: '{}' }),
       ).rejects.toMatchObject({ status: 403 })
-      await logout()
+      await expect(logout()).rejects.toMatchObject({ status: 403 })
       expect(fetch).not.toHaveBeenCalled()
     } finally {
       if (old === null) localStorage.removeItem(key)
       else localStorage.setItem(key, old)
     }
   })
+  it.each([
+    new Response('Sign in', { headers: { 'Content-Type': 'text/html' } }),
+    Response.json({}, { status: 403 }),
+    Response.json({}, { status: 503 }),
+  ])(
+    'does not clear identity on an unconfirmed logout ($status)',
+    async (response) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+      await expect(logout()).rejects.toThrow()
+      expect(useSessionStore.getState().user).toEqual(editor)
+    },
+  )
+
+  it('only clears an expired session after confirming there is no user', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({}, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({}, { status: 422 }))
+      .mockResolvedValueOnce(Response.json(null))
+    vi.stubGlobal('fetch', fetch)
+    await logout()
+    expect(fetch).toHaveBeenLastCalledWith('/api/auth/me', expect.anything())
+    expect(useSessionStore.getState().user).toBeNull()
+  })
+
+  it('never retries logout against a replacement account', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({}, { status: 401 }))
+      .mockResolvedValueOnce(
+        Response.json({ user: replacement, accessTokenExpiresAt: expiry }),
+      )
+    vi.stubGlobal('fetch', fetch)
+    await expect(logout()).rejects.toMatchObject({ status: 403 })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(useSessionStore.getState().user).toEqual(editor)
+  })
+
   it('explicit logout with expired access revokes the surviving refresh cookie', async () => {
     const fetch = vi
       .fn()

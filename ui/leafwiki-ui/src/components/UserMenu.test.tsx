@@ -258,6 +258,7 @@ describe('UserMenu', () => {
 
     it('falls back to the local /login route when no logout URL is configured', async () => {
       const user = userEvent.setup({ delay: null })
+      vi.spyOn(authAPI, 'logout').mockResolvedValue()
       useConfigStore.setState({ logoutUrl: '' })
 
       renderWithLoginRoute()

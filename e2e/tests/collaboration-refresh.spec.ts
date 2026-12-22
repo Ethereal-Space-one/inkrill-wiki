@@ -70,4 +70,42 @@ test.describe('browser session continuity', () => {
     await other.reload();
     await expect(other.getByTestId('login-identifier')).toBeVisible();
   });
+
+  for (const failure of ['offline', 'unavailable', 'after refresh']) {
+    test(`failed logout keeps both tabs signed in until a confirmed retry (${failure})`, async ({
+      page,
+      context,
+    }) => {
+      const other = await context.newPage();
+      for (const tab of [page, other]) {
+        await tab.goto(toAppPath('/'));
+        await expect(tab.getByTestId('user-menu-avatar')).toBeVisible();
+      }
+      const path = '**/api/auth/logout';
+      let attempts = 0;
+      await page.route(path, async (route) => {
+        attempts++;
+        // Force the 401 here so a background refresh cannot win the race.
+        if (failure === 'after refresh' && attempts === 1) return route.fulfill({ status: 401 });
+        if (failure === 'offline') return route.abort('internetdisconnected');
+        return route.fulfill({ status: 503 });
+      });
+      const signOut = async () => {
+        await page.getByTestId('user-menu-avatar').click();
+        await page.getByTestId('user-menu-logout').click();
+      };
+      await signOut();
+      await expect(page.locator('[data-sonner-toast][data-type="error"]')).toBeVisible();
+      expect(attempts).toBe(failure === 'after refresh' ? 2 : 1);
+      await expect(other.getByTestId('user-menu-avatar')).toBeVisible();
+      await expect(page.getByTestId('user-menu-avatar')).toBeVisible();
+      await page.unroute(path);
+      await page.reload();
+      await signOut();
+      await expect(page.getByTestId('login-identifier')).toBeVisible();
+      await expect(other.getByTestId('user-menu-avatar')).toBeHidden();
+      await other.reload();
+      await expect(other.getByTestId('login-identifier')).toBeVisible();
+    });
+  }
 });

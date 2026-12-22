@@ -292,30 +292,45 @@ export async function logout() {
     await sendLogout()
     return
   }
-  const current = sessionGuard()
+  const check = accountGuard()
   const account = useSessionStore.getState().user?.id
   await withSessionLock(async () => {
-    if (!current()) return
-    const res = await sendLogout()
-    // An explicit sign-out must also revoke a still-valid refresh cookie
-    // when the short-lived access cookie has just expired.
-    if (
-      res?.status === 401 &&
-      account &&
-      current() &&
-      config.configLoadSucceeded
-    ) {
-      const renewed = await rotateCookies().catch(() => null)
-      if (renewed?.ok) {
+    check()
+    let res = await sendLogout()
+    check()
+    // Revoking an expired access cookie requires a fresh access / CSRF pair.
+    // A failed attempt is not evidence of sign-out, even on the retry.
+    if (res?.status === 401 && account && config.configLoadSucceeded) {
+      const renewed = await rotateCookies()
+      check()
+      if (renewed.ok) {
         const data: AuthResponse = await renewed.json()
-        if (data.user.id !== account || !current()) return
-        await sendLogout()
+        check(data.user.id)
+        useSessionStore.setState({
+          user: data.user,
+          accessTokenExpiresAt: data.accessTokenExpiresAt,
+        })
+        res = await sendLogout()
+        check()
+      } else if (renewed.status === 401 || renewed.status === 422) {
+        const state = await readSession()
+        check(state.user?.id)
+        if (!state.user) {
+          accountChanged()
+          clearLocalSession()
+          return
+        }
       }
     }
-    if (current()) {
-      accountChanged()
-      clearLocalSession()
+    if (
+      !res?.ok ||
+      res.redirected ||
+      !res.headers.get('Content-Type')?.includes('application/json')
+    ) {
+      throw new ApiError(t('userMenu.logoutFailed'), res?.status ?? 0)
     }
+    accountChanged()
+    clearLocalSession()
   })
 }
 

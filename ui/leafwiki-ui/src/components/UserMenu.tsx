@@ -26,7 +26,8 @@ import { useDialogsStore } from '@/stores/dialogs'
 import { useHotKeysStore } from '@/stores/hotkeys'
 import { useSessionStore } from '@/stores/session'
 import { Heart } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { useNavigate } from 'react-router'
 import { RoleGuard } from './RoleGuard'
 
@@ -40,6 +41,8 @@ const shortcutsDialogHotkeyLabel = getShortcutDisplayLabel(
 
 export default function UserMenu() {
   const { t } = useTranslation('auth')
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const upstreamProjectUrl = 'https://github.com/perber/leafwiki'
   const user = useSessionStore((s) => s.user)
@@ -109,13 +112,21 @@ export default function UserMenu() {
       redirectToExternal(logoutUrl)
       return
     }
-    await logout()
-    navigate('/login')
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      await logout()
+      navigate('/login')
+    } catch {
+      toast.error(t('userMenu.logoutFailed'))
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   return (
     <div className="user-menu">
-      <DropdownMenu>
+      <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger
           ref={trigger}
           className="user-menu__dropdown-trigger"
@@ -130,7 +141,18 @@ export default function UserMenu() {
             </AvatarFallback>
           </Avatar>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="print:hidden">
+        <DropdownMenuContent
+          align="end"
+          className="print:hidden"
+          onKeyDown={(event) => {
+            // Radix menus normally consume Tab. Close this non-modal menu
+            // and restore the trigger so keyboard navigation can continue.
+            if (event.key === 'Tab') {
+              event.preventDefault()
+              setMenuOpen(false)
+            }
+          }}
+        >
           <DropdownMenuItem
             className="cursor-pointer"
             onClick={() => navigate('/settings')}
@@ -169,6 +191,7 @@ export default function UserMenu() {
           {(!httpRemoteUserEnabled || logoutUrl) && (
             <DropdownMenuItem
               className="cursor-pointer"
+              disabled={signingOut}
               onClick={handleLogout}
               data-testid="user-menu-logout"
             >
