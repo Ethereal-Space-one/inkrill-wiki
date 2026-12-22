@@ -109,17 +109,17 @@
     --card-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
-    --primary: 142 72% 29%;
+    --primary: 142 72% 26%;
     --primary-foreground: 0 0% 100%;
     --secondary: 210 40% 96%;
     --secondary-foreground: 222 47% 11%;
     --accent: 210 40% 96%;
     --accent-foreground: 222 47% 11%;
-    --destructive: 0 84% 63%;
+    --destructive: 0 72% 44%;
     --destructive-foreground: 0 0% 98%;
     --border: 214 32% 91%;
     --input: 214 32% 91%;
-    --ring: 142 72% 29%;
+    --ring: 142 72% 26%;
     --chart-1: 142 70% 40%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 24%;
@@ -132,7 +132,7 @@
     /* --- PAGE Surface **/
     --page-surface: 0 0% 100%;
 
-    --brand: 142 72% 29%;
+    --brand: 142 72% 26%;
     --brand-dark: 143 64% 24%;
     --brand-light: 142 77% 73%;
 
@@ -145,8 +145,8 @@
 
     --interface-text: 215 25% 27%;
     --surface-border: 214 32% 91%;
-    --error: 0 72% 51%;
-    --success: 142 76% 36%;
+    --error: 0 72% 44%;
+    --success: 142 76% 24%;
     --success-foreground: 0 0% 100%;
     --warning: 45 93% 47%;
 
@@ -156,9 +156,9 @@
 
     /* --muted is a *text/icon* token (consumed via `text-muted`, `border-muted`).
        `bg-*` surfaces use --muted-surface instead — see theme-tokens.test.ts. */
-    --muted: 215 16% 47%;
+    --muted: 215 16% 42%;
     --muted-surface: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
+    --muted-foreground: 215 16% 42%;
 
     --headline-anchor-icon: 215 20% 65%;
     --headline-anchor-icon-hover: 217 33% 17%;
@@ -186,14 +186,14 @@
     --popover-foreground: 210 20% 96%;
 
     /* ---- BRAND COLOR ---- */
-    --primary: 142 45% 42%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 142 51% 55%;
+    --primary-foreground: 222 28% 8%;
     --secondary: 222 16% 18%;
     --secondary-foreground: 210 20% 96%;
     --accent: 222 18% 20%;
     --accent-foreground: 210 20% 96%;
-    --destructive: 0 68% 55%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 0 72% 73%;
+    --destructive-foreground: 222 28% 8%;
     --border: 220 14% 26%;
     --input: 220 14% 22%;
     --ring: 142 50% 45%;
@@ -209,8 +209,8 @@
     /* --- PAGE Surface --- */
     --page-surface: 222 28% 8%;
 
-    --brand: 142 45% 42%;
-    --brand-dark: 142 40% 32%;
+    --brand: 142 51% 55%;
+    --brand-dark: 142 55% 68%;
     --brand-light: 142 40% 70%;
 
     /* ---- TOOLTIP ---- */
@@ -224,9 +224,9 @@
     --interface-text: 220 8% 78%;
     --surface-border: 220 14% 26%;
 
-    --error: 0 68% 55%;
-    --success: 142 50% 42%;
-    --success-foreground: 0 0% 100%;
+    --error: 0 86% 75%;
+    --success: 142 50% 55%;
+    --success-foreground: 222 28% 8%;
     --warning: 45 90% 55%;
 
     /* ---- MARKDOWN TOOLBAR ---- */
@@ -235,9 +235,9 @@
     --markdown-toolbar-text: 220 8% 78%;
 
     /* ---- MUTED TEXT / ICONS  (surface = --muted-surface) ---- */
-    --muted: 220 10% 60%;
+    --muted: 220 12% 68%;
     --muted-surface: 222 16% 18%;
-    --muted-foreground: 220 10% 60%;
+    --muted-foreground: 220 12% 68%;
 
     --headline-anchor-icon: 220 12% 65%;
     --headline-anchor-icon-hover: 210 20% 96%;
@@ -3919,6 +3919,10 @@
     @apply text-brand hover:text-brand-dark no-underline;
   }
 
+  .settings__section-description a {
+    @apply underline underline-offset-2;
+  }
+
   main article .anchor,
   #markdown-preview-container .anchor {
     position: relative;
@@ -4072,16 +4076,16 @@
       --card-foreground: 222 47% 11% !important;
       --popover: 0 0% 100% !important;
       --popover-foreground: 222 47% 11% !important;
-      --primary: 142 72% 29% !important;
+      --primary: 142 72% 26% !important;
       --primary-foreground: 0 0% 100% !important;
       --secondary: 210 40% 96% !important;
       --secondary-foreground: 222 47% 11% !important;
       --accent: 210 40% 96% !important;
       --accent-foreground: 222 47% 11% !important;
-      --destructive: 0 84% 63% !important;
+      --destructive: 0 72% 44% !important;
       --destructive-foreground: 0 0% 98% !important;
       --input: 214 32% 91% !important;
-      --ring: 142 72% 29% !important;
+      --ring: 142 72% 26% !important;
       --chart-1: 142 70% 40% !important;
       --chart-2: 173 58% 39% !important;
       --chart-3: 197 37% 24% !important;
@@ -4091,7 +4095,7 @@
       /* --- PAGE Surface **/
       --page-surface: 0 0% 100% !important;
 
-      --brand: 142 72% 29% !important;
+      --brand: 142 72% 26% !important;
       --brand-dark: 143 64% 24% !important;
       --brand-light: 142 77% 73% !important;
 
@@ -4104,8 +4108,8 @@
 
       --interface-text: 215 25% 27% !important;
       --surface-border: 214 32% 91% !important;
-      --error: 0 72% 51% !important;
-      --success: 142 76% 36% !important;
+      --error: 0 72% 44% !important;
+      --success: 142 76% 24% !important;
       --success-foreground: 0 0% 100% !important;
       --warning: 45 93% 47% !important;
 
@@ -4113,9 +4117,9 @@
       --markdown-toolbar-border: 214 32% 91% !important;
       --markdown-toolbar-text: 215 25% 27% !important;
 
-      --muted: 215 16% 47% !important;
+      --muted: 215 16% 42% !important;
       --muted-surface: 210 40% 96% !important;
-      --muted-foreground: 215 16% 47% !important;
+      --muted-foreground: 215 16% 42% !important;
 
       --headline-anchor-icon: 215 20% 65% !important;
       --headline-anchor-icon-hover: 217 33% 17% !important;

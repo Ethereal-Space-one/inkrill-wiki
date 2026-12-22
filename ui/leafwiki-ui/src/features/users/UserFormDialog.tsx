@@ -7,7 +7,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { User } from '@/lib/api/users'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_USER_FORM } from '@/lib/registries'
@@ -157,22 +156,31 @@ export function UserFormDialog({
     >
       <div className="space-y-4 pt-2">
         {!isEdit && canInvite && (
-          <Tabs value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
-            <TabsList className="h-auto w-full">
-              <TabsTrigger
-                value="password"
-                className="h-auto min-w-0 flex-1 wrap-anywhere whitespace-normal"
+          <fieldset className="bg-muted-surface flex min-w-0 rounded-lg p-1">
+            <legend className="sr-only">{t('userForm.newTitle')}</legend>
+            {(['password', 'invite'] as const).map((option) => (
+              <label
+                key={option}
+                className="flex min-w-0 flex-1 cursor-pointer"
               >
-                {t('userForm.modeSetPassword')}
-              </TabsTrigger>
-              <TabsTrigger
-                value="invite"
-                className="h-auto min-w-0 flex-1 wrap-anywhere whitespace-normal"
-              >
-                {t('userForm.modeInvite')}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+                <input
+                  type="radio"
+                  className="peer sr-only"
+                  name="creation-mode"
+                  value={option}
+                  checked={mode === option}
+                  onChange={() => setMode(option)}
+                />
+                <span className="text-muted peer-checked:bg-background peer-checked:text-foreground peer-focus-visible:ring-ring flex flex-1 items-center justify-center rounded-md px-3 py-1 text-center text-sm font-medium wrap-anywhere peer-checked:shadow-sm peer-focus-visible:ring-2">
+                  {t(
+                    option === 'password'
+                      ? 'userForm.modeSetPassword'
+                      : 'userForm.modeInvite',
+                  )}
+                </span>
+              </label>
+            ))}
+          </fieldset>
         )}
         <FormInput
           autoFocus={true}

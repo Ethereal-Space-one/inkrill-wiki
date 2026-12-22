@@ -152,7 +152,13 @@ describe('UserFormDialog invite mode', () => {
 
     expect(screen.getByPlaceholderText('password')).toBeInTheDocument()
 
-    await user.click(screen.getByText('Send invite email'))
+    const setPassword = screen.getByRole('radio', { name: 'Set password now' })
+    expect(setPassword).toBeChecked()
+    setPassword.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(
+      screen.getByRole('radio', { name: 'Send invite email' }),
+    ).toBeChecked()
 
     expect(screen.queryByPlaceholderText('password')).not.toBeInTheDocument()
   })
