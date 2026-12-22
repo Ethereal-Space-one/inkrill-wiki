@@ -4,21 +4,17 @@
 // reads the store it holds the location the user came from.
 
 import { useLastWikiLocationStore } from '@/stores/lastWikiLocation'
-import { isUnderRouteSegment, stripBasePath } from '@/lib/routePath'
+import { useAppMode } from '@/lib/useAppMode'
 import { useEffect } from 'react'
 import { useLocation } from 'react-router'
 
-function isSettingsPath(pathname: string) {
-  const path = stripBasePath(pathname) ?? pathname
-  return isUnderRouteSegment(path, 'settings')
-}
-
 export function useTrackLastWikiLocation() {
   const location = useLocation()
+  const inSettings = useAppMode() === 'settings'
   const setLocation = useLastWikiLocationStore((s) => s.setLocation)
 
   useEffect(() => {
-    if (isSettingsPath(location.pathname)) return
+    if (inSettings) return
     setLocation({
       pathname: location.pathname,
       search: location.search,
@@ -26,6 +22,7 @@ export function useTrackLastWikiLocation() {
       state: location.state,
     })
   }, [
+    inSettings,
     location.pathname,
     location.search,
     location.hash,

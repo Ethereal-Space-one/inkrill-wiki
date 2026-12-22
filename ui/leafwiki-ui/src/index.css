@@ -3236,25 +3236,56 @@
     @apply h-auto min-h-9 max-w-full whitespace-normal;
   }
 
-  .settings-nav .list-view__header {
-    @apply border-b-surface-border bg-surface h-12 min-h-0 border-b px-2;
+  /* Settings navigation is independent of the wiki tree and its saved width. */
+  .settings-nav {
+    @apply bg-surface border-surface-border text-interface-text h-full shrink-0 overflow-y-auto border-r px-3 pb-4 print:hidden;
+    width: clamp(14rem, 19vw, 16.5rem);
   }
 
-  .settings-nav .list-view__title {
-    @apply text-brand inline-flex items-center gap-1 px-3 py-1.5 text-sm font-normal;
+  .settings-nav__title {
+    @apply flex items-center gap-2 px-3 pt-6 pb-5 text-lg font-semibold;
   }
 
-  .settings-nav .list-view__content {
-    @apply p-2;
+  .settings-nav [role='group'] + [role='group'] {
+    @apply border-surface-border mt-4 border-t pt-4;
+  }
+
+  .settings-nav h2 {
+    @apply text-muted mb-1.5 px-3 text-xs font-semibold wrap-anywhere;
   }
 
   .settings-nav .list-view__item {
-    @apply flex w-full items-center gap-2.5 rounded-none text-sm;
+    @apply text-interface-text flex min-h-10 items-center gap-2.5 rounded-lg border-0 px-3 py-2 text-sm leading-5 wrap-anywhere no-underline;
+  }
+
+  .settings-nav .list-view__item + .list-view__item {
+    @apply mt-0.5;
+  }
+
+  .settings-nav svg,
+  .settings-tabs svg {
+    @apply shrink-0;
   }
 
   .settings-nav .list-view__item--active {
-    @apply border-surface-border/0 bg-surface-alt text-brand;
-    box-shadow: inset 3px 0 0 hsl(var(--brand));
+    @apply bg-brand/10 text-brand font-semibold;
+  }
+
+  .settings-nav a:focus-visible,
+  .settings-tabs :is(a, button):focus-visible {
+    @apply ring-ring ring-2 outline-none ring-inset;
+  }
+
+  .settings-tabs {
+    @apply border-surface-border bg-background flex shrink-0 items-stretch gap-2 border-b px-3 print:hidden;
+  }
+
+  .settings-tabs > :is(a, button) {
+    @apply text-muted flex min-h-11 min-w-0 items-center justify-center gap-1.5 border-b-2 border-transparent px-1.5 py-1.5 text-sm leading-5 font-medium wrap-anywhere no-underline;
+  }
+
+  .settings-tabs > :is([aria-current='page'], [data-active='true']) {
+    @apply text-brand border-brand;
   }
 
   .settings__title {
