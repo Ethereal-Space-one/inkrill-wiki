@@ -149,8 +149,10 @@ func (ps *PlanStore) tryStartExecution(userID string, planner *Planner, choices 
 	if choices != nil && choices.PlanID != ps.plan.Plan.ID {
 		return nil, false, ErrTargetConflict
 	}
+	// A finished job's workspace is released even on failure or cancellation.
+	// Replayed requests can read its report, but retrying needs a new plan.
 	switch ps.plan.ExecutionStatus {
-	case ExecutionStatusRunning, ExecutionStatusCompleted:
+	case ExecutionStatusRunning, ExecutionStatusCompleted, ExecutionStatusFailed, ExecutionStatusCanceled:
 		return cloneStoredPlan(ps.plan), false, nil
 	}
 

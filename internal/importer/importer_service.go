@@ -173,6 +173,8 @@ func (is *ImporterService) ExecuteCurrentPlan(userID string) (*ExecutionResult, 
 				return nil, errors.New("import completed without result")
 			}
 			return sp.ExecutionResult, nil
+		case ExecutionStatusCanceled:
+			return nil, ErrImportCanceled
 		case ExecutionStatusFailed:
 			if sp.ExecutionError != nil {
 				return nil, errors.New(*sp.ExecutionError)
