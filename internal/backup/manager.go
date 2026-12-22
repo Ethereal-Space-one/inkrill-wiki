@@ -365,10 +365,9 @@ func (m *Manager) Status() (StatusSnapshot, bool) {
 // TriggerNow runs a backup immediately. Returns ErrNotRunning when idle.
 func (m *Manager) TriggerNow() error {
 	_, sched := m.snapshot()
-	if sched == nil {
+	if sched == nil || !sched.tryTriggerNow() {
 		return ErrNotRunning
 	}
-	sched.TriggerNow()
 	return nil
 }
 
