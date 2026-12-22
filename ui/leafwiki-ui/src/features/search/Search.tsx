@@ -21,7 +21,6 @@ import {
   searchPages,
   type SearchResult,
 } from '@/lib/api/search'
-import { deferStateUpdate } from '@/lib/deferState'
 import { MIN_SEARCH_QUERY_LENGTH as MIN_QUERY_LENGTH } from '@/lib/scrollToSearchQuery'
 import { formatDateTime } from '@/lib/formatDate'
 import { fetchTags, TagCount } from '@/lib/api/tags'
@@ -35,10 +34,12 @@ import {
   useEffectEvent,
   useId,
   useMemo,
+  useOptimistic,
   useRef,
   useState,
 } from 'react'
 import { useSearchParams } from 'react-router'
+import HighlightedSearchTitle from './HighlightedSearchTitle'
 import SearchResultCard from './SearchResultCard'
 import {
   SearchSyntaxHelpButton,
@@ -83,7 +84,12 @@ export default function Search(props: SearchProps) {
 function SearchPanel({ active = false }: SearchProps) {
   const [searchParams, setSearchParams] = useSearchParams()
   const urlQuery = searchParams.get('q') ?? ''
-  const [inputQuery, setInputQuery] = useState(urlQuery)
+  // Display the latest typed value until the router catches up. Copying
+  // every URL change back in an effect can overwrite a newer keystroke.
+  const [inputQuery, setInputQuery] = useOptimistic(urlQuery)
+  // Keep unfinished IME text local to the field, even if composition
+  // lasts longer than the search debounce. Only commit it on compositionend.
+  const [composition, setComposition] = useState<string | null>(null)
   const activeTags = searchParams.getAll('tags')
   const activeTagsKey = activeTags.join('\n')
   const debouncedActiveTagsKey = useDebounce(activeTagsKey, 180)
@@ -181,6 +187,7 @@ function SearchPanel({ active = false }: SearchProps) {
   const showNoResults = empty && !pending && !incomplete
   const clampedActiveIndex =
     results.length === 0 ? 0 : Math.min(activeIndex, results.length - 1)
+  const activeResult = results[clampedActiveIndex]
   const visibleTags = isIdleMode ? availableTags : facetTags
   const availableTagsLabel =
     activeTags.length === 0
@@ -189,6 +196,8 @@ function SearchPanel({ active = false }: SearchProps) {
   const activeFilterLabel = describeFilters(activeQueryLabel, activeTags)
 
   const applyFilters = (values: SearchFilters) => {
+    // The entire filters panel remounts when the URL filters change.
+    searchInputRef.current?.focus({ preventScroll: true })
     const next = new URLSearchParams(searchParams)
     for (const key of searchFilterKeys) {
       const value = values[key]
@@ -225,6 +234,7 @@ function SearchPanel({ active = false }: SearchProps) {
   }
 
   const clearActiveTags = () => {
+    searchInputRef.current?.focus({ preventScroll: true })
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -243,18 +253,6 @@ function SearchPanel({ active = false }: SearchProps) {
     resultRefs,
     current ? results : undefined,
   )
-
-  useEffect(() => {
-    if (!active) {
-      return
-    }
-
-    deferStateUpdate(() => {
-      setInputQuery((currentQuery) =>
-        currentQuery === urlQuery ? currentQuery : urlQuery,
-      )
-    })
-  }, [active, urlQuery])
 
   useEffect(() => {
     if (!active) {
@@ -356,14 +354,16 @@ function SearchPanel({ active = false }: SearchProps) {
     setAttempt((n) => n + 1)
   }
 
-  const clearSearch = () => {
-    setInputQuery('')
+  const updateQuery = (nextQuery: string) => {
+    if (nextQuery === inputQuery) return
     startTransition(() => {
+      setInputQuery(nextQuery)
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev)
           next.delete('searchPage')
-          next.delete('q')
+          if (nextQuery) next.set('q', nextQuery)
+          else next.delete('q')
           return next
         },
         { replace: true },
@@ -372,8 +372,13 @@ function SearchPanel({ active = false }: SearchProps) {
     setActiveIndex(0)
   }
 
+  const clearSearch = () => {
+    searchInputRef.current?.focus({ preventScroll: true })
+    setComposition(null)
+    updateQuery('')
+  }
+
   const openActiveResult = () => {
-    const activeResult = results[clampedActiveIndex]
     if (!activeResult) return
 
     resultRefs.current[clampedActiveIndex]?.click()
@@ -388,33 +393,31 @@ function SearchPanel({ active = false }: SearchProps) {
             autoFocus
             type="text"
             placeholder={t('input.placeholder')}
-            value={inputQuery}
+            aria-label={t('input.label')}
+            value={composition ?? inputQuery}
             maxLength={MAX_QUERY_LENGTH}
             data-testid="search-input"
             data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
+            onCompositionStart={(e) => setComposition(e.currentTarget.value)}
+            onCompositionEnd={(e) => {
+              setComposition(null)
+              updateQuery(e.currentTarget.value)
+            }}
             onChange={(e) => {
-              const nextQuery = e.target.value
-              setInputQuery(nextQuery)
-              startTransition(() => {
-                setSearchParams(
-                  (prev) => {
-                    const next = new URLSearchParams(prev)
-                    next.delete('searchPage')
-                    if (nextQuery) {
-                      next.set('q', nextQuery)
-                    } else {
-                      next.delete('q')
-                    }
-                    return next
-                  },
-                  { replace: true },
-                )
-              })
-
-              setActiveIndex(0)
+              if (
+                composition !== null ||
+                (e.nativeEvent as InputEvent).isComposing
+              )
+                setComposition(e.currentTarget.value)
+              else updateQuery(e.currentTarget.value)
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return
+              if (
+                composition !== null ||
+                e.nativeEvent.isComposing ||
+                e.keyCode === 229
+              )
+                return
               if (e.key === 'ArrowDown') {
                 if (!hasResults) return
 
@@ -447,6 +450,7 @@ function SearchPanel({ active = false }: SearchProps) {
             <button
               onClick={clearSearch}
               className="search__clear-button"
+              aria-label={t('input.clearButton')}
               title={t('input.clearButton')}
               data-testid="search-clear-button"
             >
@@ -604,6 +608,36 @@ function SearchPanel({ active = false }: SearchProps) {
           )}
         </p>
 
+        {/* Arrow navigation keeps focus in the field. Announce the same
+            title and path as the card that Enter would open. */}
+        <span
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+          data-testid="search-current-result"
+        >
+          {active && composition === null && showNoResults && (
+            <Trans
+              i18nKey="results.resultSummary"
+              count={0}
+              ns="search"
+              components={{ bold: <strong /> }}
+            />
+          )}
+          {active && composition === null && activeResult && (
+            <>
+              {t('results.current', {
+                position: page * limit + clampedActiveIndex + 1,
+                total: totalCount,
+              })}
+              {' · '}
+              <HighlightedSearchTitle text={activeResult.title} />
+              {' · '}
+              {activeResult.path}
+            </>
+          )}
+        </span>
+
         {current?.failed && (
           <div
             role="alert"
@@ -651,6 +685,7 @@ function SearchPanel({ active = false }: SearchProps) {
                 type="button"
                 className="browse-results__clear"
                 onClick={clearActiveTags}
+                aria-label={t('tags.clearFilter')}
                 title={t('tags.clearFilter')}
                 data-testid="search-tags-clear-button"
               >

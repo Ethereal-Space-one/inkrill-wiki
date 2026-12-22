@@ -3,7 +3,8 @@
     "placeholder": "Suchen...",
     "clearButton": "Löschen",
     "minLengthHint_one": "Mindestens {{count}} Zeichen eingeben, um zu suchen.",
-    "minLengthHint_other": "Mindestens {{count}} Zeichen eingeben, um zu suchen."
+    "minLengthHint_other": "Mindestens {{count}} Zeichen eingeben, um zu suchen.",
+    "label": "Dokumente durchsuchen"
   },
   "tags": {
     "accordionTitle": "Alle Schlagwörter",
@@ -46,7 +47,8 @@
     "filterQueryWithTags_other": "„{{query}}“ mit {{count}} Schlagwörtern",
     "filterTagged": "markiert mit „{{tag}}“",
     "filterTaggedWith_one": "markiert mit {{count}} Schlagwort",
-    "filterTaggedWith_other": "markiert mit {{count}} Schlagwörtern"
+    "filterTaggedWith_other": "markiert mit {{count}} Schlagwörtern",
+    "current": "Ergebnis {{position}} von {{total}}"
   },
   "resultCard": {
     "kindPage": "Seite",

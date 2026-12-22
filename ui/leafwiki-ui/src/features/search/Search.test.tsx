@@ -7,7 +7,7 @@ import { fetchTags } from '@/lib/api/tags'
 import { useResyncStore } from '@/stores/resync'
 import { useHotKeysStore } from '@/stores/hotkeys'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, useNavigate } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import {
   afterEach,
   beforeEach,
@@ -202,6 +202,80 @@ describe('Search', () => {
 
     expect(screen.getByRole('status')).toBe(status)
     expect(status).toHaveTextContent('Type at least 2 characters')
+  })
+
+  it('keeps IME candidates out of the URL and API until composition ends', async () => {
+    function Address() {
+      return <span data-testid="address">{useLocation().search}</span>
+    }
+    render(
+      <MemoryRouter>
+        <Address />
+        <Search active />
+      </MemoryRouter>,
+    )
+    const input = screen.getByTestId('search-input')
+    expect(input).toHaveAccessibleName('Search documents')
+    fireEvent.compositionStart(input)
+    await typeQuery('moxi')
+    expect(input).toHaveValue('moxi')
+    expect(screen.getByTestId('address')).toBeEmptyDOMElement()
+    expect(searchPagesMock).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: '墨溪' } })
+    fireEvent.compositionEnd(input, { data: '墨溪' })
+    await act(async () => {
+      vi.advanceTimersByTime(PAST_DEBOUNCE_MS)
+    })
+    expect(screen.getByTestId('address')).toHaveTextContent(
+      '?q=' + encodeURIComponent('墨溪'),
+    )
+    expect(searchPagesMock).toHaveBeenCalledTimes(1)
+    expect(searchPagesMock).toHaveBeenCalledWith('墨溪', 0, 10, [], {})
+  })
+
+  it('announces the arrow selection, without moving focus or reading highlight markup', async () => {
+    searchPagesMock.mockResolvedValue({
+      ...twoResults,
+      items: [
+        twoResults.items[0],
+        { ...twoResults.items[1], title: '<b>Pi</b>nning &amp; links' },
+      ],
+    })
+    const view = renderSearch()
+    const current = screen.getByTestId('search-current-result')
+    expect(current).toHaveAttribute('aria-live', 'polite')
+    expect(current).toBeEmptyDOMElement()
+    await typeQuery('Pi')
+    expect(current).toHaveTextContent('Result 1 of 2 · Raspberry Pi · docs/pi')
+    const input = screen.getByTestId('search-input')
+    fireEvent.compositionStart(input)
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.compositionEnd(input)
+    expect(current).toHaveTextContent('Result 1 of 2')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(current).toHaveTextContent(
+      'Result 2 of 2 · Pinning & links · docs/pin',
+    )
+    expect(input).toHaveFocus()
+    view.setActive(false)
+    expect(current).toBeEmptyDOMElement()
+  })
+
+  it('cancels filter edits before leaving history and ignores IME Escape', () => {
+    const { exitHistory } = renderOnHistoryPage()
+    const toggle = screen.getByTestId('search-filters-toggle')
+    fireEvent.click(toggle)
+    const owner = screen.getByTestId('search-filter-owner')
+    fireEvent.change(owner, { target: { value: 'draft' } })
+    fireEvent.keyDown(owner, { key: 'Escape', isComposing: true })
+    expect(owner).toHaveValue('draft')
+    fireEvent.keyDown(owner, { key: 'Escape' })
+    expect(toggle).toHaveFocus()
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(exitHistory).not.toHaveBeenCalled()
+    fireEvent.keyDown(toggle, { key: 'Escape' })
+    expect(exitHistory).toHaveBeenCalledTimes(1)
   })
 
   it('debounces fast typing into a single request', async () => {
