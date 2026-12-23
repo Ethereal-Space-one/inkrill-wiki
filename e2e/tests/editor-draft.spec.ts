@@ -6,16 +6,22 @@ import ViewPage from '../pages/ViewPage';
 import { toAppPath } from '../pages/appPath';
 
 test.describe('Local drafts and collaborative editing', () => {
+  test.skip(
+    process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_EDITING === '1',
+    'Manual drafts require the standalone editor. Inline recovery runs in inline-draft-protection.',
+  );
+
   let admin: APIRequestContext;
   let editorId: string;
   let documentId: string;
   let slug: string;
 
   test.beforeEach(async ({ page }) => {
+    editorId = '';
     admin = await loggedIn();
     const username = 'drafteditor' + Date.now();
     const password = 'editor-password-123';
-    const created = await admin.post('/api/users', {
+    const created = await admin.post(toAppPath('/api/users'), {
       headers: await csrfHeader(admin),
       data: { username, email: username + '@example.com', password, role: 'editor' },
     });
@@ -40,8 +46,15 @@ test.describe('Local drafts and collaborative editing', () => {
   });
 
   test.afterEach(async () => {
-    await admin.delete('/api/users/' + editorId, { headers: await csrfHeader(admin) });
-    await admin.dispose();
+    try {
+      if (editorId) {
+        await admin.delete(toAppPath('/api/users/' + editorId), {
+          headers: await csrfHeader(admin),
+        });
+      }
+    } finally {
+      await admin?.dispose();
+    }
   });
 
   test('restore after reload keeps local content and metadata until manual save', async ({
@@ -60,14 +73,14 @@ test.describe('Local drafts and collaborative editing', () => {
     await page.reload();
     await expect(page.locator('.cm-content')).toContainText('Local edit');
     await expect(page.getByTestId('local-draft')).toHaveCount(0);
-    const saved = await (await admin.get('/api/pages/' + documentId)).json();
+    const saved = await (await admin.get(toAppPath('/api/pages/' + documentId))).json();
     expect(saved.tags).toEqual(['warehouse']);
   });
 
   test('missing attachments block a copy and keep the local draft recoverable', async ({
     page,
   }) => {
-    const original = '/api/pages/' + documentId;
+    const original = toAppPath('/api/pages/' + documentId);
     await page.keyboard.insertText('\n![missing](/assets/' + documentId + '/missing.png)');
     const { version } = await (await admin.get(original)).json();
     const updated = await admin.put(original, {
@@ -93,7 +106,7 @@ test.describe('Local drafts and collaborative editing', () => {
       ? 'restore a stale draft and save a copy retaining new server properties'
       : 'review both versions and save a copy without overwriting the other author';
     test(name, async ({ page }) => {
-      const original = '/api/pages/' + documentId;
+      const original = toAppPath('/api/pages/' + documentId);
       const { version } = await (await admin.get(original)).json();
       const updated = await admin.put(original, {
         headers: await csrfHeader(admin),

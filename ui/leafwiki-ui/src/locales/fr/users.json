@@ -9,7 +9,8 @@
     "username": "Nom d'utilisateur",
     "email": "E-mail",
     "role": "Rôle",
-    "actions": "Actions"
+    "actions": "Actions",
+    "status": "État"
   },
   "actions": {
     "edit": "Modifier",
@@ -23,7 +24,10 @@
     "resending": "Renvoi…",
     "resendSuccessToast": "E-mail d'invitation renvoyé",
     "resendErrorFallback": "Erreur lors du renvoi de l'invitation",
-    "emailNotSentWarning": "Utilisateur créé, mais l'e-mail d'invitation n'a pas pu être envoyé. Utilisez \"Renvoyer l'invitation\" pour réessayer."
+    "emailNotSentWarning": "Utilisateur créé, mais l'e-mail d'invitation n'a pas pu être envoyé. Utilisez \"Renvoyer l'invitation\" pour réessayer.",
+    "active": "Actif",
+    "disabled": "Les invitations locales ne sont pas disponibles sur ce site.",
+    "retry": "Échec de l’envoi. Réessayez."
   },
   "validation": {
     "passwordTooShort": "Le mot de passe doit comporter au moins 8 caractères",
@@ -31,14 +35,15 @@
   },
   "changePasswordDialog": {
     "title": "Modifier le mot de passe de {{username}}",
-    "description": "Définir un nouveau mot de passe pour l'utilisateur.",
+    "description": "L’ancien mot de passe ne sera plus valide et toutes les sessions de ce compte prendront fin.",
     "cancel": "Annuler",
     "update": "Mettre à jour le mot de passe",
     "updating": "Mise à jour…",
     "newPasswordLabel": "Nouveau mot de passe",
     "confirmPasswordLabel": "Confirmer le mot de passe",
     "successToast": "Mot de passe modifié avec succès",
-    "errorFallback": "Erreur lors de la mise à jour du mot de passe"
+    "errorFallback": "Erreur lors de la mise à jour du mot de passe",
+    "acceptInvite": "Définir un mot de passe activera le compte sans attendre l’acceptation de l’invitation."
   },
   "userForm": {
     "editTitle": "Modifier l'utilisateur",
@@ -61,11 +66,14 @@
     "roleAdmin": "Administrateur",
     "modeSetPassword": "Définir le mot de passe maintenant",
     "modeInvite": "Envoyer un e-mail d'invitation",
-    "inviteSuccessToast": "Invitation envoyée avec succès"
+    "inviteSuccessToast": "Invitation envoyée avec succès",
+    "inviteAction": "Inviter",
+    "inviteHint": "Le destinataire choisit son mot de passe via le lien du courriel.",
+    "send": "Envoyer l’invitation"
   },
   "deleteUser": {
     "title": "Supprimer l'utilisateur ?",
-    "description": "Voulez-vous vraiment supprimer cet utilisateur ? Cette action est irréversible.",
+    "description": "Le compte perdra son accès et ses documents seront conservés. La suppression est définitive.",
     "cancel": "Annuler",
     "deleting": "Suppression…",
     "delete": "Supprimer",

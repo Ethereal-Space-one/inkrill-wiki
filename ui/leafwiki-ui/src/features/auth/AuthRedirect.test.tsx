@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { loginTarget } from './loginTarget'
 import LoginForm from './LoginForm'
 import RequireAuth from './RequireAuth'
 import { useConfigStore } from '@/stores/config'
@@ -35,6 +36,7 @@ describe('Auth redirect flow', () => {
   beforeEach(() => {
     loginMock.mockReset()
     useConfigStore.setState({
+      loginUrl: '',
       authDisabled: false,
       httpRemoteUserEnabled: false,
     })
@@ -165,5 +167,27 @@ describe('Auth redirect flow', () => {
 
     await screen.findByText('Requested page')
     expect(loginMock).toHaveBeenCalledWith('admin', 'admin')
+  })
+})
+
+describe('internal login targets', () => {
+  it.each([
+    null,
+    42,
+    'https://example.org',
+    '//example.org',
+    '/\\example.org',
+    '/%2Fexample.org',
+    '/foo/../login',
+    '/%6cogin/?q=1',
+    '/LOGIN#here',
+    '/accept-invite?token=abc',
+    '/page%',
+  ])('returns home for %s', (value) => {
+    expect(loginTarget(value)).toBe('/')
+  })
+  it('keeps encoded names, query strings and fragments', () => {
+    const path = '/%E5%A2%A8%E6%BA%AA?query=%23%2F#saved'
+    expect(loginTarget(path)).toBe(path)
   })
 })

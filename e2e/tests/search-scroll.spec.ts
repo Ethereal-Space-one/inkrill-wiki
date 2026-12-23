@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 import { createPageViaApi, loggedIn } from '../helpers/apiContext';
+import { placeCaret } from '../helpers/visualEditor';
 import EditPage from '../pages/EditPage';
 import LoginPage from '../pages/LoginPage';
 import ViewPage from '../pages/ViewPage';
@@ -216,17 +217,29 @@ test('editing the page under an active ?q= highlight re-renders without errors',
   await page.goto(toAppPath(`/${slug}?q=${needle}`));
   await expect.poll(() => searchHighlightTexts(page)).toEqual([needle]);
 
-  await new ViewPage(page).clickEditPageButton();
-  const editPage = new EditPage(page);
-  await page.locator('.cm-editor').click();
-  await page.keyboard.press('ControlOrMeta+Home');
-  await editPage.writeContent('Prefix line.\n\n');
-  await editPage.savePage();
-  await editPage.closeEditor();
+  if (inline) {
+    const editor = page.locator('article .live-editor');
+    await expect(editor).toHaveAttribute('contenteditable', 'true');
+    await placeCaret(editor.locator('p').filter({ hasText: needle }), 0);
+    await page.keyboard.insertText('Prefix line. ');
+    await expect(editor).toContainText('Prefix line.');
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved', {
+      timeout: 12000,
+    });
+    await navigateInApp(page, toAppPath('/' + slug));
+  } else {
+    await new ViewPage(page).clickEditPageButton();
+    const editPage = new EditPage(page);
+    await page.locator('.cm-editor').click();
+    await page.keyboard.press('ControlOrMeta+Home');
+    await editPage.writeContent('Prefix line.\n\n');
+    await editPage.savePage();
+    await editPage.closeEditor();
+  }
 
   await expect(page.locator('article')).toContainText('Prefix line.');
   await expect(page.locator('article')).toContainText(`Before ${needle} after bold.`);
-  // Closing the editor returns to the page without ?q=, so the old highlight is gone.
+  // Leaving the query clears the old highlight in either editor.
   await expect(page).not.toHaveURL(/[?&]q=/);
   await expect.poll(() => searchHighlightTexts(page)).toEqual([]);
 

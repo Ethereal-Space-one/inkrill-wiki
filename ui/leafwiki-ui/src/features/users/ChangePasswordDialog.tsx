@@ -84,7 +84,11 @@ export function ChangePasswordDialog({
     <BaseDialog
       dialogType={DIALOG_CHANGE_USER_PASSWORD}
       dialogTitle={t('changePasswordDialog.title', { username })}
-      dialogDescription={t('changePasswordDialog.description')}
+      dialogDescription={
+        user.mustSetPassword
+          ? t('changePasswordDialog.acceptInvite')
+          : t('changePasswordDialog.description')
+      }
       onClose={resetForm}
       onConfirm={async () => {
         return await handleChange()

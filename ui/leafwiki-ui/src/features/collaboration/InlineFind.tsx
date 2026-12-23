@@ -4,6 +4,7 @@ import { CaseSensitive, ChevronDown, ChevronUp, Replace, X } from 'lucide-react'
 import type { Node } from 'prosemirror-model'
 import { closeHistory } from 'prosemirror-history'
 import { toast } from 'sonner'
+import { revealTableHit } from '@/lib/scrollToSearchQuery'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { dispatchInline, type CommandSession } from './inlineCommandActions'
@@ -36,8 +37,11 @@ export function InlineFind({ session, revision, onClose }: Props) {
     if (!view) return
     const { from, to } = view.state.selection
     const selected = view.state.doc.textBetween(from, to, '\n')
-    if (selected && !selected.includes('\n') && selected.length <= 256)
+    if (selected && !selected.includes('\n') && selected.length <= 256) {
+      // Open on this occurrence, even when an earlier paragraph has identical text.
+      cursor.current = from
       setQuery(selected)
+    }
     input.current?.focus()
     input.current?.select()
   }, [session])
@@ -59,6 +63,7 @@ export function InlineFind({ session, revision, onClose }: Props) {
     range.setStart(a.node, a.offset)
     range.setEnd(b.node, b.offset)
     const rect = range.getBoundingClientRect()
+    revealTableHit(range, rect)
     const area = document.getElementById('scroll-container')
     if (area) {
       const bounds = area.getBoundingClientRect()
@@ -130,7 +135,7 @@ export function InlineFind({ session, revision, onClose }: Props) {
       aria-label={live('find')}
       onKeyDown={(e) => {
         e.stopPropagation()
-        if (e.nativeEvent.isComposing) return
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
         if (
           (e.metaKey || e.ctrlKey) &&
           !e.altKey &&
@@ -156,8 +161,8 @@ export function InlineFind({ session, revision, onClose }: Props) {
         <Button
           size="icon"
           variant="ghost"
-          title={live('find')}
-          aria-label={live('find')}
+          title={t('replace')}
+          aria-label={t('replace')}
           aria-expanded={expanded}
           data-testid="live-find-expand"
           onClick={() => setExpanded(!expanded)}

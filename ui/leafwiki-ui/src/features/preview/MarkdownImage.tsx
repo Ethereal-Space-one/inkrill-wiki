@@ -1,7 +1,9 @@
 import { versionAssetSrc } from '@/lib/assetSrc'
+import i18next from '@/lib/i18n'
 import { DIALOG_IMAGE_PREVIEW } from '@/lib/registries'
 import { useDialogsStore } from '@/stores/dialogs'
-import { useMemo } from 'react'
+import { ImageOff } from 'lucide-react'
+import { useMemo, useState } from 'react'
 
 type MarkdownImageProps = React.ImgHTMLAttributes<HTMLImageElement> & {
   resolveAssetUrl?: (src: string) => string
@@ -34,6 +36,21 @@ export function MarkdownImage({
     () => versionAssetSrc(resolvedSrc),
     [resolvedSrc],
   )
+  const [failed, setFailed] = useState<string>()
+  if (failed === versionedSrc) {
+    return (
+      <a
+        href={versionedSrc}
+        className="inline-flex max-w-full items-center gap-1 align-middle text-sm wrap-anywhere"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <ImageOff size={16} className="shrink-0" aria-hidden />
+        {alt ? alt + ' · ' : ''}
+        {i18next.t('imagePreview.openInNewTab', { ns: 'viewer' })}
+      </a>
+    )
+  }
 
   return (
     <img
@@ -65,6 +82,15 @@ export function MarkdownImage({
       }}
       draggable={false}
       {...rest}
+      onError={(event) => {
+        rest.onError?.(event)
+        // A wrapped image already has a destination. Never turn non-web
+        // image sources (data URIs, etc.) into navigable links.
+        const img = event.currentTarget
+        if (!img.closest('a, button') && /^https?:\/\//i.test(img.src)) {
+          setFailed(versionedSrc)
+        }
+      }}
       onClick={(e) => {
         rest.onClick?.(e)
 

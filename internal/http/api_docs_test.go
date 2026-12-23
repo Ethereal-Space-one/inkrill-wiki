@@ -27,6 +27,7 @@ import (
 	"github.com/perber/wiki/internal/test_utils"
 	"github.com/perber/wiki/internal/wiki"
 	"github.com/perber/wiki/internal/wiki/assets"
+	wikiauth "github.com/perber/wiki/internal/wiki/auth"
 	wikibackup "github.com/perber/wiki/internal/wiki/backup"
 	"github.com/perber/wiki/internal/wiki/health"
 	wikiinstancesettings "github.com/perber/wiki/internal/wiki/instancesettings"
@@ -864,6 +865,8 @@ var documentedModels = map[string]reflect.Type{
 	"assets.RenameAssetRequest":            reflect.TypeFor[assets.RenameAssetRequest](),
 	"assets.RenameAssetResponse":           reflect.TypeFor[assets.RenameAssetResponse](),
 	"assets.UploadAssetResponse":           reflect.TypeFor[assets.UploadAssetResponse](),
+	"auth.PreviewEmailLinkRequest":         reflect.TypeFor[wikiauth.PreviewEmailLinkRequest](),
+	"auth.PreviewEmailLinkResponse":        reflect.TypeFor[wikiauth.PreviewEmailLinkResponse](),
 	"dto.Backlink":                         reflect.TypeFor[dto.Backlink](),
 	"dto.BrokenLink":                       reflect.TypeFor[dto.BrokenLink](),
 	"dto.BrokenLinks":                      reflect.TypeFor[dto.BrokenLinks](),

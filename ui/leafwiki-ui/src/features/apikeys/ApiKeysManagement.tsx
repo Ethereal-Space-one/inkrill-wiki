@@ -1,38 +1,47 @@
-import { mapApiError } from '@/lib/api/errors'
+import { Button } from '@/components/ui/button'
 import { useApiKeyStore } from '@/stores/apikeys'
 import { useUserStore } from '@/stores/users'
 import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { useKeyTime } from './useKeyTime'
+import { ManagementCell } from '../settings/ManagementCell'
 import { useSetTitle } from '../viewer/setTitle'
 import { CreateApiKeyButton } from './CreateApiKeyButton'
 import { DeleteApiKeyButton } from './DeleteApiKeyButton'
 
 export default function ApiKeysManagement() {
   const { t } = useTranslation('apikeys')
+  const now = useKeyTime()
   const { formatDateTime } = useDateTimeFormat()
   const formatTimestamp = (value?: string) => formatDateTime(value) || '—'
-  const { apiKeys, loadApiKeys, reset } = useApiKeyStore()
-  const { users, loadUsers } = useUserStore()
+  const { apiKeys, loadApiKeys, reset, listFailed } = useApiKeyStore()
+  const {
+    users,
+    loadUsers,
+    listFailed: ownersFailed,
+    reset: resetUsers,
+  } = useUserStore()
   const [loading, setLoading] = useState(true)
   useSetTitle({ title: t('page.title') })
 
   useEffect(() => {
-    Promise.all([loadApiKeys(), loadUsers()])
-      .catch((err) => {
-        console.warn(err)
-        const mapped = mapApiError(err, t('page.loadErrorFallback'))
-        toast.error(mapped.message)
-      })
-      .finally(() => {
-        setLoading(false)
-      })
-
+    let active = true
+    void Promise.allSettled([loadApiKeys(), loadUsers()]).then(() => {
+      if (active) setLoading(false)
+    })
     return () => {
+      active = false
       reset()
+      resetUsers()
     }
-  }, [loadApiKeys, loadUsers, reset, t])
+  }, [loadApiKeys, loadUsers, reset, resetUsers])
+
+  const retry = async () => {
+    setLoading(true)
+    await Promise.allSettled([loadApiKeys(), loadUsers()])
+    setLoading(false)
+  }
 
   const usernameById = useMemo(
     () => new Map(users.map((u) => [u.id, u.username])),
@@ -45,10 +54,24 @@ export default function ApiKeysManagement() {
       <h1 className="settings__title">{t('page.heading')}</h1>
 
       <div className="settings__header-actions">
-        <CreateApiKeyButton />
+        {!loading && !ownersFailed && <CreateApiKeyButton />}
       </div>
 
-      <div className="settings__table-card">
+      {(listFailed || ownersFailed) && (
+        <div className="settings__notice flex-wrap" role="alert">
+          <span>{t('page.loadFailed')}</span>
+          <Button
+            className="self-start"
+            variant="outline"
+            size="sm"
+            disabled={loading}
+            onClick={retry}
+          >
+            {t('page.retry')}
+          </Button>
+        </div>
+      )}
+      <div className="settings__table-card management-table">
         <div className="settings__table-scroll">
           <table className="settings__table">
             <thead className="settings__table-head">
@@ -81,7 +104,7 @@ export default function ApiKeysManagement() {
                   </td>
                 </tr>
               )}
-              {!loading && apiKeys.length === 0 && (
+              {!loading && !listFailed && apiKeys.length === 0 && (
                 <tr>
                   <td colSpan={6} className="settings__table-body-message">
                     {t('table.empty')}
@@ -92,11 +115,18 @@ export default function ApiKeysManagement() {
                 apiKeys.length > 0 &&
                 apiKeys.map((apiKey) => (
                   <tr key={apiKey.id} className="settings__table-row">
-                    <td className="settings__table-cell">{apiKey.name}</td>
-                    <td className="settings__table-cell">
+                    <ManagementCell label={t('table.name')}>
+                      <div>
+                        <span>{apiKey.name}</span>
+                        <code className="text-muted block text-xs">
+                          {apiKey.prefix}…
+                        </code>
+                      </div>
+                    </ManagementCell>
+                    <ManagementCell label={t('table.owner')}>
                       {usernameFor(apiKey.userId)}
-                    </td>
-                    <td className="settings__table-cell">
+                    </ManagementCell>
+                    <ManagementCell label={t('table.role')}>
                       <span
                         className={`settings__role-pill ${
                           apiKey.role === 'admin'
@@ -108,13 +138,26 @@ export default function ApiKeysManagement() {
                           defaultValue: apiKey.role,
                         })}
                       </span>
-                    </td>
-                    <td className="settings__table-cell">
-                      {formatTimestamp(apiKey.expiresAt)}
-                    </td>
-                    <td className="settings__table-cell">
-                      {formatTimestamp(apiKey.lastUsedAt)}
-                    </td>
+                    </ManagementCell>
+                    <ManagementCell label={t('table.expires')}>
+                      {apiKey.expiresAt ? (
+                        <span>
+                          {formatTimestamp(apiKey.expiresAt)}
+                          {Date.parse(apiKey.expiresAt) <= now && (
+                            <span className="text-error block text-xs">
+                              {t('table.expired')}
+                            </span>
+                          )}
+                        </span>
+                      ) : (
+                        t('table.unlimited')
+                      )}
+                    </ManagementCell>
+                    <ManagementCell label={t('table.lastUsed')}>
+                      {apiKey.lastUsedAt
+                        ? formatTimestamp(apiKey.lastUsedAt)
+                        : t('table.unused')}
+                    </ManagementCell>
                     <td className="settings__actions-cell">
                       <div className="settings__actions">
                         {apiKey.revokedAt ? (

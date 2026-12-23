@@ -46,5 +46,7 @@
     "logoUploadFailed": "上传站点标志失败",
     "faviconUploaded": "站点图标上传成功",
     "faviconUploadFailed": "上传站点图标失败"
-  }
+  },
+  "preview": "站点名称预览",
+  "instant": "图片操作立即生效，站点名称需单独保存。"
 }

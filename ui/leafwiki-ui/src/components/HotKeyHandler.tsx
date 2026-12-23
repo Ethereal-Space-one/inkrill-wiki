@@ -50,9 +50,25 @@ export function HotKeyHandler() {
         return
       }
 
-      // The find bar closes itself and restores the document selection.
-      // Let its local handler run before another panel can take Escape.
-      if (comboString === 'Escape' && target?.closest('.inline-find')) return
+      // Standalone Radix confirmations and menus do not register with
+      // the app dialog store. Dismiss them before the underlying page
+      // or sidebar can consume Escape.
+      if (
+        currentMode !== 'dialog' &&
+        comboString === 'Escape' &&
+        document.querySelector(
+          '[role="alertdialog"][data-state="open"], [role="dialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"], [role="combobox"][aria-expanded="true"]',
+        )
+      )
+        return
+
+      // Let the focused control cancel its own draft or restore the
+      // document selection before another panel can take Escape.
+      if (
+        comboString === 'Escape' &&
+        target?.closest('.inline-find, [data-local-escape]')
+      )
+        return
 
       const inlineNavigation =
         currentMode === 'view' &&

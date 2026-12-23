@@ -71,7 +71,7 @@ func NewScheduler(manager *Manager) *Scheduler {
 		// the two never run back to back.
 		s.firstRun = time.NewTimer(delay)
 	} else {
-		s.manual <- struct{}{} // pre-seed: fires an immediate run on startup
+		s.TriggerNow() // pre-seed: fires an immediate run on startup
 	}
 
 	s.wg.Add(1)
@@ -116,6 +116,12 @@ func (s *Scheduler) run() {
 					slog.Error("snapshot failed", "error", err)
 				}
 			case <-s.manual:
+				defer func() {
+					status := &s.manager.status
+					status.mu.Lock()
+					status.manualPending--
+					status.mu.Unlock()
+				}()
 				if err := s.manager.RunOnce(context.Background()); err != nil {
 					slog.Error("snapshot failed", "error", err)
 				}
@@ -136,8 +142,19 @@ func (s *Scheduler) run() {
 // caller can tell the difference between "queued" and "dropped" instead of
 // assuming every call succeeds.
 func (s *Scheduler) TriggerNow() bool {
+	// Report a queued job as running before acknowledging the request. A
+	// status read between the POST and RunOnce must not return a stale success.
+	status := &s.manager.status
+	status.mu.Lock()
+	defer status.mu.Unlock()
+	select {
+	case <-s.done:
+		return false
+	default:
+	}
 	select {
 	case s.manual <- struct{}{}:
+		status.manualPending++
 		return true
 	default:
 		return false
@@ -153,7 +170,16 @@ func (s *Scheduler) Stop() {
 		s.ticker.Stop()
 	}
 	s.closeOnce.Do(func() {
+		status := &s.manager.status
+		status.mu.Lock()
+		defer status.mu.Unlock()
 		close(s.done)
+		// A job already picked up by run() owns its own completion.
+		select {
+		case <-s.manual:
+			status.manualPending--
+		default:
+		}
 	})
 	s.wg.Wait()
 }

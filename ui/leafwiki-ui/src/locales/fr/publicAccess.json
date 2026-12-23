@@ -2,7 +2,7 @@
   "menuLabel": "Accès public",
   "pageTitle": "Accès public",
   "sectionTitle": "Mode public",
-  "sectionDescription": "Lorsque le mode public est activé, chaque page peut être lue sans se connecter. La modification nécessite toujours un compte.",
+  "sectionDescription": "Pour partager un lien, copiez-le dans le document. Les droits de lecture restent inchangés.",
   "statusOn": "Le mode public est activé — chaque page est lisible sans connexion.",
   "statusOff": "Le mode public est désactivé — les visiteurs doivent se connecter pour lire les pages.",
   "enableButton": "Rendre tout le site public",
@@ -15,5 +15,8 @@
   "disabledToast": "Le mode public est maintenant désactivé",
   "updateError": "Impossible de mettre à jour le mode public",
   "envManagedTitle": "Défini par la configuration d'environnement",
-  "envManagedDescription": "Le mode public est contrôlé par le paramètre LEAFWIKI_PUBLIC_ACCESS / --public-access (ou --disable-auth) de cette instance et ne peut être modifié qu'à cet endroit."
+  "envManagedDescription": "Le mode public est contrôlé par le paramètre LEAFWIKI_PUBLIC_ACCESS / --public-access (ou --disable-auth) de cette instance et ne peut être modifié qu'à cet endroit.",
+  "disableTitle": "Exiger une connexion pour lire le site ?",
+  "disableDescription": "Même avec un lien existant, il faudra se connecter. Les droits des comptes ne changent pas.",
+  "noAuth": "L’authentification est désactivée. Les visiteurs peuvent lire et modifier sans se connecter. Ce réglage est géré sur le serveur."
 }

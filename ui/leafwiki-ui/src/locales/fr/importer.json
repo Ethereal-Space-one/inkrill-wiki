@@ -13,7 +13,8 @@
     "canceledBeforeCompletion": "L'import s'est terminé avant la fin de l'annulation",
     "planClearedSuccess": "Plan d'import effacé",
     "cancelOrClearErrorFallback": "Impossible d'annuler ou d'effacer le plan d'import",
-    "unexpectedCancelResponse": "Réponse d'annulation d'import inattendue"
+    "unexpectedCancelResponse": "Réponse d'annulation d'import inattendue",
+    "planChanged": "Le plan d’importation a changé. Vérifiez son état actuel avant de continuer."
   },
   "planActions": {
     "create": "Créer la page",
@@ -81,7 +82,8 @@
     "selectZipFile": "Sélectionner un fichier ZIP",
     "supportedInputHint": "Format accepté : une seule archive `.zip` contenant votre base de connaissances Markdown.",
     "importFromZip": "Importer depuis le ZIP",
-    "planOnlyHint": "Ceci crée uniquement le plan de révision. Aucune page n'est importée tant que vous ne cliquez pas sur `Exécuter le plan d'import`."
+    "planOnlyHint": "Ceci crée uniquement le plan de révision. Aucune page n'est importée tant que vous ne cliquez pas sur `Exécuter le plan d'import`.",
+    "invalidZip": "Sélectionnez un fichier ZIP non vide."
   },
   "plan": {
     "excludedTitle": "Fichiers exclus du plan ({{total}})",
@@ -111,7 +113,9 @@
     "startedAtLabel": "Démarré le :",
     "finishedAtLabel": "Terminé le :",
     "startNewImport": "Démarrer un nouvel import",
-    "closeAndClear": "Fermer et effacer"
+    "closeAndClear": "Fermer et effacer",
+    "slugHint": "Utilisez les lettres de a à z, les chiffres et le tiret bas. Séparez les mots par un seul tiret. Les noms assets et index sont réservés.",
+    "details": "Détails du plan"
   },
   "plannedItems": {
     "title": "Éléments planifiés ({{count}})",
@@ -133,7 +137,8 @@
     "executeImportPlan": "Exécuter le plan d'import",
     "cancelRequested": "Annulation demandée",
     "cancelImport": "Annuler l'import",
-    "clearImportPlan": "Effacer le plan d'import"
+    "clearImportPlan": "Effacer le plan d'import",
+    "checkStatus": "Vérifier l’état de l’importation"
   },
   "result": {
     "writeFailures": "Échecs d’écriture",
@@ -172,7 +177,8 @@
       "updated": "Mise à jour",
       "skipped": "Ignorés",
       "failed": "Échoués"
-    }
+    },
+    "reset": "Effacer les filtres"
   },
   "status": {
     "running": "En cours",

@@ -258,3 +258,45 @@ describe('BackupConfigForm', () => {
     expect(saveConfig.mock.calls[0][0]).toMatchObject({ httpPassword: '' })
   })
 })
+
+it('retries failed reads without offering a blank form over unknown Git settings', () => {
+  const loadConfig = vi.fn()
+  storeState = makeState({ configError: 'unreachable', loadConfig })
+  render(<BackupConfigForm />)
+  expect(screen.getByRole('alert')).toHaveTextContent('unreachable')
+  expect(screen.queryByLabelText('config.remoteUrl')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'config.retry' }))
+  expect(loadConfig).toHaveBeenCalledTimes(1)
+})
+
+it('never shows configuration actions for unavailable Git on this server', () => {
+  storeState = makeState({ configAvailable: false })
+  render(<BackupConfigForm />)
+  expect(screen.getByText('config.unavailable')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'config.saveButton' })).toBeNull()
+})
+
+it('locks the tested URL and save action until connection testing finishes', async () => {
+  let complete!: () => void
+  const onSubmitting = vi.fn()
+  const testConfig = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        complete = resolve
+      }),
+  )
+  storeState = makeState({ testConfig })
+  render(<BackupConfigForm onSubmitting={onSubmitting} />)
+  fireEvent.click(screen.getByRole('button', { name: 'config.testButton' }))
+  expect(onSubmitting).toHaveBeenCalledWith(true)
+  expect(screen.getByLabelText('config.remoteUrl')).toBeDisabled()
+  expect(
+    screen.getByRole('button', { name: 'config.saveButton' }),
+  ).toBeDisabled()
+  complete()
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'config.testSuccess',
+  )
+  expect(onSubmitting).toHaveBeenLastCalledWith(false)
+  expect(screen.getByLabelText('config.remoteUrl')).toBeEnabled()
+})

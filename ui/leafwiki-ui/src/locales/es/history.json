@@ -8,7 +8,9 @@
     "loadListFallback": "No se pudo cargar el historial de la página",
     "loadPreviewFallback": "No se pudo cargar la vista previa de la revisión",
     "compareFallback": "No se pudieron comparar las revisiones",
-    "loadMoreFallback": "No se pudieron cargar más revisiones"
+    "loadMoreFallback": "No se pudieron cargar más revisiones",
+    "restoreMissing": "El contenido o los adjuntos de esta versión no están disponibles. No se restauró nada. Elige otra versión o pide al administrador que revise el historial.",
+    "restoreFailed": "No se pudo restaurar. Revisa la página actual y los archivos adjuntos antes de reintentar."
   },
   "trigger": {
     "contentUpdate": "Guardado tras actualizar el contenido",
@@ -29,7 +31,8 @@
     "cancel": "Cancelar",
     "confirm": "Restaurar revisión",
     "restoredTitleLabel": "Título restaurado:",
-    "slugNote": "Esta revisión utilizaba el slug <mono>{{revisionSlug}}</mono>. El slug actual <mono>{{currentSlug}}</mono> no cambiará."
+    "slugNote": "Esta revisión utilizaba el slug <mono>{{revisionSlug}}</mono>. El slug actual <mono>{{currentSlug}}</mono> no cambiará.",
+    "target": "Versión de destino"
   },
   "diff": {
     "noTextDifference": "No hay diferencias de texto entre esta revisión y la versión activa.",

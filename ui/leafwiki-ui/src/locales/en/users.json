@@ -9,7 +9,8 @@
     "username": "Username",
     "email": "Email",
     "role": "Role",
-    "actions": "Actions"
+    "actions": "Actions",
+    "status": "Status"
   },
   "actions": {
     "edit": "Edit",
@@ -23,7 +24,10 @@
     "resending": "Resending...",
     "resendSuccessToast": "Invite email resent",
     "resendErrorFallback": "Error resending invite",
-    "emailNotSentWarning": "User created, but the invite email could not be sent. Use \"Resend invite\" to try again."
+    "emailNotSentWarning": "User created, but the invite email could not be sent. Use \"Resend invite\" to try again.",
+    "active": "Active",
+    "disabled": "Local invitations are unavailable on this site.",
+    "retry": "Resend failed. Try again."
   },
   "validation": {
     "passwordTooShort": "Password must be at least 8 characters long",
@@ -31,14 +35,15 @@
   },
   "changePasswordDialog": {
     "title": "Change Password for {{username}}",
-    "description": "Set a new password for the user.",
+    "description": "The old password will stop working and all sessions for this account will end.",
     "cancel": "Cancel",
     "update": "Update Password",
     "updating": "Updating...",
     "newPasswordLabel": "New Password",
     "confirmPasswordLabel": "Confirm Password",
     "successToast": "Password changed successfully",
-    "errorFallback": "Error updating password"
+    "errorFallback": "Error updating password",
+    "acceptInvite": "Setting a password will activate this account without waiting for the invitation to be accepted."
   },
   "userForm": {
     "editTitle": "Edit User",
@@ -61,11 +66,14 @@
     "roleAdmin": "Admin",
     "modeSetPassword": "Set password now",
     "modeInvite": "Send invite email",
-    "inviteSuccessToast": "Invite sent successfully"
+    "inviteSuccessToast": "Invite sent successfully",
+    "inviteAction": "Invite user",
+    "inviteHint": "The recipient sets a password using the email link.",
+    "send": "Send invitation"
   },
   "deleteUser": {
     "title": "Delete User?",
-    "description": "Are you sure you want to delete this user? This action cannot be undone.",
+    "description": "This account will lose access. Its documents will stay on the site. Account deletion cannot be undone.",
     "cancel": "Cancel",
     "deleting": "Deleting...",
     "delete": "Delete",

@@ -52,6 +52,25 @@ describe('ApiKeysManagement', () => {
     )
   })
 
+  it('distinguishes unavailable data from an empty list and supports retry', async () => {
+    const user = userEvent.setup()
+    vi.mocked(apiKeyAPI.getApiKeys)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([])
+    vi.mocked(userAPI.getUsers).mockResolvedValue([])
+    render(<ApiKeysManagement />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /could not be refreshed/,
+    )
+    expect(screen.queryByText('No API keys found.')).toBeNull()
+    const retry = screen.getByRole('button', { name: 'Retry refresh' })
+    await waitFor(() => expect(retry).toBeEnabled())
+    await user.click(retry)
+    expect(await screen.findByText('No API keys found.')).toBeVisible()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(apiKeyAPI.createApiKey).not.toHaveBeenCalled()
+  })
+
   it('renders the list of keys with the owning username resolved', async () => {
     ;(apiKeyAPI.getApiKeys as ReturnType<typeof vi.fn>).mockResolvedValue([
       {
@@ -80,6 +99,9 @@ describe('ApiKeysManagement', () => {
     )
     expect(screen.getByText('agent-owner')).toBeInTheDocument()
     expect(screen.getByText('Viewer')).toBeInTheDocument()
+    expect(screen.getByText('ab12cd34…')).toBeVisible()
+    expect(screen.getByText('No expiry')).toBeVisible()
+    expect(screen.getByText('No usage recorded')).toBeVisible()
   })
 
   it('shows "Revoked" instead of the revoke action for an already-revoked key', async () => {
@@ -131,6 +153,7 @@ describe('ApiKeysManagement', () => {
     expect(useDialogsStore.getState().dialogProps).toEqual({
       apiKeyId: 'k1',
       apiKeyName: 'agent key',
+      apiKeyPrefix: 'ab12cd34',
     })
   })
 })

@@ -138,7 +138,7 @@ export async function createPage({
 }) {
   if (parentId === '') parentId = null
 
-  return await fetchWithAuth(`/api/pages`, {
+  return await fetchWithAuth<Page>(`/api/pages`, {
     method: 'POST',
     body: JSON.stringify({ title, slug, parentId, kind }),
   })
@@ -326,7 +326,7 @@ export async function lookupPath(path: string): Promise<PathLookupResult> {
 }
 
 export async function ensurePage(path: string, targetTitle: string) {
-  return await fetchWithAuth(`/api/pages/ensure`, {
+  return await fetchWithAuth<Page>(`/api/pages/ensure`, {
     method: 'POST',
     body: JSON.stringify({ path, title: targetTitle }),
   })

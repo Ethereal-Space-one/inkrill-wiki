@@ -196,3 +196,62 @@ it('keeps the reason and recovery controls when a plan fails before the first re
   expect(screen.getByRole('button', { name: 'Start New Import' })).toBeEnabled()
   expect(screen.queryByRole('table')).toBeNull()
 })
+
+it('resumes monitoring a running plan without submitting a second execution', async () => {
+  const user = userEvent.setup()
+  const load = vi.fn()
+  const executePlan = vi.fn()
+  useImportStore.setState({
+    importPlan: { ...plan, execution_status: 'running' },
+    loadImportPlan: load,
+    executeImportPlan: executePlan,
+  })
+  render(
+    <MemoryRouter>
+      <Importer />
+    </MemoryRouter>,
+  )
+  expect(load).toHaveBeenCalledOnce()
+  expect(
+    screen.queryByRole('button', { name: 'Execute Import Plan' }),
+  ).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Check import status' }))
+  expect(load).toHaveBeenCalledTimes(2)
+  expect(executePlan).not.toHaveBeenCalled()
+})
+
+it('does not start a second poll or write while canceling an active import', async () => {
+  const running = { ...plan, execution_status: 'running' as const }
+  useTreeStore.setState({ reloadTree: vi.fn() })
+  useImportStore.setState({ importPlan: plan })
+  const executePlan = vi
+    .spyOn(importAPI, 'executeImportPlan')
+    .mockResolvedValue(running)
+  const read = vi
+    .spyOn(importAPI, 'getImportPlan')
+    .mockResolvedValue({ ...running, execution_status: 'canceled' })
+  const cancel = vi
+    .spyOn(importAPI, 'cancelImportPlan')
+    .mockResolvedValue({ ...running, cancel_requested: true })
+  vi.useFakeTimers()
+  try {
+    const store = useImportStore.getState()
+    const run = store.executeImportPlan()
+    await Promise.resolve()
+    await store.loadImportPlan()
+    await store.executeImportPlan()
+    await store.cancelImportPlan()
+    await store.cancelImportPlan()
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(running)
+    expect(useImportStore.getState().importPlan?.cancel_requested).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    await run
+    expect(read).toHaveBeenCalledOnce()
+    expect(executePlan).toHaveBeenCalledOnce()
+    expect(useImportStore.getState().importPlan?.execution_status).toBe(
+      'canceled',
+    )
+  } finally {
+    vi.useRealTimers()
+  }
+})

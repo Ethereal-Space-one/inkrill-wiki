@@ -3,9 +3,10 @@ import {
   settingsSections,
   useSettingsSectionContext,
 } from '@/lib/registries/settingsSectionRegistry'
-import { Navigate } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
 
 export default function SettingsIndexRedirect() {
+  const { state } = useLocation()
   const ctx = useSettingsSectionContext()
 
   // Only ever redirect to an internally-rendered, visible section — a
@@ -15,5 +16,11 @@ export default function SettingsIndexRedirect() {
     (section) => isSectionVisible(section, ctx) && !section.externalHref?.(ctx),
   )
 
-  return <Navigate to={target ? `/settings/${target.path}` : '/'} replace />
+  return (
+    <Navigate
+      to={target ? `/settings/${target.path}` : '/'}
+      replace
+      state={state}
+    />
+  )
 }

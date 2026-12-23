@@ -10,6 +10,7 @@ import {
   getNavigationVisitKey,
 } from '@/lib/navigationVisit'
 import {
+  DIALOG_ASSET_MANAGER,
   DIALOG_COPY_PAGE,
   DIALOG_DELETE_PAGE_CONFIRMATION,
   DIALOG_PAGE_PERMALINK,
@@ -17,7 +18,7 @@ import {
 import { buildHistoryUrl, buildViewUrl } from '@/lib/routePath'
 import type { Page } from '@/lib/api/pages'
 import { FavoriteToggleButton } from '@/features/favorites/FavoriteToggleButton'
-import { getPageAttachments, type PageAttachment } from '@/lib/api/assets'
+import { watchPageAttachments, type PageAttachment } from '@/lib/api/assets'
 import { hiddenPanelSectionIds } from '@/lib/panelSections'
 import { pinPage } from '@/lib/api/pages'
 import { createHotkeyDefinition } from '@/lib/shortcuts/shortcutCatalog'
@@ -344,6 +345,11 @@ export default function PageViewer() {
     [page],
   )
   const [attachments, setAttachments] = useState<PageAttachment[]>([])
+  const managingFiles = useDialogsStore(
+    (s) =>
+      s.dialogType === DIALOG_ASSET_MANAGER &&
+      s.dialogProps?.pageId === page?.id,
+  )
 
   useEffect(() => {
     if (!page?.id) {
@@ -351,19 +357,11 @@ export default function PageViewer() {
       return
     }
 
-    let cancelled = false
-    getPageAttachments(page.id)
-      .then((files) => {
-        if (!cancelled) setAttachments(files)
-      })
-      .catch(() => {
-        if (!cancelled) setAttachments([])
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [page?.id, page?.version])
+    // A file-only upload or deletion invalidates the list without editing
+    // the document. Re-read it on return, reusing the cache after cancel.
+    if (managingFiles) return
+    return watchPageAttachments(page.id, setAttachments)
+  }, [page?.id, page?.version, managingFiles])
 
   const alwaysShowToc = useConfigStore((s) => s.pageDisplay.alwaysShowToc)
   // Set on the subheader, metadata bar and viewer alike: the first two are

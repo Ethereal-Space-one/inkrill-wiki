@@ -5,7 +5,9 @@
   "page": {
     "title": "Clés API",
     "heading": "Clés API",
-    "loadErrorFallback": "Erreur lors du chargement des clés API"
+    "loadErrorFallback": "Erreur lors du chargement des clés API",
+    "loadFailed": "Certaines données des clés ou des propriétaires n’ont pas pu être actualisées.",
+    "retry": "Réessayer"
   },
   "table": {
     "name": "Nom",
@@ -16,7 +18,10 @@
     "actions": "Actions",
     "loading": "Chargement des clés API…",
     "empty": "Aucune clé API trouvée.",
-    "revoked": "Révoquer"
+    "revoked": "Révoquer",
+    "unlimited": "Sans expiration",
+    "unused": "Aucun usage enregistré",
+    "expired": "Expirée"
   },
   "role": {
     "admin": "Administrateur",
@@ -31,11 +36,13 @@
     "namePlaceholder": "ex. research-agent",
     "userPlaceholder": "Sélectionner un utilisateur propriétaire",
     "expiresLabel": "Date d'expiration (facultatif)",
-    "roleHelper": "Les nouvelles clés sont en lecture seule pour le moment.",
+    "roleHelper": "Lecture seule. Laissez la date vide pour un accès illimité dans le temps, ou indiquez le dernier jour d’accès en heure locale.",
     "cancel": "Annuler",
     "submit": "Créer",
     "successToast": "Clé API créée avec succès",
-    "errorFallback": "Erreur lors de la création de la clé API"
+    "errorFallback": "Erreur lors de la création de la clé API",
+    "past": "Choisissez aujourd’hui ou une date ultérieure.",
+    "pending": "Création de la clé en cours. Gardez cette fenêtre ouverte pour la copier."
   },
   "secret": {
     "title": "Clé API créée",

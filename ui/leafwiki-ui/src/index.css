@@ -109,17 +109,17 @@
     --card-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
-    --primary: 142 72% 29%;
+    --primary: 142 72% 26%;
     --primary-foreground: 0 0% 100%;
     --secondary: 210 40% 96%;
     --secondary-foreground: 222 47% 11%;
     --accent: 210 40% 96%;
     --accent-foreground: 222 47% 11%;
-    --destructive: 0 84% 63%;
+    --destructive: 0 72% 44%;
     --destructive-foreground: 0 0% 98%;
     --border: 214 32% 91%;
     --input: 214 32% 91%;
-    --ring: 142 72% 29%;
+    --ring: 142 72% 26%;
     --chart-1: 142 70% 40%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 24%;
@@ -132,7 +132,7 @@
     /* --- PAGE Surface **/
     --page-surface: 0 0% 100%;
 
-    --brand: 142 72% 29%;
+    --brand: 142 72% 26%;
     --brand-dark: 143 64% 24%;
     --brand-light: 142 77% 73%;
 
@@ -145,8 +145,8 @@
 
     --interface-text: 215 25% 27%;
     --surface-border: 214 32% 91%;
-    --error: 0 72% 51%;
-    --success: 142 76% 36%;
+    --error: 0 72% 44%;
+    --success: 142 76% 24%;
     --success-foreground: 0 0% 100%;
     --warning: 45 93% 47%;
 
@@ -156,9 +156,9 @@
 
     /* --muted is a *text/icon* token (consumed via `text-muted`, `border-muted`).
        `bg-*` surfaces use --muted-surface instead — see theme-tokens.test.ts. */
-    --muted: 215 16% 47%;
+    --muted: 215 16% 42%;
     --muted-surface: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
+    --muted-foreground: 215 16% 42%;
 
     --headline-anchor-icon: 215 20% 65%;
     --headline-anchor-icon-hover: 217 33% 17%;
@@ -186,14 +186,14 @@
     --popover-foreground: 210 20% 96%;
 
     /* ---- BRAND COLOR ---- */
-    --primary: 142 45% 42%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 142 51% 55%;
+    --primary-foreground: 222 28% 8%;
     --secondary: 222 16% 18%;
     --secondary-foreground: 210 20% 96%;
     --accent: 222 18% 20%;
     --accent-foreground: 210 20% 96%;
-    --destructive: 0 68% 55%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 0 72% 73%;
+    --destructive-foreground: 222 28% 8%;
     --border: 220 14% 26%;
     --input: 220 14% 22%;
     --ring: 142 50% 45%;
@@ -209,8 +209,8 @@
     /* --- PAGE Surface --- */
     --page-surface: 222 28% 8%;
 
-    --brand: 142 45% 42%;
-    --brand-dark: 142 40% 32%;
+    --brand: 142 51% 55%;
+    --brand-dark: 142 55% 68%;
     --brand-light: 142 40% 70%;
 
     /* ---- TOOLTIP ---- */
@@ -224,9 +224,9 @@
     --interface-text: 220 8% 78%;
     --surface-border: 220 14% 26%;
 
-    --error: 0 68% 55%;
-    --success: 142 50% 42%;
-    --success-foreground: 0 0% 100%;
+    --error: 0 86% 75%;
+    --success: 142 50% 55%;
+    --success-foreground: 222 28% 8%;
     --warning: 45 90% 55%;
 
     /* ---- MARKDOWN TOOLBAR ---- */
@@ -235,9 +235,9 @@
     --markdown-toolbar-text: 220 8% 78%;
 
     /* ---- MUTED TEXT / ICONS  (surface = --muted-surface) ---- */
-    --muted: 220 10% 60%;
+    --muted: 220 12% 68%;
     --muted-surface: 222 16% 18%;
-    --muted-foreground: 220 10% 60%;
+    --muted-foreground: 220 12% 68%;
 
     --headline-anchor-icon: 220 12% 65%;
     --headline-anchor-icon-hover: 210 20% 96%;
@@ -1672,7 +1672,8 @@
 
   /* Backlinks pane extensions */
   .backlinks__group {
-    @apply w-full sm:w-1/2;
+    @apply min-w-0 flex-1;
+    overflow-wrap: anywhere;
   }
 
   .backlinks__group-title {
@@ -1685,10 +1686,6 @@
 
   .backlinks__badge {
     @apply bg-surface-alt border-surface-border text-interface-text rounded border px-2 py-0.5 text-[11px];
-  }
-
-  .backlinks__empty {
-    @apply text-muted text-xs italic;
   }
 
   .backlinks__item--broken a {
@@ -3231,25 +3228,64 @@
     @apply mx-auto w-full max-w-4xl px-4 pt-4 pb-4 sm:px-8 sm:pt-8;
   }
 
-  .settings-nav .list-view__header {
-    @apply border-b-surface-border bg-surface h-12 min-h-0 border-b px-2;
+  .settings .settings__actions {
+    @apply flex-wrap;
   }
 
-  .settings-nav .list-view__title {
-    @apply text-brand inline-flex items-center gap-1 px-3 py-1.5 text-sm font-normal;
+  .settings .settings__actions > button {
+    @apply h-auto min-h-9 max-w-full whitespace-normal;
   }
 
-  .settings-nav .list-view__content {
-    @apply p-2;
+  /* Settings navigation is independent of the wiki tree and its saved width. */
+  .settings-nav {
+    @apply bg-surface border-surface-border text-interface-text h-full shrink-0 overflow-y-auto border-r px-3 pb-4 print:hidden;
+    width: clamp(14rem, 19vw, 16.5rem);
+  }
+
+  .settings-nav__title {
+    @apply flex items-center gap-2 px-3 pt-6 pb-5 text-lg font-semibold;
+  }
+
+  .settings-nav [role='group'] + [role='group'] {
+    @apply border-surface-border mt-4 border-t pt-4;
+  }
+
+  .settings-nav h2 {
+    @apply text-muted mb-1.5 px-3 text-xs font-semibold wrap-anywhere;
   }
 
   .settings-nav .list-view__item {
-    @apply flex items-center gap-2.5 rounded-none text-sm;
+    @apply text-interface-text flex min-h-10 items-center gap-2.5 rounded-lg border-0 px-3 py-2 text-sm leading-5 wrap-anywhere no-underline;
+  }
+
+  .settings-nav .list-view__item + .list-view__item {
+    @apply mt-0.5;
+  }
+
+  .settings-nav svg,
+  .settings-tabs svg {
+    @apply shrink-0;
   }
 
   .settings-nav .list-view__item--active {
-    @apply border-surface-border/0 bg-surface-alt text-brand;
-    box-shadow: inset 3px 0 0 hsl(var(--brand));
+    @apply bg-brand/10 text-brand font-semibold;
+  }
+
+  .settings-nav a:focus-visible,
+  .settings-tabs :is(a, button):focus-visible {
+    @apply ring-ring ring-2 outline-none ring-inset;
+  }
+
+  .settings-tabs {
+    @apply border-surface-border bg-background flex shrink-0 items-stretch gap-2 border-b px-3 print:hidden;
+  }
+
+  .settings-tabs > :is(a, button) {
+    @apply text-muted flex min-h-11 min-w-0 items-center justify-center gap-1.5 border-b-2 border-transparent px-1.5 py-1.5 text-sm leading-5 font-medium wrap-anywhere no-underline;
+  }
+
+  .settings-tabs > :is([aria-current='page'], [data-active='true']) {
+    @apply text-brand border-brand;
   }
 
   .settings__title {
@@ -3257,7 +3293,7 @@
   }
 
   .settings__section {
-    @apply border-surface-border bg-surface mb-6 rounded-lg border p-6;
+    @apply border-surface-border bg-surface mb-4 min-w-0 rounded-lg border p-4 sm:mb-6 sm:p-6;
   }
 
   .settings__section-title {
@@ -3914,6 +3950,10 @@
     @apply text-brand hover:text-brand-dark no-underline;
   }
 
+  .settings__section-description a {
+    @apply underline underline-offset-2;
+  }
+
   main article .anchor,
   #markdown-preview-container .anchor {
     position: relative;
@@ -4067,16 +4107,16 @@
       --card-foreground: 222 47% 11% !important;
       --popover: 0 0% 100% !important;
       --popover-foreground: 222 47% 11% !important;
-      --primary: 142 72% 29% !important;
+      --primary: 142 72% 26% !important;
       --primary-foreground: 0 0% 100% !important;
       --secondary: 210 40% 96% !important;
       --secondary-foreground: 222 47% 11% !important;
       --accent: 210 40% 96% !important;
       --accent-foreground: 222 47% 11% !important;
-      --destructive: 0 84% 63% !important;
+      --destructive: 0 72% 44% !important;
       --destructive-foreground: 0 0% 98% !important;
       --input: 214 32% 91% !important;
-      --ring: 142 72% 29% !important;
+      --ring: 142 72% 26% !important;
       --chart-1: 142 70% 40% !important;
       --chart-2: 173 58% 39% !important;
       --chart-3: 197 37% 24% !important;
@@ -4086,7 +4126,7 @@
       /* --- PAGE Surface **/
       --page-surface: 0 0% 100% !important;
 
-      --brand: 142 72% 29% !important;
+      --brand: 142 72% 26% !important;
       --brand-dark: 143 64% 24% !important;
       --brand-light: 142 77% 73% !important;
 
@@ -4099,8 +4139,8 @@
 
       --interface-text: 215 25% 27% !important;
       --surface-border: 214 32% 91% !important;
-      --error: 0 72% 51% !important;
-      --success: 142 76% 36% !important;
+      --error: 0 72% 44% !important;
+      --success: 142 76% 24% !important;
       --success-foreground: 0 0% 100% !important;
       --warning: 45 93% 47% !important;
 
@@ -4108,9 +4148,9 @@
       --markdown-toolbar-border: 214 32% 91% !important;
       --markdown-toolbar-text: 215 25% 27% !important;
 
-      --muted: 215 16% 47% !important;
+      --muted: 215 16% 42% !important;
       --muted-surface: 210 40% 96% !important;
-      --muted-foreground: 215 16% 47% !important;
+      --muted-foreground: 215 16% 42% !important;
 
       --headline-anchor-icon: 215 20% 65% !important;
       --headline-anchor-icon-hover: 217 33% 17% !important;

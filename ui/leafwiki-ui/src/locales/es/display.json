@@ -28,5 +28,7 @@
   "pagePanelHighlightsCheckboxLabel": "Resaltados",
   "pagePanelAttachmentsCheckboxLabel": "Multimedia Adjunta",
   "pagePanelSavedToast": "Ajuste del panel de la página guardado",
-  "pagePanelUpdateError": "No se pudo actualizar el ajuste del panel de la página"
+  "pagePanelUpdateError": "No se pudo actualizar el ajuste del panel de la página",
+  "preview": "Vista previa del sitio",
+  "scope": "Se guarda al instante para todos. No cambia las preferencias personales."
 }

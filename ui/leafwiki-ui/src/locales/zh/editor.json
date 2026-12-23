@@ -128,7 +128,9 @@
     "urlPlaceholder": "https:// 或搜索页面…",
     "cancelButton": "取消",
     "insertButton": "插入",
-    "invalidUrl": "请输入站内路径、网页地址或邮件链接。"
+    "invalidUrl": "请输入站内路径、网页地址或邮件链接。",
+    "internal": "站内页面",
+    "external": "外部链接"
   },
   "frontmatterPanel": {
     "valueLabel": "{{field}} 的属性值",
@@ -158,7 +160,12 @@
     "internalFieldsToggle": "内部字段",
     "addPropertyButton": "添加属性",
     "flatHint": "暂时保持字段扁平。若日后需要嵌套元数据，请使用点号键，如 <code>seo.title</code>。",
-    "unsupportedNotice": "已有的高级前置元数据会在后台保留，但暂不能在此紧凑视图中编辑。"
+    "unsupportedNotice": "已有的高级前置元数据会在后台保留，但暂不能在此紧凑视图中编辑。",
+    "tagCount_one": "{{count}} 个标签",
+    "tagCount_other": "{{count}} 个标签",
+    "propertyCount_one": "{{count}} 个属性",
+    "propertyCount_other": "{{count}} 个属性",
+    "protectedHint": "为保留原有 YAML 结构，标记为只读的字段会原样保存。"
   },
   "tagInput": {
     "loading": "加载中…",
@@ -301,6 +308,7 @@
         "mergedCells": "复制的区域含有合并单元格。继续后，内容放在合并区域的左上角，其余格留空，格内换行转为空格。格式和超链接地址会被移除。",
         "multilineCell": "复制的区域含有单元格内换行。继续后，换行转为空格，格式和超链接地址会被移除。"
       }
-    }
+    },
+    "clearStyles": "清除文字格式"
   }
 }

@@ -13,7 +13,8 @@
     "canceledBeforeCompletion": "导入在取消完成前已结束",
     "planClearedSuccess": "导入计划已清除",
     "cancelOrClearErrorFallback": "取消或清除导入计划失败",
-    "unexpectedCancelResponse": "意外的导入取消响应"
+    "unexpectedCancelResponse": "意外的导入取消响应",
+    "planChanged": "导入计划已变化，请核对最新状态后再操作。"
   },
   "planActions": {
     "create": "创建页面",
@@ -81,7 +82,8 @@
     "selectZipFile": "选择 ZIP 文件",
     "supportedInputHint": "支持的输入：单个包含 Markdown 知识库的 `.zip` 压缩包。",
     "importFromZip": "从 ZIP 导入",
-    "planOnlyHint": "这只会创建审阅计划。在你点击“执行导入计划”前不会导入任何页面。"
+    "planOnlyHint": "这只会创建审阅计划。在你点击“执行导入计划”前不会导入任何页面。",
+    "invalidZip": "请选择非空的 ZIP 文件。"
   },
   "plan": {
     "excludedTitle": "未进入计划的文件（{{total}}）",
@@ -111,7 +113,9 @@
     "startedAtLabel": "开始于：",
     "finishedAtLabel": "完成于：",
     "startNewImport": "开始新的导入",
-    "closeAndClear": "关闭并清除"
+    "closeAndClear": "关闭并清除",
+    "slugHint": "请用英文字母、数字或下划线，单词间可加一个短横线。不能使用保留名 assets 和 index。",
+    "details": "计划详情"
   },
   "plannedItems": {
     "title": "计划项（{{count}}）",
@@ -133,7 +137,8 @@
     "executeImportPlan": "执行导入计划",
     "cancelRequested": "已请求取消",
     "cancelImport": "取消导入",
-    "clearImportPlan": "清除导入计划"
+    "clearImportPlan": "清除导入计划",
+    "checkStatus": "重新查询导入进度"
   },
   "result": {
     "writeFailures": "写入失败",
@@ -172,7 +177,8 @@
       "updated": "已更新",
       "skipped": "已跳过",
       "failed": "失败"
-    }
+    },
+    "reset": "清除筛选"
   },
   "status": {
     "running": "进行中",

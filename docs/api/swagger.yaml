@@ -48,6 +48,26 @@ definitions:
     required:
     - file
     type: object
+  auth.PreviewEmailLinkRequest:
+    properties:
+      purpose:
+        enum:
+        - invite
+        - password_reset
+        type: string
+      token:
+        type: string
+    required:
+    - purpose
+    - token
+    type: object
+  auth.PreviewEmailLinkResponse:
+    properties:
+      role:
+        type: string
+      username:
+        type: string
+    type: object
   dto.Backlink:
     properties:
       broken:
@@ -1075,6 +1095,46 @@ info:
   title: InkRill API
   version: 0.x
 paths:
+  /auth/email-link/preview:
+    post:
+      consumes:
+      - application/json
+      description: Validates the emailed token for the requested purpose without consuming
+        it. An active invite returns the username and role. A reset returns an empty
+        object. Always submit the original link token when setting a password.
+      parameters:
+      - description: Email link
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.PreviewEmailLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.PreviewEmailLinkResponse'
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Email is disabled
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "422":
+          description: Invalid or expired link
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "429":
+          description: Too many attempts
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+      summary: Check a password reset or invitation link
+      tags:
+      - auth
   /health:
     get:
       description: 'Public liveness and readiness probe; no authentication is required

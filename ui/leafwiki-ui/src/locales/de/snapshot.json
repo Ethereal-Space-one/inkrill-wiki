@@ -51,5 +51,9 @@
     "backupTriggerFailed": "Sicherung konnte nicht ausgelöst werden",
     "deleteSuccess": "Sicherung gelöscht",
     "deleteFailed": "Sicherung konnte nicht gelöscht werden"
-  }
+  },
+  "refreshStatus": "Status erneut prüfen",
+  "invalidFile": "Wählen Sie eine nicht leere ZIP-Datei aus.",
+  "clearFile": "Auswahl aufheben",
+  "unconfirmed": "Der Abschluss der Sicherung konnte nicht bestätigt werden. Aktualisieren Sie die Liste."
 }

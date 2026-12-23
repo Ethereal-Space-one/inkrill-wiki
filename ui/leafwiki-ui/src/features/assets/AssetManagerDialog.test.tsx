@@ -1,6 +1,11 @@
 import '@/lib/i18n'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { getAssets, uploadAsset } from '@/lib/api/assets'
+import {
+  getAssets,
+  uploadAsset,
+  renameAsset,
+  deleteAsset,
+} from '@/lib/api/assets'
 import { DIALOG_ASSET_MANAGER } from '@/lib/registries'
 import { useDialogsStore } from '@/stores/dialogs'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -12,6 +17,8 @@ import { AssetManagerDialog } from './AssetManagerDialog'
 vi.mock('@/lib/api/assets', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/assets')>()),
   getAssets: vi.fn(),
+  renameAsset: vi.fn(),
+  deleteAsset: vi.fn(),
   uploadAsset: vi.fn(),
 }))
 
@@ -56,6 +63,75 @@ afterEach(() => {
 })
 
 describe('AssetManagerDialog', () => {
+  it('distinguishes failed requests from an empty list and retries in place', async () => {
+    vi.mocked(getAssets).mockRejectedValueOnce(new Error('offline'))
+    const { user, onInsert } = setup('attachment')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't load attachments",
+    )
+    await user.click(screen.getByTestId('asset-retry'))
+    expect(await screen.findByText('report.pdf')).toBeVisible()
+    expect(onInsert).not.toHaveBeenCalled()
+  })
+
+  it('shows the file and impact before deletion and does not change references on cancel', async () => {
+    const { user, onInsert } = setup()
+    const [button] = await screen.findAllByTestId('asset-delete-button')
+    await user.click(button)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('photo.png')
+    expect(dialog).toHaveTextContent('Links and images')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(deleteAsset).not.toHaveBeenCalled()
+    expect(onInsert).not.toHaveBeenCalled()
+    expect(screen.getByText('photo.png')).toBeVisible()
+  })
+
+  it('keeps a failed deletion open for an explicit retry', async () => {
+    vi.mocked(deleteAsset).mockRejectedValueOnce(new Error('offline'))
+    const { user, onInsert } = setup()
+    await user.click((await screen.findAllByTestId('asset-delete-button'))[1])
+    await user.click(screen.getByTestId('asset-delete-confirm'))
+    expect(toast.error).toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog')).toBeVisible()
+    vi.mocked(getAssets).mockResolvedValueOnce(['/assets/p1/photo.png'])
+    await user.click(screen.getByTestId('asset-delete-confirm'))
+    expect(deleteAsset).toHaveBeenCalledTimes(2)
+    expect(deleteAsset).toHaveBeenLastCalledWith('p1', 'report.pdf')
+    expect(onInsert).not.toHaveBeenCalled()
+    expect(screen.queryByText('report.pdf')).toBeNull()
+  })
+
+  it.each([
+    ['LICENSE', 'New'],
+    ['Guide.PDF', 'New.PDF'],
+    ['cost.a.png', 'New.png'],
+  ])(
+    'preserves the original suffix of %s when renaming',
+    async (name, expected) => {
+      vi.mocked(getAssets).mockResolvedValueOnce(['/assets/p1/' + name])
+      const { user } = setup()
+      await user.click(await screen.findByTitle('Rename'))
+      const field = screen.getByRole('textbox')
+      await user.clear(field)
+      expect(screen.getByTitle('Save')).toBeDisabled()
+      await user.type(field, 'New')
+      await user.click(screen.getByTitle('Save'))
+      expect(renameAsset).toHaveBeenCalledExactlyOnceWith('p1', name, expected)
+    },
+  )
+
+  it('reports a rejected insertion without closing the picker', async () => {
+    const { user, onInsert } = setup('image')
+    onInsert.mockReturnValueOnce(false)
+    await user.click(await screen.findByTestId('asset-insert-default-button'))
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('insertion point'),
+    )
+    expect(screen.getByRole('dialog')).toBeVisible()
+  })
+
   it.each([
     ['image', 'Insert image', '![photo.png](/assets/p1/photo.png)\n'],
     [
@@ -102,6 +178,75 @@ describe('AssetManagerDialog', () => {
     expect(onInsert).toHaveBeenCalledWith(
       '[report.pdf](/assets/p1/report-1.pdf)\n',
     )
+  })
+
+  it('distinguishes failed requests from an empty list and retries in place', async () => {
+    vi.mocked(getAssets).mockRejectedValueOnce(new Error('offline'))
+    const { user, onInsert } = setup('attachment')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't load attachments",
+    )
+    await user.click(screen.getByTestId('asset-retry'))
+    expect(await screen.findByText('report.pdf')).toBeVisible()
+    expect(onInsert).not.toHaveBeenCalled()
+  })
+
+  it('shows the file and impact before deletion and does not change references on cancel', async () => {
+    const { user, onInsert } = setup()
+    const [button] = await screen.findAllByTestId('asset-delete-button')
+    await user.click(button)
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('photo.png')
+    expect(dialog).toHaveTextContent('Links and images')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(deleteAsset).not.toHaveBeenCalled()
+    expect(onInsert).not.toHaveBeenCalled()
+    expect(screen.getByText('photo.png')).toBeVisible()
+  })
+
+  it('keeps a failed deletion open for an explicit retry', async () => {
+    vi.mocked(deleteAsset).mockRejectedValueOnce(new Error('offline'))
+    const { user, onInsert } = setup()
+    await user.click((await screen.findAllByTestId('asset-delete-button'))[1])
+    await user.click(screen.getByTestId('asset-delete-confirm'))
+    expect(toast.error).toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog')).toBeVisible()
+    vi.mocked(getAssets).mockResolvedValueOnce(['/assets/p1/photo.png'])
+    await user.click(screen.getByTestId('asset-delete-confirm'))
+    expect(deleteAsset).toHaveBeenCalledTimes(2)
+    expect(deleteAsset).toHaveBeenLastCalledWith('p1', 'report.pdf')
+    expect(onInsert).not.toHaveBeenCalled()
+    expect(screen.queryByText('report.pdf')).toBeNull()
+  })
+
+  it.each([
+    ['LICENSE', 'New'],
+    ['Guide.PDF', 'New.PDF'],
+    ['cost.a.png', 'New.png'],
+  ])(
+    'preserves the original suffix of %s when renaming',
+    async (name, expected) => {
+      vi.mocked(getAssets).mockResolvedValueOnce(['/assets/p1/' + name])
+      const { user } = setup()
+      await user.click(await screen.findByTitle('Rename'))
+      const field = screen.getByRole('textbox')
+      await user.clear(field)
+      expect(screen.getByTitle('Save')).toBeDisabled()
+      await user.type(field, 'New')
+      await user.click(screen.getByTitle('Save'))
+      expect(renameAsset).toHaveBeenCalledExactlyOnceWith('p1', name, expected)
+    },
+  )
+
+  it('reports a rejected insertion without closing the picker', async () => {
+    const { user, onInsert } = setup('image')
+    onInsert.mockReturnValueOnce(false)
+    await user.click(await screen.findByTestId('asset-insert-default-button'))
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('insertion point'),
+    )
+    expect(screen.getByRole('dialog')).toBeVisible()
   })
 
   it.each(['closed', 'reopened for another page'])(

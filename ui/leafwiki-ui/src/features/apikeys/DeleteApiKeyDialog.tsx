@@ -9,11 +9,13 @@ import { toast } from 'sonner'
 type DeleteApiKeyDialogProps = {
   apiKeyId: string
   apiKeyName: string
+  apiKeyPrefix?: string
 }
 
 export function DeleteApiKeyDialog({
   apiKeyId,
   apiKeyName,
+  apiKeyPrefix,
 }: DeleteApiKeyDialogProps) {
   const { t } = useTranslation('apikeys')
   const { deleteApiKey } = useApiKeyStore()
@@ -71,6 +73,7 @@ export function DeleteApiKeyDialog({
           values={{ name: apiKeyName }}
           components={{ strong: <strong /> }}
         />
+        {apiKeyPrefix && <code className="block text-xs">{apiKeyPrefix}…</code>}
       </p>
     </BaseDialog>
   )

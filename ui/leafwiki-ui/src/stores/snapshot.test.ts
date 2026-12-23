@@ -18,6 +18,31 @@ describe('useSnapshotStore', () => {
     vi.clearAllMocks()
   })
 
+  it('does not replace a fresh result with status from before a manual backup', async () => {
+    const response = (lastSnapshotAt: string) => ({
+      enabled: true,
+      status: { isRunning: false, lastSnapshotAt, lastError: '' },
+    })
+    let finish!: (value: snapshotAPI.SnapshotStatusResponse) => void
+    vi.mocked(snapshotAPI.fetchSnapshotStatus)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      .mockResolvedValueOnce(response('2026-08-09T13:00:00Z'))
+    vi.mocked(snapshotAPI.triggerSnapshot).mockResolvedValueOnce(undefined)
+    vi.mocked(snapshotAPI.fetchSnapshots).mockResolvedValueOnce([])
+    const stale = useSnapshotStore.getState().loadStatus()
+    await useSnapshotStore.getState().triggerNow()
+    finish(response('2026-08-09T12:00:00Z'))
+    await stale
+    expect(useSnapshotStore.getState().lastSnapshotAt).toBe(
+      '2026-08-09T13:00:00Z',
+    )
+  })
+
   it('triggerNow polls status until the job finishes before reloading the list', async () => {
     ;(
       snapshotAPI.triggerSnapshot as ReturnType<typeof vi.fn>
@@ -142,6 +167,7 @@ describe('useSnapshotStore', () => {
     expect(snapshotAPI.fetchSnapshots).toHaveBeenCalledTimes(1)
     // isRunning is left at whatever the last successful read reported (still true).
     expect(useSnapshotStore.getState().isRunning).toBe(true)
+    expect(useSnapshotStore.getState().statusError).toBeTruthy()
   }, 10000)
 })
 

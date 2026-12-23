@@ -8,7 +8,9 @@
     "loadListFallback": "Impossible de charger l'historique de la page",
     "loadPreviewFallback": "Impossible de charger l'aperçu de la révision",
     "compareFallback": "Impossible de comparer les révisions",
-    "loadMoreFallback": "Impossible de charger plus de révisions"
+    "loadMoreFallback": "Impossible de charger plus de révisions",
+    "restoreMissing": "Le contenu ou les pièces jointes de cette version sont indisponibles. Aucune restauration effectuée. Choisissez une autre version ou faites vérifier l’historique.",
+    "restoreFailed": "Échec de la restauration. Vérifiez la page actuelle et les pièces jointes avant de réessayer."
   },
   "trigger": {
     "contentUpdate": "Enregistré après mise à jour du contenu",
@@ -29,7 +31,8 @@
     "cancel": "Annuler",
     "confirm": "Restaurer la révision",
     "restoredTitleLabel": "Titre restauré :",
-    "slugNote": "Cette révision utilisait le slug <mono>{{revisionSlug}}</mono>. Le slug actuel <mono>{{currentSlug}}</mono> restera inchangé."
+    "slugNote": "Cette révision utilisait le slug <mono>{{revisionSlug}}</mono>. Le slug actuel <mono>{{currentSlug}}</mono> restera inchangé.",
+    "target": "Version cible"
   },
   "diff": {
     "noTextDifference": "Aucune différence de texte entre cette révision et la version active.",

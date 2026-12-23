@@ -74,14 +74,11 @@ describe('isSectionVisible', () => {
     ).toBe(true)
   })
 
-  it('bypasses role gating entirely when auth is disabled (no accounts exist in that mode)', () => {
+  it('offers no account or admin actions when authentication is disabled', () => {
+    const disabled = { ...baseCtx, authDisabled: true, role: undefined }
     expect(
-      isSectionVisible(section({ roles: ['admin'] }), {
-        ...baseCtx,
-        authDisabled: true,
-        role: undefined,
-      }),
-    ).toBe(true)
+      settingsSections.filter((s) => isSectionVisible(s, disabled)),
+    ).toEqual([])
   })
 
   it('still enforces isEnabled feature flags even when auth is disabled', () => {

@@ -92,6 +92,39 @@ func (s *EmailTokenService) Close() {
 	s.wg.Wait()
 }
 
+// EmailLinkPreview exposes only the identity needed to accept an invitation.
+// A valid password-reset link returns an empty object.
+type EmailLinkPreview struct {
+	Username string `json:"username,omitempty"`
+	Role     string `json:"role,omitempty"`
+}
+
+// Preview checks the same token and purpose as confirmation, without consuming
+// the link on open. Confirmation still verifies it independently.
+func (s *EmailTokenService) Preview(rawToken, purpose string) (*EmailLinkPreview, error) {
+	if purpose != PurposeInvite && purpose != PurposePasswordReset {
+		return nil, ErrEmailTokenInvalid
+	}
+	tok, err := s.tokens.Resolve(rawToken, purpose)
+	if err != nil {
+		return nil, err
+	}
+	user, err := s.users.GetUserByID(tok.UserID)
+	if errors.Is(err, ErrUserNotFound) {
+		return nil, ErrEmailTokenInvalid
+	}
+	if err != nil {
+		return nil, err
+	}
+	if purpose == PurposePasswordReset {
+		return &EmailLinkPreview{}, nil
+	}
+	if !user.MustSetPassword {
+		return nil, ErrEmailTokenInvalid
+	}
+	return &EmailLinkPreview{Username: user.Username, Role: user.Role}, nil
+}
+
 // ConfirmPasswordReset consumes rawToken, sets newPassword, and revokes every
 // existing session for the user — deliberate: a reset implies the account
 // may have been compromised, so pre-reset sessions must not survive it

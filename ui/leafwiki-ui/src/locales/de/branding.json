@@ -46,5 +46,7 @@
     "logoUploadFailed": "Logo konnte nicht hochgeladen werden",
     "faviconUploaded": "Favicon erfolgreich hochgeladen",
     "faviconUploadFailed": "Favicon konnte nicht hochgeladen werden"
-  }
+  },
+  "preview": "Vorschau des Websitenamens",
+  "instant": "Bilder werden sofort aktualisiert. Speichere den Namen separat."
 }

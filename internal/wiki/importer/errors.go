@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	ErrCodeImporterPlanChanged           = "importer_plan_changed"
 	ErrCodeImporterNoPlan                = "importer_no_plan"
 	ErrCodeImporterExecutionRunning      = "importer_execution_running"
 	ErrCodeImporterStateUnavailable      = "importer_state_unavailable"
@@ -63,7 +64,7 @@ func importerErrorStatus(code string) int {
 	switch code {
 	case ErrCodeImporterNoPlan:
 		return http.StatusNotFound
-	case ErrCodeImporterExecutionRunning, ErrCodeImporterTargetConflict:
+	case ErrCodeImporterPlanChanged, ErrCodeImporterExecutionRunning, ErrCodeImporterTargetConflict:
 		return http.StatusConflict
 	case ErrCodeImporterStateUnavailable:
 		return http.StatusInternalServerError

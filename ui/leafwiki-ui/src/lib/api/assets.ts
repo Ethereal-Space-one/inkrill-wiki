@@ -35,10 +35,37 @@ export function listPageAttachments(files: string[]): PageAttachment[] {
 const attachmentCache = new Map<string, PageAttachment[]>()
 const attachmentRequests = new Map<string, Promise<PageAttachment[]>>()
 
+const attachmentListeners = new Set<(id: string) => void>()
+
 /** Drops any cached attachment list for a page so the next read refetches. */
 export function invalidatePageAttachments(pageId: string): void {
   attachmentCache.delete(pageId)
   attachmentRequests.delete(pageId)
+  for (const refresh of attachmentListeners) refresh(pageId)
+}
+
+// A file operation may finish after its dialog closes without changing the
+// page version. Refresh only the active page, ignoring superseded responses.
+export function watchPageAttachments(
+  pageId: string,
+  onChange: (files: PageAttachment[]) => void,
+) {
+  let request = 0
+  function refresh(id: string) {
+    if (id !== pageId) return
+    const ticket = ++request
+    void getPageAttachments(pageId)
+      .catch(() => [])
+      .then((files) => {
+        if (ticket === request) onChange(files)
+      })
+  }
+  attachmentListeners.add(refresh)
+  refresh(pageId)
+  return () => {
+    request++
+    attachmentListeners.delete(refresh)
+  }
 }
 
 export async function getPageAttachments(

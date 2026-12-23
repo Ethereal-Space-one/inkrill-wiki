@@ -8,7 +8,9 @@
     "loadListFallback": "Failed to load page history",
     "loadPreviewFallback": "Failed to load revision preview",
     "compareFallback": "Failed to compare revisions",
-    "loadMoreFallback": "Failed to load more revisions"
+    "loadMoreFallback": "Failed to load more revisions",
+    "restoreMissing": "This version’s content or attachments are unavailable. Nothing was restored. Choose another version or ask an administrator to check the history.",
+    "restoreFailed": "Restore failed. Check the current page and attachments before retrying."
   },
   "trigger": {
     "contentUpdate": "Saved after content update",
@@ -29,7 +31,8 @@
     "cancel": "Cancel",
     "confirm": "Restore revision",
     "restoredTitleLabel": "Restored title:",
-    "slugNote": "This revision used slug <mono>{{revisionSlug}}</mono>. The current slug <mono>{{currentSlug}}</mono> will stay unchanged."
+    "slugNote": "This revision used slug <mono>{{revisionSlug}}</mono>. The current slug <mono>{{currentSlug}}</mono> will stay unchanged.",
+    "target": "Target version"
   },
   "diff": {
     "noTextDifference": "No text difference between this revision and the active version.",

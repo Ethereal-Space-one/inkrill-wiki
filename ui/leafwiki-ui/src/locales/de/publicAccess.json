@@ -2,7 +2,7 @@
   "menuLabel": "Öffentlicher Zugriff",
   "pageTitle": "Öffentlicher Zugriff",
   "sectionTitle": "Öffentlicher Modus",
-  "sectionDescription": "Im öffentlichen Modus kann jede Seite ohne Anmeldung gelesen werden. Zum Bearbeiten ist weiterhin ein Konto nötig.",
+  "sectionDescription": "Für einen Link genügt „Link kopieren“ im Dokument. Die Zugriffsrechte bleiben unverändert.",
   "statusOn": "Der öffentliche Modus ist aktiv – jede Seite ist ohne Anmeldung lesbar.",
   "statusOff": "Der öffentliche Modus ist aus – Besucher müssen sich anmelden, um Seiten zu lesen.",
   "enableButton": "Ganze Website veröffentlichen",
@@ -15,5 +15,8 @@
   "disabledToast": "Öffentlicher Modus ist jetzt aus",
   "updateError": "Öffentlicher Modus konnte nicht geändert werden",
   "envManagedTitle": "Durch Umgebungskonfiguration festgelegt",
-  "envManagedDescription": "Der öffentliche Modus wird auf dieser Instanz über LEAFWIKI_PUBLIC_ACCESS / --public-access (oder --disable-auth) gesteuert und kann nur dort geändert werden."
+  "envManagedDescription": "Der öffentliche Modus wird auf dieser Instanz über LEAFWIKI_PUBLIC_ACCESS / --public-access (oder --disable-auth) gesteuert und kann nur dort geändert werden.",
+  "disableTitle": "Zum Lesen eine Anmeldung verlangen?",
+  "disableDescription": "Auch für bestehende Links ist eine Anmeldung erforderlich. Kontoberechtigungen bleiben gleich.",
+  "noAuth": "Die Anmeldung ist deaktiviert. Gäste können ohne Anmeldung lesen und bearbeiten. Diese Einstellung wird auf dem Server verwaltet."
 }

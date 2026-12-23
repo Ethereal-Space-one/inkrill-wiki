@@ -13,6 +13,7 @@ import { asApiLocalizedError, mapApiError } from '@/lib/api/errors'
 import { RetryIndexButton } from '@/features/tree/RetryIndexButton'
 import { SearchFiltersPanel } from './SearchFiltersPanel'
 import { useSearchIndex } from './useSearchIndex'
+import { useSearchReturn } from './useSearchReturn'
 import {
   readSearchFilters,
   searchFilterKeys,
@@ -20,13 +21,12 @@ import {
   searchPages,
   type SearchResult,
 } from '@/lib/api/search'
-import { deferStateUpdate } from '@/lib/deferState'
 import { MIN_SEARCH_QUERY_LENGTH as MIN_QUERY_LENGTH } from '@/lib/scrollToSearchQuery'
 import { formatDateTime } from '@/lib/formatDate'
 import { fetchTags, TagCount } from '@/lib/api/tags'
 import { useDebounce } from '@/lib/useDebounce'
 import { SIDEBAR_OPEN_HOTKEYS } from '@/lib/shortcuts/shortcutCatalog'
-import { useSidebarStore } from '@/stores/sidebar'
+import { useSessionStore } from '@/stores/session'
 import { X } from 'lucide-react'
 import {
   startTransition,
@@ -34,10 +34,12 @@ import {
   useEffectEvent,
   useId,
   useMemo,
+  useOptimistic,
   useRef,
   useState,
 } from 'react'
 import { useSearchParams } from 'react-router'
+import HighlightedSearchTitle from './HighlightedSearchTitle'
 import SearchResultCard from './SearchResultCard'
 import {
   SearchSyntaxHelpButton,
@@ -61,7 +63,7 @@ const t = (key: string, opts?: Record<string, unknown>) =>
 const MAX_QUERY_LENGTH = 256
 
 const isSearchableQuery = (query: string) =>
-  query.trim().length >= MIN_QUERY_LENGTH
+  Array.from(query.trim()).length >= MIN_QUERY_LENGTH
 
 function describeFilters(query: string, tags: readonly string[]) {
   if (query && tags.length)
@@ -73,10 +75,21 @@ function describeFilters(query: string, tags: readonly string[]) {
     : ''
 }
 
-export default function Search({ active = false }: SearchProps) {
+export default function Search(props: SearchProps) {
+  // Switching accounts also discards pending results, tag facets and visits.
+  const owner = useSessionStore((s) => s.user?.id)
+  return <SearchPanel key={owner} {...props} />
+}
+
+function SearchPanel({ active = false }: SearchProps) {
   const [searchParams, setSearchParams] = useSearchParams()
   const urlQuery = searchParams.get('q') ?? ''
-  const [inputQuery, setInputQuery] = useState(urlQuery)
+  // Display the latest typed value until the router catches up. Copying
+  // every URL change back in an effect can overwrite a newer keystroke.
+  const [inputQuery, setInputQuery] = useOptimistic(urlQuery)
+  // Keep unfinished IME text local to the field, even if composition
+  // lasts longer than the search debounce. Only commit it on compositionend.
+  const [composition, setComposition] = useState<string | null>(null)
   const activeTags = searchParams.getAll('tags')
   const activeTagsKey = activeTags.join('\n')
   const debouncedActiveTagsKey = useDebounce(activeTagsKey, 180)
@@ -95,6 +108,7 @@ export default function Search({ active = false }: SearchProps) {
       : 0
   const [activeIndex, setActiveIndex] = useState(0)
   const [availableTags, setAvailableTags] = useState<TagCount[]>([])
+  const [tagAttempt, setTagAttempt] = useState(0)
   const [availableTagsError, setAvailableTagsError] = useState(false)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   // Like the query and the tag accordion, the help panel keeps its state
@@ -107,9 +121,6 @@ export default function Search({ active = false }: SearchProps) {
     setOpen: setSyntaxHelpOpen,
     buttonRef: syntaxHelpButtonRef,
   })
-  const searchFocusRequestId = useSidebarStore(
-    (state) => state.searchFocusRequestId,
-  )
   const resultRefs = useRef<(HTMLAnchorElement | null)[]>([])
   const limit = 10
   const debouncedQuery = useDebounce(inputQuery, 300)
@@ -176,6 +187,7 @@ export default function Search({ active = false }: SearchProps) {
   const showNoResults = empty && !pending && !incomplete
   const clampedActiveIndex =
     results.length === 0 ? 0 : Math.min(activeIndex, results.length - 1)
+  const activeResult = results[clampedActiveIndex]
   const visibleTags = isIdleMode ? availableTags : facetTags
   const availableTagsLabel =
     activeTags.length === 0
@@ -184,6 +196,8 @@ export default function Search({ active = false }: SearchProps) {
   const activeFilterLabel = describeFilters(activeQueryLabel, activeTags)
 
   const applyFilters = (values: SearchFilters) => {
+    // The entire filters panel remounts when the URL filters change.
+    searchInputRef.current?.focus({ preventScroll: true })
     const next = new URLSearchParams(searchParams)
     for (const key of searchFilterKeys) {
       const value = values[key]
@@ -220,6 +234,7 @@ export default function Search({ active = false }: SearchProps) {
   }
 
   const clearActiveTags = () => {
+    searchInputRef.current?.focus({ preventScroll: true })
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -232,25 +247,12 @@ export default function Search({ active = false }: SearchProps) {
     setActiveIndex(0)
   }
 
-  useEffect(() => {
-    if (active) {
-      searchInputRef.current?.focus()
-    }
-    // searchFocusRequestId is bumped when the search shortcut is pressed
-    // again while already active, to refocus the input on demand.
-  }, [active, searchFocusRequestId])
-
-  useEffect(() => {
-    if (!active) {
-      return
-    }
-
-    deferStateUpdate(() => {
-      setInputQuery((currentQuery) =>
-        currentQuery === urlQuery ? currentQuery : urlQuery,
-      )
-    })
-  }, [active, urlQuery])
+  const rememberResult = useSearchReturn(
+    active,
+    searchInputRef,
+    resultRefs,
+    current ? results : undefined,
+  )
 
   useEffect(() => {
     if (!active) {
@@ -263,6 +265,7 @@ export default function Search({ active = false }: SearchProps) {
       .then((tags) => {
         if (cancelled) return
         setAvailableTags(tags)
+        setAvailableTagsError(false)
       })
       .catch(() => {
         if (cancelled) return
@@ -273,7 +276,7 @@ export default function Search({ active = false }: SearchProps) {
     return () => {
       cancelled = true
     }
-  }, [active])
+  }, [active, tagAttempt])
 
   useEffect(() => {
     resultRefs.current = resultRefs.current.slice(0, results.length)
@@ -281,6 +284,10 @@ export default function Search({ active = false }: SearchProps) {
 
   useEffect(() => {
     if (!hasResults) return
+    // Focus restoration already positioned the card by ID. Its index
+    // may have changed while this request was in flight.
+    if (resultRefs.current.some((card) => card === document.activeElement))
+      return
 
     resultRefs.current[clampedActiveIndex]?.scrollIntoView({
       block: 'nearest',
@@ -347,14 +354,16 @@ export default function Search({ active = false }: SearchProps) {
     setAttempt((n) => n + 1)
   }
 
-  const clearSearch = () => {
-    setInputQuery('')
+  const updateQuery = (nextQuery: string) => {
+    if (nextQuery === inputQuery) return
     startTransition(() => {
+      setInputQuery(nextQuery)
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev)
           next.delete('searchPage')
-          next.delete('q')
+          if (nextQuery) next.set('q', nextQuery)
+          else next.delete('q')
           return next
         },
         { replace: true },
@@ -363,8 +372,13 @@ export default function Search({ active = false }: SearchProps) {
     setActiveIndex(0)
   }
 
+  const clearSearch = () => {
+    searchInputRef.current?.focus({ preventScroll: true })
+    setComposition(null)
+    updateQuery('')
+  }
+
   const openActiveResult = () => {
-    const activeResult = results[clampedActiveIndex]
     if (!activeResult) return
 
     resultRefs.current[clampedActiveIndex]?.click()
@@ -379,32 +393,31 @@ export default function Search({ active = false }: SearchProps) {
             autoFocus
             type="text"
             placeholder={t('input.placeholder')}
-            value={inputQuery}
+            aria-label={t('input.label')}
+            value={composition ?? inputQuery}
             maxLength={MAX_QUERY_LENGTH}
             data-testid="search-input"
             data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
+            onCompositionStart={(e) => setComposition(e.currentTarget.value)}
+            onCompositionEnd={(e) => {
+              setComposition(null)
+              updateQuery(e.currentTarget.value)
+            }}
             onChange={(e) => {
-              const nextQuery = e.target.value
-              setInputQuery(nextQuery)
-              startTransition(() => {
-                setSearchParams(
-                  (prev) => {
-                    const next = new URLSearchParams(prev)
-                    next.delete('searchPage')
-                    if (nextQuery) {
-                      next.set('q', nextQuery)
-                    } else {
-                      next.delete('q')
-                    }
-                    return next
-                  },
-                  { replace: true },
-                )
-              })
-
-              setActiveIndex(0)
+              if (
+                composition !== null ||
+                (e.nativeEvent as InputEvent).isComposing
+              )
+                setComposition(e.currentTarget.value)
+              else updateQuery(e.currentTarget.value)
             }}
             onKeyDown={(e) => {
+              if (
+                composition !== null ||
+                e.nativeEvent.isComposing ||
+                e.keyCode === 229
+              )
+                return
               if (e.key === 'ArrowDown') {
                 if (!hasResults) return
 
@@ -437,6 +450,7 @@ export default function Search({ active = false }: SearchProps) {
             <button
               onClick={clearSearch}
               className="search__clear-button"
+              aria-label={t('input.clearButton')}
               title={t('input.clearButton')}
               data-testid="search-clear-button"
             >
@@ -501,7 +515,7 @@ export default function Search({ active = false }: SearchProps) {
       )}
 
       {(visibleTags.length > 0 ||
-        availableTagsError ||
+        (isIdleMode && availableTagsError) ||
         activeTags.length > 0) && (
         <Accordion
           type="single"
@@ -525,12 +539,20 @@ export default function Search({ active = false }: SearchProps) {
               </span>
             </AccordionTrigger>
             <AccordionContent className="browse-tags__accordion-content">
-              {availableTagsError ? (
+              {isIdleMode && availableTagsError ? (
                 <p
                   className="browse-tags__accordion-empty"
                   data-testid="tags-available-error"
                 >
-                  {t('tags.error')}
+                  {t('tags.error')}{' '}
+                  <button
+                    type="button"
+                    className="underline"
+                    data-testid="search-tags-retry"
+                    onClick={() => setTagAttempt((n) => n + 1)}
+                  >
+                    {t('results.retry')}
+                  </button>
                 </p>
               ) : (
                 <div
@@ -586,6 +608,36 @@ export default function Search({ active = false }: SearchProps) {
           )}
         </p>
 
+        {/* Arrow navigation keeps focus in the field. Announce the same
+            title and path as the card that Enter would open. */}
+        <span
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+          data-testid="search-current-result"
+        >
+          {active && composition === null && showNoResults && (
+            <Trans
+              i18nKey="results.resultSummary"
+              count={0}
+              ns="search"
+              components={{ bold: <strong /> }}
+            />
+          )}
+          {active && composition === null && activeResult && (
+            <>
+              {t('results.current', {
+                position: page * limit + clampedActiveIndex + 1,
+                total: totalCount,
+              })}
+              {' · '}
+              <HighlightedSearchTitle text={activeResult.title} />
+              {' · '}
+              {activeResult.path}
+            </>
+          )}
+        </span>
+
         {current?.failed && (
           <div
             role="alert"
@@ -633,6 +685,7 @@ export default function Search({ active = false }: SearchProps) {
                 type="button"
                 className="browse-results__clear"
                 onClick={clearActiveTags}
+                aria-label={t('tags.clearFilter')}
                 title={t('tags.clearFilter')}
                 data-testid="search-tags-clear-button"
               >
@@ -694,8 +747,8 @@ export default function Search({ active = false }: SearchProps) {
                     resultRefs.current[index] = element
                   }}
                   item={item}
+                  onClick={(event) => rememberResult(event, item.page_id)}
                   isSelected={index === clampedActiveIndex}
-                  onMouseEnter={() => setActiveIndex(index)}
                   onFocus={() => setActiveIndex(index)}
                 />
               ))}

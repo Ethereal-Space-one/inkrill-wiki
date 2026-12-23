@@ -1,6 +1,5 @@
 import { Input } from '@/components/ui/input'
 import { NODE_KIND_SECTION, PageNode } from '@/lib/api/pages'
-import { deferStateUpdate } from '@/lib/deferState'
 import { cn } from '@/lib/utils'
 import { useTreeStore } from '@/stores/tree'
 import { File, FolderTree } from 'lucide-react'
@@ -12,16 +11,22 @@ const LISTBOX_ID = 'page-select-results'
 type FlatPage = {
   id: string
   title: string
+  path: string
   depth: number
   kind: 'page' | 'section'
 }
 
-function flattenTree(node: PageNode, depth = 1): FlatPage[] {
+function flattenTree(
+  node: PageNode,
+  excludeId?: string,
+  depth = 1,
+): FlatPage[] {
+  if (node.id === excludeId) return []
   const result: FlatPage[] = [
-    { id: node.id, title: node.title, depth, kind: node.kind },
+    { id: node.id, title: node.title, path: node.path, depth, kind: node.kind },
   ]
   for (const child of node.children || []) {
-    result.push(...flattenTree(child, depth + 1))
+    result.push(...flattenTree(child, excludeId, depth + 1))
   }
   return result
 }
@@ -30,15 +35,17 @@ export function PageSelect({
   pageID,
   onChange,
   autoFocus = false,
+  excludeId,
 }: {
   pageID: string
   onChange: (id: string) => void
   autoFocus?: boolean
+  excludeId?: string
 }) {
   const { t } = useTranslation('page')
   const { tree } = useTreeStore()
   const [search, setSearch] = useState('')
-  const [activeIndex, setActiveIndex] = useState(0)
+  const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const resultRefs = useRef<(HTMLButtonElement | null)[]>([])
 
   const flatPages = useMemo<FlatPage[]>(() => {
@@ -46,30 +53,46 @@ export function PageSelect({
     const pages: FlatPage[] = [
       {
         id: 'root',
+        path: '',
         title: t('select.topLevel'),
         depth: 0,
         kind: NODE_KIND_SECTION,
       },
     ]
     for (const child of tree.children || []) {
-      pages.push(...flattenTree(child))
+      pages.push(...flattenTree(child, excludeId))
     }
     return pages
-  }, [tree, t])
+  }, [tree, t, excludeId])
+
+  const duplicateTitles = useMemo(() => {
+    const seen = new Set<string>()
+    const duplicates = new Set<string>()
+    for (const page of flatPages) {
+      if (seen.has(page.title)) duplicates.add(page.title)
+      seen.add(page.title)
+    }
+    return duplicates
+  }, [flatPages])
 
   const filtered = useMemo(() => {
     const trimmedSearch = search.trim().toLowerCase()
     return trimmedSearch
-      ? flatPages.filter((p) => p.title.toLowerCase().includes(trimmedSearch))
+      ? flatPages.filter(
+          (p) =>
+            p.title.toLowerCase().includes(trimmedSearch) ||
+            `/${p.path}`.toLowerCase().includes(trimmedSearch),
+        )
       : flatPages
   }, [flatPages, search])
 
-  const clampedActiveIndex =
-    filtered.length === 0 ? 0 : Math.min(activeIndex, filtered.length - 1)
-
-  useEffect(() => {
-    deferStateUpdate(() => setActiveIndex(0))
-  }, [search])
+  const clampedActiveIndex = Math.max(
+    0,
+    filtered.findIndex(
+      (p) => p.id === (highlightedId ?? (search.trim() ? null : pageID)),
+    ),
+  )
+  const optionId = (id: string) => `${LISTBOX_ID}-${id}`
 
   useEffect(() => {
     resultRefs.current = resultRefs.current.slice(0, filtered.length)
@@ -90,23 +113,23 @@ export function PageSelect({
         aria-expanded={filtered.length > 0}
         aria-controls={filtered.length > 0 ? LISTBOX_ID : undefined}
         aria-activedescendant={
-          filtered.length > 0 ? filtered[clampedActiveIndex]?.id : undefined
+          filtered.length > 0
+            ? optionId(filtered[clampedActiveIndex].id)
+            : undefined
         }
         aria-autocomplete="list"
         aria-label={t('select.searchAriaLabel')}
-        onChange={(e) => setSearch(e.target.value)}
+        onChange={(e) => {
+          setSearch(e.target.value)
+          setHighlightedId(null)
+        }}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') {
+          if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault()
-            deferStateUpdate(() =>
-              setActiveIndex((i) =>
-                Math.min(i + 1, Math.max(filtered.length - 1, 0)),
-              ),
-            )
-          }
-          if (e.key === 'ArrowUp') {
-            e.preventDefault()
-            deferStateUpdate(() => setActiveIndex((i) => Math.max(i - 1, 0)))
+            const next =
+              filtered[clampedActiveIndex + (e.key === 'ArrowDown' ? 1 : -1)]
+            if (next) setHighlightedId(next.id)
           }
           if (e.key === 'Enter') {
             const active = filtered[clampedActiveIndex]
@@ -134,7 +157,7 @@ export function PageSelect({
             return (
               <li key={page.id}>
                 <button
-                  id={page.id}
+                  id={optionId(page.id)}
                   ref={(el) => {
                     resultRefs.current[index] = el
                   }}
@@ -147,14 +170,21 @@ export function PageSelect({
                     page.id === pageID && 'bg-brand/10 text-brand font-medium',
                     active ? 'bg-accent' : 'hover:bg-accent/60',
                   )}
-                  style={{ paddingLeft: `${page.depth * 14 + 12}px` }}
-                  onMouseEnter={() =>
-                    deferStateUpdate(() => setActiveIndex(index))
-                  }
+                  style={{
+                    paddingLeft: `${Math.min(page.depth, 5) * 14 + 12}px`,
+                  }}
+                  onMouseMove={() => setHighlightedId(page.id)}
                   onClick={() => onChange(page.id)}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  {page.title}
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <span>{page.title}</span>
+                    {duplicateTitles.has(page.title) && page.path && (
+                      <span className="text-muted block text-xs">
+                        /{page.path}
+                      </span>
+                    )}
+                  </span>
                 </button>
               </li>
             )

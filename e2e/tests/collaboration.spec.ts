@@ -242,6 +242,40 @@ test.describe('real-time documents', () => {
     }
   });
 
+  test('a peer caret between digits never consumes a keyboard selection step', async ({
+    page,
+    browser,
+  }) => {
+    const { slug, url } = await setup(page);
+    const peer = await account(browser, page, slug, 'editor');
+    try {
+      await Promise.all([join(page), join(peer.p)]);
+      const first = body(page).locator('p').first();
+      await body(peer.p).locator('p').first().click();
+      await peer.p.keyboard.press('End');
+      await peer.p.keyboard.press('Shift+ArrowLeft');
+      await expect(first.locator('.live-peer-selection')).toHaveText('8');
+      await expect(first.locator('.live-peer-caret')).toBeVisible();
+      await first.click();
+      await page.keyboard.press('End');
+      await page.keyboard.press('Shift+ArrowLeft');
+      await page.keyboard.press('Shift+ArrowLeft');
+      expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('48');
+      await page.keyboard.insertText('24');
+      await expect(first).toHaveText('Stock 24');
+      const expected = initial.replace('48', '24');
+      await expect
+        .poll(async () =>
+          expectOk(await request<Snapshot>(page, url), 'snapshot').page.content.trim(),
+        )
+        .toBe(expected);
+      await expect(body(peer.p).locator('p').first()).toHaveText('Stock 24');
+    } finally {
+      await peer.p.close();
+      await request(page, '/api/users/' + peer.id, 'DELETE');
+    }
+  });
+
   test('a Markdown paste is editable, written once and rendered to a second tab', async ({
     page,
   }) => {

@@ -28,7 +28,9 @@
     "moveErrorFallback": "Error moving {{item}}",
     "title": "Move {{item}}",
     "description": "Select a new parent for this {{item}}",
-    "move": "Move"
+    "move": "Move",
+    "keepAssets": "Attachments stay with their pages.",
+    "noRewrite": "Links to the old path may break. Automatic updates are off."
   },
   "deleteDialog": {
     "deletedToast": "{{item}} moved to the trash",
@@ -61,7 +63,10 @@
     "descending": "Z → A",
     "sortSections": "Group sections:",
     "sectionsFirst": "Sections First",
-    "sectionsLast": "Sections Last"
+    "sectionsLast": "Sections Last",
+    "up": "Move {{title}} up",
+    "down": "Move {{title}} down",
+    "position": "{{title}}, position {{index}} of {{total}}"
   },
   "copyDialog": {
     "slugNotGenerated": "Slug could not be generated. Please enter it manually.",
@@ -78,7 +83,7 @@
     "pathPrefix": "Path:"
   },
   "permalinkDialog": {
-    "copyErrorToast": "Could not copy permalink",
+    "copyErrorToast": "Could not copy. Select the link and copy it manually.",
     "copiedToast": "Permalink copied",
     "title": "Share page",
     "description": "Permanent link to {{title}}",
@@ -86,8 +91,13 @@
     "urlLabel": "Permanent link",
     "copyLink": "Copy link",
     "openLink": "Open link",
-    "purposeNote": "This is a permanent internal link. It keeps working even after the page is renamed or moved, so it's safe to bookmark or reference from other pages.",
-    "accessNote": "It is not a public link. Anyone you send it to still needs to sign in to this wiki to open it, unless the whole wiki is set to public access. InkRill can't make a single page public while the rest stays private."
+    "purposeNote": "This link still works after a rename or move. Copying it does not change access.",
+    "checkingAccess": "Checking site access…",
+    "openEditing": "Anyone who can reach this site can read and edit without signing in.",
+    "publicReading": "This site allows reading without signing in.",
+    "externalAccess": "This site uses external sign-in. Recipients need access through that service.",
+    "accessNote": "Recipients must sign in to this site to read this page.",
+    "unknownAccess": "Could not verify site access. Check who can read this page before sending the link."
   },
   "createByPathDialog": {
     "createdToast": "Page created successfully",
@@ -104,7 +114,10 @@
     "titleLabel": "Title",
     "titlePlaceholder": "Page title",
     "pathLabel": "Path",
-    "pathPlaceholder": "Page path"
+    "pathPlaceholder": "Page path",
+    "checking": "Checking the path…",
+    "invalidPath": "A page cannot be created at this path.",
+    "retry": "Could not check the path. Retry"
   },
   "select": {
     "topLevel": "Top Level",

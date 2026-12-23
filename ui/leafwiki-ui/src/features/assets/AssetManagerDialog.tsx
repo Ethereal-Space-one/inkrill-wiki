@@ -34,6 +34,7 @@ export function AssetManagerDialog(props: AssetManagerDialogProps) {
     onAssetVersionChange,
     isRenamingRef,
   } = props
+  const inserting = mode && mode !== 'files'
   const closeDialog = useDialogsStore((s) => s.closeDialog)
   const open = useDialogsStore((s) => s.dialogType === DIALOG_ASSET_MANAGER)
   const registerHotkey = useHotKeysStore((s) => s.registerHotkey)
@@ -84,7 +85,7 @@ export function AssetManagerDialog(props: AssetManagerDialogProps) {
       }}
     >
       <DialogContent
-        className="asset-manager-dialog__content"
+        className="asset-manager-dialog__content max-h-[95dvh] overflow-y-auto"
         onCloseAutoFocus={(event) => {
           if (onCloseFocus && !useDialogsStore.getState().isAnyDialogOpen()) {
             event.preventDefault()
@@ -97,10 +98,10 @@ export function AssetManagerDialog(props: AssetManagerDialogProps) {
       >
         <DialogHeader>
           <DialogTitle>
-            {t(mode ? `dialog.${mode}Title` : 'dialog.title')}
+            {t(inserting ? `dialog.${mode}Title` : 'dialog.title')}
           </DialogTitle>
           <DialogDescription>
-            {t(mode ? `dialog.${mode}Description` : 'dialog.description')}
+            {t(inserting ? `dialog.${mode}Description` : 'manager.manageHint')}
           </DialogDescription>
         </DialogHeader>
         {open && (

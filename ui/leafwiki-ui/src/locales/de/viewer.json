@@ -1,4 +1,10 @@
 {
+  "library": {
+    "empty": "Noch keine Dokumente",
+    "create": "Erstes Dokument erstellen",
+    "reader": "Aktualisiere die Liste, sobald dein Team ein Dokument erstellt hat.",
+    "loadError": "Der Seitenbaum konnte nicht geladen werden"
+  },
   "document": {
     "info": "Dokumentinformationen",
     "focus": "Fokusansicht",
@@ -72,7 +78,11 @@
     "adopt": "Serverversion nutzen",
     "retry": "Erneut versuchen",
     "close": "Zurück zum Lesen",
-    "leave": "Ungesicherte Änderungen. Lade eine Kopie herunter. Jetzt verlassen?"
+    "leave": "Ungesicherte Änderungen. Lade eine Kopie herunter. Jetzt verlassen?",
+    "draftManual": "Lokaler Entwurf · manuell",
+    "draftNewer": "Das Dokument wurde geändert. Prüfe zuerst beide Versionen.",
+    "draftCurrent": "Aktuell gespeicherter Text",
+    "draftPreview": "Entwurf anzeigen"
   },
   "searchLocationUnavailable": "Die Seite wurde geöffnet, aber der Treffer konnte im angezeigten Text nicht gefunden werden.",
   "layout": {
@@ -125,7 +135,7 @@
     "brokenIncomingTitle": "Seiten, die auf einen alten Pfad verweisen"
   },
   "pinned": {
-    "sectionTitle": "Angeheftet",
+    "sectionTitle": "Für alle angeheftet",
     "pagesSectionTitle": "Seiten",
     "pinPage": "Anheften",
     "unpinPage": "Lösen",
@@ -137,7 +147,7 @@
     "unpinPageAriaLabel": "Seite lösen"
   },
   "favorites": {
-    "sectionTitle": "Favoriten",
+    "sectionTitle": "Meine Favoriten",
     "addFavorite": "Zu Favoriten hinzufügen",
     "removeFavorite": "Aus Favoriten entfernen",
     "addSuccess": "Zu Favoriten hinzugefügt",
@@ -227,7 +237,8 @@
     "playbackFailed": "Das Video kann im Browser nicht abgespielt werden. Laden Sie es herunter, um es zu öffnen."
   },
   "imagePreview": {
-    "openInNewTab": "In neuem Tab öffnen"
+    "openInNewTab": "In neuem Tab öffnen",
+    "failed": "Bild nicht verfügbar. Erneut versuchen oder Originaldatei öffnen."
   },
   "pdfEmbed": {
     "defaultTitle": "PDF"

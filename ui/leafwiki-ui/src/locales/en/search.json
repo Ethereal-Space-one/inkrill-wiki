@@ -3,7 +3,8 @@
     "placeholder": "Search...",
     "clearButton": "Clear",
     "minLengthHint_one": "Type at least {{count}} character to search.",
-    "minLengthHint_other": "Type at least {{count}} characters to search."
+    "minLengthHint_other": "Type at least {{count}} characters to search.",
+    "label": "Search documents"
   },
   "tags": {
     "accordionTitle": "All Tags",
@@ -46,7 +47,8 @@
     "filterQueryWithTags_other": "\"{{query}}\" with {{count}} tags",
     "filterTagged": "tagged \"{{tag}}\"",
     "filterTaggedWith_one": "tagged with {{count}} tag",
-    "filterTaggedWith_other": "tagged with {{count}} tags"
+    "filterTaggedWith_other": "tagged with {{count}} tags",
+    "current": "Result {{position}} of {{total}}"
   },
   "resultCard": {
     "kindPage": "Page",

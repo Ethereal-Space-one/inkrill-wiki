@@ -27,7 +27,7 @@ function App() {
   const lastConfigErrorRef = useRef<string | null>(null)
 
   // bootstrap authentication on app start -> session store
-  useBootstrapAuth(configHasLoaded && !authDisabled)
+  const identityReady = useBootstrapAuth(configHasLoaded && !authDisabled)
 
   const isLoggedIn = useSessionStore((s) => !!s.user)
   const userId = useSessionStore((s) => s.user?.id ?? null)
@@ -39,7 +39,7 @@ function App() {
   const loadUserSettings = useUserSettingsStore((s) => s.loadUserSettings)
   const clearUserSettings = useUserSettingsStore((s) => s.clearUserSettings)
 
-  useApplyDesignMode()
+  useApplyDesignMode(authDisabled ? null : userId)
   useEffect(() => {
     loadConfig()
   }, [loadConfig])
@@ -99,7 +99,7 @@ function App() {
   return (
     <>
       <Toaster richColors position="bottom-right" />
-      {configHasLoaded && !(isRefreshing && !authDisabled) ? (
+      {configHasLoaded && identityReady && !(isRefreshing && !authDisabled) ? (
         <ErrorBoundary>
           <Suspense
             fallback={

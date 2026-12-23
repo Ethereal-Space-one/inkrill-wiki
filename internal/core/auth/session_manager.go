@@ -66,12 +66,12 @@ func (s *SessionManager) Close() error {
 // IssueSession generates and stores access/refresh tokens for an
 // already-authenticated user.
 func (s *SessionManager) IssueSession(user *User) (*AuthToken, error) {
-	accessToken, _, accessTokenExpiresAt, err := s.generateToken(user, s.accessTokenLifetime, "access")
+	refreshToken, refreshJTI, refreshExpiresAt, err := s.generateToken(user, s.refreshTokenLifetime, "refresh", "")
 	if err != nil {
 		return nil, err
 	}
 
-	refreshToken, refreshJTI, refreshExpiresAt, err := s.generateToken(user, s.refreshTokenLifetime, "refresh")
+	accessToken, _, accessTokenExpiresAt, err := s.generateToken(user, s.accessTokenLifetime, "access", refreshJTI)
 	if err != nil {
 		return nil, err
 	}
@@ -141,24 +141,8 @@ func (s *SessionManager) RefreshToken(refreshToken string) (*AuthToken, error) {
 	}
 	user.Password = ""
 
-	newAccessToken, _, accessTokenExpiresAt, err := s.generateToken(user, s.accessTokenLifetime, "access")
+	next, err := s.IssueSession(user)
 	if err != nil {
-		return nil, err
-	}
-
-	newRefreshToken, newRefreshJTI, newRefreshExpiresAt, err := s.generateToken(user, s.refreshTokenLifetime, "refresh")
-	if err != nil {
-		return nil, err
-	}
-
-	// See IssueSession's comment: reuse the token's own exp rather than a
-	// second, independently-computed now().Add(lifetime).
-	if err := s.sessionStore.CreateSession(
-		newRefreshJTI,
-		user.ID,
-		"refresh",
-		time.Unix(newRefreshExpiresAt, 0),
-	); err != nil {
 		return nil, err
 	}
 
@@ -167,12 +151,7 @@ func (s *SessionManager) RefreshToken(refreshToken string) (*AuthToken, error) {
 	}
 
 	s.log.Info("session refreshed", "userID", user.ID)
-	return &AuthToken{
-		Token:                newAccessToken,
-		RefreshToken:         newRefreshToken,
-		AccessTokenExpiresAt: accessTokenExpiresAt,
-		User:                 user.ToPublicUser(),
-	}, nil
+	return next, nil
 }
 
 func (s *SessionManager) RevokeRefreshToken(tokenString string) error {
@@ -252,17 +231,13 @@ func generateJTI() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// signingKey combines the configured secret with the live instance's
-// persisted generation. Rotating the generation also revokes stateless
+// keyForGeneration combines the configured secret with the live instance's
+// persisted generation. Rotating the generation also revokes all
 // access JWTs, and keeps old tokens invalid across process restarts.
-func (s *SessionManager) signingKey() ([]byte, error) {
-	generation, err := s.sessionStore.signingGeneration()
-	if err != nil {
-		return nil, err
-	}
+func (s *SessionManager) keyForGeneration(generation string) []byte {
 	mac := hmac.New(sha256.New, s.secretKey)
 	_, _ = mac.Write([]byte("inkrill/session-signing/v1\x00" + generation))
-	return mac.Sum(nil), nil
+	return mac.Sum(nil)
 }
 
 // signClaims signs an arbitrary claim set with the session secret. Used by
@@ -270,24 +245,43 @@ func (s *SessionManager) signingKey() ([]byte, error) {
 // AuthService's login-challenge (TOTP handshake) tokens, which share the
 // same secret and signing method but a different claim shape.
 func (s *SessionManager) signClaims(claims jwt.MapClaims) (string, error) {
-	key, err := s.signingKey()
+	generation, err := s.sessionStore.signingGeneration()
 	if err != nil {
 		return "", err
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(key)
+	return token.SignedString(s.keyForGeneration(generation))
 }
 
 // parseClaims validates tokenString's signature and signing method and
 // returns its claims. Used for access/refresh tokens here, and directly by
 // AuthService for login-challenge tokens, which share the same secret.
 func (s *SessionManager) parseClaims(tokenString string) (jwt.MapClaims, error) {
-	key, err := s.signingKey()
-	if err != nil {
-		return nil, ErrInvalidToken
-	}
-	token, err := jwt.Parse(tokenString, func(*jwt.Token) (interface{}, error) {
-		return key, nil
+	token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
+		// At this point claims are only lookup keys. No identity is accepted
+		// until jwt.Parse has verified the signature, method and expiration.
+		claims, ok := t.Claims.(jwt.MapClaims)
+		if !ok {
+			return nil, ErrInvalidToken
+		}
+		var generation string
+		var err error
+		if claims["typ"] == "access" {
+			sid, _ := claims["sid"].(string)
+			sub, _ := claims["sub"].(string)
+			// Older access tokens have no binding. An active refresh token can
+			// still be rotated into a bound pair during normal renewal.
+			if len(sid) != 32 || sub == "" {
+				return nil, ErrInvalidToken
+			}
+			generation, err = s.sessionStore.activeSessionGeneration(sid, sub, s.now())
+		} else {
+			generation, err = s.sessionStore.signingGeneration()
+		}
+		if err != nil {
+			return nil, ErrInvalidToken
+		}
+		return s.keyForGeneration(generation), nil
 	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
 
 	if err != nil || !token.Valid {
@@ -302,7 +296,7 @@ func (s *SessionManager) parseClaims(tokenString string) (jwt.MapClaims, error) 
 	return claims, nil
 }
 
-func (s *SessionManager) generateToken(user *User, duration time.Duration, typ string) (string, string, int64, error) {
+func (s *SessionManager) generateToken(user *User, duration time.Duration, typ, sessionID string) (string, string, int64, error) {
 	jti, err := generateJTI()
 	if err != nil {
 		return "", "", 0, err
@@ -316,6 +310,9 @@ func (s *SessionManager) generateToken(user *User, duration time.Duration, typ s
 		"iat":   s.now().Unix(),
 		"typ":   typ,
 		"jti":   jti, // Unique identifier for the token
+	}
+	if typ == "access" {
+		claims["sid"] = sessionID
 	}
 	signed, err := s.signClaims(claims)
 	if err != nil {

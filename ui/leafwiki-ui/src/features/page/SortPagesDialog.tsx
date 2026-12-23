@@ -24,7 +24,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -43,6 +43,21 @@ function SortableItem({
   onMove: (index: number, direction: -1 | 1) => void
   dragHandleLabel: string
 }) {
+  const { t } = useTranslation('page')
+  const up = useRef<HTMLButtonElement>(null)
+  const down = useRef<HTMLButtonElement>(null)
+  const moveItem = (direction: -1 | 1) => {
+    // Keep focus on this item when the pressed button is about to be disabled.
+    const opposite = direction === -1 ? down.current : up.current
+    const targetIndex = index + direction
+    const hitEdge = targetIndex === 0 || targetIndex === total - 1
+    if (opposite && hitEdge) {
+      requestAnimationFrame(() => {
+        if (opposite.isConnected) opposite.focus()
+      })
+    }
+    onMove(index, direction)
+  }
   const {
     attributes,
     listeners,
@@ -67,7 +82,7 @@ function SortableItem({
     >
       <button
         className="sort-pages-dialog__drag-handle"
-        aria-label={dragHandleLabel}
+        aria-label={`${dragHandleLabel} · ${title}`}
         {...attributes}
         {...listeners}
       >
@@ -84,7 +99,9 @@ function SortableItem({
           variant="ghost"
           size="sm"
           data-testid={`move-up-button-${id}`}
-          onClick={() => onMove(index, -1)}
+          ref={up}
+          aria-label={t('sortDialog.up', { title })}
+          onClick={() => moveItem(-1)}
           disabled={index === 0}
         >
           <ArrowUp size={14} />
@@ -93,7 +110,9 @@ function SortableItem({
           data-testid={`move-down-button-${id}`}
           variant="ghost"
           size="sm"
-          onClick={() => onMove(index, 1)}
+          ref={down}
+          aria-label={t('sortDialog.down', { title })}
+          onClick={() => moveItem(1)}
           disabled={index === total - 1}
         >
           <ArrowDown size={14} />
@@ -111,6 +130,7 @@ export function SortPagesDialog({ parent }: { parent: PageNode }) {
     parent.kind === NODE_KIND_PAGE
       ? t('common.pageCapitalized')
       : t('common.sectionCapitalized')
+  const [announcement, setAnnouncement] = useState('')
   const [order, setOrder] = useState(parent.children?.map((c) => c.id) || [])
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
   const [loading, setLoading] = useState(false)
@@ -145,6 +165,13 @@ export function SortPagesDialog({ parent }: { parent: PageNode }) {
     newOrder[index] = newOrder[target]
     newOrder[target] = temp
     setOrder(newOrder)
+    setAnnouncement(
+      t('sortDialog.position', {
+        title: nodeMap.get(newOrder[target])?.title,
+        index: target + 1,
+        total: order.length,
+      }),
+    )
   }
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -241,7 +268,7 @@ export function SortPagesDialog({ parent }: { parent: PageNode }) {
         },
       ]}
     >
-      <div className="sort-pages-dialog__toolbar">
+      <div className="sort-pages-dialog__toolbar flex-wrap">
         <span className="sort-pages-dialog__toolbar-label">
           {t('sortDialog.sortAlphabetically')}
         </span>
@@ -262,7 +289,7 @@ export function SortPagesDialog({ parent }: { parent: PageNode }) {
           {t('sortDialog.descending')}
         </Button>
       </div>
-      <div className="sort-pages-dialog__toolbar">
+      <div className="sort-pages-dialog__toolbar flex-wrap">
         <span className="sort-pages-dialog__toolbar-label">
           {t('sortDialog.sortSections')}
         </span>
@@ -283,6 +310,9 @@ export function SortPagesDialog({ parent }: { parent: PageNode }) {
           {t('sortDialog.sectionsLast')}
         </Button>
       </div>
+      <div role="status" className="sr-only">
+        {announcement}
+      </div>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -292,8 +322,7 @@ export function SortPagesDialog({ parent }: { parent: PageNode }) {
           <ul
             className="custom-scrollbar sort-pages-dialog__list"
             style={{
-              maxHeight: '400px',
-              height: '400px',
+              maxHeight: 'min(40dvh, 400px)',
               overflowY: 'auto',
             }}
           >

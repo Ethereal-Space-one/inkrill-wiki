@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 
 type SetupStep = 'password' | 'verify' | 'recovery'
 
-function TotpSetupFlow() {
+function TotpSetupFlow({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation('users')
   const user = useSessionStore((s) => s.user)
   const setUser = useSessionStore((s) => s.setUser)
@@ -50,8 +50,13 @@ function TotpSetupFlow() {
     setLoading(true)
     try {
       const result = await confirmTOTPSetup(code)
+      const current = useSessionStore.getState().user
+      if (!current || current.id !== user.id) return
       setRecoveryCodes(result.recoveryCodes)
-      setUser({ ...user, totpEnabled: true })
+      setManualKey('')
+      setOtpAuthUrl('')
+      setCode('')
+      setUser({ ...current, totpEnabled: true })
       setStep('recovery')
       toast.success(t('totp.setup.successToast'))
     } catch (err) {
@@ -64,9 +69,10 @@ function TotpSetupFlow() {
     }
   }
 
-  const handleCopyRecoveryCodes = () => {
-    copy(recoveryCodes.join('\n'))
-    toast.success(t('totp.setup.recoveryCodesCopied'))
+  const handleCopyRecoveryCodes = async () => {
+    if (await copy(recoveryCodes.join('\n')))
+      toast.success(t('totp.setup.recoveryCodesCopied'))
+    else toast.error(t('account.copyFailed', { ns: 'settings' }))
   }
 
   if (!user) return null
@@ -134,6 +140,7 @@ function TotpSetupFlow() {
 
       {step === 'recovery' && (
         <>
+          <p role="status">{t('account.recoveryOnce', { ns: 'settings' })}</p>
           <pre
             className="totp-setup__recovery-codes"
             data-testid="totp-setup-recovery-codes"
@@ -147,13 +154,20 @@ function TotpSetupFlow() {
           >
             {t('totp.setup.copyRecoveryCodes')}
           </Button>
+          <Button
+            type="button"
+            data-testid="totp-recovery-done"
+            onClick={onDone}
+          >
+            {t('account.recoveryDone', { ns: 'settings' })}
+          </Button>
         </>
       )}
     </div>
   )
 }
 
-function TotpDisableFlow() {
+function TotpDisableFlow({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation('users')
   const user = useSessionStore((s) => s.user)
   const setUser = useSessionStore((s) => s.setUser)
@@ -174,7 +188,10 @@ function TotpDisableFlow() {
     setLoading(true)
     try {
       await disableTOTP(currentPassword, code)
-      setUser({ ...user, totpEnabled: false })
+      const current = useSessionStore.getState().user
+      if (!current || current.id !== user.id) return
+      setUser({ ...current, totpEnabled: false })
+      onDone()
       toast.success(t('totp.disable.successToast'))
       resetForm()
     } catch (err) {
@@ -230,15 +247,12 @@ function TotpDisableFlow() {
 
 export function TotpPanel() {
   const user = useSessionStore((s) => s.user)
-  // Locked at mount, not reactive to user.totpEnabled: the two dialogs this
-  // panel replaces were each opened independently, so completing the setup
-  // flow (which flips totpEnabled to true partway through, before the
-  // recovery-codes step) never used to yank the UI into the disable flow
-  // mid-stream. Whichever flow a mount starts in, it stays in until the
-  // panel remounts (e.g. navigating away from /settings/account and back).
-  const [startedEnabled] = useState(() => user?.totpEnabled ?? false)
-
+  // Keep the setup flow mounted until the user has saved the one-time codes.
+  const [enabled, setEnabled] = useState(() => user?.totpEnabled ?? false)
   if (!user) return null
-
-  return startedEnabled ? <TotpDisableFlow /> : <TotpSetupFlow />
+  return enabled ? (
+    <TotpDisableFlow onDone={() => setEnabled(false)} />
+  ) : (
+    <TotpSetupFlow onDone={() => setEnabled(true)} />
+  )
 }

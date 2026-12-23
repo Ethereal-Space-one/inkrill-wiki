@@ -14,7 +14,12 @@
     "fileUploaded": "{{filename}} hochgeladen",
     "imageOnly": "Wähle eine Bilddatei aus.",
     "noImages": "Diese Seite enthält noch keine Bilder.",
-    "uploadedWithoutInsert": "{{filename}} wurde zu den Anhängen der ursprünglichen Seite hinzugefügt."
+    "uploadedWithoutInsert": "{{filename}} wurde zu den Anhängen der ursprünglichen Seite hinzugefügt.",
+    "loadFailed": "Anhänge konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "pickerDropzone": "Dateien ablegen oder klicken, um sie hochzuladen und einzufügen",
+    "manageHint": "Hochgeladene Dateien gehören zu dieser Seite. Fügen Sie sie separat ein. Um die Datei zu behalten, entfernen Sie nur den Link oder das Bild im Text.",
+    "insertMissed": "Einfügen hier nicht möglich. Wählen Sie die Stelle im Dokument erneut aus."
   },
   "item": {
     "renameSuccess": "Datei umbenannt",
@@ -32,7 +37,10 @@
     "insertLink": "Link einfügen",
     "rename": "Umbenennen",
     "delete": "Löschen",
-    "insertAttachment": "Link zum Anhang einfügen"
+    "insertAttachment": "Link zum Anhang einfügen",
+    "deleteTitle": "„{{name}}“ von dieser Seite löschen?",
+    "deleteImpact": "Die Datei wird sofort gelöscht, auch wenn Sie die Bearbeitung abbrechen. Verweise und Bilder funktionieren dann nicht mehr. Um die Datei zu behalten, brechen Sie ab und entfernen nur den Verweis im Text.",
+    "deleteFile": "Datei löschen"
   },
   "dialog": {
     "title": "Dateiverwaltung",

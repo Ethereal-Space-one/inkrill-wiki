@@ -280,6 +280,7 @@ export function MarkdownLink({
         to={{ pathname: normalizedHref, ...getWikiLinkSearchAndHash(href) }}
         state={createNavigationVisitState()}
         {...props}
+        data-page-link-id={targetPage.id}
         className="no-underline hover:underline"
       >
         {children}

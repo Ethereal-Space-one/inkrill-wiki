@@ -1,4 +1,10 @@
 {
+  "library": {
+    "empty": "No documents yet",
+    "create": "Create your first document",
+    "reader": "Refresh after a teammate adds a document.",
+    "loadError": "Could not load the document tree"
+  },
   "document": {
     "info": "Document information",
     "focus": "Focus view",
@@ -72,7 +78,11 @@
     "adopt": "Use server version",
     "retry": "Retry",
     "close": "Back to reading",
-    "leave": "Some edits are unconfirmed. Download a copy before leaving. Leave now?"
+    "leave": "Some edits are unconfirmed. Download a copy before leaving. Leave now?",
+    "draftManual": "Local draft · manual save",
+    "draftNewer": "The saved document has changed. Review both versions before resuming.",
+    "draftCurrent": "Current saved text",
+    "draftPreview": "Preview draft"
   },
   "searchLocationUnavailable": "Page opened, but the match could not be located in the displayed text.",
   "layout": {
@@ -125,7 +135,7 @@
     "brokenIncomingTitle": "Pages linking to an old path"
   },
   "pinned": {
-    "sectionTitle": "Pinned",
+    "sectionTitle": "Pinned for everyone",
     "pagesSectionTitle": "Pages",
     "pinPage": "Pin",
     "unpinPage": "Unpin",
@@ -137,7 +147,7 @@
     "unpinPageAriaLabel": "Unpin page"
   },
   "favorites": {
-    "sectionTitle": "Favorites",
+    "sectionTitle": "My favorites",
     "addFavorite": "Add to favorites",
     "removeFavorite": "Remove from favorites",
     "addSuccess": "Added to favorites",
@@ -227,7 +237,8 @@
     "playbackFailed": "The browser could not play this video. Download it to open it."
   },
   "imagePreview": {
-    "openInNewTab": "Open in new tab"
+    "openInNewTab": "Open in new tab",
+    "failed": "Image unavailable. Retry or open the original file."
   },
   "pdfEmbed": {
     "defaultTitle": "PDF"

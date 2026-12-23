@@ -116,12 +116,18 @@ function stringField(
   return typeof value === 'string' ? value : undefined
 }
 
-async function postLoginRequest<T>(path: string, body: object): Promise<T> {
+async function postLoginRequest<T>(
+  path: string,
+  body: object,
+  signal?: AbortSignal,
+): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    referrerPolicy: 'no-referrer',
+    signal,
   })
 
   if (!res.ok) {
@@ -194,6 +200,26 @@ export async function requestPasswordReset(identifier: string): Promise<void> {
   })
 }
 
+export type EmailLinkPreview = {
+  username?: string
+  role?: AuthResponse['user']['role']
+}
+
+export function previewEmailLink(
+  token: string,
+  mode: 'reset' | 'invite',
+  signal: AbortSignal,
+) {
+  return postLoginRequest<EmailLinkPreview>(
+    '/api/auth/email-link/preview',
+    {
+      token,
+      purpose: mode === 'invite' ? 'invite' : 'password_reset',
+    },
+    signal,
+  )
+}
+
 export type PasswordResetConfirmResponse = {
   user: AuthResponse['user']
 }
@@ -206,10 +232,18 @@ export async function confirmPasswordReset(
   token: string,
   newPassword: string,
 ): Promise<PasswordResetConfirmResponse> {
-  return postLoginRequest<PasswordResetConfirmResponse>(
+  const current = sessionGuard()
+  const result = await postLoginRequest<PasswordResetConfirmResponse>(
     '/api/auth/password/reset',
     { token, newPassword },
   )
+  // The server revoked sessions for this account. A stale local user would
+  // redirect /login back into the wiki. Leave a newer or different session alone.
+  if (current() && useSessionStore.getState().user?.id === result.user.id) {
+    accountChanged()
+    clearLocalSession()
+  }
+  return result
 }
 
 // acceptInvite sets the invited user's real password and, unlike
@@ -258,30 +292,45 @@ export async function logout() {
     await sendLogout()
     return
   }
-  const current = sessionGuard()
+  const check = accountGuard()
   const account = useSessionStore.getState().user?.id
   await withSessionLock(async () => {
-    if (!current()) return
-    const res = await sendLogout()
-    // An explicit sign-out must also revoke a still-valid refresh cookie
-    // when the short-lived access cookie has just expired.
-    if (
-      res?.status === 401 &&
-      account &&
-      current() &&
-      config.configLoadSucceeded
-    ) {
-      const renewed = await rotateCookies().catch(() => null)
-      if (renewed?.ok) {
+    check()
+    let res = await sendLogout()
+    check()
+    // Revoking an expired access cookie requires a fresh access / CSRF pair.
+    // A failed attempt is not evidence of sign-out, even on the retry.
+    if (res?.status === 401 && account && config.configLoadSucceeded) {
+      const renewed = await rotateCookies()
+      check()
+      if (renewed.ok) {
         const data: AuthResponse = await renewed.json()
-        if (data.user.id !== account || !current()) return
-        await sendLogout()
+        check(data.user.id)
+        useSessionStore.setState({
+          user: data.user,
+          accessTokenExpiresAt: data.accessTokenExpiresAt,
+        })
+        res = await sendLogout()
+        check()
+      } else if (renewed.status === 401 || renewed.status === 422) {
+        const state = await readSession()
+        check(state.user?.id)
+        if (!state.user) {
+          accountChanged()
+          clearLocalSession()
+          return
+        }
       }
     }
-    if (current()) {
-      accountChanged()
-      clearLocalSession()
+    if (
+      !res?.ok ||
+      res.redirected ||
+      !res.headers.get('Content-Type')?.includes('application/json')
+    ) {
+      throw new ApiError(t('userMenu.logoutFailed'), res?.status ?? 0)
     }
+    accountChanged()
+    clearLocalSession()
   })
 }
 

@@ -155,7 +155,8 @@ export default class EditPage {
     const firstAsset = this.page.locator('li[data-testid="asset-item"]').first();
     const assets = this.page.locator('li[data-testid="asset-item"]');
     const existingCount = await assets.count();
-    await firstAsset.locator('button[title="Delete"]').click();
+    await firstAsset.getByTestId('asset-delete-button').click();
+    await this.page.getByTestId('asset-delete-confirm').click();
     await expect(assets).toHaveCount(existingCount - 1);
   }
 

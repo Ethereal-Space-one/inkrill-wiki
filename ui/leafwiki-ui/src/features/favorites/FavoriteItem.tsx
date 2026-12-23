@@ -8,9 +8,10 @@ import { Link } from 'react-router'
 
 type Props = {
   node: PageNode
+  showPath?: boolean
 }
 
-export function FavoriteItem({ node }: Props) {
+export function FavoriteItem({ node, showPath }: Props) {
   const activeNodeId = useTreeStore((s) => s.activeNodeId)
   const isActive = activeNodeId === node.id
   const Icon = node.kind === NODE_KIND_SECTION ? Folder : File
@@ -24,10 +25,23 @@ export function FavoriteItem({ node }: Props) {
     >
       <Link
         to={buildViewUrl(`/${node.path}`)}
+        title={`${node.title}\n${node.path}`}
+        aria-current={isActive ? 'page' : undefined}
         className="tree-view__favorite-item-link"
       >
-        <Icon size={13} className="tree-view__favorite-item-icon" />
-        <span className="tree-view__favorite-item-title">{node.title}</span>
+        <Icon
+          aria-hidden="true"
+          size={13}
+          className="tree-view__favorite-item-icon"
+        />
+        <span className="flex min-w-0 flex-col">
+          <span className="tree-view__favorite-item-title">{node.title}</span>
+          {showPath && (
+            <span className="text-muted-foreground text-xs font-normal wrap-anywhere whitespace-normal">
+              {node.path}
+            </span>
+          )}
+        </span>
       </Link>
       <FavoriteToggleButton
         pageId={node.id}

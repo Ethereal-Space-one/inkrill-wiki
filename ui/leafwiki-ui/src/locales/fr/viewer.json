@@ -1,4 +1,10 @@
 {
+  "library": {
+    "empty": "Aucun document pour le moment",
+    "create": "Créer le premier document",
+    "reader": "Actualisez la liste quand votre équipe aura ajouté un document.",
+    "loadError": "Impossible de charger l’arborescence"
+  },
   "document": {
     "info": "Informations sur le document",
     "focus": "Mode concentration",
@@ -72,7 +78,11 @@
     "adopt": "Utiliser la version du serveur",
     "retry": "Réessayer",
     "close": "Retour à la lecture",
-    "leave": "Modifications non confirmées. Téléchargez une copie avant de quitter. Quitter maintenant ?"
+    "leave": "Modifications non confirmées. Téléchargez une copie avant de quitter. Quitter maintenant ?",
+    "draftManual": "Brouillon local · manuel",
+    "draftNewer": "Le document a changé. Vérifiez les deux versions avant de reprendre.",
+    "draftCurrent": "Texte enregistré actuel",
+    "draftPreview": "Voir le brouillon"
   },
   "searchLocationUnavailable": "La page a été ouverte, mais le résultat n’a pas pu être localisé dans le texte affiché.",
   "layout": {
@@ -125,7 +135,7 @@
     "brokenIncomingTitle": "Pages pointant vers un ancien chemin"
   },
   "pinned": {
-    "sectionTitle": "Épinglées",
+    "sectionTitle": "Épinglés pour tous",
     "pagesSectionTitle": "Pages",
     "pinPage": "Épingler",
     "unpinPage": "Désépingler",
@@ -137,7 +147,7 @@
     "unpinPageAriaLabel": "Désépingler la page"
   },
   "favorites": {
-    "sectionTitle": "Favoris",
+    "sectionTitle": "Mes favoris",
     "addFavorite": "Ajouter aux favoris",
     "removeFavorite": "Retirer des favoris",
     "addSuccess": "Ajouté aux favoris",
@@ -227,7 +237,8 @@
     "playbackFailed": "Le navigateur ne peut pas lire cette vidéo. Téléchargez-la pour l’ouvrir."
   },
   "imagePreview": {
-    "openInNewTab": "Ouvrir dans un nouvel onglet"
+    "openInNewTab": "Ouvrir dans un nouvel onglet",
+    "failed": "Image indisponible. Réessayez ou ouvrez le fichier original."
   },
   "pdfEmbed": {
     "defaultTitle": "PDF"

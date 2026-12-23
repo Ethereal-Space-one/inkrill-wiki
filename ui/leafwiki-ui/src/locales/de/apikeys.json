@@ -5,7 +5,9 @@
   "page": {
     "title": "API-Schlüssel",
     "heading": "API-Schlüssel",
-    "loadErrorFallback": "Fehler beim Laden der API-Schlüssel"
+    "loadErrorFallback": "Fehler beim Laden der API-Schlüssel",
+    "loadFailed": "Schlüssel- oder Kontodaten konnten nicht vollständig aktualisiert werden.",
+    "retry": "Erneut laden"
   },
   "table": {
     "name": "Name",
@@ -16,7 +18,10 @@
     "actions": "Aktionen",
     "loading": "API-Schlüssel werden geladen...",
     "empty": "Keine API-Schlüssel gefunden.",
-    "revoked": "Widerrufen"
+    "revoked": "Widerrufen",
+    "unlimited": "Kein Ablaufdatum",
+    "unused": "Keine Nutzung erfasst",
+    "expired": "Abgelaufen"
   },
   "role": {
     "admin": "Administrator",
@@ -31,11 +36,13 @@
     "namePlaceholder": "z. B. research-agent",
     "userPlaceholder": "Besitzenden Benutzer auswählen",
     "expiresLabel": "Läuft ab am (optional)",
-    "roleHelper": "Neue Schlüssel sind vorerst Betrachter (nur Lesezugriff).",
+    "roleHelper": "Nur Lesezugriff. Leer lassen für unbefristeten Zugriff oder den letzten Tag in Ortszeit wählen.",
     "cancel": "Abbrechen",
     "submit": "Erstellen",
     "successToast": "API-Schlüssel erfolgreich erstellt",
-    "errorFallback": "Fehler beim Erstellen des API-Schlüssels"
+    "errorFallback": "Fehler beim Erstellen des API-Schlüssels",
+    "past": "Heute oder ein späteres Datum auswählen.",
+    "pending": "Der Schlüssel wird erstellt. Lassen Sie das Fenster zum Kopieren geöffnet."
   },
   "secret": {
     "title": "API-Schlüssel erstellt",

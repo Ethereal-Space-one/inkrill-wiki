@@ -79,6 +79,11 @@ describe('TotpPanel — setup flow (totpEnabled: false)', () => {
     ).toHaveTextContent('AB12-CD34')
     expect(useSessionStore.getState().user?.totpEnabled).toBe(true)
     expect(toast.success).toHaveBeenCalled()
+    await user.click(screen.getByTestId('totp-recovery-done'))
+    expect(
+      screen.queryByTestId('totp-setup-recovery-codes'),
+    ).not.toBeInTheDocument()
+    expect(screen.getByTestId('totp-disable-panel')).toBeVisible()
   })
 
   it('shows a field error and clears the password on a wrong password, staying on step 1', async () => {

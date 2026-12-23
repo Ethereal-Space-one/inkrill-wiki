@@ -61,8 +61,14 @@ test('a new account starts as a viewer and can remove its own picture by keyboar
     await panel.getByRole('button', { name: 'Upload picture' }).focus();
     await viewer.keyboard.press('Shift+Tab');
     await expect(remove).toBeFocused();
-    const missing = checkAvatar();
     await viewer.keyboard.press('Enter');
+    const confirm = viewer.getByRole('alertdialog');
+    await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await viewer.keyboard.press('Escape');
+    await expect(remove).toBeFocused();
+    await viewer.keyboard.press('Enter');
+    const missing = checkAvatar();
+    await confirm.getByRole('button', { name: 'Remove profile picture' }).click();
     expect((await missing).status()).toBe(404);
     await expect(remove).toHaveCount(0);
     await expect(panel.getByRole('img')).toHaveCount(0);

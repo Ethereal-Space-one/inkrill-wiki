@@ -45,7 +45,7 @@ export function reviewConflicts(
 ) {
   const conflicts = getTargetConflicts(items)
   const resolutions: ConflictResolution[] = []
-  let invalid = false
+  const invalidSources = new Set<string>()
   const preview = items.map((item) => {
     if (!conflicts.has(item.target_path)) return item
     const source_path = item.source_path
@@ -62,7 +62,7 @@ export function reviewConflicts(
         !/^[a-z0-9_]+(-[a-z0-9_]+)*$/.test(slug) ||
         ['assets', 'index'].includes(slug)
       )
-        invalid = true
+        invalidSources.add(source_path)
       resolutions.push({ source_path, slug })
     }
     return {
@@ -73,11 +73,14 @@ export function reviewConflicts(
       action: !changed && item.exists ? ('skip' as const) : ('create' as const),
     }
   })
+  const collisions = getTargetConflicts(preview)
   return {
     preview,
+    invalidSources,
+    collisions,
     conflicts,
     resolutions,
-    blocked: invalid || getTargetConflicts(preview).size > 0,
+    blocked: invalidSources.size > 0 || collisions.size > 0,
   }
 }
 

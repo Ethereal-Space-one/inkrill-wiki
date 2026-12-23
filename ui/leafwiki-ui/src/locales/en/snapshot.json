@@ -51,5 +51,9 @@
     "backupTriggerFailed": "Failed to trigger backup",
     "deleteSuccess": "Backup deleted",
     "deleteFailed": "Failed to delete backup"
-  }
+  },
+  "refreshStatus": "Retry status check",
+  "invalidFile": "Select a non-empty ZIP file.",
+  "clearFile": "Clear selection",
+  "unconfirmed": "Backup completion could not be confirmed. Refresh the list to check."
 }

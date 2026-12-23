@@ -17,6 +17,7 @@ function setConfig(
   overrides: Partial<ReturnType<typeof useConfigStore.getState>>,
 ) {
   useConfigStore.setState({
+    authDisabled: false,
     publicAccess: false,
     publicAccessEnvManaged: false,
     setPublicAccess,
@@ -82,12 +83,27 @@ describe('PublicAccessSettings', () => {
     expect(setPublicAccess).not.toHaveBeenCalled()
   })
 
-  it('settings-managed + on: disabling applies immediately without a dialog', async () => {
+  it('distinguishes unauthenticated editing from read-only public access', () => {
+    setConfig({ authDisabled: true, publicAccess: true })
+    render(<PublicAccessSettings />)
+    expect(screen.getByText(/read and edit without signing in/i)).toBeVisible()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('settings-managed + on: confirms before requiring sign-in', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 })
     setConfig({ publicAccess: true })
     render(<PublicAccessSettings />)
 
     await user.click(screen.getByTestId('public-access-disable'))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus(),
+    )
+    expect(setPublicAccess).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(
+      /existing links/i,
+    )
+    await user.click(screen.getByTestId('public-access-confirm'))
     expect(setPublicAccess).toHaveBeenCalledWith(false)
     expect(toast.success).toHaveBeenCalled()
   })
@@ -99,6 +115,8 @@ describe('PublicAccessSettings', () => {
     render(<PublicAccessSettings />)
 
     await user.click(screen.getByTestId('public-access-disable'))
+    await user.click(screen.getByTestId('public-access-confirm'))
+    expect(screen.getByTestId('public-access-confirm')).toBeEnabled()
     expect(toast.error).toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
   })
