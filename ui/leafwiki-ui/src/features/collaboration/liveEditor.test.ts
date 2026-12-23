@@ -894,6 +894,91 @@ describe('live Markdown editor', () => {
     expect(view.state.doc.textContent).toBe('保留')
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['[春季说明](/guide "春")', 1, 3, '说明'],
+    ['==春季说明==', 2, 4, '春明'],
+    ['[春季](/a)[说明](/b)', 2, 4, '春x明'],
+  ] as const)(
+    'discards native cancellation artifacts in %s',
+    async (source, from, to, native) => {
+      const { onChange, onComposition, live } = start(source, true, {
+        inline: true,
+      })
+      select(from, to)
+      const original = view.state
+      fireEvent.compositionStart(view.dom)
+      view.dispatch(view.state.tr.insertText('xia'))
+      expect(live.applyRemote('远端更新')).toBe(false)
+      fireEvent.compositionEnd(view.dom, { data: '' })
+      // The final native mutation may strip the remaining marks or leave a key.
+      view.dispatch(
+        view.state.tr.insertText(native, 1, view.state.doc.content.size - 1),
+      )
+      await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
+      expect(view.state.doc.eq(original.doc)).toBe(true)
+      expect(view.state.selection.eq(original.selection)).toBe(true)
+      expect(undo(view.state, view.dispatch)).toBe(false)
+      expect(onChange).not.toHaveBeenCalled()
+      expect(live.applyRemote('远端更新')).toBe(true)
+      expect(view.state.doc.textContent).toBe('远端更新')
+    },
+  )
+
+  it('keeps a late selection even when the IME collapses it before editing', async () => {
+    const { onChange, onComposition } = start('[春季说明](/guide)')
+    fireEvent.compositionStart(view.dom)
+    select(1, 3)
+    select(1)
+    view.dispatch(view.state.tr.delete(1, 3))
+    fireEvent.compositionEnd(view.dom, { data: '' })
+    await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
+    expect(view.state.doc.textContent).toBe('春季说明')
+    expect(view.state.selection).toMatchObject({ from: 1, to: 3 })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it.each(['keydown', 'beforeinput'])(
+    'keeps ordinary %s just after cancellation',
+    async (event) => {
+      const { onChange, onComposition } = start('春季说明')
+      select(1, 3)
+      fireEvent.compositionStart(view.dom)
+      view.dispatch(view.state.tr.deleteSelection())
+      fireEvent.compositionEnd(view.dom, { data: '' })
+      if (event === 'keydown') fireEvent.keyDown(view.dom, { key: 'a' })
+      else
+        fireEvent(
+          view.dom,
+          new InputEvent('beforeinput', {
+            bubbles: true,
+            inputType: 'insertText',
+            data: 'a',
+          }),
+        )
+      view.dispatch(view.state.tr.insertText('a'))
+      await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
+      expect(onChange).toHaveBeenCalledExactlyOnceWith('a说明')
+      expect(view.state.doc.textContent).toBe('a说明')
+    },
+  )
+
+  it('keeps a confirmed replacement when the next composition is cancelled before the timer fires', async () => {
+    const { onChange, onComposition } = start('春季说明')
+    select(1, 3)
+    fireEvent.compositionStart(view.dom)
+    view.dispatch(view.state.tr.insertText('夏季'))
+    fireEvent.compositionEnd(view.dom, { data: '夏季' })
+    select(3, 5)
+    fireEvent.compositionStart(view.dom)
+    view.dispatch(view.state.tr.deleteSelection())
+    fireEvent.compositionEnd(view.dom, { data: '' })
+    await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('夏季说明')
+    expect(view.state.doc.textContent).toBe('夏季说明')
+    view.dispatch(view.state.tr.deleteSelection())
+    expect(onChange).toHaveBeenLastCalledWith('夏季')
+  })
 })
 
 describe('direct typing on the inline page', () => {

@@ -2,7 +2,7 @@ import { baseKeymap, toggleMark } from 'prosemirror-commands'
 import { closeHistory, history, redo, undo } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
 import { DOMParser, type Node, type ParseOptions } from 'prosemirror-model'
-import { EditorState, TextSelection, type Transaction } from 'prosemirror-state'
+import { EditorState, type Transaction } from 'prosemirror-state'
 import { columnResizingPluginKey, tableEditing } from 'prosemirror-tables'
 import { ReplaceStep } from 'prosemirror-transform'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
@@ -18,6 +18,8 @@ import { retainEditedListOrigin } from '../editor/visual/visualCommands'
 import { visualOrderedListNumbers } from '../editor/visual/visualOrderedListNumbers'
 import { createVisualTableResizing } from '../editor/visual/visualTableResize'
 import {
+  compositionBaseline,
+  deferCompositionEnd,
   finishInlineInput,
   preserveInlineInput,
 } from '../editor/visual/visualInlineInput'
@@ -247,7 +249,7 @@ export function openLiveEditor(
   let headings = anchors(draft.doc)
   let decorations = headings
   let composing: EditorState | null = null
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const compositionEnd = deferCompositionEnd(finishComposition)
   const localBlocks = new Set<number>()
   let localStructureChanged = false
 
@@ -348,7 +350,7 @@ export function openLiveEditor(
       return reject(previous)
     }
     if (!composing) return commit(previous, next)
-    if (previous.doc === composing.doc) composing = previous
+    composing = compositionBaseline(composing, previous)
     view.updateState(next)
   }
 
@@ -356,15 +358,7 @@ export function openLiveEditor(
     if (!composing || view.isDestroyed || view.composing) return
     const previous = composing
     composing = null
-    if (
-      cancelled &&
-      previous.selection instanceof TextSelection &&
-      !previous.selection.empty &&
-      previous.tr.deleteSelection().doc.eq(view.state.doc)
-    )
-      view.updateState(previous)
-    else commit(previous, finishInlineInput(previous, view.state))
-    if (cancelled) tools?.update()
+    commit(previous, finishInlineInput(previous, view.state, cancelled))
     options.onComposition?.(false)
   }
 
@@ -434,6 +428,7 @@ export function openLiveEditor(
         return false
       },
       beforeinput(_view, event) {
+        compositionEnd.beforeInput(event)
         const command =
           event.inputType === 'historyUndo'
             ? undo
@@ -446,23 +441,23 @@ export function openLiveEditor(
         return true
       },
       compositionstart() {
+        compositionEnd.flush()
         if (!editable) return false
         cancelResize()
-        clearTimeout(timer)
         composing ??= view.state
         tools?.hide()
         options.onComposition?.(true)
         return false
       },
       compositionend(_view, event) {
-        // Wait for the last native mutation before publishing a single edit.
-        timer = setTimeout(finishComposition, 0, event.data === '')
+        compositionEnd.schedule(event)
         return false
       },
       keydown(_view, event) {
         // Let the IME accept or cancel its own candidate without also
         // splitting a paragraph or taking a history step.
         if (event.isComposing || event.keyCode === 229) return true
+        compositionEnd.flush()
         if (event.key === 'Escape') plainOnce = false
         plainShortcut =
           (event.metaKey || event.ctrlKey) &&
@@ -647,7 +642,7 @@ export function openLiveEditor(
       editable = value
       plainOnce = plainShortcut = false
       if (!editable && composing) {
-        clearTimeout(timer)
+        compositionEnd.clear()
         view.updateState(composing)
         composing = null
         options.onComposition?.(false)
@@ -659,7 +654,7 @@ export function openLiveEditor(
       cancelResize()
       resizing?.destroy()
       clearPaste()
-      clearTimeout(timer)
+      compositionEnd.clear()
       visibility?.disconnect()
       tools?.hide()
       view.destroy()

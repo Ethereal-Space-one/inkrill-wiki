@@ -134,7 +134,7 @@ export function joinDocument(
   let content = ''
   let editable = false
   let online = false
-  let writing = false
+  let writing: { sent: string; confirmed?: Snapshot } | undefined
   let composing = false
   let stopped = false
   let conflict: Snapshot | undefined
@@ -164,7 +164,8 @@ export function joinDocument(
 
   function dirty() {
     return (
-      !!base && (content !== base.content || writing || uncertain || !!conflict)
+      !!base &&
+      (content !== base.content || !!writing || uncertain || !!conflict)
     )
   }
   function manualSave() {
@@ -187,12 +188,13 @@ export function joinDocument(
       if (!canFlush()) settleFlushes(false)
       else if (!dirty()) settleFlushes(true)
     }
+    // Never expose a draft, composition or an unconfirmed PUT as a
+    // reading snapshot. A recovered draft can carry an older base.
+    const snapshot = fatal ? undefined : (conflict ?? base)
     render({
       clientId,
       canEdit: editable && !fatal,
-      // Never expose a draft, composition or an unconfirmed PUT as a
-      // reading snapshot. A recovered draft can carry an older base.
-      snapshot: fatal ? undefined : (conflict ?? base),
+      snapshot,
       composing,
       title: base?.title ?? '',
       status: status(),
@@ -203,16 +205,22 @@ export function joinDocument(
       connected: online,
       review,
       conflict: conflict?.content,
-      drafts: previous,
+      // The initial read can race a save. Compare with the current snapshot
+      // without deleting an unconfirmed backup or another tab's text.
+      drafts: previous.filter(
+        (draft) => draft.manualSave || draft.content !== snapshot?.content,
+      ),
     })
   }
   function backup() {
     if (!base || !drafts) return
-    if (dirty())
+    const confirmed = writing?.confirmed
+    const origin = confirmed ?? base
+    if (confirmed ? content !== confirmed.content : dirty())
       storageFailed = !drafts.write(
         content,
-        base.version,
-        base.content,
+        origin.version,
+        origin.content,
         manualSave(),
       )
     else {
@@ -407,6 +415,21 @@ export function joinDocument(
       return
     }
     if (writing || composing) {
+      // The room broadcasts a successful write before the PUT can return.
+      // Advance only this tab's backup, leaving the HTTP identity and history
+      // checks in place. A later keystroke or undo still needs its own copy.
+      if (
+        writing &&
+        !manualSave() &&
+        event.clientId === clientId &&
+        event.previousVersion === base.version &&
+        typeof next.version === 'string' &&
+        next.version &&
+        next.content === writing.sent
+      ) {
+        writing.confirmed = next
+        backup()
+      }
       buffered = event
       return
     }
@@ -536,8 +559,8 @@ export function joinDocument(
   async function save() {
     if (!canFlush() || !base || writing || !dirty()) return
     firstChange = undefined
-    writing = true
     const sent = content
+    writing = { sent }
     const ticket = generation
     refresh()
     try {
@@ -574,7 +597,7 @@ export function joinDocument(
       }
       uncertain = false
       base = response.page
-      writing = false
+      writing = undefined
       backup()
       drain()
       sendCursor()
@@ -596,17 +619,17 @@ export function joinDocument(
           await new Promise((resolve) => window.setTimeout(resolve, 250))
         if (stopped || fatal || ticket !== generation) return
         if (buffered && buffered.page.version !== base.version) {
-          writing = false
+          writing = undefined
           drain()
           return
         }
       }
-      writing = false
+      writing = undefined
       buffered = undefined
       uncertain = !(error instanceof ApiError) || error.status >= 500
       handleError(error)
     } finally {
-      writing = false
+      writing = undefined
       if (!stopped && !fatal && !online && reconnectTimer === undefined)
         reconnect(navigator.onLine !== false)
     }
