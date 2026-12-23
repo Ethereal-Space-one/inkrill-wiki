@@ -128,11 +128,43 @@ class Site:
                 break
             check(time.monotonic() < deadline, "Snapshot timed out")
             time.sleep(0.2)
-        target.write_bytes(self.request(f"{path}/{created.pop()}/download", raw=True))
+        snapshot_id = created.pop()
+        target.write_bytes(self.request(f"{path}/{snapshot_id}/download", raw=True))
         with zipfile.ZipFile(target) as archive:
             meta = json.loads(archive.read("backup-meta.json"))
             check(meta.get("format", 1) == expected_format, "Unexpected ZIP format")
             check(archive.testzip() is None, "Corrupt ZIP")
+        return snapshot_id
+
+    def restore_online(self, *, archive=None, snapshot_id=None):
+        base = "/api/admin/restore"
+        if archive is not None:
+            boundary = secrets.token_hex(20)
+            body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+                    'filename="snapshot.zip"\r\nContent-Type: application/zip\r\n\r\n').encode()
+            body += archive.read_bytes() + f'\r\n--{boundary}--\r\n'.encode()
+            accepted = self.request(base + "/upload", "POST", body,
+                                    headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
+        else:
+            accepted = self.request(base + "/" + snapshot_id, "POST")
+        # Restoring invalidates the signed-in browser. Track the accepted job
+        # independently, then check that the original session has indeed ended.
+        progress = Site(self.port)
+        deadline = time.monotonic() + 90
+        while True:
+            status = progress.request(base + "/progress",
+                                      headers={"X-InkRill-Restore-Token": accepted["statusToken"]})
+            check(not status.get("error") and not status.get("needsIntervention"), "Live restore failed")
+            if status["done"]:
+                break
+            check(time.monotonic() < deadline, "Live restore timed out")
+            time.sleep(0.2)
+        try:
+            self.request("/api/users")
+        except HTTPError as exc:
+            check(exc.code == 401, "Unexpected status after restore")
+        else:
+            raise RuntimeError("Old session remained active after restore")
 
 
 @contextmanager
@@ -180,7 +212,7 @@ def run(previous, candidate, root, snapshot_format):
     env.update(HOME=str(root), USERPROFILE=str(root),
                LEAFWIKI_JWT_SECRET=secrets.token_hex(32),
                LEAFWIKI_ADMIN_PASSWORD=secrets.token_urlsafe(24))
-    old, live, clean = root / "old", root / "live", root / "clean"
+    old, live = root / "old", root / "live"
     legacy, current = root / "legacy.zip", root / "current.zip"
 
     def restore(data, archive):
@@ -213,7 +245,7 @@ def run(previous, candidate, root, snapshot_format):
         if snapshot_format == 2:
             site.delete_sample("old-trash")
             original_trash = site.trash()
-        site.backup(legacy, snapshot_format)
+        previous_id = site.backup(legacy, snapshot_format)
     print(f"PASS previous release and format {snapshot_format} snapshot", flush=True)
 
     def verify_original(site):
@@ -248,14 +280,30 @@ def run(previous, candidate, root, snapshot_format):
         retained_trash = site.trash()
     print("PASS upgrade, Markdown bytes, roles, search, revision restore and save", flush=True)
 
-    # The original ZIP format contains no history or trash. Format 2 replaces
-    # both collections, including when restoring over newer local changes.
-    inplace = root / "existing"
-    for data in (inplace, root / "empty"):
-        existing = data == inplace
-        if existing:
-            shutil.copytree(live, data)
-        restore(data, legacy)
+    # Never run the previous executable on a directory modified by the
+    # candidate. Keep one copy for each combination of source and target.
+    def restored_sites(archive, source, snapshot_id):
+        for method in ("offline", "upload", "id"):
+            for existing in (True, False):
+                if method == "id" and (not existing or snapshot_id is None):
+                    continue
+                data = root / f"{archive.stem}-{method}-{'existing' if existing else 'empty'}"
+                if existing:
+                    shutil.copytree(source, data)
+                if method == "offline":
+                    restore(data, archive)
+                else:
+                    with serve(candidate, data, env) as site:
+                        if method == "upload":
+                            site.restore_online(archive=archive)
+                        else:
+                            site.restore_online(snapshot_id=snapshot_id)
+                yield data, existing, method
+                print(f"PASS {data.name}", flush=True)
+
+    # Format 1 omits history and trash. Format 2 replaces both collections.
+    original_id = previous_id if snapshot_format == 2 else None
+    for data, existing, method in restored_sites(legacy, live, original_id):
         with serve(candidate, data, env) as site:
             site.verify(path, FINAL, "b.txt", b"final")
             site.verify_search(page["id"])
@@ -272,16 +320,15 @@ def run(previous, candidate, root, snapshot_format):
                 check(site.trash() == (retained_trash if existing else {}), "Legacy restore changed trash")
             site.save(path, FINAL + " edited")
             site.verify(path, FINAL + " edited", "b.txt", b"final")
-            if existing:
+            if existing and method == "offline":
+                inplace = data
                 saved = site.revisions(path)
                 saved_trash = site.trash()
-                site.backup(current, 2)
+                current_id = site.backup(current, 2)
                 site.save(path, "post-snapshot change")
                 site.delete_sample("later-trash")
-    print("PASS previous ZIP restored in place and into an empty site", flush=True)
 
-    for data in (inplace, clean):
-        restore(data, current)
+    for data, _existing, _method in restored_sites(current, inplace, current_id):
         with serve(candidate, data, env) as site:
             site.verify(path, FINAL + " edited", "b.txt", b"final")
             site.verify_access(accounts, path)

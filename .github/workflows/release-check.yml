@@ -21,7 +21,7 @@ jobs:
     env:
       # Last release using the original snapshot format.
       LEGACY: v0.2.2
-      BASELINE: v0.3.0
+      BASELINE: v0.4.0
       SOURCE: ${{ github.head_ref || github.ref_name }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
