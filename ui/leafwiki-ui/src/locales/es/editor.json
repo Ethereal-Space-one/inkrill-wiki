@@ -297,6 +297,8 @@
       "deleteHint": "¿Eliminar esta tabla y su contenido? Puedes deshacer el cambio.",
       "pasteTitle": "¿Convertir las celdas de la hoja de cálculo?",
       "pasteValues": "Pegar como valores",
+      "pasteTable": "Pegar como tabla",
+      "pasteText": "Pegar texto original",
       "pasteError": {
         "mergedCells": "La tabla contiene celdas combinadas. Sepáralas en la hoja de cálculo y vuelve a copiar el rango.",
         "multilineCell": "La tabla contiene saltos de línea dentro de celdas. Usa una sola línea por celda o adjunta la hoja de cálculo.",
@@ -305,7 +307,7 @@
         "outOfBounds": "El bloque copiado no cabe aquí. Selecciona la celda inicial o un rango del mismo tamaño y añade filas o columnas si hace falta."
       },
       "pasteConvert": {
-        "mergedCells": "El rango copiado contiene celdas combinadas. Al pegar como valores, el texto se queda en la celda superior izquierda y las demás quedan vacías. Los saltos de línea se sustituyen por espacios. Se pierden el formato y los destinos de los enlaces.",
+        "mergedCells": "Las tablas Markdown no admiten celdas combinadas. El contenido se conserva en la celda superior izquierda y las demás quedan vacías. Se mantienen los saltos de línea. Se eliminan los estilos de texto y las direcciones de los enlaces.",
         "multilineCell": "El rango copiado contiene saltos de línea dentro de celdas. Al pegar como valores, se sustituyen por espacios y se pierden el formato y los destinos de los enlaces."
       }
     },

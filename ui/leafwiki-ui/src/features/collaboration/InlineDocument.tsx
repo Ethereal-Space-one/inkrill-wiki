@@ -408,6 +408,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
         />
       )}
       {editing && !conflict && !finding && !preview && !form && tools}
+      {editing && !conflict && connection.pasteDialog}
     </>
   )
 }

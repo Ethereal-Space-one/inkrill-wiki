@@ -17,6 +17,7 @@ import {
 import { retainEditedListOrigin } from '../editor/visual/visualCommands'
 import { visualOrderedListNumbers } from '../editor/visual/visualOrderedListNumbers'
 import { createVisualTableResizing } from '../editor/visual/visualTableResize'
+import type { VisualTablePasteError } from '../editor/visual/visualTablePaste'
 import {
   compositionBaseline,
   deferCompositionEnd,
@@ -42,17 +43,25 @@ import {
 } from './protectedMarkdown'
 import './liveEditor.css'
 
+export type TablePasteChoice = {
+  focus: () => void
+  values: () => void
+  plain?: () => void
+  cancel: () => void
+}
+
 type LiveOptions = {
   editable: boolean
   inline?: boolean
   onBlock?: RegisterInlineBlock
   offerPasteUndo?: (action: () => void) => () => void
+  onTablePaste?: (choice: TablePasteChoice | null) => void
   onSelectionTools?: (tools: ReactNode) => void
   label: string
   onChange: (markdown: string) => void
   onSelection: (anchor: number, head: number) => void
   onComposition?: (active: boolean) => void
-  onInvalid: () => void
+  onInvalid: (reason?: VisualTablePasteError) => void
 }
 
 type Peer = {
@@ -238,7 +247,14 @@ export function openLiveEditor(
   let markdown = initial
   let editable = options.editable
   let dismissPaste: (() => void) | undefined
+  let pendingPaste: TablePasteChoice | undefined
+  function cancelPendingPaste() {
+    if (!pendingPaste) return
+    pendingPaste = undefined
+    options.onTablePaste?.(null)
+  }
   function clearPaste() {
+    cancelPendingPaste()
     dismissPaste?.()
     dismissPaste = undefined
   }
@@ -289,6 +305,7 @@ export function openLiveEditor(
   }
 
   function commit(previous: EditorState, next: EditorState) {
+    if (!previous.selection.eq(next.selection)) cancelPendingPaste()
     let content = markdown
     if (previous.doc !== next.doc) {
       if (!retainedProtected(previous.doc, next.doc)) return reject(previous)
@@ -442,6 +459,7 @@ export function openLiveEditor(
       },
       compositionstart() {
         compositionEnd.flush()
+        cancelPendingPaste()
         if (!editable) return false
         cancelResize()
         composing ??= view.state
@@ -499,39 +517,50 @@ export function openLiveEditor(
         const plain = plainOnce || plainShortcut
         plainOnce = plainShortcut = false
         if (!commandView()) return true
-        let tr: Transaction | null | undefined
+        cancelPendingPaste()
+        const { doc, selection } = view.state
+        const data = event.clipboardData
+        let result: ReturnType<typeof livePaste>
         try {
-          tr =
-            event.clipboardData &&
-            livePaste(view.state, event.clipboardData, plain, !!options.inline)
+          result = data && livePaste(view.state, data, plain, !!options.inline)
         } catch {
-          tr = null
+          result = null
         }
-        if (!tr?.docChanged) {
-          options.onInvalid()
-          return true
-        }
-        const before = view.state.doc
-        dispatch(
-          closeHistory(tr)
-            .setMeta('paste', true)
-            .setMeta('uiEvent', 'paste')
-            .scrollIntoView(),
-        )
-        // Isolate both sides so immediately typing after a paste remains
-        // a separate undo, even inside the normal history grouping delay.
-        dispatch(closeHistory(view.state.tr))
-        const pasted = view.state.doc
-        if (!plain && pasted !== before && options.offerPasteUndo) {
-          dismissPaste = options.offerPasteUndo(() => {
-            // The toast can outlive its paste during an animation. Never undo
-            // a later edit, a remote patch, or another document.
-            if (!commandView() || view.state.doc !== pasted || !dismissPaste)
+        if (result && 'error' in result) {
+          options.onInvalid(result.error)
+        } else if (result && 'values' in result) {
+          if (!options.onTablePaste) {
+            options.onInvalid('mergedCells')
+            return true
+          }
+          // A dialog can outlive its selection, document or write permission.
+          // A stale action must never paste into a different destination.
+          const apply = (asText: boolean) => {
+            if (pendingPaste !== choice) return
+            cancelPendingPaste()
+            if (
+              !commandView() ||
+              view.state.doc !== doc ||
+              !view.state.selection.eq(selection)
+            )
               return
-            undo(view.state, dispatch)
-            view.focus()
-          })
-        }
+            try {
+              dispatchPaste(asText ? result.plain?.() : result.values, false)
+            } catch {
+              options.onInvalid('unsupportedContent')
+            }
+          }
+          const choice: TablePasteChoice = {
+            focus: () => commandView()?.focus(),
+            values: () => apply(false),
+            plain: result.plain ? () => apply(true) : undefined,
+            cancel: () => {
+              if (pendingPaste === choice) cancelPendingPaste()
+            },
+          }
+          pendingPaste = choice
+          options.onTablePaste(choice)
+        } else dispatchPaste(result, plain)
         return true
       },
     },
@@ -549,6 +578,7 @@ export function openLiveEditor(
     ? new MutationObserver(() => {
         if (view.isDestroyed) return
         if (host.hidden) {
+          cancelPendingPaste()
           cancelResize()
           tools?.hide()
         }
@@ -556,6 +586,33 @@ export function openLiveEditor(
       })
     : undefined
   visibility?.observe(host, { attributeFilter: ['hidden'] })
+
+  function dispatchPaste(tr: Transaction | null | undefined, plain: boolean) {
+    if (!tr?.docChanged) {
+      options.onInvalid()
+      return
+    }
+    const before = view.state.doc
+    dispatch(
+      closeHistory(tr)
+        .setMeta('paste', true)
+        .setMeta('uiEvent', 'paste')
+        .scrollIntoView(),
+    )
+    // Isolate both sides so immediately typing after a paste remains
+    // a separate undo, even inside the normal history grouping delay.
+    dispatch(closeHistory(view.state.tr))
+    const pasted = view.state.doc
+    if (!plain && pasted !== before && options.offerPasteUndo) {
+      dismissPaste = options.offerPasteUndo(() => {
+        // The toast can outlive its paste during an animation. Never undo
+        // a later edit, a remote patch, or another document.
+        if (!commandView() || view.state.doc !== pasted || !dismissPaste) return
+        undo(view.state, dispatch)
+        view.focus()
+      })
+    }
+  }
 
   function commandView() {
     if (

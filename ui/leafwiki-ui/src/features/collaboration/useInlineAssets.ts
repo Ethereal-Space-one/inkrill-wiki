@@ -10,6 +10,7 @@ import {
 } from '../editor/documentAssets'
 import { clipboardTemplate } from './livePaste'
 import { markdownSlice } from '../editor/visual/visualInput'
+import { hasTableSpans } from '../editor/visual/visualTablePaste'
 import {
   commandTarget,
   dispatchInline,
@@ -75,7 +76,12 @@ export function useInlineAssets(
       )
         return
       const html = data.getData('text/html')
-      if (html && clipboardTemplate(html).content.textContent.trim()) return
+      if (
+        html &&
+        (hasTableSpans(html) ||
+          clipboardTemplate(html).content.textContent.trim())
+      )
+        return
       e.preventDefault()
       e.stopPropagation()
       const view = session.current?.commandView()

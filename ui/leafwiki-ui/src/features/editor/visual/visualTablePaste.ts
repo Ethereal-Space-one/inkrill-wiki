@@ -34,8 +34,8 @@ export type VisualTableClipboard =
   | { error: VisualTablePasteError; values?: ClipboardTable }
 
 const { nodes } = visualSchema
-const maximumCells = 10_000
-const maximumClipboardLength = 2_000_000
+export const maximumCells = 10_000
+export const maximumClipboardLength = 2_000_000
 const cellBlocks = 'p,div,br'
 const allowedCellElements =
   'a,b,bdi,bdo,br,code,del,div,em,font,i,img,mark,nobr,p,s,span,strike,strong,u,wbr'
@@ -187,36 +187,71 @@ function cellValue(cell: HTMLTableCellElement) {
   return clone.textContent?.replace(/[\t\r\n ]+/g, ' ').trim() ?? ''
 }
 
-function valuesFromHTML(rows: HTMLTableCellElement[][]) {
-  const matrix: (string | undefined)[][] = rows.map(() => [])
+function mergedValue(cell: HTMLTableCellElement) {
+  // Let the same parser as ordinary cells distinguish <br> and paragraph
+  // boundaries from indentation in the HTML. Keep only text and line breaks.
+  const doc = cellParser.parse(cell, {
+    preserveWhitespace: /^(pre|break-spaces)/.test(cell.style.whiteSpace)
+      ? 'full'
+      : false,
+  })
+  const value = doc.textBetween(0, doc.content.size, '\n', (node) =>
+    node.type === nodes.hard_break ? '\n' : (node.attrs.alt ?? ''),
+  )
+  return literalCell(
+    value
+      .split('\n')
+      .map((line) => line.trim())
+      .join('\n'),
+  )
+}
+
+function validSpan(cell: HTMLTableCellElement, name: 'rowSpan' | 'colSpan') {
+  // The browser normalizes invalid numbers and clamps oversized spans. Using
+  // those values could shift the pasted cells into neighbouring columns.
+  const source = cell.getAttribute(name)?.trim()
+  return (
+    source === undefined ||
+    (/^\d+$/.test(source) && Number(source) === cell[name] && cell[name] > 0)
+  )
+}
+
+function mergedValues(rows: HTMLTableRowElement[]): VisualTableClipboard {
+  const matrix: Fragment[][] = rows.map(() => [])
   for (const [rowIndex, row] of rows.entries()) {
     let col = 0
-    for (const cell of row) {
+    for (const cell of row.cells) {
       while (matrix[rowIndex][col] !== undefined) col++
       const { rowSpan, colSpan } = cell
-      if (
-        rowSpan < 1 ||
-        rowIndex + rowSpan > rows.length ||
-        (col + colSpan) * rows.length > maximumCells
-      )
-        return undefined
+      // Spans may not cross the boundary between row groups.
+      if (rows[rowIndex + rowSpan - 1]?.parentElement !== row.parentElement)
+        return { error: 'unsupportedContent' }
+      if ((col + colSpan) * rows.length > maximumCells)
+        return { error: 'unsupportedSize' }
       for (let r = rowIndex; r < rowIndex + rowSpan; r++) {
         for (let c = col; c < col + colSpan; c++) {
-          if (matrix[r][c] !== undefined) return undefined
-          matrix[r][c] = r === rowIndex && c === col ? cellValue(cell) : ''
+          if (matrix[r][c] !== undefined) return { error: 'unsupportedContent' }
+          matrix[r][c] =
+            r === rowIndex && c === col ? mergedValue(cell) : Fragment.empty
         }
       }
       col += colSpan
     }
+    // A cell covered by a merge is explicitly empty. A missing cell is
+    // ambiguous and must not erase part of an existing selection.
+    const expanded = matrix[rowIndex]
+    if (expanded.length !== matrix[0].length)
+      return { error: 'unsupportedContent' }
+    for (const value of expanded)
+      if (!value) return { error: 'unsupportedContent' }
   }
-  const width = matrix.reduce((max, row) => Math.max(max, row.length), 0)
-  return width
-    ? valuesTable(
-        matrix.map((row) =>
-          Array.from({ length: width }, (_, col) => row[col] ?? ''),
-        ),
-      )
-    : undefined
+  return { error: 'mergedCells', values: { rows: matrix } }
+}
+
+// Spreadsheet applications can include a preview image and a flattened
+// text rendition. Route the HTML through the grid reader before either.
+export function hasTableSpans(html: string) {
+  return /<table\b/i.test(html) && /\b(?:row|col)span\s*=/i.test(html)
 }
 
 export function readHTMLTableClipboard(
@@ -247,15 +282,24 @@ export function readHTMLTableClipboard(
     return null
 
   if (table.caption?.textContent?.trim()) return { error: 'unsupportedContent' }
-  const rows = Array.from(table.rows, (row) => Array.from(row.cells))
+  if (table.rows.length > maximumCells) return { error: 'unsupportedSize' }
+  const sourceRows = Array.from(table.rows)
+  const rows = sourceRows.map((row) => Array.from(row.cells))
   const width = rows[0]?.length ?? 0
   if (!width) return { error: 'unsupportedContent' }
   const cells = rows.flat()
   if (cells.length > maximumCells) return { error: 'unsupportedSize' }
-  if (cells.some((cell) => !canParseCell(cell, safeUrl)))
+  if (
+    cells.some(
+      (cell) =>
+        !validSpan(cell, 'rowSpan') ||
+        !validSpan(cell, 'colSpan') ||
+        !canParseCell(cell, safeUrl),
+    )
+  )
     return { error: 'unsupportedContent' }
   if (cells.some((cell) => cell.rowSpan !== 1 || cell.colSpan !== 1))
-    return { error: 'mergedCells', values: valuesFromHTML(rows) }
+    return mergedValues(sourceRows)
   if (rows.some((row) => row.length !== width))
     return { error: 'unsupportedContent' }
 
@@ -276,7 +320,10 @@ export function readHTMLTableClipboard(
         root.querySelector('p,div') ||
         /[\r\n\t]/.test(root.textContent ?? '')
       )
-        return { error: 'multilineCell', values: valuesFromHTML(rows) }
+        return {
+          error: 'multilineCell',
+          values: valuesTable(rows.map((r) => r.map(cellValue))),
+        }
 
       const paragraph = cellParser.parse(inlineCellRoot(cell, root), {
         topNode: nodes.paragraph.create(),

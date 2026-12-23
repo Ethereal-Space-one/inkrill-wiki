@@ -25,14 +25,23 @@ async function documentForPaste(page: Page, content = '保留') {
 }
 
 // Dispatch through the real editing surface without touching the OS clipboard.
-async function paste(editor: Locator, text: string, html = '', literal = false) {
+async function paste(
+  editor: Locator,
+  text: string,
+  html = '',
+  mode: 'default' | 'literal' | 'preview' = 'default',
+) {
   await expect(editor).toBeFocused();
   await editor.evaluate(
     (root, data) => {
       const clipboard = new DataTransfer();
       clipboard.setData('text/plain', data.text);
       if (data.html) clipboard.setData('text/html', data.html);
-      if (data.literal)
+      if (data.mode === 'preview') {
+        clipboard.setData('text/markdown', data.text);
+        clipboard.items.add(new File(['preview'], 'sheet.png', { type: 'image/png' }));
+      }
+      if (data.mode === 'literal')
         root.dispatchEvent(
           new KeyboardEvent('keydown', {
             bubbles: true,
@@ -47,7 +56,7 @@ async function paste(editor: Locator, text: string, html = '', literal = false) 
       Object.defineProperty(event, 'clipboardData', { value: clipboard });
       root.dispatchEvent(event);
     },
-    { text, html, literal },
+    { text, html, mode },
   );
 }
 
@@ -55,6 +64,12 @@ async function action(page: Page, command: 'undo' | 'redo' | 'pastePlain') {
   await page.getByTestId('live-commands').click();
   await page.getByTestId('live-command-' + command).click();
 }
+
+const mergedSheet = [
+  '<table><tr><th colspan="3">本周收货</th></tr>',
+  '<tr><td rowspan="2">一行<br>二行</td><td>0042</td><td>核对|完成</td></tr>',
+  '<tr><td>0037</td><td>0</td></tr></table>',
+].join('');
 
 test.describe('smart paste on a live document', () => {
   test.skip(
@@ -142,12 +157,134 @@ test.describe('smart paste on a live document', () => {
     await expect(editor.locator('pre code')).toHaveText('const a = 1;');
   });
 
+  test('merged cells become an editable rectangle only after confirmation and undo as one paste', async ({
+    page,
+  }) => {
+    const { editor, source } = await documentForPaste(page);
+    const text = '本周收货\t\t\n一行\n二行\t0042\t核对|完成\n\t0037\t0';
+    const dialog = page.getByTestId('live-table-paste');
+    const table = editor.locator('table');
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'PUT' && new URL(request.url()).pathname.endsWith('/collaboration'))
+        writes.push(request.postDataJSON().content);
+    });
+    await placeCaret(editor.locator('p'));
+    await paste(editor, text, mergedSheet);
+    await expect(dialog).toBeVisible();
+    await expect(editor).toHaveText('保留');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await saved(page);
+    expect(await source()).toBe('保留');
+    await placeCaret(editor.locator('p'));
+    await paste(editor, text, mergedSheet);
+    await expect(dialog).toBeVisible();
+    expect(writes).toEqual([]);
+    await page.getByTestId('live-table-values').click();
+    await expect(dialog).toBeHidden();
+    const checkGrid = async (batch: string) => {
+      await expect(table.locator('tr')).toHaveCount(3);
+      await expect(table.locator('th')).toHaveText(['本周收货', '', '']);
+      await expect(table.locator('td')).toHaveText([
+        '一行二行',
+        batch,
+        '核对|完成',
+        '',
+        '0037',
+        '0',
+      ]);
+      await expect(table.locator('td').first().locator('br')).toHaveCount(1);
+    };
+    await checkGrid('0042');
+    await saved(page);
+    const stored = await source();
+    expect(stored).toContain('一行<br>二行');
+    expect(stored).toContain('核对\\|完成');
+    expect(writes).toEqual([stored]);
+    await action(page, 'undo');
+    await expect(editor).toHaveText('保留');
+    await saved(page);
+    expect(await source()).toBe('保留');
+    await action(page, 'redo');
+    await checkGrid('0042');
+    await saved(page);
+    expect(await source()).toBe(stored);
+    await placeCaret(table.locator('td p').nth(1));
+    await page.keyboard.insertText('A');
+    await saved(page);
+    expect(await source()).toBe(stored.replace('0042', '0042A'));
+    await page.reload();
+    await saved(page);
+    await checkGrid('0042A');
+  });
+
+  test('a sheet with Markdown and an image preview still asks before pasting and never uploads the preview', async ({
+    page,
+  }) => {
+    const { editor, source } = await documentForPaste(page);
+    const uploads: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/assets'))
+        uploads.push(request.url());
+    });
+    await placeCaret(editor.locator('p'));
+    await paste(editor, '# 本周收货', mergedSheet, 'preview');
+    await expect(page.getByTestId('live-table-paste')).toBeVisible();
+    expect(await source()).toBe('保留');
+    await page.getByTestId('live-table-values').click();
+    await expect(editor.locator('table tr')).toHaveCount(3);
+    await saved(page);
+    expect(await source()).toContain('一行<br>二行');
+    expect(uploads).toEqual([]);
+  });
+
+  test('the original text option uses the plain clipboard flavor without interpreting Markdown', async ({
+    page,
+  }) => {
+    const { editor, source } = await documentForPaste(page);
+    const text = '**原文**\t编号\n样本\t0042';
+    await placeCaret(editor.locator('p'));
+    await paste(editor, text, mergedSheet);
+    await page.getByTestId('live-table-plain').click();
+    await expect(editor).toHaveText('保留' + text);
+    await expect(editor.locator('table,strong')).toHaveCount(0);
+    await saved(page);
+    expect(await source()).toContain('0042');
+    await page.reload();
+    await saved(page);
+    await expect(editor).toHaveText('保留' + text);
+    await expect(editor.locator('table,strong')).toHaveCount(0);
+  });
+
+  test('a peer edit invalidates the pending conversion of an HTML-only table', async ({ page }) => {
+    const { editor, source } = await documentForPaste(page);
+    const peer = await page.context().newPage();
+    try {
+      await peer.goto(page.url());
+      await saved(peer);
+      await placeCaret(editor.locator('p'));
+      await paste(editor, '', mergedSheet);
+      const dialog = page.getByTestId('live-table-paste');
+      await expect(dialog).toBeVisible();
+      await expect(page.getByTestId('live-table-plain')).toHaveCount(0);
+      await placeCaret(peer.locator('article .live-editor p'));
+      await peer.keyboard.insertText('更新');
+      await expect(editor).toHaveText('保留更新');
+      await expect(dialog).toBeHidden();
+      await expect(editor.locator('table')).toHaveCount(0);
+      expect(await source()).toBe('保留更新');
+    } finally {
+      await peer.close();
+    }
+  });
+
   test('literal shortcut and menu each apply to one paste only, across multiple paragraphs', async ({
     page,
   }) => {
     const { editor, source } = await documentForPaste(page);
     await placeCaret(editor.locator('p'));
-    await paste(editor, '**字面**', '<b>字面</b>', true);
+    await paste(editor, '**字面**', '<b>字面</b>', 'literal');
     await expect(editor).toHaveText('保留**字面**');
     await action(page, 'pastePlain');
     await paste(editor, '\n\n## 标题\n\n**原文**');

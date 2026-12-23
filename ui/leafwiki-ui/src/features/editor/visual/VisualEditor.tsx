@@ -101,6 +101,7 @@ export default function VisualEditor({
   const [tablePaste, setTablePaste] = useState<{
     error: VisualTablePasteError
     pasteValues: () => void
+    pasteText?: () => void
   } | null>(null)
   const [widgets, setWidgets] = useState<(VisualWidget & { key: number })[]>([])
   const [expandedPreview, setExpandedPreview] = useState<number | null>(null)
@@ -136,8 +137,8 @@ export default function VisualEditor({
         update: setUi,
         upload: current.current.upload,
         uploadFinished: current.current.uploadFinished,
-        onTablePasteError(error, pasteValues) {
-          if (pasteValues) setTablePaste({ error, pasteValues })
+        onTablePasteError(error, pasteValues, pasteText) {
+          if (pasteValues) setTablePaste({ error, pasteValues, pasteText })
           else
             toast.error(current.current.t(`visual.table.pasteError.${error}`))
         },
@@ -231,8 +232,13 @@ export default function VisualEditor({
         <VisualTableConfirmation
           title={t('visual.table.pasteTitle')}
           description={t(`visual.table.pasteConvert.${tablePaste.error}`)}
-          confirmLabel={t('visual.table.pasteValues')}
+          confirmLabel={
+            tablePaste.error === 'mergedCells'
+              ? t('visual.table.pasteTable')
+              : t('visual.table.pasteValues')
+          }
           onConfirm={tablePaste.pasteValues}
+          onPasteText={tablePaste.pasteText}
           onClose={() => setTablePaste(null)}
           onFocusEditor={session.handle.focus}
         />

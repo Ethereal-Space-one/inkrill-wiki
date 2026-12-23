@@ -297,6 +297,8 @@
       "deleteHint": "Delete this table and its contents? You can undo this change.",
       "pasteTitle": "Convert spreadsheet cells?",
       "pasteValues": "Paste as values",
+      "pasteTable": "Paste as table",
+      "pasteText": "Paste original text",
       "pasteError": {
         "mergedCells": "This table contains merged cells. Unmerge them in the spreadsheet, then copy again.",
         "multilineCell": "This table contains line breaks inside cells. Use a single line per cell or attach the spreadsheet.",
@@ -305,7 +307,7 @@
         "outOfBounds": "The copied block does not fit here. Select the starting cell or a range of the same size, and add rows or columns as needed."
       },
       "pasteConvert": {
-        "mergedCells": "The clipboard contains merged cells. Pasting as values keeps text in the top-left cell of each merge, leaves the other cells blank, and converts line breaks to spaces. Formatting and link destinations are dropped.",
+        "mergedCells": "Markdown tables cannot merge cells. Each merged value goes in the top-left cell, with the others left blank. Line breaks are kept. Text styles and link destinations are removed.",
         "multilineCell": "The clipboard contains line breaks inside cells. Pasting as values replaces them with spaces and drops formatting and link destinations."
       }
     },

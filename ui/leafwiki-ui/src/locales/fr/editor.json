@@ -297,6 +297,8 @@
       "deleteHint": "Supprimer ce tableau et son contenu ? Vous pouvez annuler cette modification.",
       "pasteTitle": "Convertir les cellules de la feuille de calcul ?",
       "pasteValues": "Coller les valeurs seules",
+      "pasteTable": "Coller en tableau",
+      "pasteText": "Coller le texte brut",
       "pasteError": {
         "mergedCells": "Le tableau contient des cellules fusionnées. Dissociez-les dans la feuille de calcul, puis recopiez la plage.",
         "multilineCell": "Le tableau contient des sauts de ligne dans certaines cellules. Utilisez une ligne par cellule ou joignez la feuille de calcul.",
@@ -305,7 +307,7 @@
         "outOfBounds": "Le bloc copié ne tient pas ici. Sélectionnez la cellule de départ ou une plage de même taille, puis ajoutez des lignes ou des colonnes si nécessaire."
       },
       "pasteConvert": {
-        "mergedCells": "La plage copiée contient des cellules fusionnées. Le collage des valeurs conserve le texte dans la cellule en haut à gauche. Les autres cellules restent vides. Les sauts de ligne deviennent des espaces. La mise en forme et les destinations des liens sont supprimées.",
+        "mergedCells": "Les tableaux Markdown ne gèrent pas les cellules fusionnées. Chaque valeur reste en haut à gauche et les autres cellules restent vides. Les sauts de ligne sont conservés. Les styles et les adresses des liens sont supprimés.",
         "multilineCell": "La plage copiée contient des sauts de ligne dans certaines cellules. Le collage des valeurs les remplace par des espaces et supprime la mise en forme et les destinations des liens."
       }
     },

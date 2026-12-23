@@ -33,7 +33,7 @@ function start(
   editable = true,
   tools?: Pick<
     Parameters<typeof openLiveEditor>[2],
-    'inline' | 'onSelectionTools'
+    'inline' | 'onSelectionTools' | 'onTablePaste' | 'offerPasteUndo'
   >,
 ) {
   const options = {
@@ -1401,6 +1401,153 @@ describe('smart paste on the inline page', () => {
     expect(
       readLiveDraft(onChange.mock.lastCall![0]).doc.eq(view.state.doc),
     ).toBe(true)
+  })
+
+  const merged =
+    '<table><tr><td colspan="2">到货</td></tr><tr><td>0042</td><td>一<br>二</td></tr></table>'
+  function mergedPaste(markdown: string) {
+    const onTablePaste =
+      vi.fn<NonNullable<Parameters<typeof openLiveEditor>[2]['onTablePaste']>>()
+    const offerPasteUndo = vi.fn<(action: () => void) => () => void>(() =>
+      vi.fn(),
+    )
+    return {
+      ...start(markdown, true, { inline: true, onTablePaste, offerPasteUndo }),
+      onTablePaste,
+      offerPasteUndo,
+    }
+  }
+
+  it('does not change a selected range until conversion and keeps merged paste in one undo', () => {
+    const { onChange, onTablePaste, offerPasteUndo, onInvalid } =
+      mergedPaste('旧内容')
+    select(1, 4)
+    const original = view.state
+    clipboard('到货\n0042\t一\n二', merged)
+    expect(onChange).not.toHaveBeenCalled()
+    const choice = onTablePaste.mock.lastCall![0]!
+    expect(choice.plain).toBeDefined()
+    choice.values()
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.lastCall![0]).toContain('一<br>二')
+    expect(view.dom.querySelectorAll('th')).toHaveLength(2)
+    expect(onTablePaste).toHaveBeenLastCalledWith(null)
+    choice.plain!()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    offerPasteUndo.mock.lastCall![0]()
+    expect(view.state.doc.eq(original.doc)).toBe(true)
+    expect(view.state.selection.eq(original.selection)).toBe(true)
+    expect(redo(view.state, view.dispatch)).toBe(true)
+    expect(view.dom.querySelector('td')).toHaveTextContent('0042')
+  })
+
+  it.each(['cancel', 'move', 'remote', 'downgrade', 'destroy', 'replace'])(
+    'invalidates a pending table choice after %s',
+    (reason) => {
+      const { live, onTablePaste, onChange } = mergedPaste('原文')
+      clipboard('plain', merged)
+      const choice = onTablePaste.mock.lastCall![0]!
+      if (reason === 'cancel') choice.cancel()
+      if (reason === 'move') select(2)
+      if (reason === 'remote') expect(live.applyRemote('更新')).toBe(true)
+      if (reason === 'downgrade') {
+        live.setEditable(false)
+        live.setEditable(true)
+      }
+      if (reason === 'destroy') {
+        live.destroy()
+        editor = undefined
+      }
+      if (reason === 'replace') clipboard('other', merged)
+      choice.values()
+      choice.plain!()
+      expect(onChange).not.toHaveBeenCalled()
+      if (reason !== 'replace')
+        expect(onTablePaste).toHaveBeenLastCalledWith(null)
+    },
+  )
+
+  it('only replaces a fitting area of an existing table, without an ambiguous multi-cell text fallback', () => {
+    const source = '|A|B|C|\n|---|---|---|\n|a|b|c|\n|d|e|f|'
+    const { onTablePaste, onChange, onInvalid } = mergedPaste(source)
+    select(positionOf('f'))
+    clipboard('到货', merged)
+    expect(onTablePaste).not.toHaveBeenCalled()
+    expect(onInvalid).toHaveBeenCalledWith('outOfBounds')
+    expect(onChange).not.toHaveBeenCalled()
+    const from = positionOf('a') - 2,
+      to = positionOf('e') - 2
+    view.dispatch(
+      view.state.tr.setSelection(
+        CellSelection.create(view.state.doc, from, to),
+      ),
+    )
+    clipboard('到货', merged)
+    const choice = onTablePaste.mock.lastCall![0]!
+    expect(choice.plain).toBeUndefined()
+    choice.values()
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      '|A|B|C|\n|---|---|---|\n|到货||c|\n|0042|一<br>二|f|',
+    )
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith(source)
+  })
+
+  it.each([true, false])(
+    'checks merged HTML before a preview file or flattened Markdown (inline: %s)',
+    (inline) => {
+      const onTablePaste = vi.fn()
+      const { onChange, onInvalid } = start('原文', true, {
+        inline,
+        onTablePaste,
+      })
+      const formats: Record<string, string> = {
+        'text/plain': '到货',
+        'text/markdown': '到货\n0042\t一\n二',
+        'text/html': merged,
+      }
+      fireEvent.paste(view.dom, {
+        clipboardData: {
+          types: Object.keys(formats),
+          files: [new File(['preview'], 'sheet.png', { type: 'image/png' })],
+          getData: (type: string) => formats[type] ?? '',
+        },
+      })
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onInvalid).not.toHaveBeenCalled()
+      expect(onTablePaste).toHaveBeenCalledTimes(1)
+      onTablePaste.mock.lastCall![0].values()
+      expect(view.dom.querySelectorAll('th')).toHaveLength(2)
+      expect(onChange.mock.lastCall![0]).toContain('一<br>二')
+    },
+  )
+
+  it('keeps neighboring blocks around a merged sheet, with one undo', () => {
+    const { onChange, onTablePaste } = mergedPaste('')
+    clipboard('标题\n到货\n说明', '<h3>标题</h3>' + merged + '<p>说明</p>')
+    expect(onChange).not.toHaveBeenCalled()
+    onTablePaste.mock.lastCall![0]!.values()
+    expect(view.dom.querySelector('h3')).toHaveTextContent('标题')
+    expect(view.dom.lastElementChild).toHaveTextContent('说明')
+    expect(view.dom.querySelectorAll('th')).toHaveLength(2)
+    expect(onChange.mock.lastCall![0]).toContain('一<br>二')
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(view.state.doc.textContent).toBe('')
+  })
+
+  it('preserves a selection on malformed merged content and honors explicit plain text', () => {
+    const { live, onChange, onInvalid, onTablePaste } = mergedPaste('原文')
+    select(1, 3)
+    clipboard('wrong', '<table><tr><td rowspan="3">坏数据</td></tr></table>')
+    expect(onTablePaste).not.toHaveBeenCalled()
+    expect(onInvalid).toHaveBeenCalledWith('unsupportedContent')
+    expect(onChange).not.toHaveBeenCalled()
+    live.pastePlainOnce()
+    clipboard('**逐字**', merged)
+    expect(onTablePaste).not.toHaveBeenCalled()
+    expect(view.state.doc.textContent).toBe('**逐字**')
+    expect(view.dom.querySelector('strong,table')).toBeNull()
   })
 
   it('preserves out-of-bounds destination cells and pastes a valid spreadsheet as a single undo', () => {

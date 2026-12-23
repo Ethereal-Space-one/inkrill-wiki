@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { fetchWithAuth, ApiError } from '@/lib/api/auth'
 import { API_BASE_URL } from '@/lib/config'
 import { draftStore, hasVolatileDraft, type Draft } from './draft'
-import { openLiveEditor } from './liveEditor'
+import { openLiveEditor, type TablePasteChoice } from './liveEditor'
+import type { VisualTablePasteError } from '../editor/visual/visualTablePaste'
 import { planMerge, type Choice, type MergePlan } from './merge'
 import { sameProtectedBlocks } from './protectedMarkdown'
 import type { RegisterInlineBlock } from './InlineBlocksViews'
@@ -115,12 +116,13 @@ export function joinDocument(
   userId: string,
   label: string,
   render: (state: LiveState) => void,
-  rejected: () => void,
+  rejected: (reason?: VisualTablePasteError) => void,
   options: {
     inline?: boolean
     autoSave?: boolean
     onBlock?: RegisterInlineBlock
     offerPasteUndo?: (action: () => void) => () => void
+    onTablePaste?: (choice: TablePasteChoice | null) => void
     onSelectionTools?: (tools: ReactNode) => void
   } = {},
 ) {
@@ -361,6 +363,7 @@ export function joinDocument(
         onBlock: options.onBlock,
         onSelectionTools: options.onSelectionTools,
         offerPasteUndo: options.offerPasteUndo,
+        onTablePaste: options.onTablePaste,
         onChange(value) {
           if (!current() || !editable || conflict) return
           content = value
