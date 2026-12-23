@@ -2,6 +2,7 @@
 """Exercise InkRill upgrade, snapshot restore and rollback using two unpacked binaries."""
 
 import argparse
+import copy
 import http.cookiejar
 import json
 import os
@@ -137,6 +138,7 @@ class Site:
         return snapshot_id
 
     def restore_online(self, *, archive=None, snapshot_id=None):
+        old_cookies = list(self.cookies)
         base = "/api/admin/restore"
         if archive is not None:
             boundary = secrets.token_hex(20)
@@ -159,12 +161,25 @@ class Site:
                 break
             check(time.monotonic() < deadline, "Live restore timed out")
             time.sleep(0.2)
-        try:
-            self.request("/api/users")
-        except HTTPError as exc:
-            check(exc.code == 401, "Unexpected status after restore")
-        else:
-            raise RuntimeError("Old session remained active after restore")
+        self.verify_signed_out(old_cookies)
+
+    def verify_signed_out(self, old_cookies):
+        names = {c.name for c in old_cookies if c.value and not c.is_expired()}
+        check({"leafwiki_at", "leafwiki_rt"} <= names, "Missing session cookies before invalidation")
+        # Use independent cookie jars so a failed access check cannot clear
+        # the refresh cookie before we test it on the restored instance.
+        for method, path, expected in (("GET", "/api/users", 401),
+                                       ("POST", "/api/auth/refresh-token", 422)):
+            browser = Site(self.port)
+            for cookie in old_cookies:
+                browser.cookies.set_cookie(copy.copy(cookie))
+            try:
+                browser.request(path, method)
+            except HTTPError as exc:
+                exc.close()
+                check(exc.code == expected, f"Unexpected response to stale session at {path}: {exc.code}")
+            else:
+                raise RuntimeError(f"Stale session still accepted at {path}")
 
 
 @contextmanager
@@ -246,6 +261,7 @@ def run(previous, candidate, root, snapshot_format):
             site.delete_sample("old-trash")
             original_trash = site.trash()
         previous_id = site.backup(legacy, snapshot_format)
+        previous_cookies = list(site.cookies)
     print(f"PASS previous release and format {snapshot_format} snapshot", flush=True)
 
     def verify_original(site):
@@ -278,6 +294,7 @@ def run(previous, candidate, root, snapshot_format):
         site.delete_sample("new-trash")
         retained = site.revisions(path)
         retained_trash = site.trash()
+        upgraded_cookies = list(site.cookies)
     print("PASS upgrade, Markdown bytes, roles, search, revision restore and save", flush=True)
 
     # Never run the previous executable on a directory modified by the
@@ -345,11 +362,16 @@ def run(previous, candidate, root, snapshot_format):
 
     rollback = root / "rollback"
     shutil.copytree(old, rollback)
-    with serve(previous, rollback, env) as site:
+    # A cold copy also restores its sessions. Follow the documented rotation
+    # procedure before reopening the old version to previously signed-in users.
+    rollback_env = dict(env, LEAFWIKI_JWT_SECRET=secrets.token_hex(32))
+    with serve(previous, rollback, rollback_env) as site:
+        site.verify_signed_out(previous_cookies)
+        site.verify_signed_out(upgraded_cookies)
         verify_original(site)
         site.save(path, FINAL + " rolled back")
         site.verify(path, FINAL + " rolled back", "b.txt", b"final")
-    print("PASS full-directory rollback and save", flush=True)
+    print("PASS full-directory rollback, session rejection after key rotation and save", flush=True)
 
 
 if __name__ == "__main__":
