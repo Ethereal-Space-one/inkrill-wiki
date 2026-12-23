@@ -7,6 +7,10 @@ repo_root="$(cd "$current_dir/.." && pwd)"
 app_port="${E2E_PORT:-8085}"
 app_url="${E2E_BASE_URL:-http://localhost:${app_port}}"
 run_mode="${E2E_RUN_MODE:-docker}"
+collaboration=false
+if [ "${E2E_COLLABORATION:-0}" = "1" ]; then collaboration=true; fi
+inline_editing=false
+if [ "${E2E_INLINE_EDITING:-0}" = "1" ]; then inline_editing=true; fi
 visual_editor=false
 if [ "${E2E_VISUAL_EDITOR:-0}" = "1" ]; then visual_editor=true; fi
 # Local mode starts one server per Playwright worker (own port and data dir),
@@ -89,6 +93,8 @@ start_docker() {
     wiki-e2e-tests \
     --allow-insecure=true \
     --enable-visual-editor="$visual_editor" \
+    --enable-collaboration="$collaboration" \
+    --enable-inline-editing="$inline_editing" \
     --enable-revision=true \
     --enable-link-refactor=true \
     --revision-coalesce-window=0 \
@@ -139,6 +145,8 @@ start_local() {
         --data-dir "$local_run_dir/data-$i" \
         --allow-insecure=true \
         --enable-visual-editor="$visual_editor" \
+        --enable-collaboration="$collaboration" \
+        --enable-inline-editing="$inline_editing" \
         --enable-revision=true \
         --enable-link-refactor=true \
         --revision-coalesce-window=0 \

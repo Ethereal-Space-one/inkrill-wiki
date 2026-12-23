@@ -800,6 +800,88 @@ describe('source formatting', () => {
     }
   })
 
+  it.each([
+    ['**', 'StrongEmphasis', '申请报销，后继续', '报销，'],
+    ['*', 'Emphasis', '申请报销，后继续', '报销，'],
+    ['~~', 'Strikethrough', '申请报销，后继续', '报销，'],
+    ['**', 'StrongEmphasis', '申请（报销）后继续', '（报销）'],
+    ['**', 'StrongEmphasis', '申请（报销）后继续', '（报销'],
+    ['*', 'Emphasis', '甲(AB)乙', '(AB)'],
+    ['**', 'StrongEmphasis', '甲（字）𠮷', '（字）'],
+  ])(
+    'formats punctuation in %s and restores the exact source in %s / %s',
+    (marker, node, source, selection) => {
+      const start = source.indexOf(selection)
+      const view = makeEditor(source, start + selection.length, start)
+      try {
+        insertWrappedText(view, marker)
+        const { from, to, head } = view.state.selection.main
+        expect(head).toBe(from)
+        expect(view.state.sliceDoc(from, to)).toBe(selection)
+        const mark = markdownLanguage.parser
+          .parse(view.state.doc.toString())
+          .topNode.firstChild?.getChild(node)
+        expect(mark?.firstChild?.to).toBe(from)
+        expect(mark?.lastChild?.from).toBe(to)
+        insertWrappedText(view, marker)
+        expect(view.state.doc.toString()).toBe(source)
+        expect(view.state.selection.main.head).toBe(start)
+        expect(view.state.selection.main.anchor).toBe(start + selection.length)
+      } finally {
+        view.destroy()
+      }
+    },
+  )
+
+  it.each([
+    ['**申请报销流程**', '报销', '**申请**报销**流程**'],
+    ['__申请报销流程__', '报销', '**申请**报销**流程**'],
+    ['**open selected files**', 'selected', '**open** selected **files**'],
+    ['**申请报销流程**', '申请', '申请**报销流程**'],
+    ['**申请报销流程**', '流程', '**申请报销**流程'],
+    ['**申请**报销**流程**', '报销', '**申请报销流程**'],
+    [
+      '甲&#x8BF7;**（报销）**&#x540E;乙',
+      '（报销）',
+      '甲&#x8BF7;（报销）&#x540E;乙',
+    ],
+  ])(
+    'splits or joins strong emphasis without stacking markers in %s',
+    (source, selection, expected) => {
+      const start = source.indexOf(selection)
+      const view = makeEditor(source, start, start + selection.length)
+      try {
+        insertWrappedText(view, '**')
+        expect(view.state.doc.toString()).toBe(expected)
+        const { from, to } = view.state.selection.main
+        expect(view.state.sliceDoc(from, to)).toBe(selection)
+        insertWrappedText(view, '**')
+        expect(view.state.doc.toString()).toBe(source)
+      } finally {
+        view.destroy()
+      }
+    },
+  )
+
+  it.each([
+    ['甲`报销`乙', '报销'],
+    ['甲`报销`乙', '报'],
+    ['[报销](/example)', 'example'],
+    ['[报销](/example)', '/example'],
+    ['```js\nconst x = 1\n```', 'const'],
+  ])('leaves literal content intact in %s', (source, selection) => {
+    const start = source.indexOf(selection)
+    const view = makeEditor(source, start, start + selection.length)
+    try {
+      for (const mark of ['**', '*', '~~', '==']) {
+        insertWrappedText(view, mark)
+        expect(view.state.doc.toString()).toBe(source)
+      }
+    } finally {
+      view.destroy()
+    }
+  })
+
   it('still removes existing underscore italics', () => {
     const view = makeEditor('_保留文字_', 1, 5)
     try {

@@ -13,7 +13,7 @@ import (
 	sharederrors "github.com/perber/wiki/internal/core/shared/errors"
 	"github.com/perber/wiki/internal/core/shared/htmlutil"
 	"github.com/perber/wiki/internal/core/tree"
-	"github.com/perber/wiki/internal/http/dto"
+	"github.com/perber/wiki/internal/properties"
 	coresearch "github.com/perber/wiki/internal/search"
 	coretags "github.com/perber/wiki/internal/tags"
 )
@@ -57,10 +57,12 @@ var ErrSearchQueryTooLong = sharederrors.NewLocalizedError(
 // ─── SearchUseCase ───────────────────────────────────────────────────────────
 
 type SearchInput struct {
-	Query  string
-	Tags   []string
-	Offset int
-	Limit  int
+	Query      string
+	Section    string
+	Properties map[string]string
+	Tags       []string
+	Offset     int
+	Limit      int
 }
 
 type SearchOutput struct {
@@ -68,14 +70,16 @@ type SearchOutput struct {
 }
 
 type SearchUseCase struct {
-	index *coresearch.SQLiteIndex
-	tags  *coretags.TagsService
-	tree  *tree.TreeService
-	log   *slog.Logger
+	props  *properties.PropertiesService
+	index  *coresearch.SQLiteIndex
+	status *coresearch.IndexingStatus
+	tags   *coretags.TagsService
+	tree   *tree.TreeService
+	log    *slog.Logger
 }
 
-func NewSearchUseCase(idx *coresearch.SQLiteIndex, tags *coretags.TagsService, tree *tree.TreeService, log *slog.Logger) *SearchUseCase {
-	return &SearchUseCase{index: idx, tags: tags, tree: tree, log: log.With("component", "SearchUseCase")}
+func NewSearchUseCase(idx *coresearch.SQLiteIndex, tags *coretags.TagsService, tree *tree.TreeService, props *properties.PropertiesService, status *coresearch.IndexingStatus, log *slog.Logger) *SearchUseCase {
+	return &SearchUseCase{index: idx, status: status, props: props, tags: tags, tree: tree, log: log.With("component", "SearchUseCase")}
 }
 
 // Paging bounds for a search. The text index treats a negative limit as "all
@@ -119,26 +123,15 @@ func (uc *SearchUseCase) Execute(ctx context.Context, in SearchInput) (*SearchOu
 	}
 	in.Offset, in.Limit = boundPaging(in.Offset, in.Limit)
 
-	var pageIDs []string
-	if len(in.Tags) > 0 {
-		pageIDs = []string{}
-		if uc.tags != nil {
-			var err error
-			pageIDs, err = uc.tags.GetPageIDsByTags(normalizeTags(in.Tags))
-			if err != nil {
-				return nil, err
-			}
-		}
+	ctx, cancel := context.WithTimeout(ctx, searchTimeout)
+	defer cancel()
+	pageIDs, err := uc.filteredPageIDs(ctx, in)
+	if err != nil {
+		return nil, uc.searchQueryError(ctx, err, query)
 	}
-
-	// A non-nil pageIDs is a tag filter, even one no page matches: it takes
-	// the tag-only path, which lowers the offset to the (zero) hit count.
 	if query == "" && pageIDs != nil {
 		return uc.searchByTags(pageIDs, in.Offset, in.Limit)
 	}
-
-	ctx, cancel := context.WithTimeout(ctx, searchTimeout)
-	defer cancel()
 
 	// The page of results and the full set for the tag facets don't depend on
 	// each other and the index takes concurrent readers, so both reads run at
@@ -206,17 +199,18 @@ func (uc *SearchUseCase) searchByTags(pageIDs []string, offset, limit int) (*Sea
 		}, nil
 	}
 
-	items := make([]coresearch.SearchResultItem, 0, len(pageIDs))
-	for _, pageID := range pageIDs {
-		node, err := uc.tree.FindPageByID(pageID)
-		if err != nil || node == nil {
-			continue
-		}
-
+	routes, err := uc.tree.RoutesByIDs(pageIDs)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]coresearch.SearchResultItem, 0, len(routes))
+	pageIDs = make([]string, 0, len(routes))
+	for _, node := range routes {
+		pageIDs = append(pageIDs, node.ID)
 		items = append(items, coresearch.SearchResultItem{
 			PageID: node.ID,
 			Title:  htmlutil.EscapeText(node.Title),
-			Path:   dto.BuildPathFromNode(node),
+			Path:   node.RoutePath,
 			Kind:   string(node.Kind),
 			Rank:   1,
 		})

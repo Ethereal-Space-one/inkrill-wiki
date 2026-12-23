@@ -18,6 +18,7 @@ export interface BackupStatusResponse {
   envManaged?: boolean
   bootError?: string
   status?: {
+    manualPending?: boolean
     lastBackupAt: string | null
     lastError: string
     needsIntervention: boolean
@@ -75,7 +76,10 @@ export interface BackupConfigInput {
 }
 
 export async function fetchBackupStatus(): Promise<BackupStatusResponse> {
-  return await fetchWithAuth<BackupStatusResponse>(BACKUP_STATUS_URL)
+  // Bound a single status read, never the backup job itself.
+  return await fetchWithAuth<BackupStatusResponse>(BACKUP_STATUS_URL, {
+    signal: AbortSignal.timeout(15000),
+  })
 }
 
 export async function fetchBackupAlert(): Promise<{

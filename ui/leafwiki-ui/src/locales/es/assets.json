@@ -14,7 +14,12 @@
     "fileUploaded": "{{filename}} se ha subido",
     "imageOnly": "Selecciona un archivo de imagen.",
     "noImages": "Esta página aún no tiene imágenes.",
-    "uploadedWithoutInsert": "{{filename}} se subió a los archivos adjuntos de la página original."
+    "uploadedWithoutInsert": "{{filename}} se subió a los archivos adjuntos de la página original.",
+    "loadFailed": "No se pudieron cargar los archivos adjuntos.",
+    "retry": "Reintentar",
+    "pickerDropzone": "Arrastra archivos o haz clic para subirlos e insertarlos",
+    "manageHint": "La carga añade el archivo a esta página. Insértalo por separado. Para conservar el archivo, quita solo el enlace o la imagen del texto.",
+    "insertMissed": "No se pudo insertar aquí. Vuelve al documento y elige dónde insertar."
   },
   "item": {
     "renameSuccess": "Recurso renombrado",
@@ -32,7 +37,10 @@
     "insertLink": "Insertar enlace",
     "rename": "Renombrar",
     "delete": "Eliminar",
-    "insertAttachment": "Insertar enlace al archivo adjunto"
+    "insertAttachment": "Insertar enlace al archivo adjunto",
+    "deleteTitle": "¿Eliminar «{{name}}» de esta página?",
+    "deleteImpact": "El archivo se elimina de inmediato, aunque canceles la edición. Dejarán de funcionar los enlaces e imágenes que lo usen. Para conservarlo, cancela y quita solo la referencia del texto.",
+    "deleteFile": "Eliminar archivo"
   },
   "dialog": {
     "title": "Gestor de Recursos",

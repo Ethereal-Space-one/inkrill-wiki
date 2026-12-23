@@ -903,7 +903,7 @@ notes: |
 		t.Fatalf("LoadMarkdownFile after reconstruct: %v", err)
 	}
 	fm := mdFile.GetFrontmatter()
-	wantNotes := "Meeting notes.\nleafwiki_title: v2: draft notes not real metadata"
+	wantNotes := "Meeting notes.\nleafwiki_title: v2: draft notes not real metadata\n"
 	if got, _ := fm.ExtraFields["notes"].(string); got != wantNotes {
 		t.Fatalf("notes field was corrupted by the colon fixup and/or writeback: got %q, want %q", got, wantNotes)
 	}

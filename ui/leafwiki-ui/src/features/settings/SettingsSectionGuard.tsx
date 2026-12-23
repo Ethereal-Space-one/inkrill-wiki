@@ -15,14 +15,24 @@ export default function SettingsSectionGuard({ section, children }: Props) {
   const ctx = useSettingsSectionContext()
 
   if (!isSectionVisible(section, ctx)) {
-    return <Navigate to="/settings" replace />
+    const denied =
+      section.roles.length > 0 && !section.roles.includes(ctx.role ?? '')
+    return (
+      <Navigate
+        to="/settings"
+        replace
+        state={{ settingsNotice: denied ? 'denied' : 'disabled' }}
+      />
+    )
   }
 
   // A section with an externalHref (e.g. users, when userManagementUrl is
   // set) is a link out, not an internal route — redirect away rather than
   // rendering its Component, mirroring the old /users external-link case.
   if (section.externalHref?.(ctx)) {
-    return <Navigate to="/settings" replace />
+    return (
+      <Navigate to="/settings" replace state={{ settingsNotice: 'external' }} />
+    )
   }
 
   return <>{children}</>

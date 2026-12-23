@@ -2,7 +2,14 @@
   "exit": "退出设置",
   "nav": {
     "title": "设置",
-    "account": "账户"
+    "account": "账户",
+    "personal": "个人设置",
+    "site": "站点管理",
+    "denied": "该设置仅管理员可用。下方是你的个人设置。",
+    "disabled": "本站未启用此功能。",
+    "external": "本站通过外部系统管理账户。请从设置菜单打开用户管理。",
+    "newTab": "在新标签页打开",
+    "noAuth": "本站已禁用登录验证，访客可以编辑文档，个人和管理设置不可用。单独开启全站公开时，访客只能阅读。"
   },
   "account": {
     "pageTitle": "账户",
@@ -11,12 +18,14 @@
       "sectionDescription": "上传一张图片以个性化你的账户。",
       "currentLabel": "当前头像：",
       "uploadButton": "上传图片",
-      "deleteButton": "移除图片",
+      "deleteButton": "移除头像",
+      "retryCheck": "无法确认头像状态，点击重试",
       "hint": "允许格式：{{exts}}。最大尺寸：{{size}}。",
       "uploadSuccess": "头像已上传",
       "uploadFailed": "头像上传失败",
       "deleteSuccess": "头像已移除",
-      "deleteFailed": "头像移除失败"
+      "deleteFailed": "头像移除失败",
+      "removePrompt": "移除头像后将显示用户名首字母。"
     },
     "passwordSectionTitle": "密码",
     "passwordSectionDescription": "修改你的密码，请务必牢记！",
@@ -26,7 +35,7 @@
       "sectionTitle": "偏好",
       "sectionDescription": "编辑偏好设置，跨设备同步。",
       "autoSaveLabel": "启用自动保存",
-      "autoSaveDescription": "编辑页面时自动保存你的修改。",
+      "autoSaveDescription": "关闭后，正文改动仅作为本地草稿保留。点击保存或按 Ctrl / ⌘ + S 才会提交给其他协作者。",
       "savedToast": "偏好已保存",
       "autoSaveToggleError": "无法更新自动保存设置",
       "languageLabel": "语言",
@@ -47,6 +56,12 @@
         "h24": "24 小时制（14:30）",
         "h12": "12 小时制（2:30 PM）"
       }
-    }
+    },
+    "enabled": "已开启",
+    "disabled": "未开启",
+    "externalLogin": "本站使用外部登录，请在外部登录系统管理凭据。",
+    "recoveryOnce": "请立即保存恢复码，关闭后无法再次查看。",
+    "recoveryDone": "我已保存恢复码",
+    "copyFailed": "复制失败，请手动选中并复制恢复码。"
   }
 }

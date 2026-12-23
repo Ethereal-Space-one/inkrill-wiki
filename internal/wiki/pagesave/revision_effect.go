@@ -33,7 +33,7 @@ func (e *RevisionSideEffect) Apply(event PageSaveEvent) {
 	switch event.Operation {
 	case PageOperationCreate:
 		if event.After != nil {
-			e.recordContent(event.After.ID, event.UserID, event.Summary, event.Operation)
+			e.recordContent(&event)
 		}
 
 	case PageOperationUpdate:
@@ -52,7 +52,7 @@ func (e *RevisionSideEffect) Apply(event PageSaveEvent) {
 		}
 		frontmatterOnly := event.FrontmatterSubmitted && !event.SlugChanged && !event.TitleChanged
 		if event.After != nil && (event.ContentChanged || frontmatterOnly) {
-			e.recordContent(event.After.ID, event.UserID, event.Summary, event.Operation)
+			e.recordContent(&event)
 		}
 
 	case PageOperationMove:
@@ -68,10 +68,13 @@ func (e *RevisionSideEffect) Apply(event PageSaveEvent) {
 	}
 }
 
-func (e *RevisionSideEffect) recordContent(pageID, userID, summary string, operation PageOperationType) {
-	if _, _, err := e.svc.RecordContentUpdate(pageID, userID, summary); err != nil {
-		e.log.Warn("failed to record content revision", "pageID", pageID, "error", err)
-		e.metrics.IncPageSaveSideEffectFailure(string(operation), e.Name())
+func (e *RevisionSideEffect) recordContent(event *PageSaveEvent) {
+	if _, _, err := e.svc.RecordContentUpdate(event.After.ID, event.UserID, event.Summary); err != nil {
+		e.log.Warn("failed to record content revision", "pageID", event.After.ID, "error", err)
+		e.metrics.IncPageSaveSideEffectFailure(string(event.Operation), e.Name())
+		if event.OnContentRevisionFailure != nil {
+			event.OnContentRevisionFailure()
+		}
 	}
 }
 

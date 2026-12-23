@@ -8,81 +8,38 @@ import (
 )
 
 // readPageMetadata reads the page's frontmatter and returns its tags and
-// custom string properties. Both are always non-nil so the API serializes
-// them as [] and {} for pages without frontmatter; read or parse failures
-// yield the empty values as well.
-func readPageMetadata(t *tree.TreeService, pageID string) ([]string, map[string]string) {
-	tags := []string{}
-	properties := map[string]string{}
+// custom string properties, and optionally the richer editor fields. Empty
+// frontmatter and read failures return non-nil empty collections.
+func readPageMetadata(t *tree.TreeService, pageID string, includeFrontmatter bool) ([]string, map[string]string, []markdown.FrontmatterField) {
+	fields := []markdown.FrontmatterField{}
 
 	raw, err := t.ReadPageRaw(pageID)
 	if err != nil {
-		return tags, properties
+		return []string{}, map[string]string{}, fields
 	}
 
 	fm, _, has, err := markdown.ParseFrontmatter(raw)
 	if err != nil || !has || len(fm.ExtraFields) == 0 {
-		return tags, properties
+		return []string{}, map[string]string{}, fields
 	}
 
-	return extractPageMetadata(fm.ExtraFields)
+	if includeFrontmatter {
+		fields = markdown.ReadFrontmatterFields(raw)
+	}
+	tags, properties := extractPageMetadata(fm.ExtraFields)
+	return tags, properties, fields
 }
 
 func extractPageMetadata(fields map[string]interface{}) ([]string, map[string]string) {
 	tags := []string{}
-	properties := map[string]string{}
-
-	for rawKey, value := range fields {
-		key := strings.TrimSpace(rawKey)
-		lower := strings.ToLower(key)
-
-		if lower == "tags" {
+	for key, value := range fields {
+		if strings.EqualFold(strings.TrimSpace(key), "tags") {
 			tags = normalizeMetadataTags(value)
-			continue
-		}
-		if markdown.IsSystemKey(key) {
-			continue
-		}
-
-		flattenMetadataEntry(key, value, properties)
-	}
-
-	return tags, properties
-}
-
-// flattenMetadataEntry recursively flattens nested YAML maps into dot-notation
-// keys (e.g. {"a": {"b": "v"}} → properties["a.b"] = "v").
-func flattenMetadataEntry(prefix string, value interface{}, properties map[string]string) {
-	flattenMetadataEntryDepth(prefix, value, properties, 0)
-}
-
-func flattenMetadataEntryDepth(prefix string, value interface{}, properties map[string]string, depth int) {
-	if depth >= maxFlattenDepth {
-		return
-	}
-	switch v := value.(type) {
-	case string:
-		s := strings.TrimSpace(v)
-		if s != "" && !strings.ContainsRune(s, '\n') {
-			if _, exists := properties[prefix]; !exists {
-				properties[prefix] = s
-			}
-		}
-	case map[string]interface{}:
-		for childKey, childValue := range v {
-			childKey = strings.TrimSpace(childKey)
-			if childKey == "" {
-				continue
-			}
-			if strings.HasPrefix(strings.ToLower(childKey), "leafwiki_") {
-				continue
-			}
-			flattenMetadataEntryDepth(prefix+"."+childKey, childValue, properties, depth+1)
+			break
 		}
 	}
+	return tags, markdown.LegacyTextProperties(fields)
 }
-
-const maxFlattenDepth = 20
 
 func normalizeMetadataTags(value interface{}) []string {
 	list, ok := value.([]interface{})

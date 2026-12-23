@@ -1,4 +1,4 @@
-import { useDesignModeStore } from '@/features/designtoggle/designmode'
+import { useResolvedDesignMode } from '@/useApplyDesignMode'
 import { normalizeAssetSrc } from '@/lib/assetSrc'
 import {
   buildWikiTitleIndex,
@@ -14,6 +14,7 @@ import {
   ClassAttributes,
   HTMLAttributes,
   ImgHTMLAttributes,
+  SourceHTMLAttributes,
   VideoHTMLAttributes,
   isValidElement,
   useCallback,
@@ -21,7 +22,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { JSX } from 'react/jsx-runtime'
@@ -42,7 +42,10 @@ import { MarkdownPdfEmbed } from './MarkdownPdfEmbed'
 import './markdownPreviewCodeTheme.css'
 import MermaidBlock from './MermaidBlock'
 import { normalizeMarkdownListIndentation } from '@/lib/normalizeMarkdownListIndentation'
-import { normalizeMarkdownBlocks } from './normalizeMarkdownBlocks'
+import {
+  normalizeMarkdownBlocks,
+  remarkAlertParagraphs,
+} from './normalizeMarkdownBlocks'
 import { rehypeCodeFenceLineNumbers } from './rehypeCodeFenceLineNumbers'
 import { rehypeLineNumber } from './rehypeLineNumber'
 import { rehypeOrderedListNumbers } from './rehypeOrderedListNumbers'
@@ -88,31 +91,10 @@ export default function MarkdownPreview({
   onStickyTocChange,
 }: Props) {
   const treeById = useTreeStore((s) => s.byId)
-  const designMode = useDesignModeStore((state) => state.mode)
-  const prefersLight = useSyncExternalStore(
-    (onStoreChange) => {
-      if (typeof window === 'undefined' || designMode !== 'system') {
-        return () => {}
-      }
-
-      const mediaQuery = window.matchMedia('(prefers-color-scheme: light)')
-      mediaQuery.addEventListener('change', onStoreChange)
-      return () => {
-        mediaQuery.removeEventListener('change', onStoreChange)
-      }
-    },
-    () => {
-      if (typeof window === 'undefined') return true
-      return window.matchMedia('(prefers-color-scheme: light)').matches
-    },
-    () => true,
-  )
+  const resolvedMode = useResolvedDesignMode()
 
   // Where mermaid measures labels before the SVG goes into its block.
   const mermaidSandboxRef = useRef<HTMLDivElement>(null)
-
-  const resolvedMode =
-    designMode === 'system' ? (prefersLight ? 'light' : 'dark') : designMode
 
   const markdownLink = useCallback(
     ({
@@ -177,6 +159,20 @@ export default function MarkdownPreview({
           />
         )
       },
+      source: ({
+        node,
+        src,
+        ...props
+      }: MarkdownNodeProp & SourceHTMLAttributes<HTMLSourceElement>) => {
+        void node
+        const resolvedSrc = src ? (resolveAssetUrl?.(src) ?? src) : src
+        return (
+          <source
+            {...props}
+            src={resolvedSrc ? normalizeAssetSrc(resolvedSrc) : resolvedSrc}
+          />
+        )
+      },
       section: ({
         children,
         node,
@@ -227,6 +223,7 @@ export default function MarkdownPreview({
 
         return <li {...props}>{children}</li>
       },
+      u: ({ children }: HTMLAttributes<HTMLElement>) => <u>{children}</u>,
       blockquote: ({
         children,
         node,
@@ -281,7 +278,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h1 {...props}>{children}</h1>
+          <h1 {...props} id={undefined}>
+            {children}
+          </h1>
         ),
       h2: ({
         children,
@@ -294,7 +293,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h2 {...props}>{children}</h2>
+          <h2 {...props} id={undefined}>
+            {children}
+          </h2>
         ),
       h3: ({
         children,
@@ -307,7 +308,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h3 {...props}>{children}</h3>
+          <h3 {...props} id={undefined}>
+            {children}
+          </h3>
         ),
       h4: ({
         children,
@@ -320,7 +323,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h4 {...props}>{children}</h4>
+          <h4 {...props} id={undefined}>
+            {children}
+          </h4>
         ),
       h5: ({
         children,
@@ -333,7 +338,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h5 {...props}>{children}</h5>
+          <h5 {...props} id={undefined}>
+            {children}
+          </h5>
         ),
       h6: ({
         children,
@@ -346,7 +353,9 @@ export default function MarkdownPreview({
             {children}
           </Headline>
         ) : (
-          <h6 {...props}>{children}</h6>
+          <h6 {...props} id={undefined}>
+            {children}
+          </h6>
         ),
       table: ({
         node,
@@ -484,6 +493,7 @@ export default function MarkdownPreview({
             remarkPlugins={[
               [remarkMath, { singleDollarTextMath: false }],
               remarkGfm,
+              remarkAlertParagraphs,
               remarkCollectTableWidths,
               remarkFlexibleMarkers,
               remarkImageSize,

@@ -26,35 +26,41 @@ export function ChangeOwnPasswordPanel() {
     setFieldErrors((prev) => ({ ...prev, oldPassword: '' }))
   }
 
+  const passwordError =
+    newPassword && newPassword.length < 8
+      ? t('validation.passwordTooShort')
+      : fieldErrors.newPassword
+  const confirmError =
+    confirm && newPassword !== confirm
+      ? t('validation.passwordsDoNotMatch')
+      : fieldErrors.confirm
+  const saveDisabled =
+    loading ||
+    !oldPassword ||
+    !newPassword ||
+    !confirm ||
+    !!passwordError ||
+    !!confirmError
+
   const handleNewPasswordChange = (val: string) => {
     setNewPassword(val)
-    if (val.length < 8) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        newPassword: t('validation.passwordTooShort'),
-      }))
-    } else {
-      setFieldErrors((prev) => ({ ...prev, newPassword: '' }))
-    }
+    setFieldErrors((prev) => ({ ...prev, newPassword: '', confirm: '' }))
   }
 
   const handleConfirmChange = (val: string) => {
     setConfirm(val)
-    if (val !== newPassword) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        confirm: t('validation.passwordsDoNotMatch'),
-      }))
-    } else {
-      setFieldErrors((prev) => ({ ...prev, confirm: '' }))
-    }
+    setFieldErrors((prev) => ({ ...prev, confirm: '' }))
   }
 
   const handleSave = async () => {
     setLoading(true)
     try {
-      await changeOwnPassword(oldPassword, newPassword)
-      toast.success(t('changeOwnPassword.successToast'))
+      const result = await changeOwnPassword(oldPassword, newPassword)
+      if (result === 'signIn') toast.warning(t('changeOwnPassword.signInAgain'))
+      else if (result === 'unverified')
+        toast.warning(t('changeOwnPassword.sessionUnverified'))
+      else if (result !== 'sessionChanged')
+        toast.success(t('changeOwnPassword.successToast'))
       setOldPassword('')
       setNewPassword('')
       setConfirm('')
@@ -73,14 +79,6 @@ export function ChangeOwnPasswordPanel() {
       setLoading(false)
     }
   }
-
-  const saveDisabled =
-    loading ||
-    !oldPassword ||
-    !newPassword ||
-    newPassword !== confirm ||
-    fieldErrors.newPassword !== '' ||
-    fieldErrors.confirm !== ''
 
   return (
     <div
@@ -116,7 +114,7 @@ export function ChangeOwnPasswordPanel() {
         onChange={handleNewPasswordChange}
         placeholder={t('changeOwnPassword.newPasswordLabel')}
         autoComplete="new-password"
-        error={fieldErrors.newPassword}
+        error={passwordError}
         testid="change-own-password-new"
       />
       <FormInput
@@ -127,7 +125,7 @@ export function ChangeOwnPasswordPanel() {
         onChange={handleConfirmChange}
         placeholder={t('changeOwnPassword.confirmPasswordLabel')}
         autoComplete="new-password"
-        error={fieldErrors.confirm}
+        error={confirmError}
         testid="change-own-password-confirm"
       />
       <div className="settings__actions">

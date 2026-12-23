@@ -20,6 +20,7 @@
     "currentLabel": "Aktuelles Logo:",
     "noLogo": "Kein Logo hochgeladen",
     "uploadLabel": "Logo hochladen",
+    "deleteButton": "Website-Logo löschen",
     "uploadButton": "Bild hochladen",
     "hint": "Akzeptiert {{exts}}, maximale Größe {{size}} MB"
   },
@@ -29,6 +30,7 @@
     "currentLabel": "Aktuelles Favicon:",
     "noFavicon": "Standard-Favicon wird verwendet",
     "uploadLabel": "Favicon hochladen",
+    "deleteButton": "Website-Symbol löschen",
     "uploadButton": "Favicon hochladen",
     "hint": "Akzeptiert {{exts}}, maximale Größe {{size}} MB"
   },
@@ -44,5 +46,7 @@
     "logoUploadFailed": "Logo konnte nicht hochgeladen werden",
     "faviconUploaded": "Favicon erfolgreich hochgeladen",
     "faviconUploadFailed": "Favicon konnte nicht hochgeladen werden"
-  }
+  },
+  "preview": "Vorschau des Websitenamens",
+  "instant": "Bilder werden sofort aktualisiert. Speichere den Namen separat."
 }

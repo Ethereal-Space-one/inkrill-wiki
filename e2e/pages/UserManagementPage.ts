@@ -9,8 +9,7 @@ export default class UserManagementPage {
     await this.page.locator('table.settings__table').waitFor({ state: 'visible' });
   }
 
-  // Role is left at the form's default (Editor) — irrelevant to what this
-  // page object's callers verify (whether a user survives a live restore).
+  // Create with the default role, just as an admin using the form would.
   async createUser(username: string, email: string, password: string) {
     await this.page.getByRole('button', { name: 'New User' }).click();
 

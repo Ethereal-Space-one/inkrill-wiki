@@ -37,8 +37,8 @@ test('breadcrumbs stay aligned with the article when a scrollbar takes up space'
   // gets a vertical scrollbar.
   await page.setViewportSize({ width: 1600, height: 600 });
   await new LoginPage(page).loginViaApi(user, password);
-  await page.goto(toAppPath(`/${slug}`));
   await new ViewPage(page).expectUserLoggedIn();
+  await page.goto(toAppPath(`/${slug}`));
   await expect(page.locator('article>h1')).toHaveText('Scrollbar Alignment');
 
   // The TOC pane and the subheader's reserved padding animate their width

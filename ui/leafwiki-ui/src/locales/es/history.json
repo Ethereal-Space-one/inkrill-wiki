@@ -4,10 +4,13 @@
     "unknownTime": "Hora desconocida"
   },
   "errors": {
+    "restoreConflict": "La página o sus archivos adjuntos han cambiado. No se restauró nada. Compara con la versión actual antes de volver a confirmar.",
     "loadListFallback": "No se pudo cargar el historial de la página",
     "loadPreviewFallback": "No se pudo cargar la vista previa de la revisión",
     "compareFallback": "No se pudieron comparar las revisiones",
-    "loadMoreFallback": "No se pudieron cargar más revisiones"
+    "loadMoreFallback": "No se pudieron cargar más revisiones",
+    "restoreMissing": "El contenido o los adjuntos de esta versión no están disponibles. No se restauró nada. Elige otra versión o pide al administrador que revise el historial.",
+    "restoreFailed": "No se pudo restaurar. Revisa la página actual y los archivos adjuntos antes de reintentar."
   },
   "trigger": {
     "contentUpdate": "Guardado tras actualizar el contenido",
@@ -28,7 +31,8 @@
     "cancel": "Cancelar",
     "confirm": "Restaurar revisión",
     "restoredTitleLabel": "Título restaurado:",
-    "slugNote": "Esta revisión utilizaba el slug <mono>{{revisionSlug}}</mono>. El slug actual <mono>{{currentSlug}}</mono> no cambiará."
+    "slugNote": "Esta revisión utilizaba el slug <mono>{{revisionSlug}}</mono>. El slug actual <mono>{{currentSlug}}</mono> no cambiará.",
+    "target": "Versión de destino"
   },
   "diff": {
     "noTextDifference": "No hay diferencias de texto entre esta revisión y la versión activa.",
@@ -49,7 +53,8 @@
     "compareLabel": "Ámbito de comparación",
     "comparePrevious": "Comparar con la versión anterior",
     "compareCurrent": "Comparar con la versión actual",
-    "previousDiffNote": "en comparación con la versión guardada anterior"
+    "previousDiffNote": "en comparación con la versión guardada anterior",
+    "propertiesChanged": "Cambios de propiedades"
   },
   "rawText": {
     "heading": "Texto sin formato",
@@ -122,6 +127,20 @@
   "metadata": {
     "heading": "Etiquetas y propiedades",
     "tags": "Etiquetas",
-    "unavailable": "Algunas versiones de esta comparación no guardaron las etiquetas ni las propiedades."
+    "unavailable": "Algunas versiones de esta comparación no guardaron las etiquetas ni las propiedades.",
+    "noExactDiff": "El servidor no ofreció una comparación exacta. Se desconoce si las propiedades cambiaron.",
+    "truncated": "Algunas propiedades superan los límites de la vista previa. La comparación está incompleta. Esto no afecta a la restauración.",
+    "types": {
+      "missing": "Ausente",
+      "null": "Nulo",
+      "boolean": "Booleano",
+      "string": "Texto",
+      "integer": "Entero",
+      "number": "Número",
+      "array": "Lista",
+      "object": "Objeto"
+    },
+    "before": "Antes",
+    "after": "Después"
   }
 }

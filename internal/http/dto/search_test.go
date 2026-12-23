@@ -51,6 +51,7 @@ func TestToIndexingStatus_Marshal_MatchesCoreType(t *testing.T) {
 		in   *coresearch.IndexingStatus
 	}{
 		{"zero finished_at", &coresearch.IndexingStatus{Active: true, Indexed: 3, Failed: 1}},
+		{"aborted", &coresearch.IndexingStatus{Indexed: 3, Aborted: true, FinishedAt: finished}},
 		{"finished", &coresearch.IndexingStatus{Indexed: 10, FinishedAt: finished}},
 	}
 	for _, tt := range tests {

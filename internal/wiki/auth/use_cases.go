@@ -239,7 +239,7 @@ func (uc *GetTOTPStatusUseCase) Execute(_ context.Context, in GetTOTPStatusInput
 
 // ─── LogoutUseCase ───────────────────────────────────────────────────────────
 
-type LogoutInput struct{ RefreshToken string }
+type LogoutInput struct{ AccessToken, RefreshToken string }
 
 type LogoutUseCase struct {
 	auth    *coreauth.AuthService
@@ -254,7 +254,13 @@ func (uc *LogoutUseCase) Execute(_ context.Context, in LogoutInput) error {
 	if uc.auth == nil {
 		return ErrAuthDisabled
 	}
-	if err := uc.auth.RevokeRefreshToken(in.RefreshToken); err != nil {
+	var err error
+	if in.AccessToken != "" {
+		err = uc.auth.RevokeAccessSession(in.AccessToken)
+	} else {
+		err = uc.auth.RevokeRefreshToken(in.RefreshToken)
+	}
+	if err != nil {
 		return err
 	}
 	uc.metrics.IncAuthSession("revoked")
@@ -592,6 +598,22 @@ func (uc *RequestPasswordResetUseCase) Execute(_ context.Context, in RequestPass
 	}
 	tokens.RequestPasswordResetAsync(in.Identifier)
 	return nil
+}
+
+type PreviewEmailLinkUseCase struct {
+	emailTokens func() *coreauth.EmailTokenService
+}
+
+func NewPreviewEmailLinkUseCase(e func() *coreauth.EmailTokenService) *PreviewEmailLinkUseCase {
+	return &PreviewEmailLinkUseCase{emailTokens: e}
+}
+
+func (uc *PreviewEmailLinkUseCase) Execute(_ context.Context, token, purpose string) (*coreauth.EmailLinkPreview, error) {
+	tokens := uc.emailTokens()
+	if tokens == nil {
+		return nil, coreauth.ErrEmailDisabled
+	}
+	return tokens.Preview(token, purpose)
 }
 
 // ─── ConfirmPasswordResetUseCase ─────────────────────────────────────────────

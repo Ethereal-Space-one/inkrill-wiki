@@ -44,6 +44,10 @@ export function useToolbarActions({
   const setButtons = useToolbarStore((state) => state.setButtons)
   const appMode = useAppMode()
   const readOnlyMode = useIsReadOnly()
+  const hasPage = usePageEditorStore(
+    (state) => !!state.initialPage && !state.error && !state.notFound,
+  )
+  const canEdit = appMode === 'edit' && !readOnlyMode && hasPage
   const isMobile = useIsMobile()
   const registerHotkey = useHotKeysStore((s) => s.registerHotkey)
   const unregisterHotkey = useHotKeysStore((s) => s.unregisterHotkey)
@@ -57,7 +61,7 @@ export function useToolbarActions({
 
   // useEffect to set toolbar buttons
   useEffect(() => {
-    if (readOnlyMode || appMode !== 'edit') {
+    if (!canEdit) {
       setButtons([])
       return
     }
@@ -98,9 +102,9 @@ export function useToolbarActions({
     }
 
     setButtons(buttons)
+    return () => setButtons([])
   }, [
-    appMode,
-    readOnlyMode,
+    canEdit,
     isMobile,
     setButtons,
     dirty,
@@ -114,7 +118,7 @@ export function useToolbarActions({
 
   // Register hotkeys
   useEffect(() => {
-    if (readOnlyMode || appMode !== 'edit') {
+    if (!canEdit) {
       return
     }
 
@@ -202,9 +206,7 @@ export function useToolbarActions({
       unregisterHotkey(linkHotkey)
     }
   }, [
-    appMode,
-    readOnlyMode,
-    setButtons,
+    canEdit,
     savePage,
     closePage,
     formatBold,

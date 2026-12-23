@@ -1,0 +1,156 @@
+.tree-view {
+  --tree-accent: var(--color-brand-dark);
+  --tree-toggle-width: 1.5rem;
+}
+
+.dark .tree-view {
+  --tree-accent: var(--color-brand-light);
+}
+
+.tree-node,
+.tree-view__pinned-item,
+.tree-view__favorite-item {
+  border-radius: 0.4375rem;
+}
+
+.tree-node--active:not(.tree-node--delete-target),
+.tree-view__pinned-item--active,
+.tree-view__favorite-item--active {
+  color: var(--tree-accent);
+  background-color: hsl(var(--brand) / 0.1);
+  font-weight: 600;
+}
+
+.tree-node__title--active:not(.tree-node__title--delete-target) {
+  color: inherit;
+}
+
+.tree-node__main {
+  min-width: 0;
+  gap: 0;
+  padding-inline: 0 0.25rem;
+}
+
+.tree-node__toggle-spacer,
+.tree-node__disclosure {
+  flex: 0 0 var(--tree-toggle-width);
+  margin: 0;
+}
+
+.tree-node__disclosure {
+  display: grid;
+  place-items: center;
+  min-height: 1.75rem;
+}
+
+.tree-node__toggle {
+  margin: 0;
+  color: inherit;
+}
+
+.tree-node__link {
+  align-items: center;
+  gap: 0.5rem;
+  color: inherit;
+}
+
+.tree-node__kind {
+  flex: none;
+  color: var(--color-muted);
+}
+
+.tree-node--active .tree-node__kind,
+.tree-node:has(+ .tree-node__children .tree-node--active) .tree-node__kind {
+  color: var(--tree-accent);
+}
+
+.tree-node:has(+ .tree-node__children .tree-node--active) .tree-node__title {
+  font-weight: 600;
+}
+
+/* Shrink the indent first in narrow, deeply nested branches. */
+.tree-node__children {
+  margin-inline-start: clamp(0px, 100% - 9rem, 1rem);
+  padding-inline-start: 0;
+}
+
+.tree-node__children:has(.tree-node--active) {
+  box-shadow: -1px 0 hsl(var(--brand) / 0.25);
+}
+
+.tree-view__pinned-item-link,
+.tree-view__favorite-item-link {
+  padding-inline-start: var(--tree-toggle-width);
+  gap: 0.5rem;
+}
+
+.tree-view__favorite-item-icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.tree-node .tree-node__actions {
+  flex: none;
+  opacity: 1;
+  pointer-events: auto;
+  gap: 0;
+}
+
+.tree-node__actions > .group {
+  margin: 0;
+}
+
+.tree-node__disclosure,
+.tree-node__actions .btn-treeview,
+.tree-view__pinned-item-unpin {
+  color: var(--color-muted);
+  border-radius: 0.3125rem;
+  cursor: pointer;
+}
+
+.tree-node__actions .btn-treeview,
+.tree-view__pinned-item-unpin {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.tree-node__disclosure:hover,
+.tree-node__actions .btn-treeview:hover,
+.tree-view__pinned-item-unpin:hover {
+  background-color: hsl(var(--interface-text) / 0.08);
+  color: var(--color-interface-text);
+}
+
+.tree-view :is(button, a):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -2px;
+  border-radius: 0.3125rem;
+}
+
+@media (min-width: 768px) and (hover: hover) and (not (any-pointer: coarse)) {
+  .tree-view__pinned-item:not(:hover, :focus-within)
+    .tree-view__pinned-item-unpin {
+    display: none;
+  }
+}
+
+@media (max-width: 767px), (any-pointer: coarse) {
+  .tree-view {
+    --tree-toggle-width: 2rem;
+  }
+
+  .tree-node__link,
+  .tree-view__pinned-item-link,
+  .tree-view__favorite-item-link {
+    min-height: 2.625rem;
+  }
+
+  .tree-node__disclosure,
+  .tree-node__actions .btn-treeview,
+  .tree-view__pinned-item-unpin {
+    width: 2rem;
+    height: 2.25rem;
+  }
+}

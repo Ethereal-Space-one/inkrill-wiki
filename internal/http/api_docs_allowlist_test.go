@@ -35,17 +35,12 @@ var undocumentedAPIRouteLiteral = map[string]string{
 	// pages (internal/wiki/pages)
 	"GET /api/favorites":                    "pages: pending package documentation",
 	"POST /api/pages":                       "pages: pending package documentation",
-	"GET /api/pages/by-path":                "pages: pending package documentation",
 	"GET /api/pages/by-title":               "pages: pending package documentation",
 	"POST /api/pages/convert/{id}":          "pages: pending package documentation",
-	"POST /api/pages/copy/{id}":             "pages: pending package documentation",
 	"POST /api/pages/ensure":                "pages: pending package documentation",
 	"GET /api/pages/lookup":                 "pages: pending package documentation",
 	"GET /api/pages/permalink/{id}":         "pages: pending package documentation",
 	"GET /api/pages/slug-suggestion":        "pages: pending package documentation",
-	"GET /api/pages/{id}":                   "pages: pending package documentation",
-	"PUT /api/pages/{id}":                   "pages: pending package documentation",
-	"DELETE /api/pages/{id}":                "pages: pending package documentation",
 	"PUT /api/pages/{id}/favorite":          "pages: pending package documentation",
 	"DELETE /api/pages/{id}/favorite":       "pages: pending package documentation",
 	"PUT /api/pages/{id}/move":              "pages: pending package documentation",
@@ -54,9 +49,6 @@ var undocumentedAPIRouteLiteral = map[string]string{
 	"POST /api/pages/{id}/refactor/preview": "pages: pending package documentation",
 	"PUT /api/pages/{id}/sort":              "pages: pending package documentation",
 	"GET /api/tree":                         "pages: pending package documentation",
-
-	// revisions (internal/wiki/revisions)
-	"POST /api/pages/{id}/revisions/{revisionId}/restore": "revisions: returns dto.Page, documented with pages (PR 10 of #1661)",
 
 	// branding (internal/wiki/branding)
 	"GET /api/branding":            "branding: pending package documentation",

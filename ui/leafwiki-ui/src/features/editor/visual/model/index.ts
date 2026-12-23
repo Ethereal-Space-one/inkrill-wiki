@@ -48,6 +48,17 @@ export function writeVisualDraft(draft: VisualDraft, editedDoc: Node): string {
   return compose(draft, editedDoc).markdown
 }
 
+// Keep the last validated source ranges local to the editor session. The
+// original draft is still the source of truth for preserving imported bytes.
+export function createVisualDraftWriter(draft: VisualDraft) {
+  let previous = draft
+  return (doc: Node) => {
+    const result = compose(draft, doc, previous)
+    previous = { ...result, doc }
+    return result.markdown
+  }
+}
+
 export function getProtectedBlockRange(
   draft: VisualDraft,
   editedDoc: Node,
@@ -88,9 +99,61 @@ function isTransientParagraph(node: Node): boolean {
   )
 }
 
+// A standalone line of prose cannot affect the surrounding Markdown when
+// both blank-line boundaries and every byte outside it are unchanged. Reparse
+// that line only. References, multiline syntax and structural edits still
+// require a complete document parse.
+function recheckParagraph(
+  previous: VisualDraft,
+  edited: readonly Node[],
+  markdown: string,
+): SourceBlock[] | undefined {
+  const { doc, blocks, markdown: before } = previous
+  if (doc.childCount !== blocks.length || edited.length !== blocks.length)
+    return
+  const index = edited.findIndex((node, i) => node !== doc.child(i))
+  if (
+    index < 0 ||
+    edited[index].type !== nodes.paragraph ||
+    blocks[index].node.type !== nodes.paragraph ||
+    edited.some((node, i) => i !== index && node !== doc.child(i))
+  )
+    return
+
+  const { from, to } = blocks[index]
+  const delta = markdown.length - before.length
+  const end = to + delta
+  const prefix = before.slice(0, from)
+  const suffix = before.slice(to)
+  if (
+    end <= from ||
+    (prefix && !/\r?\n\r?\n$/.test(prefix)) ||
+    (suffix && !/^\r?\n\r?\n/.test(suffix)) ||
+    !markdown.startsWith(prefix) ||
+    !markdown.endsWith(suffix)
+  )
+    return
+
+  const text = markdown.slice(from, end)
+  // Even inline syntax can have document-wide effects. For example, "=="
+  // enables highlight parsing in other blocks, including protected source.
+  const prose = /^\p{L}[\p{L}\p{M}\p{N} ,.!?;:，。！？、；：“”‘’（）《》…—-]*$/u
+  if (!prose.test(before.slice(from, to)) || !prose.test(text)) return
+  const parsed = readMarkdown(text, String).blocks
+  if (parsed.length !== 1 || !sameBlock(edited[index], parsed[0].node)) return
+  return blocks.map((block, i) => {
+    if (i < index || (i > index && !delta)) return block
+    if (i === index) return { node: parsed[0].node, from, to: end }
+    const shifted = { ...block, from: block.from + delta, to: block.to + delta }
+    if (block.tableEnd !== undefined) shifted.tableEnd = block.tableEnd + delta
+    return shifted
+  })
+}
+
 function compose(
   draft: VisualDraft,
   editedDoc: Node,
+  previous?: VisualDraft,
 ): Omit<VisualDraft, 'doc'> {
   if (draft.doc.eq(editedDoc)) return draft
   const original = new Map(draft.blocks.map((block) => [block.node, block]))
@@ -118,13 +181,28 @@ function compose(
 
   try {
     const assigned = assignSourceSlots(draft.blocks, edited)
-    for (const [widen, alignLists] of [
+    for (const [widen, alignLists, alternateEmphasis] of [
       [false, false],
       [false, true],
       [true, false],
       [true, true],
+      // Crossing bold and italic at punctuation can join their asterisks
+      // into a different run. Try distinct markers before rejecting the edit.
+      [true, true, true],
     ]) {
-      const markdown = stitch(draft, assigned, original, widen, alignLists)
+      const markdown = stitch(
+        draft,
+        assigned,
+        original,
+        widen,
+        alignLists,
+        alternateEmphasis,
+      )
+      const local =
+        previous && !widen && !alignLists
+          ? recheckParagraph(previous, edited, markdown)
+          : undefined
+      if (local) return { markdown, blocks: local }
       const { blocks } = readMarkdown(markdown, String)
       if (
         blocks.length === edited.length &&
@@ -177,6 +255,7 @@ function stitch(
   original: Map<Node, SourceBlock>,
   widen: boolean,
   alignLists: boolean,
+  alternateEmphasis = false,
 ) {
   const { markdown, blocks } = draft
   const newline = markdown.match(/\r\n|\n|\r/)?.[0] ?? '\n'
@@ -220,7 +299,13 @@ function stitch(
         : isProtected(node)
           ? node.attrs.source
           : (resizeTableSource(markdown, slot, node, newline) ??
-            writeMarkdownBlock(node, newline, alignLists, alternate))
+            writeMarkdownBlock(
+              node,
+              newline,
+              alignLists,
+              alternate,
+              alternateEmphasis,
+            ))
       chunks.push(gap, written)
       gap = ''
       previous = {
@@ -237,7 +322,7 @@ function stitch(
   return chunks.join('') + gap + markdown.slice(cursor)
 }
 
-function resizeTableSource(
+export function resizeTableSource(
   markdown: string,
   source: SourceBlock | undefined,
   table: Node,

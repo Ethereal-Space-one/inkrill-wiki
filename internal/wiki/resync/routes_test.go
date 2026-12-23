@@ -7,8 +7,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	coreauth "github.com/perber/wiki/internal/core/auth"
+	httpinternal "github.com/perber/wiki/internal/http"
+	authmw "github.com/perber/wiki/internal/http/middleware/auth"
+	"github.com/perber/wiki/internal/http/middleware/security"
+	"github.com/perber/wiki/internal/search"
 )
 
 func init() {
@@ -194,5 +200,57 @@ func TestHandleTriggerResync_PhaseOmittedWhenEmpty(t *testing.T) {
 	}
 	if _, ok := raw["phase"]; ok {
 		t.Errorf("phase key must be absent when empty, got %v", raw["phase"])
+	}
+}
+
+// The search warning may be visible to readers. Only authenticated admins
+// may start the scan or read the private resync job's status.
+func TestResyncRoutes_IndexRetryRequiresAdmin(t *testing.T) {
+	job := NewResyncJob()
+	engine := gin.New()
+	base := engine.Group("/wiki", func(c *gin.Context) {
+		if role := c.GetHeader("X-Test-Role"); role != "" {
+			c.Set("user", &coreauth.User{ID: role, Role: role})
+		}
+	})
+	trigger := func() {
+		job.SetPhase(PhaseSearch)
+		job.Finish(&search.PartialIndexError{Indexed: 99, Failed: 1})
+	}
+	NewRoutes(NewTriggerResyncUseCase(job, trigger, nil), NewGetResyncStatusUseCase(job), nil).RegisterRoutes(httpinternal.RouterContext{
+		Engine: engine, Base: base, Opts: httpinternal.RouterOptions{BasePath: "/wiki"},
+		AuthCookies: authmw.NewAuthCookies(true, time.Minute, time.Minute),
+		CSRFCookie:  security.NewCSRFCookie(true, time.Minute),
+	})
+	const path = "/wiki/api/admin/resync"
+	request := func(method, suffix, role string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, path+suffix, nil)
+		req.Header.Set("X-Test-Role", role)
+		req.Header.Set("X-CSRF-Token", "test-csrf")
+		req.AddCookie(&http.Cookie{Name: "leafwiki_csrf", Value: "test-csrf"})
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s %s for %q = %d, want %d: %s", method, suffix, role, w.Code, want, w.Body.String())
+		}
+		return w
+	}
+	for _, tc := range []struct {
+		role string
+		want int
+	}{
+		{"", http.StatusUnauthorized},
+		{coreauth.RoleViewer, http.StatusForbidden},
+		{coreauth.RoleEditor, http.StatusForbidden},
+	} {
+		request(http.MethodPost, "", tc.role, tc.want)
+		request(http.MethodGet, "/status", tc.role, tc.want)
+	}
+	request(http.MethodPost, "", coreauth.RoleAdmin, http.StatusAccepted)
+	w := request(http.MethodGet, "/status", coreauth.RoleAdmin, http.StatusOK)
+	var s JobStatus
+	if err := json.Unmarshal(w.Body.Bytes(), &s); err != nil || !s.Done || s.Error == "" || s.Indexed != 99 || s.Failed != 1 {
+		t.Fatalf("expected partial status, got %v: %s", err, w.Body.String())
 	}
 }

@@ -334,3 +334,36 @@ func TestHandleDelete_NotFound(t *testing.T) {
 		t.Errorf("expected 404, got %d", w.Code)
 	}
 }
+
+func TestHandleListAndStaleDownloadAfterTruncation(t *testing.T) {
+	m := newTestManager(t)
+	if err := m.RunOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	records, err := m.List()
+	if err != nil || len(records) != 1 {
+		t.Fatal(records, err)
+	}
+	id := records[0].ID
+	path, err := m.SnapshotZipPath(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 1); err != nil {
+		t.Fatal(err)
+	}
+	router := newTestRouter(&Routes{manager: m})
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/snapshot", nil))
+	var result struct {
+		Snapshots []snapshotSvc.SnapshotEntry `json:"snapshots"`
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &result) != nil || len(result.Snapshots) != 1 || result.Snapshots[0].ArchiveIssue != "size_mismatch" {
+		t.Fatalf("list: %d %s", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/snapshot/"+id+"/download", nil))
+	if w.Code != http.StatusConflict || w.Header().Get("Content-Disposition") != "" {
+		t.Fatalf("stale download: %d %s", w.Code, w.Body)
+	}
+}

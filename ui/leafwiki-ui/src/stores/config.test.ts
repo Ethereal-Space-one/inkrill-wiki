@@ -95,6 +95,24 @@ describe('loadConfig retry', () => {
   })
 })
 
+it('keeps inline editing opt-in when a site changes back to a collaboration-only server', async () => {
+  const collaboration = {
+    ...baseConfig,
+    httpRemoteUserEnabled: false,
+    enableCollaboration: true,
+  }
+  ;(configApi.getConfig as Mock)
+    .mockResolvedValueOnce({ ...collaboration, enableInlineEditing: true })
+    .mockResolvedValueOnce(collaboration)
+
+  const { loadConfig } = useConfigStore.getState()
+  await loadConfig()
+  expect(useConfigStore.getState().enableInlineEditing).toBe(true)
+  await loadConfig()
+  expect(useConfigStore.getState().enableInlineEditing).toBe(false)
+  expect(useConfigStore.getState().enableCollaboration).toBe(true)
+})
+
 describe('loadConfig defaultLanguage', () => {
   afterEach(async () => {
     await i18next.changeLanguage('en')

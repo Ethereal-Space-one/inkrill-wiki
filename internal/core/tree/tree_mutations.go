@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/perber/wiki/internal/core/markdown"
 	"github.com/perber/wiki/internal/core/shared"
 )
 
@@ -291,7 +292,9 @@ func (t *TreeService) DeleteNode(userID string, id string, recursive bool, expec
 // UpdateNodeInput describes an update of a node's title, slug and optionally
 // its content.
 //
-// Content mode, when Content is non-nil:
+// Non-empty FrontmatterChanges apply a typed property edit with optional body
+// and tags, and cannot be combined with Properties or PreserveFrontmatter.
+// Otherwise the content mode, when Content is non-nil:
 //   - PreserveFrontmatter: Content is raw markdown with embedded frontmatter
 //     (UpsertContentPreservingFrontmatter). It wins over Tags/Properties;
 //     callers must not set both.
@@ -300,14 +303,18 @@ func (t *TreeService) DeleteNode(userID string, id string, recursive bool, expec
 //     (UpsertContentAndMetadata).
 //   - otherwise Content is a plain body update (UpsertContent).
 type UpdateNodeInput struct {
-	UserID              string
-	ID                  string
-	Title               string
-	Slug                string
-	Content             *string
-	ExpectedVersion     string
+	UserID          string
+	ID              string
+	Title           string
+	Slug            string
+	Content         *string
+	ExpectedVersion string
+	// ExpectedRawContent requests a guarded, body-only replacement of a
+	// page or section index. Section children are never part of this write.
+	ExpectedRawContent  *string
 	Tags                []string
 	Properties          map[string]string
+	FrontmatterChanges  []markdown.FrontmatterChange
 	PreserveFrontmatter bool
 }
 
@@ -328,6 +335,24 @@ func (t *TreeService) UpdateNode(in UpdateNodeInput) error {
 			return err
 		}
 
+		if in.ExpectedRawContent != nil {
+			if node.ID == "root" || (node.Kind != NodeKindPage && node.Kind != NodeKindSection) ||
+				node.Title != in.Title || node.Slug != in.Slug {
+				return ErrVersionConflict
+			}
+			if in.Content == nil || in.PreserveFrontmatter || in.Properties != nil || in.Tags != nil || len(in.FrontmatterChanges) > 0 {
+				return ErrInvalidOperation
+			}
+			updated := *node
+			updated.Metadata.UpdatedAt = time.Now().UTC()
+			updated.Metadata.LastAuthorID = in.UserID
+			if err := t.store.replacePageBody(&updated, *in.ExpectedRawContent, *in.Content); err != nil {
+				return err
+			}
+			node.Metadata = updated.Metadata
+			return nil
+		}
+
 		// Slug must be unique under same parent (when changed)
 		if in.Slug != node.Slug && node.Parent != nil {
 			existing := t.findChildBySlugInParentLocked(node.Parent, in.Slug)
@@ -339,8 +364,21 @@ func (t *TreeService) UpdateNode(in UpdateNodeInput) error {
 			}
 		}
 
-		// Content update?
-		if in.Content != nil {
+		typedEdit := len(in.FrontmatterChanges) > 0
+		updatedAt := time.Now().UTC()
+		if typedEdit {
+			if in.Properties != nil || in.PreserveFrontmatter {
+				return fmt.Errorf("%w: use only one property update format", markdown.ErrInvalidFrontmatterChange)
+			}
+			updated := *node
+			updated.Title = in.Title
+			updated.Slug = in.Slug
+			updated.Metadata.UpdatedAt = updatedAt
+			updated.Metadata.LastAuthorID = in.UserID
+			if err := t.store.updateTypedFrontmatter(node, &updated, in.Content, in.Tags, in.FrontmatterChanges); err != nil {
+				return err
+			}
+		} else if in.Content != nil {
 			t.log.Info("updating node content", "nodeID", node.ID)
 			var upsertErr error
 			// Priority: PreserveFrontmatter wins over Tags/Properties; callers must not set both.
@@ -360,8 +398,10 @@ func (t *TreeService) UpdateNode(in UpdateNodeInput) error {
 		// Rename slug on disk (must happen while node still has old slug)
 		if in.Slug != node.Slug {
 			t.log.Info("renaming node slug", "nodeID", node.ID, "oldSlug", node.Slug, "newSlug", in.Slug)
-			if err := t.store.RenameNode(node, in.Slug); err != nil {
-				return fmt.Errorf("could not rename node: %w", err)
+			if !typedEdit {
+				if err := t.store.RenameNode(node, in.Slug); err != nil {
+					return fmt.Errorf("could not rename node: %w", err)
+				}
 			}
 			node.Slug = in.Slug
 			if node.Parent != nil {
@@ -375,12 +415,15 @@ func (t *TreeService) UpdateNode(in UpdateNodeInput) error {
 		t.addTitleIndexForNodeLocked(node)
 
 		// Update metadata
-		node.Metadata.UpdatedAt = time.Now().UTC()
+		node.Metadata.UpdatedAt = updatedAt
 		node.Metadata.LastAuthorID = in.UserID
 
-		// Keep frontmatter in sync *if file exists* (important when title changed but content == nil)
-		if err := t.store.SyncFrontmatterIfExists(node); err != nil {
-			return fmt.Errorf("could not sync frontmatter: %w", err)
+		// Typed edits already persisted the complete update in one replacement.
+		// For other saves also sync a title change even when Content is nil.
+		if !typedEdit {
+			if err := t.store.SyncFrontmatterIfExists(node); err != nil {
+				return fmt.Errorf("could not sync frontmatter: %w", err)
+			}
 		}
 
 		// Save tree

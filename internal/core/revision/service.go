@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"os"
@@ -357,9 +358,20 @@ func (s *Service) CompareRevisionSnapshots(pageID, baseRevisionID, targetRevisio
 }
 
 func (s *Service) GetRevisionAsset(pageID, revisionID, assetName string) (*RevisionAssetContent, error) {
+	asset, file, err := s.OpenRevisionAsset(pageID, revisionID, assetName)
+	if err != nil {
+		return nil, err
+	}
+	_ = file.Close()
+	return asset, nil
+}
+
+// OpenRevisionAsset opens the blob while resolving the revision and asset.
+// The caller is responsible for closing the returned file.
+func (s *Service) OpenRevisionAsset(pageID, revisionID, assetName string) (*RevisionAssetContent, *os.File, error) {
 	assetName = strings.TrimSpace(strings.TrimPrefix(assetName, "/"))
 	if assetName == "" {
-		return nil, sharederrors.NewLocalizedError(
+		return nil, nil, sharederrors.NewLocalizedError(
 			"revision_preview_asset_invalid_name",
 			"Revision asset name is invalid",
 			"revision asset name for page %s revision %s is invalid",
@@ -371,12 +383,12 @@ func (s *Service) GetRevisionAsset(pageID, revisionID, assetName string) (*Revis
 
 	rev, err := s.store.GetRevision(pageID, revisionID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	assets, err := s.store.LoadAssetManifest(rev.AssetManifestHash)
 	if err != nil {
-		return nil, sharederrors.NewLocalizedError(
+		return nil, nil, sharederrors.NewLocalizedError(
 			"revision_preview_assets_unavailable",
 			"Revision assets are unavailable",
 			"revision assets for page %s revision %s are unavailable",
@@ -391,9 +403,9 @@ func (s *Service) GetRevisionAsset(pageID, revisionID, assetName string) (*Revis
 			continue
 		}
 
-		blobPath := s.store.AssetBlobPath(asset.SHA256)
-		if _, err := os.Stat(blobPath); err != nil {
-			return nil, sharederrors.NewLocalizedError(
+		file, err := s.store.OpenAssetBlob(asset.SHA256)
+		if err != nil {
+			return nil, nil, sharederrors.NewLocalizedError(
 				"revision_preview_asset_blob_unavailable",
 				"Revision asset is unavailable",
 				"revision asset %s for page %s revision %s is unavailable",
@@ -406,11 +418,11 @@ func (s *Service) GetRevisionAsset(pageID, revisionID, assetName string) (*Revis
 
 		return &RevisionAssetContent{
 			Asset: asset,
-			Path:  blobPath,
-		}, nil
+			Path:  s.store.AssetBlobPath(asset.SHA256),
+		}, file, nil
 	}
 
-	return nil, sharederrors.NewLocalizedError(
+	return nil, nil, sharederrors.NewLocalizedError(
 		"revision_preview_asset_not_found",
 		"Revision asset not found",
 		"revision asset %s for page %s revision %s not found",
@@ -514,7 +526,16 @@ func (s *Service) CheckRevisionIntegrity(pageID string) ([]RevisionIntegrityIssu
 	return issues, nil
 }
 
+// RestoreRevision runs an immediate internal restore without a separate
+// preview. Interactive callers must use RestoreRevisionIfCurrent.
 func (s *Service) RestoreRevision(pageID, revisionID, authorID string) error {
+	lock := s.pages.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
+	return s.restoreRevision(pageID, revisionID, authorID, nil)
+}
+
+func (s *Service) restoreRevision(pageID, revisionID, authorID string, seen *RestoreBaseline) error {
 	pageID = strings.TrimSpace(pageID)
 	revisionID = strings.TrimSpace(revisionID)
 	if pageID == "" {
@@ -614,6 +635,12 @@ func (s *Service) RestoreRevision(pageID, revisionID, authorID string) error {
 		)
 	}
 
+	if seen != nil {
+		if err := s.checkRestoreBaseline(beforeState, *seen); err != nil {
+			return err
+		}
+	}
+
 	// The live set may contain files that have never been included in a revision.
 	// Keep their blobs available before replacing the assets on disk.
 	if err := s.persistLiveAssets(pageID, beforeState.Assets); err != nil {
@@ -642,38 +669,11 @@ func (s *Service) RestoreRevision(pageID, revisionID, authorID string) error {
 		Title:               rev.Title,
 		Slug:                beforeState.Slug,
 		Content:             &restoredContent,
-		ExpectedVersion:     tree.VersionUnchecked,
+		ExpectedVersion:     stateVersion(beforeState),
 		PreserveFrontmatter: restorePreserveFrontmatter,
 	}); err != nil {
-		return sharederrors.NewLocalizedError(
-			"revision_restore_failed",
-			errFailedToRestorePage,
-			errFailedToRestorePageFmt,
-			err,
-			pageID,
-		)
-	}
-
-	if err := s.restoreAssets(pageID, assets); err != nil {
-		restoreRollbackContent, rollbackPreserveFrontmatter, buildErr := buildRestoredRawContent(pageID, beforeState.ExtraFrontmatter, true, beforeState.Content)
-		if buildErr != nil {
-			s.log.Warn("failed to rebuild rollback content", "pageID", pageID, "error", buildErr)
-			restoreRollbackContent = beforeState.Content
-			rollbackPreserveFrontmatter = false
-		}
-		if rollbackErr := s.pages.UpdateNode(tree.UpdateNodeInput{
-			UserID:              authorID,
-			ID:                  pageID,
-			Title:               beforeState.Title,
-			Slug:                beforeState.Slug,
-			Content:             &restoreRollbackContent,
-			ExpectedVersion:     tree.VersionUnchecked,
-			PreserveFrontmatter: rollbackPreserveFrontmatter,
-		}); rollbackErr != nil {
-			s.log.Warn("failed to rollback restored content", "pageID", pageID, "error", rollbackErr)
-		}
-		if rollbackErr := s.restoreAssets(pageID, beforeState.Assets); rollbackErr != nil {
-			s.log.Warn("failed to rollback restored assets", "pageID", pageID, "error", rollbackErr)
+		if errors.Is(err, tree.ErrVersionConflict) {
+			return restoreConflict()
 		}
 		return sharederrors.NewLocalizedError(
 			"revision_restore_failed",
@@ -684,37 +684,39 @@ func (s *Service) RestoreRevision(pageID, revisionID, authorID string) error {
 		)
 	}
 
-	if err := s.recordRestoreRevision(pageID, authorID); err != nil {
-		restoreRollbackContent, rollbackPreserveFrontmatter, buildErr := buildRestoredRawContent(pageID, beforeState.ExtraFrontmatter, true, beforeState.Content)
-		if buildErr != nil {
-			s.log.Warn("failed to rebuild rollback content", "pageID", pageID, "error", buildErr)
-			restoreRollbackContent = beforeState.Content
-			rollbackPreserveFrontmatter = false
-		}
-		if rollbackErr := s.pages.UpdateNode(tree.UpdateNodeInput{
-			UserID:              authorID,
-			ID:                  pageID,
-			Title:               beforeState.Title,
-			Slug:                beforeState.Slug,
-			Content:             &restoreRollbackContent,
-			ExpectedVersion:     tree.VersionUnchecked,
-			PreserveFrontmatter: rollbackPreserveFrontmatter,
-		}); rollbackErr != nil {
-			s.log.Warn("failed to rollback restored content", "pageID", pageID, "error", rollbackErr)
-		}
-		if rollbackErr := s.restoreAssets(pageID, beforeState.Assets); rollbackErr != nil {
-			s.log.Warn("failed to rollback restored assets", "pageID", pageID, "error", rollbackErr)
-		}
-		return sharederrors.NewLocalizedError(
-			"revision_restore_failed",
-			errFailedToRestorePage,
-			errFailedToRestorePageFmt,
-			err,
-			pageID,
-		)
+	// ContentLock excludes concurrent API writes. Also pin compensation to
+	// our own write so a later tree update cannot be undone by a rollback.
+	written, err := s.pages.FindPageByID(pageID)
+	if err != nil {
+		return err
+	}
+	writtenVersion := written.Version()
+	if err = s.restoreAssets(pageID, assets); err == nil {
+		err = s.recordRestoreRevision(pageID, authorID)
+	}
+	if err == nil {
+		return nil
 	}
 
-	return nil
+	rollbackContent, preserve, buildErr := buildRestoredRawContent(pageID, beforeState.ExtraFrontmatter, true, beforeState.Content)
+	if buildErr != nil {
+		s.log.Warn("failed to rebuild rollback content", "pageID", pageID, "error", buildErr)
+		rollbackContent = beforeState.Content
+		preserve = false
+	}
+	rollbackErr := s.pages.UpdateNode(tree.UpdateNodeInput{
+		UserID: authorID, ID: pageID, Title: beforeState.Title, Slug: beforeState.Slug,
+		Content: &rollbackContent, ExpectedVersion: writtenVersion, PreserveFrontmatter: preserve,
+	})
+	if rollbackErr != nil {
+		s.log.Warn("failed to rollback restored content", "pageID", pageID, "error", rollbackErr)
+	}
+	if !errors.Is(rollbackErr, tree.ErrVersionConflict) && !errors.Is(rollbackErr, tree.ErrPageNotFound) {
+		if assetErr := s.restoreAssets(pageID, beforeState.Assets); assetErr != nil {
+			s.log.Warn("failed to rollback restored assets", "pageID", pageID, "error", assetErr)
+		}
+	}
+	return sharederrors.NewLocalizedError("revision_restore_failed", errFailedToRestorePage, errFailedToRestorePageFmt, err, pageID)
 }
 
 func (s *Service) capturePageState(pageID string, withAssets bool) (*RevisionState, error) {
@@ -753,6 +755,13 @@ func (s *Service) revisionStateFromPage(page *tree.Page) *RevisionState {
 		parentID = page.Parent.ID
 	}
 
+	// Page.Content normalizes CRLF in files with frontmatter. Store and hash
+	// the same literal bytes so a restore can reproduce mixed line endings.
+	// Bulk rewrites may supply the body alone, without a RawContent snapshot.
+	body := page.Content
+	if strings.Contains(page.RawContent, "\r") {
+		body = markdown.OriginalBody(page.RawContent)
+	}
 	return &RevisionState{
 		PageID:        page.ID,
 		ParentID:      parentID,
@@ -760,8 +769,8 @@ func (s *Service) revisionStateFromPage(page *tree.Page) *RevisionState {
 		Slug:          page.Slug,
 		Kind:          string(page.Kind),
 		Path:          page.CalculatePath(),
-		Content:       page.Content,
-		ContentHash:   sha256HexBytes([]byte(page.Content)),
+		Content:       body,
+		ContentHash:   sha256HexBytes([]byte(body)),
 		PageCreatedAt: page.Metadata.CreatedAt.UTC(),
 		PageUpdatedAt: page.Metadata.UpdatedAt.UTC(),
 		CreatorID:     strings.TrimSpace(page.Metadata.CreatorID),
@@ -964,10 +973,22 @@ func (s *Service) persistLiveAssets(pageID string, refs []AssetRef) error {
 	if len(refs) == 0 {
 		return nil
 	}
+	if err := validateAssetRefs(refs); err != nil {
+		return err
+	}
+	dir, err := s.openLiveAssetDir(pageID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
 
 	for _, ref := range refs {
-		srcPath := filepath.Join(s.liveAssetDir(pageID), ref.Name)
-		hash, size, err := s.store.SaveAssetBlobFromPath(srcPath)
+		file, err := openRegular(dir, ref.Name)
+		if err != nil {
+			return fmt.Errorf("open live asset %q: %w", ref.Name, err)
+		}
+		hash, size, err := s.store.saveAssetBlob(file)
+		_ = file.Close()
 		if err != nil {
 			return err
 		}
@@ -982,25 +1003,26 @@ func (s *Service) persistLiveAssets(pageID string, refs []AssetRef) error {
 }
 
 func (s *Service) scanLiveAssets(pageID string) ([]AssetRef, error) {
-	dir := s.liveAssetDir(pageID)
-	entries, err := os.ReadDir(dir)
+	dir, err := s.openLiveAssetDir(pageID)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []AssetRef{}, nil
 		}
-		return nil, fmt.Errorf("read live asset dir %s: %w", dir, err)
+		return nil, fmt.Errorf("open live asset directory: %w", err)
+	}
+	defer func() { _ = dir.Close() }()
+	entries, err := fs.ReadDir(dir.FS(), ".")
+	if err != nil {
+		return nil, fmt.Errorf("read live asset directory: %w", err)
 	}
 
 	refs := make([]AssetRef, 0, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if !entry.Type().IsRegular() || validateStorageID(entry.Name()) != nil {
 			continue
 		}
 
-		name := entry.Name()
-		absPath := filepath.Join(dir, name)
-
-		ref, err := buildAssetRef(absPath, name)
+		ref, err := buildAssetRef(dir, entry.Name())
 		if err != nil {
 			return nil, err
 		}
@@ -1024,17 +1046,24 @@ func (s *Service) liveAssetDir(pageID string) string {
 	return filepath.Join(s.storageDir, "assets", pageID)
 }
 
-func buildAssetRef(absPath, name string) (AssetRef, error) {
-	file, err := os.Open(absPath)
+func (s *Service) openLiveAssetDir(pageID string) (*os.Root, error) {
+	if err := validateStorageID(pageID); err != nil {
+		return nil, fmt.Errorf(errInvalidPageID, err)
+	}
+	return openConfinedDir(s.storageDir, s.liveAssetDir(pageID), false)
+}
+
+func buildAssetRef(dir *os.Root, name string) (AssetRef, error) {
+	file, err := openRegular(dir, name)
 	if err != nil {
-		return AssetRef{}, fmt.Errorf("open asset %s: %w", absPath, err)
+		return AssetRef{}, fmt.Errorf("open asset %q: %w", name, err)
 	}
 	defer func() { _ = file.Close() }()
 
 	hasher := sha256.New()
 	size, err := io.Copy(hasher, file)
 	if err != nil {
-		return AssetRef{}, fmt.Errorf("hash asset %s: %w", absPath, err)
+		return AssetRef{}, fmt.Errorf("hash asset %q: %w", name, err)
 	}
 
 	mimeType := mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
@@ -1063,30 +1092,42 @@ func computeAssetManifestHash(items []AssetRef) (string, error) {
 }
 
 func (s *Service) restoreAssets(pageID string, refs []AssetRef) error {
-	dir := s.liveAssetDir(pageID)
-	if err := os.RemoveAll(dir); err != nil && !os.IsNotExist(err) {
+	if err := validateStorageID(pageID); err != nil {
+		return fmt.Errorf(errInvalidPageID, err)
+	}
+	if err := validateAssetRefs(refs); err != nil {
+		return err
+	}
+	assets, err := openConfinedDir(s.storageDir, filepath.Join(s.storageDir, "assets"), len(refs) > 0)
+	if os.IsNotExist(err) && len(refs) == 0 {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = assets.Close() }()
+	info, err := assets.Lstat(pageID)
+	if err == nil && info.Mode().Type() != os.ModeDir {
+		return fmt.Errorf("live asset page directory is not a directory")
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := assets.RemoveAll(pageID); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("reset live asset dir: %w", err)
 	}
 	if len(refs) == 0 {
 		return nil
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	dir, err := openConfinedChildDir(assets, pageID, true)
+	if err != nil {
 		return fmt.Errorf("ensure live asset dir: %w", err)
 	}
+	defer func() { _ = dir.Close() }()
 
-	seen := make(map[string]struct{}, len(refs))
 	for _, ref := range refs {
-		name := strings.TrimSpace(ref.Name)
-		if name == "" || filepath.Base(name) != name || strings.Contains(name, string(os.PathSeparator)) {
-			return fmt.Errorf("invalid asset name: %s", ref.Name)
-		}
-		if _, exists := seen[name]; exists {
-			return fmt.Errorf("duplicate asset name in manifest: %s", name)
-		}
-		seen[name] = struct{}{}
-
-		if err := s.store.CopyAssetBlobToPath(ref.SHA256, ref.SizeBytes, filepath.Join(dir, name)); err != nil {
-			return fmt.Errorf("restore asset %s: %w", name, err)
+		if err := s.store.copyAssetBlob(ref.SHA256, ref.SizeBytes, dir, ref.Name); err != nil {
+			return fmt.Errorf("restore asset %s: %w", ref.Name, err)
 		}
 	}
 
@@ -1098,7 +1139,34 @@ func (s *Service) recordRestoreRevision(pageID, authorID string) error {
 	if err != nil {
 		return err
 	}
+	return s.saveRestoreRevision(state, authorID, "page restored")
+}
 
+// RecordLegacyRestore runs only on a private, staged copy of an existing
+// site's history. An old ZIP may replace documents and assets independently
+// of that history. Never reuse the previous manifest or coalesce with it.
+func (s *Service) RecordLegacyRestore() error {
+	return s.pages.WalkNodes(func(id string) error {
+		state, err := s.CapturePageState(id)
+		if err != nil {
+			return err
+		}
+		prev, err := s.store.GetLatestRevision(id)
+		if err != nil {
+			return err
+		}
+		if prev != nil && prev.ContentHash == state.ContentHash &&
+			prev.AssetManifestHash == state.AssetManifestHash &&
+			prev.Title == state.Title && prev.Path == state.Path && prev.Kind == state.Kind &&
+			sameRevisionFrontmatter(prev, state) {
+			return nil
+		}
+		return s.saveRestoreRevision(state, "system", "legacy snapshot restored")
+	})
+}
+
+func (s *Service) saveRestoreRevision(state *RevisionState, authorID, summary string) error {
+	pageID := state.PageID
 	contentHash, err := s.store.SaveContentBlob(pageID, []byte(state.Content))
 	if err != nil {
 		return err
@@ -1119,7 +1187,7 @@ func (s *Service) recordRestoreRevision(pageID, authorID string) error {
 		return fmt.Errorf(errAssetManifestHashMismatch, state.AssetManifestHash, savedManifestHash)
 	}
 
-	rev, err := s.newRevision(RevisionTypeRestore, state, authorID, "page restored", savedManifestHash)
+	rev, err := s.newRevision(RevisionTypeRestore, state, authorID, summary, savedManifestHash)
 	if err != nil {
 		return err
 	}

@@ -114,6 +114,27 @@ func postJSON(router http.Handler, url, body string) *httptest.ResponseRecorder 
 	return rec
 }
 
+func checkEmailPreview(t *testing.T, router http.Handler, token, purpose string, expectedStatus int, expectedBody string) {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{"token": token, "purpose": purpose})
+	rec := postJSON(router, "/api/auth/email-link/preview", string(body))
+	if rec.Code != expectedStatus || rec.Header().Get("Cache-Control") != "no-store" || len(rec.Result().Cookies()) != 0 {
+		t.Fatalf("expected uncached preview without session, got status %d", rec.Code)
+	}
+	if expectedStatus == http.StatusOK {
+		var fields map[string]string
+		if json.Unmarshal(rec.Body.Bytes(), &fields) != nil {
+			t.Fatal("invalid email link preview")
+		}
+		serialized, _ := json.Marshal(fields)
+		if string(serialized) != expectedBody {
+			t.Fatal("unexpected preview fields")
+		}
+	} else if !strings.Contains(rec.Body.String(), `"auth_token_invalid"`) {
+		t.Fatal("expected a generic invalid link response")
+	}
+}
+
 // An invite link that was never used must stop working once the invited
 // account has a real password, whichever way the password was set: the
 // accept endpoint answers 422 auth_token_invalid like any invalid link, and
@@ -144,6 +165,8 @@ func TestInviteAccept_StaleTokenReturnsInvalid(t *testing.T) {
 					t.Fatalf("Expected forgot-password to succeed, got %d - %s", rec.Code, rec.Body.String())
 				}
 				reset := mb.nextToken(t)
+				checkEmailPreview(t, router, reset, "password_reset", http.StatusOK, "{}")
+				checkEmailPreview(t, router, reset, "invite", http.StatusUnprocessableEntity, "")
 				body, _ := json.Marshal(map[string]string{"token": reset, "newPassword": "resetpassword"})
 				if rec := postJSON(router, "/api/auth/password/reset", string(body)); rec.Code >= 300 {
 					t.Fatalf("Expected password reset to succeed, got %d - %s", rec.Code, rec.Body.String())
@@ -200,8 +223,12 @@ func TestInviteAccept_StaleTokenReturnsInvalid(t *testing.T) {
 			}
 			inviteToken := mb.nextToken(t)
 
+			checkEmailPreview(t, router, inviteToken, "invite", http.StatusOK, `{"role":"editor","username":"bob"}`)
+			checkEmailPreview(t, router, inviteToken, "invite", http.StatusOK, `{"role":"editor","username":"bob"}`)
+			checkEmailPreview(t, router, inviteToken, "password_reset", http.StatusUnprocessableEntity, "")
 			current := tt.setPassword(t, router, mb, created.User.ID)
 
+			checkEmailPreview(t, router, inviteToken, "invite", http.StatusUnprocessableEntity, "")
 			body, _ := json.Marshal(map[string]string{"token": inviteToken, "newPassword": "laterpassword"})
 			rec = postJSON(router, "/api/auth/invite/accept", string(body))
 			if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"auth_token_invalid"`) {

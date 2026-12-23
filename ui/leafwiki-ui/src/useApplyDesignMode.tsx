@@ -1,48 +1,41 @@
 import { useDesignModeStore } from '@/features/designtoggle/designmode'
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 
-function applyDesignMode(mode: 'light' | 'dark' | 'system') {
-  const root = document.documentElement
-
-  let appliedMode: 'light' | 'dark'
-  if (mode === 'system') {
-    const prefersLight = window.matchMedia(
-      '(prefers-color-scheme: light)',
-    ).matches
-    appliedMode = prefersLight ? 'light' : 'dark'
-  } else {
-    appliedMode = mode
-  }
-
-  if (appliedMode === 'dark') {
-    root.classList.add('dark')
-  } else {
-    root.classList.remove('dark')
-  }
+function systemTheme() {
+  if (typeof window === 'undefined') return
+  return window.matchMedia?.('(prefers-color-scheme: light)')
 }
 
-export default function useApplyDesignMode() {
-  const mode = useDesignModeStore((s) => s.mode)
-  const prefersLight = useSyncExternalStore(
-    (onStoreChange) => {
-      if (typeof window === 'undefined' || mode !== 'system') {
-        return () => {}
-      }
+function subscribe(onChange: () => void) {
+  const query = systemTheme()
+  query?.addEventListener('change', onChange)
+  return () => query?.removeEventListener('change', onChange)
+}
 
-      const mediaQuery = window.matchMedia('(prefers-color-scheme: light)')
-      mediaQuery.addEventListener('change', onStoreChange)
-      return () => {
-        mediaQuery.removeEventListener('change', onStoreChange)
-      }
-    },
-    () => {
-      if (typeof window === 'undefined') return true
-      return window.matchMedia('(prefers-color-scheme: light)').matches
-    },
+function ignoreChanges() {
+  return () => {}
+}
+
+function prefersLight() {
+  return systemTheme()?.matches ?? true
+}
+
+export function useResolvedDesignMode() {
+  const mode = useDesignModeStore((s) => s.mode)
+  const light = useSyncExternalStore(
+    mode === 'system' ? subscribe : ignoreChanges,
+    mode === 'system' ? prefersLight : () => mode === 'light',
     () => true,
   )
+  return light ? 'light' : 'dark'
+}
 
+export default function useApplyDesignMode(userId: string | null) {
   useLayoutEffect(() => {
-    applyDesignMode(mode)
-  }, [mode, prefersLight])
+    useDesignModeStore.getState().loadMode(userId)
+  }, [userId])
+  const mode = useResolvedDesignMode()
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('dark', mode === 'dark')
+  }, [mode])
 }

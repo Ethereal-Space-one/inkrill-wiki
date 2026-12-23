@@ -11,6 +11,9 @@ import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { usePreviewFocus } from '../assets/usePreviewFocus'
+import { Button } from '@/components/ui/button'
+
 type Props = {
   src: string
   alt?: string
@@ -22,6 +25,8 @@ export function ImagePreviewDialog({ src, alt, downloadName }: Props) {
   const closeDialog = useDialogsStore((s) => s.closeDialog)
   const registerHotkey = useHotKeysStore((s) => s.registerHotkey)
   const unregisterHotkey = useHotKeysStore((s) => s.unregisterHotkey)
+  const focus = usePreviewFocus()
+  const [failed, setFailed] = useState(false)
   const open = useDialogsStore((s) => s.dialogType === DIALOG_IMAGE_PREVIEW)
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
 
@@ -37,12 +42,13 @@ export function ImagePreviewDialog({ src, alt, downloadName }: Props) {
     )
 
     setNatural(null)
+    setFailed(false)
     registerHotkey(cancelHotkey)
 
     return () => {
       unregisterHotkey(cancelHotkey)
     }
-  }, [open, registerHotkey, unregisterHotkey, closeDialog])
+  }, [open, src, registerHotkey, unregisterHotkey, closeDialog])
 
   const dialogWidth = useMemo(() => {
     if (!natural) return 'min(95vw, 900px)'
@@ -60,7 +66,8 @@ export function ImagePreviewDialog({ src, alt, downloadName }: Props) {
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && closeDialog()}>
       <DialogContent
-        className="p-0"
+        {...focus}
+        className="max-h-[95dvh] overflow-y-auto p-0"
         style={{ width: dialogWidth, maxWidth: '95vw' }}
         onEscapeKeyDown={(e: KeyboardEvent) => {
           // The hotkey handler will take care of this
@@ -69,7 +76,7 @@ export function ImagePreviewDialog({ src, alt, downloadName }: Props) {
       >
         <DialogHeader className="px-6 pt-6">
           <DialogTitle className="mt-3 flex flex-wrap items-baseline gap-2 leading-[1.2]">
-            <span className="truncate">{alt ?? ''}</span>
+            <span className="min-w-0 truncate">{alt ?? ''}</span>
             {natural ? (
               <span className="text-muted-foreground text-sm font-normal">
                 ({natural.w}×{natural.h}px)
@@ -92,16 +99,38 @@ export function ImagePreviewDialog({ src, alt, downloadName }: Props) {
         </DialogHeader>
 
         <div className="flex justify-center px-6 pb-6">
-          <img
-            src={src}
-            alt={alt}
-            onLoad={(e) => {
-              const img = e.currentTarget
-              setNatural({ w: img.naturalWidth, h: img.naturalHeight })
-            }}
-            // Never scale up images beyond their natural size
-            className="bg-muted-surface h-auto max-h-[75vh] w-auto max-w-full rounded-lg object-contain"
-          />
+          {failed ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-2 text-sm"
+            >
+              {t('imagePreview.failed')}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setFailed(false)}
+              >
+                {t('assets:manager.retry')}
+              </Button>
+            </div>
+          ) : (
+            <img
+              key={src}
+              onError={() => {
+                setNatural(null)
+                setFailed(true)
+              }}
+              src={src}
+              alt={alt}
+              onLoad={(e) => {
+                const img = e.currentTarget
+                setNatural({ w: img.naturalWidth, h: img.naturalHeight })
+              }}
+              // Never scale up images beyond their natural size
+              className="bg-muted-surface h-auto max-h-[75vh] w-auto max-w-full rounded-lg object-contain"
+            />
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -40,4 +40,8 @@ type PageSaveEvent struct {
 
 	// Summary is passed to content revisions (e.g. "page created", "page copied").
 	Summary string
+
+	// OnContentRevisionFailure reports a failed history write synchronously
+	// to interested callers after the Markdown document has already committed.
+	OnContentRevisionFailure func()
 }

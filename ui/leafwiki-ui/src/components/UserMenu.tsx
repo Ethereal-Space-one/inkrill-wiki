@@ -26,7 +26,8 @@ import { useDialogsStore } from '@/stores/dialogs'
 import { useHotKeysStore } from '@/stores/hotkeys'
 import { useSessionStore } from '@/stores/session'
 import { Heart } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { useNavigate } from 'react-router'
 import { RoleGuard } from './RoleGuard'
 
@@ -40,6 +41,9 @@ const shortcutsDialogHotkeyLabel = getShortcutDisplayLabel(
 
 export default function UserMenu() {
   const { t } = useTranslation('auth')
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const upstreamProjectUrl = 'https://github.com/perber/leafwiki'
   const user = useSessionStore((s) => s.user)
   const logout = useSessionStore((s) => s.logout)
@@ -100,22 +104,35 @@ export default function UserMenu() {
   }
 
   const handleLogout = async () => {
-    if (logoutUrl) {
-      // Redirect immediately instead of clearing local session state first —
-      // clearing it here would flash the local login screen before the
-      // browser navigates away (see plans/logout-flash-and-external-user-management.md).
+    if (httpRemoteUserEnabled && logoutUrl) {
+      // Only the upstream identity provider can end a proxy session.
       authAPI.logout().catch(() => {})
       redirectToExternal(logoutUrl)
       return
     }
-    await logout()
-    navigate('/login')
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      // A custom destination alone does not make the session proxy-managed.
+      // Wait for local revocation so failures can be retried on this page.
+      await logout()
+      if (logoutUrl) redirectToExternal(logoutUrl)
+      else navigate('/login')
+    } catch {
+      toast.error(t('userMenu.logoutFailed'))
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   return (
     <div className="user-menu">
-      <DropdownMenu>
-        <DropdownMenuTrigger className="user-menu__dropdown-trigger">
+      <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
+        <DropdownMenuTrigger
+          ref={trigger}
+          className="user-menu__dropdown-trigger"
+          aria-label={t('userMenu.account', { name: user?.username })}
+        >
           <Avatar className="user-menu__avatar" data-testid="user-menu-avatar">
             {user && (
               <AvatarImage src={avatarUrl(user.id, avatarVersion)} alt="" />
@@ -125,7 +142,18 @@ export default function UserMenu() {
             </AvatarFallback>
           </Avatar>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          className="print:hidden"
+          onKeyDown={(event) => {
+            // Radix menus normally consume Tab. Close this non-modal menu
+            // and restore the trigger so keyboard navigation can continue.
+            if (event.key === 'Tab') {
+              event.preventDefault()
+              setMenuOpen(false)
+            }
+          }}
+        >
           <DropdownMenuItem
             className="cursor-pointer"
             onClick={() => navigate('/settings')}
@@ -141,7 +169,19 @@ export default function UserMenu() {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="cursor-pointer"
-              onClick={() => openDialog(DIALOG_SHORTCUTS_HELP)}
+              onSelect={() =>
+                openDialog(DIALOG_SHORTCUTS_HELP, {
+                  onCloseAutoFocus(event: Event) {
+                    if (
+                      !trigger.current ||
+                      useDialogsStore.getState().isAnyDialogOpen()
+                    )
+                      return
+                    event.preventDefault()
+                    trigger.current.focus({ preventScroll: true })
+                  },
+                })
+              }
             >
               {i18next.t('shortcutsHelp.menuItem', { ns: 'viewer' })}
               <DropdownMenuShortcut>
@@ -152,6 +192,7 @@ export default function UserMenu() {
           {(!httpRemoteUserEnabled || logoutUrl) && (
             <DropdownMenuItem
               className="cursor-pointer"
+              disabled={signingOut}
               onClick={handleLogout}
               data-testid="user-menu-logout"
             >

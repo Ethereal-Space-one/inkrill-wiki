@@ -3,13 +3,13 @@ package revisions
 import (
 	"mime"
 	"net/http"
-	"os"
 	"path"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	coreauth "github.com/perber/wiki/internal/core/auth"
+	"github.com/perber/wiki/internal/core/revision"
 	httpinternal "github.com/perber/wiki/internal/http"
 	"github.com/perber/wiki/internal/http/dto"
 	authmw "github.com/perber/wiki/internal/http/middleware/auth"
@@ -298,16 +298,12 @@ func (r *Routes) handleGetRevisionAsset(c *gin.Context) {
 		respondWithRevisionError(c, err)
 		return
 	}
-	if out.Asset == nil {
+	if out.Asset == nil || out.File == nil {
 		respondWithRevisionStatusError(c, http.StatusNotFound, ErrCodeRevisionPreviewAssetNotFound, "Revision asset not found", "revision asset %s for page %s revision %s not found", assetName, pageID, revisionID)
 		return
 	}
 
-	f, err := os.Open(out.Asset.Path)
-	if err != nil {
-		respondWithRevisionStatusError(c, http.StatusInternalServerError, ErrCodeRevisionPreviewAssetBlobUnavailable, "Revision asset blob is unavailable", "revision asset blob %s for page %s revision %s is unavailable", assetName, pageID, revisionID)
-		return
-	}
+	f := out.File
 	defer func() { _ = f.Close() }()
 
 	stat, err := f.Stat()
@@ -316,10 +312,8 @@ func (r *Routes) handleGetRevisionAsset(c *gin.Context) {
 		return
 	}
 
-	contentType := out.Asset.Asset.MIMEType
-	if contentType == "" {
-		contentType = mime.TypeByExtension(strings.ToLower(path.Ext(assetName)))
-	}
+	// A restored manifest carries metadata, not authority over MIME handling.
+	contentType := mime.TypeByExtension(strings.ToLower(path.Ext(assetName)))
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
@@ -328,6 +322,28 @@ func (r *Routes) handleGetRevisionAsset(c *gin.Context) {
 	http.ServeContent(c.Writer, c.Request, path.Base(assetName), stat.ModTime(), f)
 }
 
+// handleRestoreRevision handles POST /api/pages/{id}/revisions/{revisionId}/restore.
+//
+//	@Summary	Restore a historical page and its attachments
+//	@Description	Submit the live page version and the latest revision ID and asset manifest hash captured when reviewing the changes. All three fields are required, including explicit empty strings for a legacy version or manifest. The path identifies the historical revision to restore. On conflict, reload the page and compare again before requesting fresh confirmation.
+//	@Description	Requires --enable-revision and an editor or administrator. Public access does not open it. Cookie sessions require a matching X-CSRF-Token header.
+//	@Tags		revisions
+//	@Accept		json
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id path string true "Page ID"
+//	@Param		revisionId path string true "Historical revision ID"
+//	@Param		request body revisions.RestoreRevisionRequest true "Current state observed during review"
+//	@Success	200 {object} dto.Page "Restored page and its new version"
+//	@Failure	400 {object} dto.ErrorResponse "Invalid page or revision ID, or invalid or missing preconditions (revision_restore_invalid_baseline)"
+//	@Failure	401 {object} dto.LegacyError "Authentication failed"
+//	@Failure	403 {object} dto.LegacyError "Insufficient role or missing or invalid CSRF token"
+//	@Failure	404 {object} dto.ErrorResponse "Unknown page or revision"
+//	@Failure	409 {object} dto.ErrorResponse "Page or attachments changed (revision_restore_conflict)"
+//	@Failure	429 {object} dto.LegacyError "API-key attempts throttled"
+//	@Failure	500 {object} object "Restore failed (ErrorResponse) or authentication middleware failed (LegacyError)"
+//	@Failure	503 {object} object "Writes blocked during a live restore (ErrorResponse) or API-key store unavailable (LegacyError)"
+//	@Router		/pages/{id}/revisions/{revisionId}/restore [post]
 func (r *Routes) handleRestoreRevision(c *gin.Context) {
 	pageID := strings.TrimSpace(c.Param("id"))
 	revisionID := strings.TrimSpace(c.Param("revisionId"))
@@ -345,8 +361,17 @@ func (r *Routes) handleRestoreRevision(c *gin.Context) {
 		return
 	}
 
+	// Distinguish an explicitly observed empty legacy version/manifest
+	// from an old client that never supplied a precondition.
+	var body RestoreRevisionRequest
+	if err := c.ShouldBindJSON(&body); err != nil || body.Version == nil || body.AssetManifestHash == nil || strings.TrimSpace(body.LatestRevisionID) == "" {
+		respondWithRevisionStatusError(c, http.StatusBadRequest, ErrCodeRevisionRestoreInvalidBaseline, "Missing restore baseline", "Missing restore baseline")
+		return
+	}
+
 	out, err := r.restoreRevision.Execute(c.Request.Context(), RestoreRevisionInput{
-		UserID: user.ID, PageID: pageID, RevisionID: revisionID,
+		Baseline: revision.RestoreBaseline{Version: *body.Version, LatestRevisionID: body.LatestRevisionID, AssetManifestHash: *body.AssetManifestHash},
+		UserID:   user.ID, PageID: pageID, RevisionID: revisionID,
 	})
 	if err != nil {
 		respondWithRevisionError(c, err)

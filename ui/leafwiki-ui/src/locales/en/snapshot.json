@@ -1,6 +1,7 @@
 {
   "pageTitle": "Full Backup",
-  "pageDescription": "Create downloadable full backups, including the database (users, TOTP secrets) along with page content, assets, and branding settings. This is separate from Git Content Backup, which covers page content only.",
+  "pageDescription": "Full backups include accounts and TOTP secrets, pages, attachments, revision history, past attachments, the trash, and site settings. The separate Git Content Backup covers pages and attachments.",
+  "restoreImpact": "A restore replaces current data, including history and trash. Legacy backups omit history and trash. Restoring in place preserves items omitted from those backups. Existing sign-in sessions end. Sign in again with an account from the restored backup.",
   "sectionTitle": "Full Backup",
   "sectionDescription": "Automatically creates a full backup on the configured interval. Only the most recent backups are kept — configure the schedule and retention count in your server environment settings.",
   "statusLabel": "Status",
@@ -9,7 +10,7 @@
   "retentionLabel": "Retention",
   "retentionValue": "Keeping the {{count}} most recent backups",
   "retentionUnlimited": "Keeping all backups (no limit configured)",
-  "lastBackupLabel": "Last backup",
+  "lastBackupLabel": "Last successful backup run",
   "never": "Never",
   "loading": "Loading…",
   "running": "Backup in progress…",
@@ -21,8 +22,20 @@
   "manualSectionDescription": "Trigger an immediate full backup without waiting for the next scheduled run.",
   "createNow": "Create backup now",
   "creating": "Creating…",
-  "listSectionTitle": "Available Backups",
-  "listSectionDescription": "Download a backup to restore it manually: stop the server, extract the ZIP over your data directory, then restart. See the README for the full restore procedure.",
+  "listSectionTitle": "Backup records",
+  "checkScope": "Checks the file and recorded size, not ZIP integrity. Review flagged records on the server; they are excluded from automatic retention.",
+  "refreshList": "Refresh list",
+  "listError": "Backup list unavailable. Refresh to try again.",
+  "issue": {
+    "missing": "ZIP file missing",
+    "size_mismatch": "ZIP size differs from the recorded size",
+    "unavailable": "ZIP file cannot be opened",
+    "metadata": "Backup metadata invalid or unreadable"
+  },
+  "listSectionDescription": "To restore a backup saved on this server, select {{restoreButton}} next to it. If you already have a full backup ZIP, use {{uploadSectionTitle}} below.",
+  "offlineRestoreTitle": "Restore with the server stopped",
+  "offlineRestoreDescription": "If you can’t use the administrator settings, stop the service and keep a copy of the current data directory. Run this command on the server:",
+  "offlineRestoreHint": "On Windows, use <executable>{{windowsExecutable}}</executable> in place of ./inkrill. Use your deployment’s data directory and the path to the backup ZIP. If the data directory does not exist yet, create it before restoring. Restart the service after the command succeeds.",
   "listEmpty": "No backups yet.",
   "columnDate": "Created",
   "columnSize": "Size",
@@ -38,5 +51,9 @@
     "backupTriggerFailed": "Failed to trigger backup",
     "deleteSuccess": "Backup deleted",
     "deleteFailed": "Failed to delete backup"
-  }
+  },
+  "refreshStatus": "Retry status check",
+  "invalidFile": "Select a non-empty ZIP file.",
+  "clearFile": "Clear selection",
+  "unconfirmed": "Backup completion could not be confirmed. Refresh the list to check."
 }

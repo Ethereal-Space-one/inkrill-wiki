@@ -86,7 +86,7 @@ func NewGetPagesByPropertyUseCase(svc *coreprop.PropertiesService, treeService *
 	return &GetPagesByPropertyUseCase{svc: svc, treeService: treeService, userResolver: userResolver}
 }
 
-func (uc *GetPagesByPropertyUseCase) Execute(_ context.Context, in GetPagesByPropertyInput) (*GetPagesByPropertyOutput, error) {
+func (uc *GetPagesByPropertyUseCase) Execute(ctx context.Context, in GetPagesByPropertyInput) (*GetPagesByPropertyOutput, error) {
 	if strings.TrimSpace(in.Key) == "" {
 		return nil, ErrPropertiesMissingKey
 	}
@@ -94,7 +94,7 @@ func (uc *GetPagesByPropertyUseCase) Execute(_ context.Context, in GetPagesByPro
 		return nil, ErrPropertiesMissingValue
 	}
 
-	pageIDs, err := uc.svc.GetPageIDsByProperty(in.Key, in.Value)
+	pageIDs, err := uc.svc.GetPageIDsByProperties(ctx, map[string]string{in.Key: in.Value})
 	if err != nil {
 		return nil, err
 	}

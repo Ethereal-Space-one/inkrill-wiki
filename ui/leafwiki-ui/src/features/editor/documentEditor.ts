@@ -10,6 +10,7 @@ export type EditorAssetKind = 'image' | 'attachment'
 /** Commands the document shell and its dialogs can use in any editor. */
 export interface DocumentEditorHandle {
   getSelectedText(): string
+  getSelectedLinkHref?(): string | undefined
   insertMarkdown(markdown: string): boolean
   insertLink(text: string, href: string): boolean
   formatInline(format: EditorInlineFormat): void
@@ -20,6 +21,10 @@ export interface DocumentEditorHandle {
   isComposing?(): boolean
   captureHistory?(): NativeDocumentHistory
   moveHistory?(direction: HistoryDirection): boolean
+  // Offsets are in the live Markdown, including CRLF. Preserve selection direction.
+  getSourceSelection?(
+    markdown: string,
+  ): { from: number; to: number } | undefined
   selectSourceRange?(from: number, to: number): void
 }
 

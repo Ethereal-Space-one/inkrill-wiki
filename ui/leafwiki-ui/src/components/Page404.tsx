@@ -5,6 +5,7 @@ import { useIsReadOnly } from '@/lib/useIsReadOnly'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 
 type Page404Props = {
   targetPath?: string
@@ -27,7 +28,7 @@ export default function Page404({
   })
 
   useEffect(() => {
-    if (!allowCreate || !targetPath) return
+    if (readOnlyMode || !allowCreate || !targetPath) return
 
     let active = true
 
@@ -55,7 +56,7 @@ export default function Page404({
     return () => {
       active = false
     }
-  }, [allowCreate, targetPath])
+  }, [allowCreate, targetPath, readOnlyMode])
 
   const showCreate =
     Boolean(targetPath) &&
@@ -69,11 +70,14 @@ export default function Page404({
       <div className="page404" data-testid="page404">
         <h1 className="page404__title">{t('page404.heading')}</h1>
         <p className="page404__text">{t('page404.body')}</p>
-        {showCreate && (
-          <>
-            <p className="page404__text">{t('page404.createPrompt')}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to="/" data-testid="page404-home">
+              {t('page404.home')}
+            </Link>
+          </Button>
+          {showCreate && (
             <Button
-              className="mt-4"
               data-testid="page404-create-page-button"
               onClick={() =>
                 openDialog(DIALOG_CREATE_PAGE_BY_PATH, {
@@ -86,8 +90,8 @@ export default function Page404({
             >
               {t('page404.createButton')}
             </Button>
-          </>
-        )}
+          )}
+        </div>
       </div>
     </div>
   )

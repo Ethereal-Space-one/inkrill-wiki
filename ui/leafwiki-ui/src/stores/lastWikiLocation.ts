@@ -10,6 +10,7 @@ import { create } from 'zustand'
 export type StoredWikiLocation = {
   pathname: string
   search: string
+  hash?: string
   state: unknown
 }
 

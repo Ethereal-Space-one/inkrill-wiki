@@ -1,8 +1,11 @@
 package importer
 
 import (
+	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 	coreauth "github.com/perber/wiki/internal/core/auth"
@@ -102,7 +105,7 @@ func (r *Routes) handleCreatePlan(c *gin.Context) {
 
 	targetBasePath := c.PostForm("targetBasePath")
 	out, err := r.createPlan.Execute(c.Request.Context(), CreateImportPlanInput{
-		File: file, TargetBasePath: targetBasePath,
+		File: file, TargetBasePath: targetBasePath, RequireEmpty: c.PostForm("require_empty") == "true",
 	})
 	if err != nil {
 		logRejectedZipExtraction(r.log, err)
@@ -143,7 +146,17 @@ func (r *Routes) handleExecute(c *gin.Context) {
 		return
 	}
 
-	out, err := r.execute.Execute(c.Request.Context(), ExecuteImportInput{UserID: user.ID})
+	var choices *coreimporter.ExecutionChoices
+	if c.Request.ContentLength != 0 {
+		choices = &coreimporter.ExecutionChoices{}
+		decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 8<<20))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(choices) != nil || decoder.Decode(new(any)) != io.EOF || choices.PlanID == "" {
+			respondWithImporterStatusError(c, http.StatusBadRequest, ErrCodeImporterTargetConflict, "Invalid conflict resolution", "multiple files map to the same page")
+			return
+		}
+	}
+	out, err := r.execute.Execute(c.Request.Context(), ExecuteImportInput{UserID: user.ID, Choices: choices})
 	if err != nil {
 		respondWithImporterError(c, err)
 		return
@@ -157,7 +170,16 @@ func (r *Routes) handleExecute(c *gin.Context) {
 }
 
 func (r *Routes) handleClearPlan(c *gin.Context) {
-	state, err := r.clearPlan.Execute(c.Request.Context())
+	var expected *coreimporter.PlanCondition
+	if raw := c.Request.URL.RawQuery; raw != "" {
+		q, err := url.ParseQuery(raw)
+		if err != nil || len(q["plan_id"]) != 1 || len(q["expected_status"]) != 1 || q.Get("plan_id") == "" || q.Get("expected_status") == "" {
+			respondWithImporterStatusError(c, http.StatusBadRequest, ErrCodeImporterPlanChanged, "Expected an import plan ID and status", "missing import plan condition")
+			return
+		}
+		expected = &coreimporter.PlanCondition{ID: q.Get("plan_id"), Status: coreimporter.ExecutionStatus(q.Get("expected_status"))}
+	}
+	state, err := r.clearPlan.ExecuteIf(c.Request.Context(), expected)
 	if err != nil {
 		respondWithImporterError(c, err)
 		return

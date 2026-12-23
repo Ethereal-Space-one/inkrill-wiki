@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,57 +24,62 @@ const (
 
 // Routes is the RouteRegistrar for the pages domain.
 type Routes struct {
-	treeService     *tree.TreeService
-	createPage      *CreatePageUseCase
-	updatePage      *UpdatePageUseCase
-	deletePage      *DeletePageUseCase
-	movePage        *MovePageUseCase
-	convertPage     *ConvertPageUseCase
-	copyPage        *CopyPageUseCase
-	queries         *PageQueries
-	pageViewByID    *GetPageViewByIDUseCase
-	pageViewByPath  *GetPageViewByPathUseCase
-	sortPages       *SortPagesUseCase
-	ensurePath      *EnsurePathUseCase
-	suggestSlug     *SuggestSlugUseCase
-	previewRefactor *PreviewPageRefactorUseCase
-	applyRefactor   *ApplyPageRefactorUseCase
-	pinPage         *PinPageUseCase
-	addFavorite     *AddFavoriteUseCase
-	removeFavorite  *RemoveFavoriteUseCase
-	listFavorites   *ListFavoritesUseCase
-	userResolver    *coreauth.UserResolver
-	authService     *coreauth.AuthService
+	trashRetentionDays int
+	revokeShares       func(context.Context, []string) error
+	treeService        *tree.TreeService
+	createPage         *CreatePageUseCase
+	updatePage         *UpdatePageUseCase
+	deletePage         *DeletePageUseCase
+	movePage           *MovePageUseCase
+	convertPage        *ConvertPageUseCase
+	copyPage           *CopyPageUseCase
+	queries            *PageQueries
+	pageViewByID       *GetPageViewByIDUseCase
+	pageViewByPath     *GetPageViewByPathUseCase
+	sortPages          *SortPagesUseCase
+	ensurePath         *EnsurePathUseCase
+	suggestSlug        *SuggestSlugUseCase
+	previewRefactor    *PreviewPageRefactorUseCase
+	applyRefactor      *ApplyPageRefactorUseCase
+	pinPage            *PinPageUseCase
+	addFavorite        *AddFavoriteUseCase
+	removeFavorite     *RemoveFavoriteUseCase
+	listFavorites      *ListFavoritesUseCase
+	userResolver       *coreauth.UserResolver
+	authService        *coreauth.AuthService
 }
 
 // RoutesConfig holds the dependencies required to build a Routes instance.
 type RoutesConfig struct {
-	TreeService     *tree.TreeService
-	CreatePage      *CreatePageUseCase
-	UpdatePage      *UpdatePageUseCase
-	DeletePage      *DeletePageUseCase
-	MovePage        *MovePageUseCase
-	ConvertPage     *ConvertPageUseCase
-	CopyPage        *CopyPageUseCase
-	Queries         *PageQueries
-	PageViewByID    *GetPageViewByIDUseCase
-	PageViewByPath  *GetPageViewByPathUseCase
-	SortPages       *SortPagesUseCase
-	EnsurePath      *EnsurePathUseCase
-	SuggestSlug     *SuggestSlugUseCase
-	PreviewRefactor *PreviewPageRefactorUseCase
-	ApplyRefactor   *ApplyPageRefactorUseCase
-	PinPage         *PinPageUseCase
-	AddFavorite     *AddFavoriteUseCase
-	RemoveFavorite  *RemoveFavoriteUseCase
-	ListFavorites   *ListFavoritesUseCase
-	UserResolver    *coreauth.UserResolver
-	AuthService     *coreauth.AuthService
+	TrashRetentionDays int
+	RevokeShares       func(context.Context, []string) error
+	TreeService        *tree.TreeService
+	CreatePage         *CreatePageUseCase
+	UpdatePage         *UpdatePageUseCase
+	DeletePage         *DeletePageUseCase
+	MovePage           *MovePageUseCase
+	ConvertPage        *ConvertPageUseCase
+	CopyPage           *CopyPageUseCase
+	Queries            *PageQueries
+	PageViewByID       *GetPageViewByIDUseCase
+	PageViewByPath     *GetPageViewByPathUseCase
+	SortPages          *SortPagesUseCase
+	EnsurePath         *EnsurePathUseCase
+	SuggestSlug        *SuggestSlugUseCase
+	PreviewRefactor    *PreviewPageRefactorUseCase
+	ApplyRefactor      *ApplyPageRefactorUseCase
+	PinPage            *PinPageUseCase
+	AddFavorite        *AddFavoriteUseCase
+	RemoveFavorite     *RemoveFavoriteUseCase
+	ListFavorites      *ListFavoritesUseCase
+	UserResolver       *coreauth.UserResolver
+	AuthService        *coreauth.AuthService
 }
 
 // NewRoutes constructs the pages RouteRegistrar.
 func NewRoutes(cfg RoutesConfig) *Routes {
 	return &Routes{
+		trashRetentionDays: cfg.TrashRetentionDays, revokeShares: cfg.RevokeShares,
 		treeService:     cfg.TreeService,
 		createPage:      cfg.CreatePage,
 		updatePage:      cfg.UpdatePage,
@@ -115,10 +121,18 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 	// Everything below needs a real authenticated user regardless of public
 	// mode (writes, editor-gated reads, per-user favorites).
 	authGroup := ctx.APIAuthGroup(r.authService)
+	if opts.EnableCollaboration && !opts.AuthDisabled && !opts.HTTPRemoteUser.Enabled {
+		r.registerCollaboration(authGroup, ctx.AuthCookies, opts.WriteGate, opts.EnableInlineEditing)
+	}
+	trash := authGroup.Group("/trash", authmw.RequireAdmin(opts.AuthDisabled), authmw.RequireCookieSession())
+	trash.GET("", r.handleListTrash)
+	trash.POST("/:id/restore", r.handleRestoreTrash)
+	trash.DELETE("/:id", r.handlePurgeTrash)
 
 	authGroup.GET("/pages/slug-suggestion", authmw.RequireEditorOrAdmin(), r.handleSuggestSlug)
 	authGroup.POST("/pages", authmw.RequireEditorOrAdmin(), r.handleCreate)
 	authGroup.PUT(pagesIdRoutePath, authmw.RequireEditorOrAdmin(), r.handleUpdate)
+	authGroup.GET("/pages/:id/delete-preview", authmw.RequireEditorOrAdmin(), r.handleDeletePreview)
 	authGroup.DELETE(pagesIdRoutePath, authmw.RequireEditorOrAdmin(), r.handleDelete)
 	authGroup.PUT("/pages/:id/move", authmw.RequireEditorOrAdmin(), r.handleMove)
 	authGroup.PUT("/pages/:id/sort", authmw.RequireEditorOrAdmin(), r.handleSort)
@@ -153,9 +167,20 @@ func (r *Routes) handleGetTree(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.ToAPINodeWithDepth(root, "", r.userResolver, depth))
 }
 
+// handleGetPage reads a page by stable ID.
+//
+//	@Summary	Get a page by ID
+//	@Description	Returns legacy string properties. Editors and administrators also receive structured YAML property descriptors.
+//	@Tags		pages
+//	@Produce	json
+//	@Param		id path string true "Page ID"
+//	@Success	200 {object} dto.Page
+//	@Failure	404 {object} pages.PageErrorResponse
+//	@Router		/pages/{id} [get]
 func (r *Routes) handleGetPage(c *gin.Context) {
 	view, err := r.pageViewByID.Execute(c.Request.Context(), GetPageViewByIDInput{
-		ID: strings.TrimSpace(c.Param("id")),
+		ID:                 strings.TrimSpace(c.Param("id")),
+		IncludeFrontmatter: canEditPageMetadata(c),
 	})
 	if err != nil {
 		respondWithPageError(c, err)
@@ -164,9 +189,21 @@ func (r *Routes) handleGetPage(c *gin.Context) {
 	r.respondPageView(c, view, -1)
 }
 
+// handleGetByPath reads a page by its wiki path.
+//
+//	@Summary	Get a page by path
+//	@Description	Returns legacy string properties. Editors and administrators also receive structured YAML property descriptors.
+//	@Tags		pages
+//	@Produce	json
+//	@Param		path query string true "Wiki path"
+//	@Success	200 {object} dto.Page
+//	@Failure	400 {object} pages.PageErrorResponse
+//	@Failure	404 {object} pages.PageErrorResponse
+//	@Router		/pages/by-path [get]
 func (r *Routes) handleGetByPath(c *gin.Context) {
 	view, err := r.pageViewByPath.Execute(c.Request.Context(), GetPageViewByPathInput{
-		RoutePath: strings.TrimSpace(c.Query("path")),
+		RoutePath:          strings.TrimSpace(c.Query("path")),
+		IncludeFrontmatter: canEditPageMetadata(c),
 	})
 	if err != nil {
 		respondWithPageError(c, err)
@@ -257,18 +294,46 @@ func (r *Routes) handleCreate(c *gin.Context) {
 	r.respondPage(c, http.StatusCreated, out.Page)
 }
 
+// UpdatePageRequest is the versioned request for saving a page. Use either
+// Properties for a legacy string-property replacement, or FrontmatterChanges
+// to change individual typed properties without replacing other YAML fields.
+type UpdatePageRequest struct {
+	Version            string                  `json:"version" binding:"required"`
+	Title              string                  `json:"title" binding:"required"`
+	Slug               string                  `json:"slug" binding:"required"`
+	Content            *string                 `json:"content,omitempty"`
+	Tags               []string                `json:"tags,omitempty"`
+	Properties         map[string]string       `json:"properties,omitempty"`
+	FrontmatterChanges []dto.FrontmatterChange `json:"frontmatterChanges,omitempty"`
+}
+
+// handleUpdate saves metadata and optionally page content using optimistic concurrency.
+//
+//	@Summary	Save a page
+//	@Description	An editor or administrator may submit sparse scalar changes using segmented YAML keys, or use the legacy string property map. Supply the page's current version. Changes, body, and tags can be submitted together. Complex YAML nodes are read-only.
+//	@Tags		pages
+//	@Accept		json
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id path string true "Page ID"
+//	@Param		request body pages.UpdatePageRequest true "Versioned page update"
+//	@Success	200 {object} dto.Page
+//	@Failure	400 {object} object "Invalid request or field validation errors"
+//	@Failure	401 {object} dto.LegacyError
+//	@Failure	403 {object} dto.LegacyError
+//	@Failure	404 {object} pages.PageErrorResponse
+//	@Failure	409 {object} pages.PageErrorResponse "Page version conflict"
+//	@Router		/pages/{id} [put]
 func (r *Routes) handleUpdate(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
-	var req struct {
-		Version    string            `json:"version" binding:"required"`
-		Title      string            `json:"title" binding:"required"`
-		Slug       string            `json:"slug" binding:"required"`
-		Content    *string           `json:"content"`
-		Tags       []string          `json:"tags"`
-		Properties map[string]string `json:"properties"`
-	}
+	var req UpdatePageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondWithPageStatusError(c, http.StatusBadRequest, ErrCodePageInvalidRequest, errInvalidRequestUserMsg, errInvalidRequestLogMsg)
+		return
+	}
+	if req.Properties != nil && req.FrontmatterChanges != nil {
+		respondWithPageStatusError(c, http.StatusBadRequest, ErrCodePageInvalidRequest,
+			"Use either properties or frontmatterChanges", "use either properties or frontmatterChanges")
 		return
 	}
 	if err := validatePageMetadataInput(req.Tags, req.Properties); err != nil {
@@ -288,11 +353,15 @@ func (r *Routes) handleUpdate(c *gin.Context) {
 		normalizedTags = normalizeTagInputs(req.Tags)
 	}
 
+	changes := make([]markdown.FrontmatterChange, len(req.FrontmatterChanges))
+	for i, change := range req.FrontmatterChanges {
+		changes[i] = markdown.FrontmatterChange(change)
+	}
 	kind := tree.NodeKindPage
 	out, err := r.updatePage.Execute(c.Request.Context(), UpdatePageInput{
 		UserID: user.ID, ID: id, Version: req.Version, Title: req.Title, Slug: req.Slug,
 		Content: req.Content, Kind: &kind,
-		Tags: normalizedTags, Properties: req.Properties,
+		Tags: normalizedTags, Properties: req.Properties, FrontmatterChanges: changes,
 	})
 	if err != nil {
 		respondWithPageError(c, err)
@@ -301,6 +370,69 @@ func (r *Routes) handleUpdate(c *gin.Context) {
 	r.respondPage(c, http.StatusOK, out.Page)
 }
 
+// DeletePreviewResponse describes the pages and assets included in a deletion.
+type DeletePreviewResponse struct {
+	Token     string         `json:"token"`
+	Pages     int            `json:"pages"`
+	Assets    int            `json:"assets"`
+	Backlinks []dto.Backlink `json:"backlinks"`
+}
+
+// DeletePageResponse acknowledges a successful page deletion.
+type DeletePageResponse struct {
+	Message string `json:"message"`
+}
+
+// handleDeletePreview handles GET /api/pages/{id}/delete-preview.
+//
+//	@Summary	Preview a page or subtree deletion
+//	@Description	Returns the number of affected pages (including the selected page), attachment count and an opaque token covering the page tree, stored documents and attachments. Backlinks list each referring page outside the selection once, with one matching target ID. Show the counts and references when asking for confirmation. Use the token as subtreeToken in DELETE /pages/{id}. This response is never cached.
+//	@Description	Requires an editor or administrator with a session cookie, API key or trusted proxy identity. Public access does not open it.
+//	@Tags		pages
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id path string true "Page ID"
+//	@Success	200 {object} pages.DeletePreviewResponse
+//	@Failure	400 {object} pages.PageErrorResponse "Invalid deletion scope"
+//	@Failure	401 {object} dto.LegacyError "Authentication failed"
+//	@Failure	403 {object} dto.LegacyError "Editor or administrator role required"
+//	@Failure	404 {object} pages.PageErrorResponse "Unknown page or root page"
+//	@Failure	429 {object} dto.LegacyError "API-key attempts throttled"
+//	@Failure	500 {object} object "Preview failed (PageErrorResponse) or authentication middleware failed (LegacyError)"
+//	@Failure	503 {object} dto.LegacyError "API-key store unavailable during a live restore"
+//	@Router		/pages/{id}/delete-preview [get]
+func (r *Routes) handleDeletePreview(c *gin.Context) {
+	preview, err := r.deletePage.Preview(strings.TrimSpace(c.Param("id")))
+	if err != nil {
+		respondWithPageError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, preview)
+}
+
+// handleDelete handles DELETE /api/pages/{id}.
+//
+//	@Summary	Move a page or subtree to the trash
+//	@Description	Use the page version and the token from GET /pages/{id}/delete-preview that the user reviewed. A page with children requires recursive=true and a subtreeToken. A token supplied for a single page is also checked. After a conflict, reload the page and deletion preview and ask again before retrying.
+//	@Description	Requires an editor or administrator. Public access does not open it. Cookie sessions require a matching X-CSRF-Token header.
+//	@Tags		pages
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id path string true "Page ID"
+//	@Param		version query string true "Current page version"
+//	@Param		recursive query boolean false "Include descendants" default(false)
+//	@Param		subtreeToken query string false "Preview token, required for recursive deletion"
+//	@Success	200 {object} pages.DeletePageResponse
+//	@Failure	400 {object} pages.PageErrorResponse "Invalid scope, nonrecursive deletion with children, or missing version or required token"
+//	@Failure	401 {object} dto.LegacyError "Authentication failed"
+//	@Failure	403 {object} dto.LegacyError "Insufficient role or missing or invalid CSRF token"
+//	@Failure	404 {object} pages.PageErrorResponse "Unknown page"
+//	@Failure	409 {object} pages.PageErrorResponse "The page version or subtree token has changed (page_version_conflict)"
+//	@Failure	429 {object} dto.LegacyError "API-key attempts throttled"
+//	@Failure	500 {object} object "Deletion failed (PageErrorResponse) or authentication middleware failed (LegacyError)"
+//	@Failure	503 {object} object "Writes blocked during a live restore (ErrorResponse) or API-key store unavailable (LegacyError)"
+//	@Router		/pages/{id} [delete]
 func (r *Routes) handleDelete(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("id"))
 	recursive := c.DefaultQuery("recursive", "false") == "true"
@@ -310,12 +442,12 @@ func (r *Routes) handleDelete(c *gin.Context) {
 		return
 	}
 	if err := r.deletePage.Execute(c.Request.Context(), DeletePageInput{
-		UserID: user.ID, ID: id, Version: version, Recursive: recursive,
+		UserID: user.ID, ID: id, Version: version, Recursive: recursive, SubtreeToken: c.Query("subtreeToken"),
 	}); err != nil {
 		respondWithPageError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "Page deleted"})
+	c.JSON(http.StatusOK, DeletePageResponse{Message: "Page deleted"})
 }
 
 func (r *Routes) handleMove(c *gin.Context) {
@@ -425,7 +557,7 @@ func (r *Routes) handleListFavorites(c *gin.Context) {
 	apiPages := make([]*dto.Page, 0, len(out.Pages))
 	for _, p := range out.Pages {
 		apiPage := dto.ToAPIPage(p, r.userResolver)
-		r.enrichPageMetadata(apiPage)
+		r.enrichPageMetadata(c, apiPage)
 		apiPages = append(apiPages, apiPage)
 	}
 	c.JSON(http.StatusOK, gin.H{"pages": apiPages})
@@ -483,13 +615,40 @@ func (r *Routes) handleConvert(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+type CopyDraftRequest struct {
+	Version            string                  `json:"version" binding:"required"`
+	Content            *string                 `json:"content" binding:"required"`
+	Tags               []string                `json:"tags,omitempty"`
+	FrontmatterChanges []dto.FrontmatterChange `json:"frontmatterChanges,omitempty"`
+}
+
+type CopyPageRequest struct {
+	ParentID *string           `json:"targetParentId"`
+	Title    string            `json:"title" binding:"required"`
+	Slug     string            `json:"slug" binding:"required"`
+	Draft    *CopyDraftRequest `json:"draft,omitempty"`
+}
+
+// handleCopy copies a page and its assets, optionally saving a local draft.
+//
+//	@Summary	Copy a page or save a draft as a new page
+//	@Description	For a draft, supply the reviewed source version, the local body, and optional tags and typed property changes. Only the new page is written. Omitting draft keeps the ordinary copy behavior.
+//	@Tags		pages
+//	@Accept		json
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		id path string true "Source page ID"
+//	@Param		request body pages.CopyPageRequest true "Destination and optional local edits"
+//	@Success	201 {object} dto.Page
+//	@Failure	400 {object} object "Invalid request or field validation errors"
+//	@Failure	401 {object} dto.LegacyError
+//	@Failure	403 {object} dto.LegacyError
+//	@Failure	404 {object} pages.PageErrorResponse
+//	@Failure	409 {object} pages.PageErrorResponse "Source changed since review"
+//	@Router		/pages/copy/{id} [post]
 func (r *Routes) handleCopy(c *gin.Context) {
 	sourceID := strings.TrimSpace(c.Param("id"))
-	var req struct {
-		ParentID *string `json:"targetParentId"`
-		Title    string  `json:"title" binding:"required"`
-		Slug     string  `json:"slug" binding:"required"`
-	}
+	var req CopyPageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondWithPageStatusError(c, http.StatusBadRequest, ErrCodePageInvalidRequest, errInvalidRequestUserMsg, errInvalidRequestLogMsg)
 		return
@@ -498,7 +657,22 @@ func (r *Routes) handleCopy(c *gin.Context) {
 	if user == nil {
 		return
 	}
+	var draft *CopyDraft
+	if d := req.Draft; d != nil {
+		if err := validatePageMetadataInput(d.Tags, nil); err != nil {
+			respondWithPageError(c, err)
+			return
+		}
+		draft = &CopyDraft{Version: d.Version, Content: *d.Content}
+		if d.Tags != nil {
+			draft.Tags = normalizeTagInputs(d.Tags)
+		}
+		for _, change := range d.FrontmatterChanges {
+			draft.FrontmatterChanges = append(draft.FrontmatterChanges, markdown.FrontmatterChange(change))
+		}
+	}
 	out, err := r.copyPage.Execute(c.Request.Context(), CopyPageInput{
+		Draft:  draft,
 		UserID: user.ID, SourcePageID: sourceID, TargetParentID: req.ParentID,
 		Title: req.Title, Slug: req.Slug,
 	})
@@ -572,7 +746,7 @@ func (r *Routes) handleRefactorApply(c *gin.Context) {
 
 func (r *Routes) respondPage(c *gin.Context, status int, page *tree.Page) {
 	apiPage := dto.ToAPIPage(page, r.userResolver)
-	r.enrichPageMetadata(apiPage)
+	r.enrichPageMetadata(c, apiPage)
 	c.JSON(status, apiPage)
 }
 
@@ -582,14 +756,22 @@ func (r *Routes) respondPageView(c *gin.Context, view *PageView, depth int) {
 	apiPage := dto.ToAPIPageWithDepth(view.Page, r.userResolver, depth)
 	apiPage.Tags = view.Tags
 	apiPage.Properties = view.Properties
+	apiPage.FrontmatterFields = dto.ToAPIFrontmatterFields(view.FrontmatterFields)
 	c.JSON(http.StatusOK, apiPage)
 }
 
-func (r *Routes) enrichPageMetadata(page *dto.Page) {
+func (r *Routes) enrichPageMetadata(c *gin.Context, page *dto.Page) {
 	if page == nil {
 		return
 	}
-	page.Tags, page.Properties = readPageMetadata(r.treeService, page.ID)
+	tags, properties, fields := readPageMetadata(r.treeService, page.ID, canEditPageMetadata(c))
+	page.Tags, page.Properties = tags, properties
+	page.FrontmatterFields = dto.ToAPIFrontmatterFields(fields)
+}
+
+func canEditPageMetadata(c *gin.Context) bool {
+	user := authmw.TryGetUser(c)
+	return user != nil && (user.HasRole(coreauth.RoleAdmin) || user.HasRole(coreauth.RoleEditor))
 }
 
 func normalizeTagInputs(tags []string) []string {

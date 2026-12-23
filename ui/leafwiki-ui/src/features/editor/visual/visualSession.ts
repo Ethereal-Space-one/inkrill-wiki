@@ -7,7 +7,7 @@ import {
   undoDepth,
 } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
-import type { Mark } from 'prosemirror-model'
+import { DOMParser, type ParseOptions } from 'prosemirror-model'
 import {
   EditorState,
   Selection,
@@ -18,7 +18,6 @@ import {
 import {
   deleteCellSelection,
   goToNextCell,
-  isInTable,
   tableEditing,
 } from 'prosemirror-tables'
 import { EditorView } from 'prosemirror-view'
@@ -27,7 +26,12 @@ import type {
   DocumentEditorProps,
 } from '../documentEditor'
 import { historyCursor, type HistoryDirection } from '../documentHistory'
-import { readVisualDraft, visualSchema, writeVisualDraft } from './model'
+import {
+  createVisualDraftWriter,
+  readVisualDraft,
+  visualSchema,
+  writeVisualDraft,
+} from './model'
 import {
   actions,
   backspaceListItem,
@@ -35,19 +39,17 @@ import {
   changeListIndent,
   enterListItem,
   exitEmptyQuote,
+  insertDivider,
+  insertHardBreak,
   isVisualActionAvailable,
   joinParagraphAfterList,
   removeEmptyParagraph,
-  retainEditedOrderedListOrigin,
-  slashFormats,
+  retainEditedListOrigin,
   type VisualAction,
 } from './visualCommands'
-import {
-  keepVisualUploads,
-  markdownSlice,
-  safeVisualUrl,
-  visualInput,
-} from './visualInput'
+import { preserveInlineInput, finishInlineInput } from './visualInlineInput'
+import { keepVisualUploads, markdownSlice, visualInput } from './visualInput'
+import { selectedLinkHref, visualLink } from './visualLink'
 import {
   isVisualLineInsertion,
   prepareVisualLineAction,
@@ -55,6 +57,7 @@ import {
   type VisualLineTarget,
 } from './visualLineCommands'
 import { visualNodeViews, type VisualWidget } from './visualNodeViews'
+import { mapEditorSelection } from './visualSourceSelection'
 import { visualOrderedListNumbers } from './visualOrderedListNumbers'
 import { insertVisualTable } from './visualTableCommands'
 import { createVisualTableResizing } from './visualTableResize'
@@ -64,7 +67,27 @@ import {
   readVisualTextColor,
 } from './visualTextColorCommands'
 
-type SlashQuery = { from: number; to: number; query: string }
+// In the live DOM, Markdown soft breaks are literal newlines. ProseMirror's
+// default reparse converts them into hard_break nodes and can replace the IME
+// text node mid-composition. Leave clipboard parsing and code block conversion
+// on their original rules.
+class VisualDOMParser extends DOMParser {
+  override parse(dom: globalThis.Node, options: ParseOptions = {}) {
+    return super.parse(
+      dom,
+      options.topNode?.isTextblock
+        ? { ...options, preserveWhitespace: 'full' }
+        : options,
+    )
+  }
+}
+
+const domParser = new VisualDOMParser(
+  visualSchema,
+  DOMParser.fromSchema(visualSchema).rules,
+)
+
+import { readSlash, matchingFormats, type SlashQuery } from './visualSlash'
 type FormatMenu = SlashQuery & {
   origin: EditorState
   active: number
@@ -94,7 +117,7 @@ type SessionOptions = Pick<
   onTablePasteError?: Parameters<typeof visualInput>[0]['onTablePasteError']
 }
 
-const { marks, nodes } = visualSchema
+const { marks } = visualSchema
 
 export function openVisualSession(
   host: HTMLElement,
@@ -102,11 +125,13 @@ export function openVisualSession(
   options: SessionOptions,
 ) {
   const draft = readVisualDraft(initialValue)
+  const write = createVisualDraftWriter(draft)
   const tableResize = createVisualTableResizing()
   let markdown = initialValue
   let failed = false
   let menu: FormatMenu | null = null
   let tablePicker: { query: FormatMenu | null } | null = null
+  let dismissSelection: (() => boolean) | undefined
   let composingFrom: EditorState | null = null
   let compositionTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -146,7 +171,7 @@ export function openVisualSession(
     if (!previous.doc.eq(next.doc)) {
       let updated: string
       try {
-        updated = writeVisualDraft(draft, next.doc)
+        updated = write(next.doc)
       } catch {
         return reject(previous)
       }
@@ -212,12 +237,16 @@ export function openVisualSession(
     const previous = view.state
     let next: EditorState
     try {
+      if (!isolate && !resized && !composingFrom)
+        preserveInlineInput(previous, tr)
       next = applyTransaction(previous, tr, isolate || resized)
     } catch {
       return reject(previous)
     }
-    retainEditedOrderedListOrigin(tr)
+    retainEditedListOrigin(tr)
     if (composingFrom) {
+      // ProseMirror may flush the final selection change after compositionstart.
+      if (previous.doc === composingFrom.doc) composingFrom = previous
       view.updateState(next)
       return true
     }
@@ -297,16 +326,28 @@ export function openVisualSession(
     }
   }
 
-  function finishComposition() {
+  function finishComposition(cancelled: boolean) {
     if (!composingFrom || view.isDestroyed || view.composing) return
     const previous = composingFrom
     composingFrom = null
-    commit(previous, view.state)
+    // Chrome can end a cancelled candidate by deleting the original selection.
+    // Restore the selection and its undo stack only for that exact deletion.
+    if (
+      cancelled &&
+      previous.selection instanceof TextSelection &&
+      !previous.selection.empty &&
+      previous.tr.deleteSelection().doc.eq(view.state.doc)
+    ) {
+      view.updateState(previous)
+      update()
+      return
+    }
+    commit(previous, finishInlineInput(previous, view.state))
   }
 
   function dismissEscape() {
     if (composingFrom || view.composing) return true
-    if (!menu) return false
+    if (!menu) return dismissSelection?.() ?? false
     menu = null
     update()
     return true
@@ -528,7 +569,12 @@ export function openVisualSession(
             ),
           ),
           Enter: asFormat(
-            chainCommands(exitEmptyQuote, enterListItem, goToNextCell(1)),
+            chainCommands(
+              insertDivider,
+              exitEmptyQuote,
+              enterListItem,
+              goToNextCell(1),
+            ),
           ),
           'Shift-Enter': chainCommands(newlineInCode, insertHardBreak),
         }),
@@ -538,6 +584,7 @@ export function openVisualSession(
         visualOrderedListNumbers,
       ],
     }),
+    domParser,
     dispatchTransaction: dispatch,
     attributes: {
       role: 'textbox',
@@ -565,9 +612,9 @@ export function openVisualSession(
         update()
         return false
       },
-      compositionend() {
+      compositionend(_view, event) {
         // The editor reads the final native composition mutation after this event.
-        compositionTimer = setTimeout(finishComposition, 0)
+        compositionTimer = setTimeout(finishComposition, 0, event.data === '')
         return false
       },
       blur() {
@@ -594,9 +641,35 @@ export function openVisualSession(
   const handle: DocumentEditorHandle = {
     captureHistory,
     moveHistory,
+    getSourceSelection() {
+      const { doc, selection } = view.state
+      if (!(selection instanceof TextSelection)) return
+      return mapEditorSelection(
+        markdown,
+        doc,
+        selection.anchor,
+        selection.head,
+        'source',
+      )
+    },
+    selectSourceRange(from, to) {
+      // A user may already have clicked or selected text in the new editor
+      // before the mode switch's scheduled focus restoration runs.
+      if (view.hasFocus() || view.composing) return
+      view.focus()
+      const { doc, tr } = view.state
+      const mapped = mapEditorSelection(markdown, doc, from, to, 'visual')
+      if (mapped) {
+        const selection = TextSelection.create(doc, mapped.from, mapped.to)
+        view.dispatch(tr.setSelection(selection).scrollIntoView())
+      }
+    },
     getSelectedText() {
       const { from, to } = view.state.selection
       return view.state.doc.textBetween(from, to, '\n')
+    },
+    getSelectedLinkHref() {
+      return selectedLinkHref(view.state)
     },
     insertMarkdown(fragment) {
       if (composingFrom) return false
@@ -610,40 +683,9 @@ export function openVisualSession(
       }
     },
     insertLink(text, href) {
-      if (
-        composingFrom ||
-        !isVisualActionAvailable(view.state, 'link') ||
-        !text.trim() ||
-        !safeVisualUrl(href, ['http:', 'https:', 'mailto:'])
-      )
-        return false
-      const { from, to } = view.state.selection
-      let commonMarks: readonly Mark[] | undefined
-      if (from !== to) {
-        view.state.doc.nodesBetween(from, to, (node) => {
-          if (!node.isInline) return
-          commonMarks = commonMarks
-            ? commonMarks.filter((mark) => mark.isInSet(node.marks))
-            : node.marks
-        })
-      }
-      const previousLink = commonMarks?.find((mark) => mark.type === marks.link)
-      const mark = marks.link.create({
-        href: href.trim(),
-        title: previousLink?.attrs.title,
-      })
-      const tr = view.state.tr
-      if (from !== to && handle.getSelectedText() === text) {
-        tr.removeMark(from, to, marks.link).addMark(from, to, mark)
-      } else {
-        const styles =
-          commonMarks?.filter((style) => style.type !== marks.link) ?? []
-        tr.replaceSelectionWith(
-          visualSchema.text(text, [...styles, mark]),
-          false,
-        )
-      }
-      return dispatchFormat(tr.scrollIntoView())
+      if (composingFrom) return false
+      const tr = visualLink(view.state, text, href)
+      return tr ? dispatchFormat(tr) : false
     },
     formatInline: run,
     insertHeading: (level) => run(`heading${level}`),
@@ -659,6 +701,22 @@ export function openVisualSession(
   return {
     view,
     handle,
+    onSelectionEscape(dismiss: typeof dismissSelection) {
+      dismissSelection = dismiss
+    },
+    unlink() {
+      const { selection, tr } = view.state
+      if (
+        composingFrom ||
+        view.composing ||
+        !isVisualActionAvailable(view.state, 'link') ||
+        selection.empty
+      )
+        return
+      tr.removeMark(selection.from, selection.to, marks.link)
+      if (tr.docChanged) dispatchFormat(tr.scrollIntoView())
+      view.focus()
+    },
     run,
     pick,
     createTable,
@@ -675,52 +733,4 @@ export function openVisualSession(
       view.destroy()
     },
   }
-}
-
-const insertHardBreak: Command = (state, dispatch) => {
-  if (state.selection.$from.parent.type !== nodes.paragraph || isInTable(state))
-    return false
-  dispatch?.(
-    state.tr.replaceSelectionWith(nodes.hard_break.create()).scrollIntoView(),
-  )
-  return true
-}
-
-function readSlash(state: EditorState): SlashQuery | null {
-  const selection = state.selection
-  if (!(selection instanceof TextSelection) || !selection.empty) return null
-  const { $from } = selection
-  if (
-    $from.parent.type !== nodes.paragraph ||
-    $from
-      .marks()
-      .some((mark) => mark.type === marks.code || mark.type === marks.link)
-  )
-    return null
-  const match = /^\/([\p{L}\p{N}][\p{L}\p{N}\p{M} -]{0,23})?$/u.exec(
-    $from.parent.textBetween(0, $from.parentOffset, '', '\ufffc'),
-  )
-  return match
-    ? { from: $from.start(), to: $from.pos, query: match[1] ?? '' }
-    : null
-}
-
-function matchingFormats(
-  state: EditorState,
-  query: string,
-  label: SessionOptions['commandLabel'],
-) {
-  const fold = (value: string) =>
-    value
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/\p{Diacritic}/gu, '')
-  const term = fold(query.trim())
-  return slashFormats.filter(
-    (action) =>
-      (action === 'paragraph' || isVisualActionAvailable(state, action)) &&
-      [label(action), action, action.replace(/^heading/, 'h')].some((text) =>
-        fold(text).includes(term),
-      ),
-  )
 }

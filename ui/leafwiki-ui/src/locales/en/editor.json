@@ -92,6 +92,24 @@
     "autoSave": "Auto-save",
     "autoSavePaused": "paused"
   },
+  "draft": {
+    "found": "Unsaved draft on this device · {{time}}",
+    "changed": "The server version has changed.",
+    "restore": "Restore draft",
+    "discard": "Discard draft",
+    "paused": "Draft restored. Auto-save is paused until you save manually.",
+    "unavailable": "Draft storage is unavailable. Save your work before leaving.",
+    "compare": "Compare changes",
+    "explain": "Review both versions. Saving a copy creates a separate page with your edits and keeps the original intact.",
+    "server": "Server",
+    "local": "Your draft",
+    "edit": "Keep editing",
+    "overwrite": "Overwrite original",
+    "copy": "Save as copy",
+    "copied": "Draft saved as a copy",
+    "copyTitle": "{{title}} (draft)",
+    "retry": "Retry"
+  },
   "pageEditor": {
     "savedToast": "Page saved successfully",
     "saveErrorFallback": "Error saving page",
@@ -110,9 +128,28 @@
     "urlPlaceholder": "https:// or search pages…",
     "cancelButton": "Cancel",
     "insertButton": "Insert",
-    "invalidUrl": "Enter a wiki path or an HTTP, HTTPS or email link."
+    "invalidUrl": "Enter a wiki path or an HTTP, HTTPS or email link.",
+    "internal": "Wiki pages",
+    "external": "External link"
   },
   "frontmatterPanel": {
+    "valueLabel": "Value for {{field}}",
+    "typeLabel": "Property type",
+    "readOnly": "Read only",
+    "typedHint": "A new key is literal. For example, <code>seo.title</code> is one key. The › separator indicates existing nested fields.",
+    "types": {
+      "text": "Text",
+      "number": "Number",
+      "boolean": "Boolean",
+      "list": "List",
+      "object": "Object",
+      "null": "Null",
+      "other": "Other"
+    },
+    "boolean": {
+      "true": "True",
+      "false": "False"
+    },
     "metadataTitle": "Metadata",
     "tagsHeading": "Tags",
     "propertiesHeading": "Properties",
@@ -123,7 +160,12 @@
     "internalFieldsToggle": "Internal fields",
     "addPropertyButton": "Add property",
     "flatHint": "Keep fields flat for now. If you need nested metadata later, use dot keys like <code>seo.title</code>.",
-    "unsupportedNotice": "Existing advanced frontmatter is preserved in the background but not editable in this compact view yet."
+    "unsupportedNotice": "Existing advanced frontmatter is preserved in the background but not editable in this compact view yet.",
+    "tagCount_one": "{{count}} tag",
+    "tagCount_other": "{{count}} tags",
+    "propertyCount_one": "{{count}} property",
+    "propertyCount_other": "{{count}} properties",
+    "protectedHint": "Read-only values keep their original YAML structure when you save."
   },
   "tagInput": {
     "loading": "Loading…",
@@ -144,6 +186,8 @@
     "errorFallback": "Auto-save failed"
   },
   "frontmatterValidation": {
+    "numberValue": "Enter a finite decimal number.",
+    "booleanValue": "Select true or false.",
     "tagsWhitespace": "Tags must not contain leading or trailing whitespace.",
     "tagsEmpty": "Tags must not be empty.",
     "tagsUnique": "Tags must be unique.",
@@ -166,10 +210,17 @@
     "unavailable": "This editing mode could not be opened. You can continue editing in Markdown."
   },
   "visual": {
+    "inlineLabel": "Format",
+    "inlineCommands": "Format & insert",
+    "pastePlainOnce": "Paste as plain text once",
+    "pastePlainHint": "The next paste will keep the original text. Press Esc to cancel.",
     "contentLabel": "Document content",
     "contentHint": "Type / to browse formats",
     "toolbarLabel": "Document formatting",
     "blockFormats": "Block formats",
+    "selectionFormats": "Selection formatting",
+    "mixedFormats": "Mixed formats",
+    "unlink": "Remove link",
     "textColor": {
       "label": "Text color",
       "hint": "Set the color of selected text or the text you type next.",
@@ -257,6 +308,7 @@
         "mergedCells": "The clipboard contains merged cells. Pasting as values keeps text in the top-left cell of each merge, leaves the other cells blank, and converts line breaks to spaces. Formatting and link destinations are dropped.",
         "multilineCell": "The clipboard contains line breaks inside cells. Pasting as values replaces them with spaces and drops formatting and link destinations."
       }
-    }
+    },
+    "clearStyles": "Clear text formatting"
   }
 }

@@ -1,11 +1,7 @@
 import { normalizeMarkdownListIndentation } from '@/lib/normalizeMarkdownListIndentation'
 import { getMarkdownTableWidths } from '@/lib/markdownTableWidths'
+import { parseMarkdown } from '@/lib/parseMarkdown'
 import type { Definition, PhrasingContent, RootContent } from 'mdast'
-import { fromMarkdown } from 'mdast-util-from-markdown'
-import { gfmFromMarkdown } from 'mdast-util-gfm'
-import { mathFromMarkdown } from 'mdast-util-math'
-import { gfm } from 'micromark-extension-gfm'
-import { math } from 'micromark-extension-math'
 import { Mark, type Node } from 'prosemirror-model'
 import type { Point } from 'unist'
 import { visit } from 'unist-util-visit'
@@ -23,12 +19,7 @@ class ProtectedSource {
 }
 
 const { nodes, marks } = visualSchema
-const options = {
-  extensions: [gfm(), math({ singleDollarTextMath: false })],
-  mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
-}
-const unknownInline =
-  /\[\[[^\]\n]+\]\]|==[^=\n]*==|=[\w-]+=[^\n]*==|(?:^|\n)[ \t]*:{3,}/
+const unknownInline = /==[^=\n]*==|=[\w-]+=[^\n]*==|(?:^|\n)[ \t]*:{3,}/
 const widthSyntax = /^\s*\{width=([^}]*)\}/
 
 // The preview accepts narrow indents on list markers. Its normalization only
@@ -36,11 +27,16 @@ const widthSyntax = /^\s*\{width=([^}]*)\}/
 export function readMarkdown(
   markdown: string,
   protectedId: (from: number) => string,
+  onBlock?: (
+    block: SourceBlock,
+    ast: RootContent,
+    offset: (point: Point) => number,
+  ) => void,
 ) {
   const bom = markdown.startsWith('\uFEFF') ? 1 : 0
   const source = markdown.slice(bom).replace(/\r(?!\n)/g, '\n')
   const normalized = normalizeMarkdownListIndentation(source)
-  const tree = fromMarkdown(normalized, options)
+  const tree = parseMarkdown(normalized)
   const lines = source.split('\n')
   const offsets = lineOffsets(lines, bom)
   const normalizedLines = normalized.split('\n')
@@ -97,6 +93,28 @@ export function readMarkdown(
             ? getMarkdownTableWidths(current.ast, positioned[index]?.ast)
             : null
         node = readBlock(current.ast, definitions, widths)
+        // A Wiki link must be a complete run of literal text. Preserve
+        // escaped brackets and labels spanning formatting as source instead
+        // of activating a literal link or silently losing a real one.
+        const raw = markdown.slice(from, to)
+        if (
+          node.type !== nodes.code_block &&
+          (raw.includes(']]') || raw.includes('&')) &&
+          node.textContent.includes('[[')
+        ) {
+          const wiki = /\[\[[^\]\n]+\]\]/g
+          const links = raw.match(wiki) ?? []
+          const editable: string[] = []
+          node.descendants((child) => {
+            if (child.isText && child.text?.includes('[['))
+              editable.push(...(child.text.match(wiki) ?? []))
+          })
+          if (
+            links.length !== editable.length ||
+            links.some((link, i) => link !== editable[i])
+          )
+            throw new ProtectedSource('special')
+        }
         if (widths) {
           tableEnd = to
           to = positioned[index++].to
@@ -106,7 +124,9 @@ export function readMarkdown(
         node = protect(from, to, error.kind)
       }
     }
-    blocks.push({ from, to, node, tableEnd })
+    const block = { from, to, node, tableEnd }
+    blocks.push(block)
+    onBlock?.(block, current.ast, originalEnd)
   }
   return { blocks, referenceSource }
 }
@@ -216,8 +236,15 @@ function readBlock(
           return nodes.table_row.create(
             null,
             Array.from({ length: columns }, (_, col) => {
+              const children = row.children[col]?.children ?? []
+              // GFM tables occupy one source line per row. Only a plain br
+              // can stand for an editable break; other HTML stays protected.
               const content = readInline(
-                row.children[col]?.children ?? [],
+                children.map((part) =>
+                  part.type === 'html' && /^<br\s*\/?>$/i.test(part.value)
+                    ? { type: 'break' as const }
+                    : part,
+                ),
                 definitions,
               )
               return cellType.create(

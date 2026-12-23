@@ -1,4 +1,6 @@
 {
+  "a draft attachment is missing or unavailable": "A draft attachment is missing or unavailable. Check the attachments and try again.",
+  "failed to copy attachments": "Could not copy attachments. Check storage space and permissions.",
   "admin user cannot be deleted": "Admin user cannot be deleted",
   "api key not found": "API key not found",
   "api key request failed": "API key request failed",
@@ -27,6 +29,7 @@
   "circular reference detected": "Move would create a circular reference",
   "convert not allowed": "Convert operation not allowed",
   "editor limit reached for this plan": "This plan's editor limit has been reached. Upgrade your plan to add more editors.",
+  "git pull incomplete": "Git pull failed. Local files may have changed. Choose “Rescan files and rebuild index” in the page tree menu.",
   "force push refused: the remote has changes the local backup has not applied yet": "Force push refused: the remote has changes this wiki has not applied yet. Overwriting them would lose those changes.",
   "email disabled": "Email is not configured on this server",
   "failed to clear authentication cookies": "Failed to clear authentication cookies",
@@ -49,6 +52,8 @@
   "https required for auth cookies use allow insecure": "HTTPS is required for auth cookies. Use HTTPS or start InkRill with --allow-insecure for trusted plain HTTP setups.",
   "import is already running": "Import is already running",
   "import state is unavailable": "Import state is unavailable",
+  "duplicate ZIP path %s": "Duplicate ZIP path %s. Rename or remove the duplicate and upload again.",
+  "multiple files map to the same page": "Check the current plan. Choose an available, unique slug or skip the conflicting files.",
   "importer request failed": "Importer request failed",
   "internal error": "Internal error",
   "invalid asset name %s": "Invalid asset name %s",

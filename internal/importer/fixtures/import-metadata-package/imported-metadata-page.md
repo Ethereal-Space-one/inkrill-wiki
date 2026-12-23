@@ -4,6 +4,13 @@ tags:
   - docs-import
 status: published
 owner: importer-e2e
+workflow:
+  policy:
+    owner: nested-owner
+    approved: true
+    sequence: 9007199254740993
+    review_days: [Monday, Friday]
+workflow.policy.owner: literal-owner
 ---
 
 # Imported Metadata Page

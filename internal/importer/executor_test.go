@@ -49,7 +49,8 @@ func (f *fakeExecWiki) EnsurePath(userID string, targetPath string, title string
 	return &tree.Page{PageNode: &tree.PageNode{ID: "p1", Title: title, Slug: "slug", Kind: *kind}}, nil
 }
 
-func (f *fakeExecWiki) UpdatePage(userID string, id, title, slug string, content *string, kind *tree.NodeKind) (*tree.Page, error) {
+func (f *fakeExecWiki) UpdatePage(userID string, created *tree.Page, content *string) (*tree.Page, error) {
+	id, title, slug, kind := created.ID, created.Title, created.Slug, &created.Kind
 	f.updateCalls++
 	f.lastUpdatedContent = content
 	f.updateTitles = append(f.updateTitles, title)
@@ -725,5 +726,19 @@ func TestExecutor_Create_LeavesWindowsDriveLetterPathsUntouched(t *testing.T) {
 		if !strings.Contains(*w.lastUpdatedContent, expected) {
 			t.Fatalf("expected content to keep %q untouched, got:\n%s", expected, *w.lastUpdatedContent)
 		}
+	}
+}
+
+func TestExecutor_ResumingLegacyConflictStopsBeforeWrite(t *testing.T) {
+	w := &fakeExecWiki{hash: "checkpoint"}
+	plan := &PlanResult{TreeHash: "original", Items: []PlanItem{
+		{SourcePath: "My Note.md", TargetPath: "my-note", Action: PlanActionCreate},
+		{SourcePath: "my-note.md", TargetPath: "my-note", Action: PlanActionCreate},
+	}}
+	initial := &ExecutionResult{TreeHash: "checkpoint", ImportedCount: 1}
+	exec := NewExecutor(plan, &PlanOptions{SourceBasePath: t.TempDir()}, 0, w, newTestSlugService(), slog.Default()).WithResumeState(1, initial)
+	result, err := exec.Execute("admin")
+	if !errors.Is(err, ErrTargetConflict) || result == nil || result.ImportedCount != 1 || w.ensureCalls != 0 || w.updateCalls != 0 {
+		t.Fatalf("unsafe resume: result=%+v err=%v creates=%d writes=%d", result, err, w.ensureCalls, w.updateCalls)
 	}
 }

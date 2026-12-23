@@ -750,9 +750,18 @@ describe('VisualEditor', () => {
     expect(onChange.mock.lastCall?.[0]).toContain('\n\nPlain\n\n2. Third')
   })
 
-  it.each(['1. First\n2.\n3. Third', '- First\n- [ ] &#x20;\n- Third'])(
+  it.each([
+    ['1. First\n2.\n3. Third', 'ol', '1. First\n2. Third'],
+    ['- First\n-\n- Third', 'ul', '- First\n- Third'],
+    ['- First\n- [ ] &#x20;\n- Third', 'ul', '- First\n- Third'],
+    [
+      '- [ ] First\n- [ ] &#x20;\n- [x] Third',
+      'ul',
+      '- [ ] First\n- [x] Third',
+    ],
+  ])(
     'removes the empty row after clearing its list format in %s',
-    (input) => {
+    (input, list, expected) => {
       const { ref, onChange } = openEditor(input)
       let pos = -1
       view.state.doc.descendants((node, start) => {
@@ -771,23 +780,20 @@ describe('VisualEditor', () => {
       fireEvent.keyDown(view.dom, { key: 'Backspace' })
       expect(view.dom.querySelector(':scope > p')).toBeNull()
       expect(view.dom.querySelectorAll('li')).toHaveLength(2)
-      if (input.startsWith('1.')) {
-        expect(view.dom.querySelectorAll('ol')).toHaveLength(1)
-        expect(onChange.mock.lastCall?.[0]).toBe('1. First\n2. Third')
-      }
+      expect(view.dom.querySelectorAll(list)).toHaveLength(1)
+      expect(onChange.mock.lastCall?.[0]).toBe(expected)
       expect(view.state.selection.$from.parent.textContent).toBe('First')
       expect(view.state.selection.$from.parentOffset).toBe('First'.length)
       act(() => ref.current?.moveHistory?.('undo'))
       expect(view.dom.querySelector(':scope > p')).not.toBeNull()
-      if (input.startsWith('1.')) {
+      if (list === 'ol')
         expect(view.dom.querySelectorAll('ol')[1]).toHaveAttribute('start', '2')
-        act(() => ref.current?.moveHistory?.('undo'))
-        expect(view.dom.querySelectorAll('li')).toHaveLength(3)
-        expect(onChange.mock.lastCall?.[0]).toBe(input)
-        act(() => ref.current?.moveHistory?.('redo'))
-        act(() => ref.current?.moveHistory?.('redo'))
-        expect(onChange.mock.lastCall?.[0]).toBe('1. First\n2. Third')
-      }
+      act(() => ref.current?.moveHistory?.('undo'))
+      expect(view.dom.querySelectorAll('li')).toHaveLength(3)
+      expect(onChange.mock.lastCall?.[0]).toBe(input)
+      act(() => ref.current?.moveHistory?.('redo'))
+      act(() => ref.current?.moveHistory?.('redo'))
+      expect(onChange.mock.lastCall?.[0]).toBe(expected)
     },
   )
 
@@ -867,6 +873,25 @@ describe('VisualEditor', () => {
     expect(view.dom.querySelector(':scope > ol > li')).toHaveTextContent(
       'Second',
     )
+  })
+
+  it('merges a cleared bullet with its previous row without splitting the list', () => {
+    const { onChange } = openEditor('- First\n- Second\n- [x] Third')
+    moveCaretTo('Second')
+    fireEvent.keyDown(view.dom, { key: 'Backspace' })
+    typeText('New')
+    moveCaretTo('NewSecond')
+    fireEvent.keyDown(view.dom, { key: 'Backspace' })
+    expect(view.dom.querySelectorAll(':scope > ul')).toHaveLength(1)
+    expect(onChange.mock.lastCall?.[0]).toBe('- FirstNewSecond\n- [x] Third')
+  })
+
+  it('keeps independently authored bullet lists separate when deleting their intervening paragraph', () => {
+    openEditor('- First\n\nMiddle\n\n+ Third')
+    moveCaretTo('Middle')
+    fireEvent.keyDown(view.dom, { key: 'Backspace' })
+    expect(view.dom.querySelectorAll(':scope > ul')).toHaveLength(2)
+    expect(view.dom.querySelector('li')).toHaveTextContent('FirstMiddle')
   })
 
   it('keeps distinct ordered lists separate after deleting a blank item from the second list', () => {

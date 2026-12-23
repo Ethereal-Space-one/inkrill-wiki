@@ -28,25 +28,28 @@
     "moveErrorFallback": "移动{{item}}出错",
     "title": "移动{{item}}",
     "description": "为此{{item}}选择新的父级",
-    "move": "移动"
+    "move": "移动",
+    "keepAssets": "附件随页面保留。",
+    "noRewrite": "未启用链接更新，指向原路径的链接可能失效。"
   },
   "deleteDialog": {
-    "loadReferencesErrorFallback": "加载页面引用失败",
-    "deletedToast": "{{item}}删除成功",
-    "deleteErrorFallback": "删除{{item}}出错",
-    "title": "删除{{item}}？",
-    "description": "确定要删除{{item}}“{{name}}”吗？此操作无法撤销。",
-    "deleting": "删除中…",
-    "delete": "删除",
+    "deletedToast": "{{item}}已移入回收站",
+    "deleteErrorFallback": "无法将{{item}}移入回收站",
+    "title": "将{{item}}移入回收站？",
+    "description": "确定将{{item}}“{{name}}”移入回收站吗？管理员可以在设置中恢复。",
+    "authRequired": "当前已关闭身份认证。启用后，管理员才能管理回收站。",
+    "deleting": "正在移入…",
+    "delete": "移入回收站",
     "modifiedWarningTitle": "此页面已被其他用户修改。",
-    "modifiedWarningBody": "页面已刷新。仍要删除吗？",
-    "backlinksLoading": "正在检查哪些页面引用此页…",
-    "backlinksError": "无法加载页面引用。删除仍可进行，但无法显示链接影响。",
-    "backlinksWarning_one": "此页被 {{count}} 个页面引用。",
-    "backlinksWarning_other": "此页被 {{count}} 个页面引用。",
-    "backlinksWarningBody": "删除此页会使这些链接失效。",
-    "noBacklinks": "当前没有页面引用此页。",
-    "deleteSubpages": "同时删除所有子页面"
+    "modifiedWarningBody": "页面、子项或附件有变化，请重新确认。",
+    "backlinksWarning_one": "另有 {{count}} 个页面引用了待移入回收站的内容。",
+    "backlinksWarning_other": "另有 {{count}} 个页面引用了待移入回收站的内容。",
+    "backlinksWarningBody": "移入回收站后，以下页面中的链接可能失效。",
+    "noBacklinks": "没有其他页面引用待移入回收站的内容。",
+    "deleteSubpages": "将所有子页面一并移入回收站",
+    "scope": "本次涉及 {{pages}} 个页面或目录、{{assets}} 个附件。",
+    "retryPreview": "无法核对删除范围，点击重试",
+    "checking": "正在核对页面和附件…"
   },
   "sortDialog": {
     "dragToReorder": "拖拽以排序",
@@ -60,7 +63,10 @@
     "descending": "Z → A",
     "sortSections": "章节分组：",
     "sectionsFirst": "章节优先",
-    "sectionsLast": "章节在后"
+    "sectionsLast": "章节在后",
+    "up": "上移「{{title}}」",
+    "down": "下移「{{title}}」",
+    "position": "「{{title}}」位于第 {{index}} 项，共 {{total}} 项"
   },
   "copyDialog": {
     "slugNotGenerated": "无法生成路径，请手动输入。",
@@ -77,7 +83,7 @@
     "pathPrefix": "路径："
   },
   "permalinkDialog": {
-    "copyErrorToast": "无法复制永久链接",
+    "copyErrorToast": "复制失败，请选中链接手动复制。",
     "copiedToast": "永久链接已复制",
     "title": "分享页面",
     "description": "指向{{title}}的永久链接",
@@ -85,8 +91,13 @@
     "urlLabel": "永久链接",
     "copyLink": "复制链接",
     "openLink": "打开链接",
-    "purposeNote": "这是一个永久内部链接。即使页面被重命名或移动也依然有效，可放心收藏或被其他页面引用。",
-    "accessNote": "它不是公开链接。除非整个 Wiki 设为公开访问，否则收件人仍需登录才能打开。墨溪 无法在保持其他页面私密的同时单独公开某个页面。"
+    "purposeNote": "改名或移动页面后链接仍有效。复制链接不会改变访问权限。",
+    "checkingAccess": "正在核对站点访问权限…",
+    "openEditing": "站点已关闭身份验证，能访问本站的人均可直接阅读和编辑。",
+    "publicReading": "全站已公开阅读，无需登录即可查看。",
+    "externalAccess": "本站使用外部登录，收件人需要通过对应服务获得访问权限。",
+    "accessNote": "收件人需要登录本站才能阅读。",
+    "unknownAccess": "暂时无法确认站点的访问范围。发送链接前，请先核对谁能阅读。"
   },
   "createByPathDialog": {
     "createdToast": "页面创建成功",
@@ -103,7 +114,10 @@
     "titleLabel": "标题",
     "titlePlaceholder": "页面标题",
     "pathLabel": "路径",
-    "pathPlaceholder": "页面路径"
+    "pathPlaceholder": "页面路径",
+    "checking": "正在检查路径…",
+    "invalidPath": "此路径不能用于新建页面。",
+    "retry": "路径检查失败，点击重试"
   },
   "select": {
     "topLevel": "顶层",

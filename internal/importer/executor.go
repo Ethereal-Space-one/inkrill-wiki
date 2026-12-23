@@ -92,6 +92,11 @@ func buildImportedContent(mdFile *markdown.MarkdownFile) (string, error) {
 
 // Execute runs the import based on the provided plan
 func (e *Executor) Execute(userID string) (*ExecutionResult, error) {
+	// Interrupted imports resume directly here, bypassing TryStartExecution.
+	// Include already processed items so a resumed item cannot replace one.
+	if len(conflictingTargets(e.plan.Items)) > 0 {
+		return cloneExecutionResult(e.initialResult), ErrTargetConflict
+	}
 	beforeExecution := e.wiki.TreeHash()
 	expectedTreeHash := e.plan.TreeHash
 	if e.startIndex > 0 {
@@ -199,7 +204,7 @@ func (e *Executor) Execute(userID string) (*ExecutionResult, error) {
 				e.logger.Error("Failed to transform imported content", "source_path", sourceAbs, "error", err)
 				continue
 			}
-			if _, err := e.wiki.UpdatePage(userID, page.ID, page.Title, page.Slug, &importedContent, &page.Kind); err != nil {
+			if _, err := e.wiki.UpdatePage(userID, page, &importedContent); err != nil {
 				errMsg := err.Error()
 				execItem.Action = ExecutionActionSkipped
 				execItem.Error = &errMsg

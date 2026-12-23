@@ -3,6 +3,7 @@ package revisions
 import (
 	"context"
 	"log/slog"
+	"os"
 	"time"
 
 	"github.com/perber/wiki/internal/core/revision"
@@ -115,6 +116,7 @@ type GetRevisionAssetInput struct {
 
 type GetRevisionAssetOutput struct {
 	Asset *revision.RevisionAssetContent
+	File  *os.File
 }
 
 type GetRevisionAssetUseCase struct {
@@ -129,11 +131,11 @@ func (uc *GetRevisionAssetUseCase) Execute(_ context.Context, in GetRevisionAsse
 	if uc.revision == nil {
 		return &GetRevisionAssetOutput{}, nil
 	}
-	asset, err := uc.revision.GetRevisionAsset(in.PageID, in.RevisionID, in.AssetName)
+	asset, file, err := uc.revision.OpenRevisionAsset(in.PageID, in.RevisionID, in.AssetName)
 	if err != nil {
 		return nil, err
 	}
-	return &GetRevisionAssetOutput{Asset: asset}, nil
+	return &GetRevisionAssetOutput{Asset: asset, File: file}, nil
 }
 
 // ─── GetLatestRevisionUseCase ────────────────────────────────────────────────
@@ -168,6 +170,7 @@ func (uc *GetLatestRevisionUseCase) Execute(_ context.Context, in GetLatestRevis
 // ─── RestoreRevisionUseCase ──────────────────────────────────────────────────
 
 type RestoreRevisionInput struct {
+	Baseline   revision.RestoreBaseline
 	UserID     string
 	PageID     string
 	RevisionID string
@@ -203,7 +206,10 @@ func (uc *RestoreRevisionUseCase) Execute(_ context.Context, in RestoreRevisionI
 			nil,
 		)
 	}
-	if err := uc.revision.RestoreRevision(in.PageID, in.RevisionID, in.UserID); err != nil {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
+	if err := uc.revision.RestoreRevisionIfCurrent(in.PageID, in.RevisionID, in.UserID, in.Baseline); err != nil {
 		return nil, err
 	}
 	page, err := uc.tree.GetPage(in.PageID)

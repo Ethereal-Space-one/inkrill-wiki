@@ -37,13 +37,13 @@ This link expires in 1 hour. If you didn't request this, you can safely ignore t
 `
 
 const inviteHTMLSource = `<p>Hello,</p>
-<p>You've been invited to a InkRill instance. Click the link below to set your password and get started:</p>
+<p>You've been invited to an InkRill instance. Click the link below to set your password and get started:</p>
 <p><a href="{{.Link}}">{{.Link}}</a></p>
 <p>This link expires in 7 days.</p>`
 
 const inviteTextSource = `Hello,
 
-You've been invited to a InkRill instance. Open the link below to set your password and get started:
+You've been invited to an InkRill instance. Open the link below to set your password and get started:
 
 {{.Link}}
 

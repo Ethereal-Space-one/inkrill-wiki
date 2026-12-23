@@ -23,7 +23,7 @@ const makeKey = (overrides: Partial<ApiKey> = {}): ApiKey => ({
 
 describe('useApiKeyStore', () => {
   beforeEach(() => {
-    useApiKeyStore.setState({ apiKeys: [] })
+    useApiKeyStore.getState().reset()
     vi.clearAllMocks()
   })
 
@@ -74,6 +74,48 @@ describe('useApiKeyStore', () => {
     await useApiKeyStore.getState().deleteApiKey('k1')
 
     expect(apiKeyAPI.deleteApiKey).toHaveBeenCalledWith('k1')
+    expect(useApiKeyStore.getState().apiKeys).toEqual([])
+  })
+
+  it('keeps the one-time result outside the store if list refresh fails after the write', async () => {
+    const key = makeKey()
+    vi.mocked(apiKeyAPI.createApiKey).mockResolvedValueOnce({
+      key,
+      secret: 'example-only',
+    })
+    vi.mocked(apiKeyAPI.getApiKeys)
+      .mockRejectedValueOnce(new Error('read failed'))
+      .mockResolvedValueOnce([key])
+    const response = await useApiKeyStore
+      .getState()
+      .createApiKey({ userId: key.userId, name: key.name })
+    expect(response.secret).toBe('example-only')
+    expect(useApiKeyStore.getState().apiKeys).toEqual([key])
+    expect(JSON.stringify(useApiKeyStore.getState())).not.toContain(
+      'example-only',
+    )
+    expect(useApiKeyStore.getState().listFailed).toBe(true)
+    await useApiKeyStore.getState().loadApiKeys()
+    expect(useApiKeyStore.getState().listFailed).toBe(false)
+    expect(apiKeyAPI.createApiKey).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not offer a second revocation after a successful write and failed refresh', async () => {
+    useApiKeyStore.setState({ apiKeys: [makeKey()] })
+    vi.mocked(apiKeyAPI.deleteApiKey).mockResolvedValueOnce(undefined)
+    vi.mocked(apiKeyAPI.getApiKeys).mockRejectedValueOnce(
+      new Error('read failed'),
+    )
+    await useApiKeyStore.getState().deleteApiKey('k1')
+    expect(useApiKeyStore.getState().apiKeys).toEqual([])
+    expect(useApiKeyStore.getState().listFailed).toBe(true)
+  })
+
+  it('ignores late reads after leaving the management page', async () => {
+    vi.mocked(apiKeyAPI.getApiKeys).mockResolvedValueOnce([makeKey()])
+    const stale = useApiKeyStore.getState().loadApiKeys()
+    useApiKeyStore.getState().reset()
+    await stale
     expect(useApiKeyStore.getState().apiKeys).toEqual([])
   })
 })

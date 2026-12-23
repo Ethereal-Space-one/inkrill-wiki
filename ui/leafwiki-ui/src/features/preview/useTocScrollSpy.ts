@@ -1,3 +1,4 @@
+import { headlineTarget } from '@/lib/headlineTarget'
 import { useEffect, useState } from 'react'
 import type { TocEntry } from './extractTocEntries'
 
@@ -24,7 +25,7 @@ export function useTocScrollSpy(entries: TocEntry[]): string | null {
 
       let active = entries[0].id
       for (const entry of entries) {
-        const el = document.getElementById(entry.id)
+        const el = headlineTarget(entry.id)
         if (!el) continue
         const top = el.getBoundingClientRect().top
         if (top <= triggerY || (atBottom && top < containerRect.bottom)) {

@@ -2,6 +2,7 @@ package tree
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -197,6 +198,55 @@ func (f *NodeStore) UpsertContent(entry *PageNode, content string) error {
 	return nil
 }
 
+// replacePageBody writes the server metadata and literal Markdown body in the
+// same replacement. The on-disk file can change outside the tree's write lock.
+func (f *NodeStore) replacePageBody(updated *PageNode, expectedRaw, content string) error {
+	path, err := f.contentPathForNodeRead(updated)
+	if err != nil {
+		return err
+	}
+	mdFile, err := markdown.NewMarkdownFileFromRaw(path, expectedRaw)
+	if err != nil {
+		return err
+	}
+	mdFile.SetContent(content)
+	f.syncManagedFrontmatter(mdFile, updated)
+	raw, err := mdFile.Render()
+	if err != nil {
+		return err
+	}
+	// Render emits an LF header. Retain the old header's BOM and newline
+	// convention, without translating any byte of the submitted body.
+	original := strings.TrimPrefix(expectedRaw, "\ufeff")
+	if strings.HasPrefix(original, "---\r\n") || strings.HasPrefix(original, "---\r") {
+		eol := "\r"
+		if strings.HasPrefix(original, "---\r\n") {
+			eol = "\r\n"
+		}
+		raw = strings.ReplaceAll(strings.TrimSuffix(raw, content), "\n", eol) + content
+	}
+	if original != expectedRaw && strings.HasPrefix(original, "---") {
+		raw = "\ufeff" + raw
+	}
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrVersionConflict
+	}
+	if err != nil {
+		return err
+	}
+	return shared.WriteFileAtomicChecked(path, []byte(raw), info.Mode(), func() error {
+		current, err := f.ReadPageRaw(updated)
+		if err != nil {
+			return err
+		}
+		if current != expectedRaw {
+			return ErrVersionConflict
+		}
+		return nil
+	})
+}
+
 // UpsertContentPreservingFrontmatter is the importer variant of UpsertContent.
 // It parses any frontmatter block at the top of content and merges the extra
 // fields into the system-managed frontmatter block written to disk.
@@ -234,16 +284,8 @@ func (f *NodeStore) UpsertContentPreservingFrontmatter(entry *PageNode, content 
 // system-managed frontmatter (leafwiki_*) and non-string pass-through fields
 // (booleans, numbers, non-tag lists) intact.
 //
-// Ownership rules for ExtraFields:
-//   - String-valued keys are editor-owned: only keys present in properties
-//     survive; keys absent from properties are removed.
-//   - Non-string, non-map values (bool, int, float64, []interface{}) are
-//     always preserved — the editor cannot represent them, so it cannot
-//     intentionally delete them.
-//   - Nested maps (map[string]interface{}) are not preserved; their string
-//     leaves round-trip through the editor as dot-notation property keys.
-//   - Tags: when tags is non-nil the existing tags are replaced; when tags is
-//     nil the existing tags in the file are left unchanged.
+// A supplied legacy properties object replaces the representable text view
+// only. A nil properties object means leave every custom property alone.
 func (f *NodeStore) UpsertContentAndMetadata(
 	entry *PageNode,
 	body string,
@@ -268,53 +310,61 @@ func (f *NodeStore) UpsertContentAndMetadata(
 	}
 
 	mdFile.SetContent(body)
-
-	existing := mdFile.GetFrontmatter().ExtraFields
-	extra := make(map[string]interface{}, len(properties)+len(existing)+1)
-
-	// Preserve non-string, non-map ExtraFields (bool, int, float64, non-tag
-	// lists). The editor cannot represent these types and never sends them back,
-	// so they must survive an edit unchanged.
-	for k, v := range existing {
-		if k == "tags" {
-			continue // handled separately below
-		}
-		if properties == nil {
-			extra[k] = v
-			continue
-		}
-		switch v.(type) {
-		case string, map[string]interface{}:
-			// string: editor-owned, replaced by incoming properties
-			// map: nested YAML — string leaves round-trip via dot-notation keys
-		default:
-			extra[k] = v
-		}
+	if properties == nil {
+		err = mdFile.UpdateFrontmatter(tags, nil)
+	} else {
+		err = mdFile.UpdateLegacyProperties(tags, properties)
 	}
-
-	// String properties from the editor replace every editor-owned string key.
-	for k, v := range properties {
-		extra[k] = v
+	if err != nil {
+		return err
 	}
-
-	// Tags: replace when the caller sends an explicit list; preserve otherwise.
-	if tags != nil {
-		tagList := make([]interface{}, len(tags))
-		for i, t := range tags {
-			tagList[i] = t
-		}
-		extra["tags"] = tagList
-	} else if existingTags, ok := existing["tags"]; ok {
-		extra["tags"] = existingTags
-	}
-
-	mdFile.SetExtraFields(extra)
-
 	f.syncManagedFrontmatter(mdFile, entry)
 	if err := mdFile.WriteToFile(); err != nil {
 		return fmt.Errorf(errWriteMarkdownFailed, err)
 	}
 
+	return nil
+}
+
+// updateTypedFrontmatter validates the complete edit before changing the disk.
+// Rename first when needed so a collision cannot leave changed content behind;
+// undo the rename if the atomic replacement fails.
+func (f *NodeStore) updateTypedFrontmatter(entry, updated *PageNode, content *string, tags []string, changes []markdown.FrontmatterChange) error {
+	originalPath, err := f.contentPathForNodeWrite(entry)
+	if err != nil {
+		return err
+	}
+	mdFile := markdown.NewMarkdownFile(originalPath, "", markdown.Frontmatter{})
+	if fileExists(originalPath) {
+		mdFile, err = markdown.LoadMarkdownFile(originalPath)
+		if errors.Is(err, markdown.ErrFrontmatterParse) {
+			return fmt.Errorf("%w: the existing YAML requires repair", markdown.ErrInvalidFrontmatterChange)
+		}
+		if err != nil {
+			return fmt.Errorf(errLoadMarkdownFailed, err)
+		}
+	}
+	if content != nil {
+		mdFile.SetContent(*content)
+	}
+	if err := mdFile.UpdateFrontmatter(tags, changes); err != nil {
+		return err
+	}
+	f.syncManagedFrontmatter(mdFile, updated)
+
+	if entry.Slug == updated.Slug {
+		return mdFile.WriteToFile()
+	}
+	if err := f.RenameNode(entry, updated.Slug); err != nil {
+		return err
+	}
+	newPath := filepath.Join(filepath.Dir(originalPath), updated.Slug+".md")
+	if entry.Kind == NodeKindSection {
+		newPath = filepath.Join(filepath.Dir(filepath.Dir(originalPath)), updated.Slug, indexFilename)
+	}
+	if err := mdFile.WriteToPath(newPath); err != nil {
+		return errors.Join(err, f.RenameNode(updated, entry.Slug))
+	}
 	return nil
 }
 

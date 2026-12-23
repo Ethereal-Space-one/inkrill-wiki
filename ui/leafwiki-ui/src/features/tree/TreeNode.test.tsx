@@ -4,11 +4,14 @@ import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
 import { DEFAULT_PAGE_DISPLAY } from '@/lib/pageDisplay'
 import { useConfigStore } from '@/stores/config'
+import { useSessionStore } from '@/stores/session'
 import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type React from 'react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TreeNode } from './TreeNode'
+import { PinnedPageItem } from './PinnedPageItem'
 
 vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
@@ -23,10 +26,9 @@ vi.mock('@/components/TooltipWrapper', () => ({
 }))
 
 // The actions menu pulls in a large dependency tree of its own (dropdown
-// primitives, favorites, page editor state, etc.) that this test doesn't
-// care about -- it only asserts on the row's delete-target highlight.
+// primitives, favorites, page editor state, etc.). Keep its focus target.
 vi.mock('./TreeNodeActionsMenu', () => ({
-  default: () => <div />,
+  default: () => <button type="button">More</button>,
 }))
 
 const node: PageNode = {
@@ -68,8 +70,89 @@ beforeEach(() => {
   }))
 
   useDialogsStore.setState({ dialogType: null, dialogProps: null })
-  useTreeStore.setState({ activeNodeId: null, openNodeIdSet: {} })
-  useConfigStore.setState({ pageDisplay: DEFAULT_PAGE_DISPLAY })
+  useTreeStore.setState({
+    activeNodeId: null,
+    openNodeIdSet: {},
+    openNodeIds: [],
+  })
+  useConfigStore.setState({
+    pageDisplay: DEFAULT_PAGE_DISPLAY,
+    publicAccess: false,
+    authDisabled: false,
+  })
+  useSessionStore.setState({ user: null })
+})
+
+describe('TreeNode navigation', () => {
+  it('expands a section from its keyboard button without following the link', async () => {
+    const user = userEvent.setup()
+    const section = { ...node, kind: 'section' as const, children: [otherNode] }
+    useTreeStore.setState({ activeNodeId: otherNode.id })
+    renderNode(section)
+    await user.tab()
+    const disclosure = screen.getByRole('button', {
+      name: 'section.subpagesAriaLabel',
+    })
+    expect(disclosure).toHaveFocus()
+    expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+    await user.keyboard('{Enter}')
+    expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: otherNode.title })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(screen.getByRole('link', { name: node.title })).not.toHaveAttribute(
+      'aria-current',
+    )
+    await user.keyboard(' ')
+    expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('reveals the row actions for keyboard navigation and hides them after tabbing away', async () => {
+    const user = userEvent.setup()
+    renderNode()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    await user.tab()
+    expect(screen.getByRole('link')).toHaveFocus()
+    await user.tab()
+    expect(screen.getByTestId('tree-view-action-button-add')).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'More' })).toHaveFocus()
+    await user.tab()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('keeps a single touch menu for visible rows, including logged-in viewers', () => {
+    useSessionStore.setState({
+      user: {
+        id: '1',
+        username: 'r',
+        email: '',
+        role: 'viewer',
+        totpEnabled: false,
+      },
+    })
+    render(
+      <MemoryRouter>
+        <TreeNode node={node} touchActions />
+        <TreeNode node={otherNode} touchActions inClosedBranch />
+        <PinnedPageItem node={node} onUnpin={vi.fn()} />
+      </MemoryRouter>,
+    )
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument()
+  })
+
+  it('has no modify or unpin actions on a public read-only tree', () => {
+    useConfigStore.setState({ publicAccess: true })
+    render(
+      <MemoryRouter>
+        <TreeNode node={node} touchActions />
+        <PinnedPageItem node={node} onUnpin={vi.fn()} />
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
 })
 
 describe('TreeNode delete-target highlight', () => {

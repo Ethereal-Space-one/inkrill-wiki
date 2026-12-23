@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"time"
 
 	"github.com/urfave/cli/v3"
@@ -15,11 +16,14 @@ type frontendOptions struct {
 	maxAssetUploadSize      string
 	enableRevision          bool
 	enableVisualEditor      bool
+	enableCollaboration     bool
+	enableInlineEditing     bool
 	enableLinkRefactor      bool
 	enableAPIKeyManagement  bool
 	enableShareLinks        bool
 	maxRevisionHistory      int
 	revisionCoalesceWindow  time.Duration
+	trashRetentionDays      int
 }
 
 // Flags declares them. Adding an option here is the whole change: the flag,
@@ -86,6 +90,20 @@ func (o *frontendOptions) Flags() []cli.Flag {
 			Sources:     envBoolVars("LEAFWIKI_ENABLE_VISUAL_EDITOR"),
 		},
 		&cli.BoolFlag{
+			Name:        "enable-collaboration",
+			Destination: &o.enableCollaboration,
+			Category:    catFeatures,
+			Usage:       "allow signed-in local users to collaborate on Markdown pages (experimental)",
+			Sources:     envBoolVars("LEAFWIKI_ENABLE_COLLABORATION"),
+		},
+		&cli.BoolFlag{
+			Name:        "enable-inline-editing",
+			Destination: &o.enableInlineEditing,
+			Category:    catFeatures,
+			Usage:       "edit Markdown in the page view (experimental, requires --enable-collaboration and local accounts)",
+			Sources:     envBoolVars("LEAFWIKI_ENABLE_INLINE_EDITING"),
+		},
+		&cli.BoolFlag{
 			Name:        "enable-link-refactor",
 			Destination: &o.enableLinkRefactor,
 			Category:    catFeatures,
@@ -121,6 +139,21 @@ func (o *frontendOptions) Flags() []cli.Flag {
 			Usage:       "coalesce rapid successive saves by the same author (e.g. 5m); 0 = disabled",
 			Sources:     envVars("LEAFWIKI_REVISION_COALESCE_WINDOW"),
 			DefaultText: "0",
+		},
+		&cli.IntFlag{
+			Name:        "trash-retention-days",
+			Destination: &o.trashRetentionDays,
+			Category:    catRevisions,
+			Usage:       "days to retain items in trash (1–36500, 0 disables automatic purging)",
+			Sources:     envVars("LEAFWIKI_TRASH_RETENTION_DAYS"),
+			Config:      cli.IntegerConfig{Base: 10},
+			Validator: func(days int) error {
+				if days < 0 || days > 36500 {
+					return errors.New("--trash-retention-days must be between 0 and 36500")
+				}
+				return nil
+			},
+			ValidateDefaults: true,
 		},
 	}
 }

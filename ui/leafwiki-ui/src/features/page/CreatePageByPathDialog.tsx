@@ -1,9 +1,10 @@
+import { useDialogsStore } from '@/stores/dialogs'
+import { openCreatedPage } from './openCreatedPage'
 import BaseDialog from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
 import { ensurePage, lookupPath, PathLookupResult } from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_CREATE_PAGE_BY_PATH } from '@/lib/registries'
-import { buildEditUrl } from '@/lib/routePath'
 import { useDebounce } from '@/lib/useDebounce'
 import { useTreeStore } from '@/stores/tree'
 import { Check, X } from 'lucide-react'
@@ -38,38 +39,50 @@ export function CreatePageByPathDialog({
   const [title, setTitle] = useState(defaultTitle)
   const [path, setPath] = useState(initialPath || '')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const [lookup, setLookup] = useState<PathLookupResult | null>(null)
+  const [check, setCheck] = useState<{
+    path: string
+    result: PathLookupResult | null
+  } | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [loading, setLoading] = useState(false)
   const reloadTree = useTreeStore((s) => s.reloadTree)
-
   const debouncedPath = useDebounce(path, 300)
 
-  const runLookup = async (path: string) => {
-    try {
-      const result = await lookupPath(path)
-      if (result) {
-        setLookup(result)
-      }
-    } catch (error) {
-      console.error('Error looking up path:', error)
+  // Never use a previous destination's validation while the input is
+  // debouncing, or let a late network response replace a newer preview.
+  useEffect(() => {
+    if (!path.trim() || path !== debouncedPath) return
+    let current = true
+    void lookupPath(path).then(
+      (result) => {
+        if (current) setCheck({ path, result })
+      },
+      () => {
+        if (current) setCheck({ path, result: null })
+      },
+    )
+    return () => {
+      current = false
     }
-  }
-
-  const isCreateButtonDisabled = !title || !path || loading
+  }, [path, debouncedPath, attempt])
+  const lookup = check?.path === path ? check.result : undefined
+  const isCreateButtonDisabled =
+    !title.trim() ||
+    !path.trim() ||
+    loading ||
+    !lookup?.canCreate ||
+    lookup.exists
 
   const handleCreate = async (): Promise<boolean> => {
+    if (isCreateButtonDisabled) return false
+    const { instanceId } = useDialogsStore.getState()
     setLoading(true)
     setFieldErrors({})
 
     try {
-      // Here you would call your API to create the page
-      await ensurePage(path, title)
+      const created = await ensurePage(path, title)
       await reloadTree()
-      // On success, close the dialog
-      if (forwardToEditMode) {
-        navigate(buildEditUrl(path))
-      }
-
+      if (forwardToEditMode) openCreatedPage(created, instanceId, navigate)
       toast.success(t('createByPathDialog.createdToast'))
       return true // Close the dialog
     } catch (err: unknown) {
@@ -84,21 +97,6 @@ export function CreatePageByPathDialog({
       setLoading(false)
     }
   }
-
-  // Run lookup for initial path if it exists
-  useEffect(() => {
-    if (readOnlyPath && path) {
-      // run lookup if the path exists!
-      runLookup(path)
-    }
-  }, [path, readOnlyPath])
-
-  // Run lookup when debounced path changes
-  useEffect(() => {
-    if (!readOnlyPath) {
-      runLookup(debouncedPath)
-    }
-  }, [debouncedPath, readOnlyPath])
 
   const handleTitleChange = (val: string) => {
     setTitle(val)
@@ -136,12 +134,35 @@ export function CreatePageByPathDialog({
       ]}
     >
       <div>
+        {path.trim() && lookup === undefined && (
+          <p role="status" className="text-muted text-sm">
+            {t('createByPathDialog.checking')}
+          </p>
+        )}
+        {lookup === null && (
+          <button
+            type="button"
+            className="text-error text-sm underline"
+            data-testid="path-lookup-retry"
+            onClick={() => {
+              setCheck(null)
+              setAttempt((n) => n + 1)
+            }}
+          >
+            {t('createByPathDialog.retry')}
+          </button>
+        )}
+        {lookup && !lookup.exists && !lookup.canCreate && (
+          <p role="alert" className="create-page-by-path-dialog__alert">
+            {t('createByPathDialog.invalidPath')}
+          </p>
+        )}
         {lookup?.exists && (
-          <div className="create-page-by-path-dialog__alert">
+          <div role="alert" className="create-page-by-path-dialog__alert">
             {t('createByPathDialog.existsAlert')}
           </div>
         )}
-        {lookup && !lookup.exists && lookup.segments.length > 0 && (
+        {lookup?.canCreate && !lookup.exists && lookup.segments.length > 0 && (
           <>
             <strong className="create-page-by-path-dialog__lookup-title">
               {t('createByPathDialog.lookupResultTitle')}
@@ -163,7 +184,7 @@ export function CreatePageByPathDialog({
                       size={12}
                     />
                   )}{' '}
-                  <span className="create-page-by-path-dialog__lookup-item-slug">
+                  <span className="create-page-by-path-dialog__lookup-item-slug break-all">
                     {segment.slug}
                   </span>{' '}
                   {segment.exists
@@ -179,6 +200,7 @@ export function CreatePageByPathDialog({
         <FormInput
           autoFocus={true}
           testid="create-page-by-path-title-input"
+          readOnly={loading}
           label={t('createByPathDialog.titleLabel')}
           value={title}
           onChange={(val) => {
@@ -193,8 +215,9 @@ export function CreatePageByPathDialog({
           testid="create-page-by-path-path-input"
           label={t('createByPathDialog.pathLabel')}
           value={path}
-          readOnly={readOnlyPath}
+          readOnly={readOnlyPath || loading}
           onChange={(val) => {
+            setCheck(null)
             setPath(val)
             setFieldErrors((prev) => ({ ...prev, path: '' }))
           }}

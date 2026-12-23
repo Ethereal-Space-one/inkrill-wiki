@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest'
 import {
   filterResultItems,
   getClearButtonLabelKey,
+  getImportedPageRoute,
   getImportProgress,
   getImportStep,
   getNextActionKey,
   getStatusLabelKey,
   getStatusPillClass,
+  getTargetConflicts,
+  reviewConflicts,
   type ResultFilter,
 } from './importerState'
 
@@ -69,6 +72,49 @@ function lookup(locale: unknown, key: string): unknown {
 }
 
 describe('importer view state', () => {
+  it('groups every colliding source even for old plans without annotations', () => {
+    const entry: ImportPlan['items'][number] = {
+      source_path: 'Guides.md',
+      target_path: 'guides',
+      title: 'Guides',
+      desired_slug: 'guides',
+      kind: 'page',
+      exists: false,
+      existing_id: null,
+      action: 'create',
+      conflicts: null,
+      notes: null,
+    }
+    const items = [
+      entry,
+      { ...entry, source_path: 'Guides/index.md' },
+      { ...entry, source_path: 'other.md', target_path: 'other' },
+    ]
+    expect([...getTargetConflicts(items)]).toEqual([
+      ['guides', ['Guides.md', 'Guides/index.md']],
+    ])
+    expect(getTargetConflicts([entry]).size).toBe(0)
+    const edit = (value: string | null) =>
+      reviewConflicts(items, new Map([['Guides.md', value]]))
+    expect(edit('other').blocked).toBe(true)
+    expect(edit('../evil').blocked).toBe(true)
+    expect(edit('Guides').blocked).toBe(true)
+    expect(edit('Guides2').blocked).toBe(false)
+    expect(edit('Guides2').preview[0].target_path).toBe('guides2')
+    expect(edit('Guides2').resolutions).toEqual([
+      { source_path: 'Guides.md', slug: 'guides2' },
+    ])
+    expect(edit(null).blocked).toBe(false)
+    expect(edit(null).preview.map((item) => item.action)).toEqual([
+      'skip',
+      'create',
+      'create',
+    ])
+    expect(edit(null).resolutions).toEqual([
+      { source_path: 'Guides.md', skip: true },
+    ])
+  })
+
   it('derives the current step from plan status and result', () => {
     expect(getImportStep(null, null)).toBe(1)
     expect(getImportStep(plan(), null)).toBe(2)
@@ -137,6 +183,22 @@ describe('importer view state', () => {
 
   it('returns only keys that exist in every shipped locale', () => {
     const keys = new Set<string>([
+      'plan.targetConflict',
+      'plan.resolveConflicts',
+      'nextAction.reviewFailures',
+      'nextAction.reviewOmissions',
+      'plan.excludedTitle',
+      'plan.invalidPath',
+      'plan.unavailable',
+      'plan.legacyIssues',
+      'result.writeFailures',
+      'resultItems.openPage',
+      'resultItems.filter.updated',
+      'resultItems.retryFailed',
+      'resultItems.skipByChoice',
+      'resultItems.skipExisting',
+      'resultItems.findPage',
+      'resultItems.detailSkipped',
       ...statuses.map(getStatusLabelKey),
       getStatusLabelKey(null),
       getClearButtonLabelKey(null),
@@ -277,13 +339,27 @@ describe('importer view state edge cases', () => {
     ['all', 'ärger/ÜBER', ['Ärger/Über.md']],
     ['all', 'dir\\A.B', ['win\\dir\\a.b.md']],
     ['all', '.*', []],
-    ['all', 'conflicted', ['d.md']],
+    ['all', 'conflicted', []],
+    ['all', 'skipped', []],
+    ['all', 'FAILED', ['c.md', 'd.md']],
     ['all', 'x'.repeat(10_000), []],
-    ['failed', '', ['c.md']],
-    ['created', '', ['Ärger/Über.md', 'c.md']],
+    ['failed', '', ['c.md', 'd.md']],
+    ['created', '', ['Ärger/Über.md']],
+    ['updated', '', ['win\\dir\\a.b.md']],
     ['skipped', '', []],
   ])('filter %s with search %j', (filter, search, expected) => {
     expect(paths(filterResultItems(items, filter, search))).toEqual(expected)
+  })
+
+  it('matches both displayed labels for a failed item, never its raw action', () => {
+    const labels = { failed: ['失败', '需要处理'], skipped: ['已跳过'] }
+    for (const label of labels.failed) {
+      expect(paths(filterResultItems(items, 'failed', label, labels))).toEqual([
+        'c.md',
+        'd.md',
+      ])
+    }
+    expect(filterResultItems(items, 'all', '已跳过', labels)).toEqual([])
   })
 
   it('does not mutate the input and handles an empty list', () => {
@@ -291,5 +367,30 @@ describe('importer view state edge cases', () => {
     filterResultItems(items, 'failed', 'c')
     expect(items).toEqual(copy)
     expect(filterResultItems([], 'all', 'a')).toEqual([])
+  })
+
+  it('only links to successful writes at canonical wiki paths', () => {
+    expect(items.map(getImportedPageRoute)).toEqual([
+      '/aerger/ueber',
+      '/win/dir/a-b',
+      null,
+      null,
+    ])
+    expect(
+      getImportedPageRoute({ ...items[0], target_path: 'work/how-to' }),
+    ).toBe('/work/how-to')
+    for (const target_path of [
+      '',
+      '/',
+      '../escape',
+      '//example.org',
+      '/a?b',
+      'a\\b',
+      'a/../b',
+      'a%2fb',
+    ]) {
+      expect(getImportedPageRoute({ ...items[0], target_path })).toBeNull()
+    }
+    expect(getImportedPageRoute(result.items[1])).toBeNull()
   })
 })

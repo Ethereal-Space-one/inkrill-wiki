@@ -329,7 +329,10 @@ func NewApplyPageRefactorUseCase(
 }
 
 // Execute applies the refactor operation to the page tree.
-func (uc *ApplyPageRefactorUseCase) Execute(ctx context.Context, in RefactorApplyInput) (*tree.Page, error) {
+func (uc *ApplyPageRefactorUseCase) Execute(_ context.Context, in RefactorApplyInput) (*tree.Page, error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	started := time.Now()
 	plan, err := uc.buildApplyPlan(in)
 	if err != nil {
@@ -360,7 +363,7 @@ func (uc *ApplyPageRefactorUseCase) Execute(ctx context.Context, in RefactorAppl
 	case RefactorKindRename:
 		updateStepStarted := time.Now()
 		updateUC := NewUpdatePageUseCase(uc.tree, uc.slug, o, uc.log, uc.metrics)
-		updated, err := updateUC.Execute(ctx, UpdatePageInput{
+		updated, err := updateUC.executeLocked(UpdatePageInput{
 			UserID:  in.UserID,
 			ID:      in.PageID,
 			Version: in.Version,
@@ -382,7 +385,7 @@ func (uc *ApplyPageRefactorUseCase) Execute(ctx context.Context, in RefactorAppl
 		}
 		moveStepStarted := time.Now()
 		moveUC := NewMovePageUseCase(uc.tree, o, uc.log, uc.metrics)
-		err := moveUC.Execute(ctx, MovePageInput{UserID: in.UserID, ID: in.PageID, Version: in.Version, ParentID: parentID, Position: in.Position})
+		err := moveUC.executeLocked(MovePageInput{UserID: in.UserID, ID: in.PageID, Version: in.Version, ParentID: parentID, Position: in.Position})
 		uc.metrics.ObserveRefactorStep(in.Kind, "move_target_page", moveStepStarted)
 		if err != nil {
 			return nil, err

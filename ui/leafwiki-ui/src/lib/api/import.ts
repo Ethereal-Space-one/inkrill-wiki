@@ -6,6 +6,10 @@ export type ImportPlan = {
   tree_hash: string
   items: ImportPlanItem[]
   errors: string[]
+  plan_issues?: {
+    source_path: string
+    reason: 'invalid_path' | 'unavailable'
+  }[]
   execution_status: ImportExecutionStatus
   cancel_requested: boolean
   execution_result?: ImportResult
@@ -29,6 +33,7 @@ export type ImportPlanItem = {
   exists: boolean
   existing_id: string | null
   action: 'create' | 'update' | 'skip'
+  omitted?: boolean
   conflicts: string[] | null
   notes: string[] | null
 }
@@ -47,9 +52,22 @@ export type ImportResult = {
   tree_hash_before: string
 }
 
+// The executor records a failed write as "skipped" with an error. Keep those
+// rows out of the ordinary skips, including after reloading a saved plan.
+export function getImportOutcome(item: ImportResult['items'][number]) {
+  return item.error || item.action === 'conflicted' ? 'failed' : item.action
+}
+
+// Older plans stored only error strings. They can contain private paths, so
+// use them for the count only, never for display.
+export function countPlanIssues(plan: ImportPlan | null) {
+  return plan?.plan_issues?.length || plan?.errors?.length || 0
+}
+
 export async function createImportPlanFromZip(file: File): Promise<ImportPlan> {
   const formData = new FormData()
   formData.append('file', file)
+  formData.append('require_empty', 'true')
 
   return await fetchWithAuth<ImportPlan>('/api/import/plan', {
     method: 'POST',
@@ -64,14 +82,33 @@ export async function getImportPlan(): Promise<ImportPlan> {
   })
 }
 
-export async function executeImportPlan(): Promise<ImportPlan> {
+export type ConflictResolution = {
+  source_path: string
+  skip?: true
+  slug?: string
+}
+export type ExecutionChoices = {
+  plan_id: string
+  resolutions: ConflictResolution[]
+}
+
+export async function executeImportPlan(
+  choices?: ExecutionChoices,
+): Promise<ImportPlan> {
   return await fetchWithAuth<ImportPlan>('/api/import/execute', {
+    body: choices && JSON.stringify(choices),
     method: 'POST',
   })
 }
 
-export async function cancelImportPlan(): Promise<ImportPlan | null> {
-  const response = await fetchWithAuth('/api/import/plan', {
+export async function cancelImportPlan(
+  plan: ImportPlan,
+): Promise<ImportPlan | null> {
+  const query = new URLSearchParams({
+    plan_id: plan.id,
+    expected_status: plan.execution_status,
+  })
+  const response = await fetchWithAuth('/api/import/plan?' + query, {
     method: 'DELETE',
   })
 

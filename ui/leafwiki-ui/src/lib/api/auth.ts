@@ -2,6 +2,7 @@ import i18next from '@/lib/i18n'
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
 import { API_BASE_URL } from '../config'
+import { accountChanged, sessionGuard, withSessionLock } from './browserSession'
 import { ApiLocalizedError, isApiLocalizedErrorResponse } from './errors'
 
 const t = (key: string) => i18next.t(key, { ns: 'auth' })
@@ -63,15 +64,29 @@ function getCsrfTokenFromCookie(): string | null {
   }
 }
 
-export async function fetchMe(): Promise<AuthResponse['user'] | null> {
+async function readSession() {
   const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
     credentials: 'include',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
   })
   if (!res.ok) {
     throw new ApiError(`/api/auth/me returned ${res.status}`, res.status)
   }
-  const user = await res.json()
-  return user ?? null
+  const user: AuthResponse['user'] | null = await res.json()
+  return {
+    user,
+    accessTokenExpiresAt: Number(res.headers.get('X-Access-Token-Expires-At')),
+  }
+}
+
+export async function fetchMe(
+  requireSession = false,
+): Promise<AuthResponse['user'] | null> {
+  const state = await readSession()
+  if (requireSession && !hasFreshAccessLifetime(state.accessTokenExpiresAt))
+    return null
+  return state.user
 }
 
 // Field-validation errors ({ error: 'validation_error', fields: [...] }) are
@@ -101,12 +116,18 @@ function stringField(
   return typeof value === 'string' ? value : undefined
 }
 
-async function postLoginRequest<T>(path: string, body: object): Promise<T> {
+async function postLoginRequest<T>(
+  path: string,
+  body: object,
+  signal?: AbortSignal,
+): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    referrerPolicy: 'no-referrer',
+    signal,
   })
 
   if (!res.ok) {
@@ -130,27 +151,31 @@ async function postLoginRequest<T>(path: string, body: object): Promise<T> {
   return (await res.json()) as T
 }
 
-function applyAuthResponse(data: AuthResponse) {
-  const { setAccessTokenExpiresAt, setUser } = useSessionStore.getState()
-  setAccessTokenExpiresAt(data.accessTokenExpiresAt)
-  setUser(data.user)
+function signIn<T extends AuthResponse | LoginChallenge>(
+  path: string,
+  input: object,
+) {
+  return withSessionLock(async () => {
+    const data = await postLoginRequest<T>(path, input)
+    if (!isLoginChallenge(data)) {
+      accountChanged()
+      useSessionStore.setState({
+        user: data.user,
+        accessTokenExpiresAt: data.accessTokenExpiresAt,
+      })
+    }
+    return data
+  })
 }
 
 export async function login(
   identifier: string,
   password: string,
 ): Promise<AuthResponse | LoginChallenge> {
-  const data = await postLoginRequest<AuthResponse | LoginChallenge>(
-    '/api/auth/login',
-    { identifier, password },
-  )
-
-  if (isLoginChallenge(data)) {
-    return data
-  }
-
-  applyAuthResponse(data)
-  return data
+  return signIn<AuthResponse | LoginChallenge>('/api/auth/login', {
+    identifier,
+    password,
+  })
 }
 
 // completeTOTPLogin finishes a login handshake started by login() when the
@@ -160,12 +185,10 @@ export async function completeTOTPLogin(
   loginChallengeToken: string,
   code: string,
 ): Promise<AuthResponse> {
-  const data = await postLoginRequest<AuthResponse>('/api/auth/login/totp', {
+  return signIn<AuthResponse>('/api/auth/login/totp', {
     loginChallengeToken,
     code,
   })
-  applyAuthResponse(data)
-  return data
 }
 
 // requestPasswordReset always resolves (never throws for an unknown
@@ -177,6 +200,26 @@ export async function requestPasswordReset(identifier: string): Promise<void> {
   })
 }
 
+export type EmailLinkPreview = {
+  username?: string
+  role?: AuthResponse['user']['role']
+}
+
+export function previewEmailLink(
+  token: string,
+  mode: 'reset' | 'invite',
+  signal: AbortSignal,
+) {
+  return postLoginRequest<EmailLinkPreview>(
+    '/api/auth/email-link/preview',
+    {
+      token,
+      purpose: mode === 'invite' ? 'invite' : 'password_reset',
+    },
+    signal,
+  )
+}
+
 export type PasswordResetConfirmResponse = {
   user: AuthResponse['user']
 }
@@ -184,15 +227,23 @@ export type PasswordResetConfirmResponse = {
 // confirmPasswordReset does NOT log the user in — a reset revokes every
 // existing session for the account (see the backend's
 // ConfirmPasswordResetUseCase), so the frontend sends the user to the login
-// page afterward instead of calling applyAuthResponse.
+// page afterward instead of signing them in.
 export async function confirmPasswordReset(
   token: string,
   newPassword: string,
 ): Promise<PasswordResetConfirmResponse> {
-  return postLoginRequest<PasswordResetConfirmResponse>(
+  const current = sessionGuard()
+  const result = await postLoginRequest<PasswordResetConfirmResponse>(
     '/api/auth/password/reset',
     { token, newPassword },
   )
+  // The server revoked sessions for this account. A stale local user would
+  // redirect /login back into the wiki. Leave a newer or different session alone.
+  if (current() && useSessionStore.getState().user?.id === result.user.id) {
+    accountChanged()
+    clearLocalSession()
+  }
+  return result
 }
 
 // acceptInvite sets the invited user's real password and, unlike
@@ -202,26 +253,99 @@ export async function acceptInvite(
   token: string,
   newPassword: string,
 ): Promise<AuthResponse> {
-  const data = await postLoginRequest<AuthResponse>('/api/auth/invite/accept', {
+  return signIn<AuthResponse>('/api/auth/invite/accept', {
     token,
     newPassword,
   })
-  applyAuthResponse(data)
-  return data
 }
 
-export async function logout() {
-  const { authDisabled } = useConfigStore.getState()
-  if (authDisabled) return
+function clearLocalSession() {
+  useSessionStore.setState({ user: null, accessTokenExpiresAt: null })
+}
+
+function rotateCookies() {
+  return fetch(`${API_BASE_URL}/api/auth/refresh-token`, {
+    method: 'POST',
+    credentials: 'include',
+    keepalive: true,
+    signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+  })
+}
+
+function sendLogout() {
   const headers = new Headers()
   const csrfToken = getCsrfTokenFromCookie()
   if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
-
-  await fetch(`${API_BASE_URL}/api/auth/logout`, {
+  return fetch(`${API_BASE_URL}/api/auth/logout`, {
     method: 'POST',
     credentials: 'include',
     headers,
-  }).catch(() => {})
+    keepalive: true,
+    signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+  }).catch(() => null)
+}
+
+export async function logout() {
+  const config = useConfigStore.getState()
+  if (config.authDisabled) return
+  if (config.httpRemoteUserEnabled) {
+    await sendLogout()
+    return
+  }
+  const check = accountGuard()
+  const account = useSessionStore.getState().user?.id
+  await withSessionLock(async () => {
+    check()
+    let res = await sendLogout()
+    check()
+    // Revoking an expired access cookie requires a fresh access / CSRF pair.
+    // A failed attempt is not evidence of sign-out, even on the retry.
+    if (res?.status === 401 && account && config.configLoadSucceeded) {
+      const renewed = await rotateCookies()
+      check()
+      if (renewed.ok) {
+        const data: AuthResponse = await renewed.json()
+        check(data.user.id)
+        useSessionStore.setState({
+          user: data.user,
+          accessTokenExpiresAt: data.accessTokenExpiresAt,
+        })
+        res = await sendLogout()
+        check()
+      } else if (renewed.status === 401 || renewed.status === 422) {
+        const state = await readSession()
+        check(state.user?.id)
+        if (!state.user) {
+          accountChanged()
+          clearLocalSession()
+          return
+        }
+      }
+    }
+    if (
+      !res?.ok ||
+      res.redirected ||
+      !res.headers.get('Content-Type')?.includes('application/json')
+    ) {
+      throw new ApiError(t('userMenu.logoutFailed'), res?.status ?? 0)
+    }
+    accountChanged()
+    clearLocalSession()
+  })
+}
+
+function accountGuard() {
+  const current = sessionGuard()
+  const id = useSessionStore.getState().user?.id
+  return (next?: string) => {
+    if (
+      !current() ||
+      (id &&
+        (useSessionStore.getState().user?.id !== id || (next && id !== next)))
+    ) {
+      throw new ApiError(t('apiErrors.unauthorized'), 403)
+    }
+  }
 }
 
 // fetchWithAuth sends an authenticated request and resolves the parsed JSON
@@ -236,7 +360,7 @@ export async function fetchWithAuth<T = unknown>(
   retry = true,
 ): Promise<T> {
   const store = useSessionStore.getState()
-  const sessionLogout = store.logout
+  const checkAccount = accountGuard()
   const config = useConfigStore.getState()
   const authDisabled = config.authDisabled
   const httpRemoteUserEnabled = config.httpRemoteUserEnabled
@@ -258,6 +382,7 @@ export async function fetchWithAuth<T = unknown>(
   }
 
   const doFetch = async (): Promise<Response> => {
+    if (!authDisabled && !httpRemoteUserEnabled) checkAccount()
     if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
       const csrfToken = getCsrfTokenFromCookie()
       if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
@@ -274,6 +399,30 @@ export async function fetchWithAuth<T = unknown>(
     })
   }
 
+  async function renew() {
+    checkAccount()
+    try {
+      await ensureRefresh()
+      return true
+    } catch (error) {
+      // Unconfirmed mode may be a reverse proxy (#1407). A speculative
+      // refresh failure there says nothing about the actual request.
+      if (!configLoadSucceeded) return false
+      checkAccount()
+      // Expiry clears only this tab. An automatic /logout could revoke the
+      // valid replacement another tab just obtained. Network errors, 429
+      // and 5xx do not prove the account is gone.
+      if (
+        error instanceof ApiError &&
+        (error.status === 401 || error.status === 422)
+      ) {
+        clearLocalSession()
+        throw new ApiError(t('apiErrors.unauthorized'), 401)
+      }
+      throw error
+    }
+  }
+
   if (
     shouldRefreshBeforeRequest(
       store.user,
@@ -282,42 +431,19 @@ export async function fetchWithAuth<T = unknown>(
       httpRemoteUserEnabled,
     )
   ) {
-    try {
-      await ensureRefresh()
-    } catch {
-      // A refresh failure only proves the session is really gone once the
-      // auth mode is confirmed (configLoadSucceeded) — otherwise this could
-      // just as easily be a header-auth deployment whose refresh-token call
-      // was always going to 422 (accessTokenExpiresAt is never set in that
-      // mode, so the check above fires on every request). Forcing this
-      // request to fail on that guess — instead of letting the real request
-      // decide, the same way it already does when httpRemoteUserEnabled is
-      // *confirmed* true — is what caused GitHub #1407 (spurious
-      // CSRF-token-missing logouts, autosave breaking mid-edit).
-      if (configLoadSucceeded) {
-        await clearSessionState(sessionLogout)
-        throw new Error(t('apiErrors.unauthorized'))
-      }
-    }
+    await renew()
   }
-
   let res = await doFetch()
-
-  if (res.status === 401 && retry && !authDisabled && !httpRemoteUserEnabled) {
-    try {
-      await ensureRefresh()
-      res = await doFetch()
-    } catch {
-      if (configLoadSucceeded) {
-        await clearSessionState(sessionLogout)
-        throw new Error(t('apiErrors.unauthorized'))
-      }
-      // Unconfirmed mode: don't force a logout, but don't fabricate success
-      // either — `res` still holds the original 401 from above, so it falls
-      // through to the generic !res.ok handling below and surfaces as a
-      // normal error instead of a silent retry loop.
-    }
+  if (
+    res.status === 401 &&
+    retry &&
+    !authDisabled &&
+    !httpRemoteUserEnabled &&
+    (await renew())
+  ) {
+    res = await doFetch()
   }
+  if (!authDisabled && !httpRemoteUserEnabled) checkAccount()
 
   if (!res.ok) {
     const errorText = await res.text()
@@ -382,12 +508,14 @@ function sendUpload(
   })
 }
 
-declare global {
-  var __leafwikiRefreshPromise: Promise<void> | null
-}
+let pendingRefresh: Promise<void> | undefined
 
-if (typeof globalThis.__leafwikiRefreshPromise === 'undefined') {
-  globalThis.__leafwikiRefreshPromise = null
+// A local expiry is only a hint about when to refresh, never proof of identity.
+export function hasFreshAccessLifetime(expiresAt: number | null): boolean {
+  return (
+    expiresAt !== null &&
+    expiresAt - Math.floor(Date.now() / 1000) > REFRESH_THRESHOLD_SECONDS
+  )
 }
 
 function shouldRefreshBeforeRequest(
@@ -400,71 +528,51 @@ function shouldRefreshBeforeRequest(
     return false
   }
 
-  if (accessTokenExpiresAt === null) {
-    return true
-  }
-
-  const nowInSeconds = Math.floor(Date.now() / 1000)
-  return accessTokenExpiresAt - nowInSeconds <= REFRESH_THRESHOLD_SECONDS
-}
-
-async function clearSessionState(sessionLogout: () => Promise<void>) {
-  await sessionLogout()
+  return !hasFreshAccessLifetime(accessTokenExpiresAt)
 }
 
 export function ensureRefresh(): Promise<void> {
-  const { authDisabled, httpRemoteUserEnabled } = useConfigStore.getState()
-  // Session-token refresh only applies to session/JWT auth — skip it
-  // whenever that's confirmed false, instead of relying on every caller to
-  // have already checked httpRemoteUserEnabled itself. Deliberately NOT
-  // gated on configLoadSucceeded: attempting a refresh while the auth mode
-  // is still unconfirmed is harmless by itself (worst case one wasted call),
-  // and skipping it here entirely would permanently disable refresh for
-  // session-auth deployments that hit one bad /api/config fetch. The actual
-  // risk — treating an unconfirmed-mode refresh failure as confirmed
-  // unauthorized and forcing a logout — is guarded at the reaction site in
-  // fetchWithAuth instead, not here.
-  if (authDisabled || httpRemoteUserEnabled) {
-    return Promise.resolve()
-  }
-
-  if (!globalThis.__leafwikiRefreshPromise) {
-    globalThis.__leafwikiRefreshPromise = refreshAccessToken().finally(() => {
-      globalThis.__leafwikiRefreshPromise = null
+  const { authDisabled, httpRemoteUserEnabled, configLoadSucceeded } =
+    useConfigStore.getState()
+  if (authDisabled || httpRemoteUserEnabled) return Promise.resolve()
+  if (!pendingRefresh) {
+    const check = accountGuard()
+    pendingRefresh = withSessionLock(async () => {
+      check()
+      if (configLoadSucceeded) {
+        const state = await readSession()
+        check(state.user?.id)
+        // Fresh cookies can come from initial API login or a different tab's
+        // completed refresh. The header requires a live refresh session too.
+        if (state.user && hasFreshAccessLifetime(state.accessTokenExpiresAt)) {
+          useSessionStore.setState(state)
+          return
+        }
+      }
+      const res = await rotateCookies()
+      check()
+      if (!res.ok) {
+        // A navigation can release a Web Lock while its keepalive response
+        // is still in flight. Only accept an independently verified pair.
+        if (res.status === 422 && configLoadSucceeded) {
+          const state = await readSession()
+          check(state.user?.id)
+          if (state.user && state.accessTokenExpiresAt > 0) {
+            useSessionStore.setState(state)
+            return
+          }
+        }
+        throw new ApiError(t('apiErrors.refreshFailed'), res.status)
+      }
+      const data: AuthResponse = await res.json()
+      check(data.user.id)
+      useSessionStore.setState({
+        user: data.user,
+        accessTokenExpiresAt: data.accessTokenExpiresAt,
+      })
+    }).finally(() => {
+      pendingRefresh = undefined
     })
   }
-  return globalThis.__leafwikiRefreshPromise
-}
-
-async function refreshAccessToken() {
-  const store = useSessionStore.getState()
-  const controller = new AbortController()
-  const timeoutId = window.setTimeout(
-    () => controller.abort(),
-    REFRESH_TIMEOUT_MS,
-  )
-
-  try {
-    const res = await fetch(`${API_BASE_URL}/api/auth/refresh-token`, {
-      method: 'POST',
-      credentials: 'include',
-      signal: controller.signal,
-    })
-
-    if (!res.ok) {
-      throw new ApiError(t('apiErrors.refreshFailed'), res.status)
-    }
-
-    const data: AuthResponse = await res.json()
-    store.setAccessTokenExpiresAt(data.accessTokenExpiresAt)
-    store.setUser(data.user)
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new Error(t('apiErrors.refreshTimedOut'))
-    }
-
-    throw error
-  } finally {
-    window.clearTimeout(timeoutId)
-  }
+  return pendingRefresh
 }

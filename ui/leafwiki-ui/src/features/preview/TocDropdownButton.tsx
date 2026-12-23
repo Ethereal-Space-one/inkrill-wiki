@@ -8,8 +8,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { ChevronDown, History } from 'lucide-react'
-import { Fragment } from 'react'
+import { ChevronDown, History, ListTree } from 'lucide-react'
+import { Fragment, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   panelTitleKey,
@@ -19,8 +19,10 @@ import {
 } from './pagePanelSection'
 
 type Props = {
+  compact?: boolean
   sections: PagePanelSection[]
   onOpenHistory?: () => void
+  historyTriggerRef?: React.Ref<HTMLButtonElement>
   historyOpen?: boolean
 }
 
@@ -42,25 +44,31 @@ function getTocEntryClassName(level: number) {
 
 export function TocDropdownButton({
   sections,
+  compact,
   onOpenHistory,
   historyOpen,
+  historyTriggerRef,
 }: Props) {
   const { t } = useTranslation(['viewer', 'history'])
+  const openingHistory = useRef(false)
   const visibleSections = visiblePanelSections(sections)
   const historyLabel = t('history:list.title')
 
   if (onOpenHistory && !visibleSections.length) {
     return (
       <Button
-        variant="outline"
+        variant={compact ? 'ghost' : 'outline'}
+        aria-label={historyLabel}
+        title={historyLabel}
         size="sm"
+        ref={historyTriggerRef}
         onClick={onOpenHistory}
         aria-haspopup="dialog"
         aria-expanded={historyOpen}
         data-testid="toc-dropdown-version-history"
       >
         <History size={14} aria-hidden="true" />
-        {historyLabel}
+        <span>{historyLabel}</span>
       </Button>
     )
   }
@@ -68,14 +76,26 @@ export function TocDropdownButton({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm">
-          {t(panelTitleKey(sections))}
-          <ChevronDown size={12} />
+        <Button
+          ref={historyTriggerRef}
+          variant={compact ? 'ghost' : 'outline'}
+          size="sm"
+          aria-label={t(panelTitleKey(sections))}
+          title={t(panelTitleKey(sections))}
+        >
+          {compact && <ListTree aria-hidden />}
+          <span>{t(panelTitleKey(sections))}</span>
+          {!compact && <ChevronDown size={12} />}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="max-h-[70vh] max-w-96 min-w-48 overflow-y-auto"
+        onCloseAutoFocus={(event) => {
+          // Radix would otherwise steal focus back from the new drawer.
+          if (openingHistory.current) event.preventDefault()
+          openingHistory.current = false
+        }}
+        className="page-action-menu max-h-[70vh] max-w-[min(24rem,95vw)] min-w-48 overflow-y-auto"
       >
         {visibleSections.map((section, index) => (
           <Fragment key={section.id}>
@@ -95,7 +115,10 @@ export function TocDropdownButton({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onSelect={onOpenHistory}
+              onSelect={() => {
+                openingHistory.current = true
+                onOpenHistory()
+              }}
               data-testid="toc-dropdown-version-history"
               aria-haspopup="dialog"
               aria-expanded={historyOpen}

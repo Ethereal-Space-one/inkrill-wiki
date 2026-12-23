@@ -1,4 +1,6 @@
 {
+  "a draft attachment is missing or unavailable": "Ein Anhang des Entwurfs fehlt oder ist nicht verfügbar. Bitte prüfe die Anhänge und versuche es erneut.",
+  "failed to copy attachments": "Anhänge konnten nicht kopiert werden. Bitte prüfe Speicherplatz und Zugriffsrechte.",
   "admin user cannot be deleted": "Der Administrator-Benutzer kann nicht gelöscht werden",
   "api key not found": "API-Schlüssel nicht gefunden",
   "api key request failed": "API-Schlüssel-Anfrage fehlgeschlagen",
@@ -27,6 +29,7 @@
   "circular reference detected": "Die Verschiebung würde einen Zirkelbezug erzeugen",
   "convert not allowed": "Konvertierung nicht erlaubt",
   "editor limit reached for this plan": "Das Bearbeiter-Limit dieses Plans wurde erreicht. Führen Sie ein Upgrade Ihres Plans durch, um weitere Bearbeiter hinzuzufügen.",
+  "git pull incomplete": "Git-Abruf fehlgeschlagen. Lokale Dateien wurden möglicherweise geändert. Wähle im Seitenbaum „Dateien neu einlesen und Index neu erstellen“.",
   "force push refused: the remote has changes the local backup has not applied yet": "Force Push abgelehnt: Das Remote-Repository enthält Änderungen, die dieses Wiki noch nicht übernommen hat. Ein Überschreiben würde diese Änderungen verlieren.",
   "email disabled": "E-Mail ist auf diesem Server nicht konfiguriert",
   "failed to clear authentication cookies": "Authentifizierungs-Cookies konnten nicht gelöscht werden",
@@ -49,6 +52,8 @@
   "https required for auth cookies use allow insecure": "Für Authentifizierungs-Cookies ist HTTPS erforderlich. Verwenden Sie HTTPS, oder starten Sie InkRill mit --allow-insecure für vertrauenswürdige reine HTTP-Umgebungen.",
   "import is already running": "Es läuft bereits ein Import",
   "import state is unavailable": "Der Importstatus ist nicht verfügbar",
+  "duplicate ZIP path %s": "Der ZIP-Pfad %s kommt mehrfach vor. Benenne die Datei um oder entferne das Duplikat und lade das Archiv erneut hoch.",
+  "multiple files map to the same page": "Prüfe den aktuellen Plan. Wähle einen freien, eindeutigen Slug oder überspringe die betroffenen Dateien.",
   "importer request failed": "Import-Anfrage fehlgeschlagen",
   "internal error": "Interner Fehler",
   "invalid asset name %s": "Ungültiger Dateiname %s",

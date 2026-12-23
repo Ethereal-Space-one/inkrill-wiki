@@ -47,7 +47,7 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 // handleGetPropertyKeys handles GET /api/properties?q=&limit=
 //
 //	@Summary		List property keys
-//	@Description	Lists the frontmatter property keys with the number of pages carrying each, ordered by count (descending), then by key. Nested properties use dot-joined keys such as `a.b`.
+//	@Description	Lists the frontmatter property keys with the number of pages carrying each, ordered by count (descending), then by key. Nested properties use dot-joined keys such as `a.b`. Escape literal dots and backslashes within each segment as `a\.b` and `\\`.
 //	@Description	Access: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.
 //	@Tags			properties
 //	@Produce		json
@@ -82,7 +82,7 @@ func (r *Routes) handleGetPropertyKeys(c *gin.Context) {
 // handleGetPagesByProperty handles GET /api/properties/pages?key=status&value=draft
 //
 //	@Summary		List pages by property
-//	@Description	Lists the pages whose property `key` has exactly the value `value`. Key and value are matched as given (not trimmed or lowercased); each must contain a non-space character.
+//	@Description	Lists the pages whose property `key` has exactly the scalar value `value` or contains it as a list item. Use the escaped key returned by GET /properties. List values are JSON strings containing an array of typed scalar entries. Key and value are matched as given (not trimmed or lowercased); each must contain a non-space character.
 //	@Description	Access: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.
 //	@Tags			properties
 //	@Produce		json

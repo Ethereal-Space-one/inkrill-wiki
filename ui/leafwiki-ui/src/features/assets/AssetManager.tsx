@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import { getAssets } from '@/lib/api/assets'
 import { mapApiError } from '@/lib/api/errors'
 import { formatAssetMarkdown, isImageAsset } from '@/lib/assetMarkdown'
@@ -10,7 +11,7 @@ import { toast } from 'sonner'
 import { AssetItem } from './AssetItem'
 import { uploadAssetWithProgress } from './uploadAssetWithProgress'
 
-export type AssetPickerMode = 'image' | 'attachment'
+export type AssetPickerMode = 'image' | 'attachment' | 'files'
 
 type Props = {
   pageId: string
@@ -32,6 +33,7 @@ export function AssetManager({
   const { t } = useTranslation('assets')
   const [assets, setAssets] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const loadRequest = useRef(0)
   const [isDragging, setIsDragging] = useState(false)
@@ -53,9 +55,11 @@ export function AssetManager({
       if (showLoading) setLoading(true)
       try {
         const result = await getAssets(pageId)
-        if (request === loadRequest.current) setAssets(result)
-      } catch (err) {
-        console.error('Failed to load assets', err)
+        if (request !== loadRequest.current) return
+        setLoadFailed(false)
+        setAssets(result)
+      } catch {
+        if (request === loadRequest.current) setLoadFailed(true)
       } finally {
         if (request === loadRequest.current) setLoading(false)
       }
@@ -105,7 +109,7 @@ export function AssetManager({
     if (!uploaded.length) return
 
     onAssetVersionChange?.()
-    if (!mode) {
+    if (!mode || mode === 'files') {
       await loadAssets(false)
       return
     }
@@ -184,7 +188,11 @@ export function AssetManager({
       >
         <UploadCloud className="asset-manager__dropzone-icon" size={20} />
         <p className="asset-manager__dropzone-text">
-          {t('manager.dropzoneText')}
+          {t(
+            mode && mode !== 'files'
+              ? 'manager.pickerDropzone'
+              : 'manager.dropzoneText',
+          )}
         </p>
         {maxAssetUploadSizeBytes > 0 && (
           <p className="asset-manager__dropzone-text">
@@ -202,15 +210,31 @@ export function AssetManager({
           multiple
         />
         {uploadCount > 0 && (
-          <div className="asset-manager__dropzone-uploading">
+          <div role="status" className="asset-manager__dropzone-uploading">
             {t('manager.uploading', { count: uploadCount })}
           </div>
         )}
       </div>
 
-      <div className="asset-manager__list-container">
+      <div className="asset-manager__list-container max-h-[45dvh]">
         {loading ? (
           <p className="asset-manager__loading">{t('manager.loading')}</p>
+        ) : loadFailed ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 text-sm"
+          >
+            {t('manager.loadFailed')}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="asset-retry"
+              onClick={() => void loadAssets(true)}
+            >
+              {t('manager.retry')}
+            </Button>
+          </div>
         ) : choices.length === 0 ? (
           <p className="asset-manager__empty">
             {t(mode === 'image' ? 'manager.noImages' : 'manager.empty')}
@@ -227,7 +251,10 @@ export function AssetManager({
                 pageId={pageId}
                 onReload={loadAssets}
                 onAssetVersionChange={onAssetVersionChange}
-                onInsert={onInsert}
+                onInsert={(markdown) => {
+                  if (!onInsert(markdown))
+                    toast.error(t('manager.insertMissed'))
+                }}
                 onFilenameChange={onFilenameChange}
               />
             ))}

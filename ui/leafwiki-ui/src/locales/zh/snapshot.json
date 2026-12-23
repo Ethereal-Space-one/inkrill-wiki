@@ -1,6 +1,7 @@
 {
   "pageTitle": "完整备份",
-  "pageDescription": "创建可下载的完整备份，包含数据库（用户、TOTP 密钥）以及页面内容、附件和外观设置。它与仅覆盖页面内容的 Git 内容备份相互独立。",
+  "pageDescription": "完整备份包含账号和 TOTP 密钥、页面、附件、修订历史、历史附件、回收站和站点设置。Git 内容备份单独保存页面和附件。",
+  "restoreImpact": "恢复会用备份中的数据替换当前内容，包括历史和回收站。旧版备份不含历史和回收站，原地恢复会保留未收录的数据。原有登录会话将失效，请使用备份中的账号重新登录。",
   "sectionTitle": "完整备份",
   "sectionDescription": "按配置的间隔自动创建完整备份。仅保留最近的若干份——计划与保留份数请在服务器环境设置中配置。",
   "statusLabel": "状态",
@@ -9,7 +10,7 @@
   "retentionLabel": "保留策略",
   "retentionValue": "保留最近 {{count}} 份备份",
   "retentionUnlimited": "保留全部备份（未设置上限）",
-  "lastBackupLabel": "上次备份",
+  "lastBackupLabel": "上次备份成功时间",
   "never": "从未",
   "loading": "加载中…",
   "running": "备份进行中…",
@@ -21,8 +22,20 @@
   "manualSectionDescription": "无需等待下次计划运行，立即触发一次完整备份。",
   "createNow": "立即创建备份",
   "creating": "创建中…",
-  "listSectionTitle": "可用备份",
-  "listSectionDescription": "下载备份以手动恢复：停止服务器，将 ZIP 解压覆盖到数据目录，然后重启。完整恢复流程见 README。",
+  "listSectionTitle": "备份记录",
+  "checkScope": "这里只检查文件能否打开、大小是否与记录相符，不校验 ZIP 内容。异常记录不计入自动保留份数，也不会自动删除，请在服务器核查。",
+  "refreshList": "刷新列表",
+  "listError": "无法读取备份列表，请刷新重试。",
+  "issue": {
+    "missing": "ZIP 文件缺失",
+    "size_mismatch": "ZIP 大小与记录不符",
+    "unavailable": "无法打开 ZIP 文件",
+    "metadata": "备份信息无效或无法读取"
+  },
+  "listSectionDescription": "要恢复保存在本服务器上的快照，请点击该快照旁的「{{restoreButton}}」。已有完整备份 ZIP 时，请使用下方的「{{uploadSectionTitle}}」。",
+  "offlineRestoreTitle": "停机恢复",
+  "offlineRestoreDescription": "无法使用管理员设置时，先停止服务，并保留当前数据目录的副本。然后在服务器上运行以下命令：",
+  "offlineRestoreHint": "Windows 下用 <executable>{{windowsExecutable}}</executable> 替换 ./inkrill。请按实际部署替换数据目录和备份 ZIP 的路径。若数据目录尚不存在，请先创建该目录。命令成功后再重启服务。",
   "listEmpty": "暂无备份。",
   "columnDate": "创建时间",
   "columnSize": "大小",
@@ -38,5 +51,9 @@
     "backupTriggerFailed": "触发备份失败",
     "deleteSuccess": "备份已删除",
     "deleteFailed": "删除备份失败"
-  }
+  },
+  "refreshStatus": "重新查询状态",
+  "invalidFile": "请选择非空的 ZIP 文件。",
+  "clearFile": "清除选择",
+  "unconfirmed": "暂时无法确认备份是否完成，请刷新列表核对。"
 }

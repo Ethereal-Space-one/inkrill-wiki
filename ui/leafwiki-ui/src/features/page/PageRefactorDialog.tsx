@@ -80,12 +80,13 @@ export function PageRefactorDialog({
         <div className="space-y-1 text-sm">
           <div>
             <span className="font-medium">{t('refactorDialog.oldPath')}</span>{' '}
-            <span className="font-mono">{preview.oldPath}</span>
+            <span className="font-mono break-all">{preview.oldPath}</span>
           </div>
           <div>
             <span className="font-medium">{t('refactorDialog.newPath')}</span>{' '}
-            <span className="font-mono">{preview.newPath}</span>
+            <span className="font-mono break-all">{preview.newPath}</span>
           </div>
+          <p className="text-muted">{t('moveDialog.keepAssets')}</p>
         </div>
 
         <label className="flex items-center gap-2 text-sm">

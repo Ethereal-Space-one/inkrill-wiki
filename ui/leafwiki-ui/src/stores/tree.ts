@@ -1,3 +1,4 @@
+import { readingPositions } from '@/lib/navigationStorage'
 import {
   fetchTree,
   NODE_KIND_PAGE,
@@ -85,6 +86,8 @@ type TreeStore = {
   byId: Record<string, PageNode>
   flatPages: FlatPageSearchItem[]
 }
+// A slow response from before a move must not restore the old paths.
+let treeRequest = 0
 export const useTreeStore = create<TreeStore>()(
   persist(
     (set, get) => ({
@@ -260,12 +263,14 @@ export const useTreeStore = create<TreeStore>()(
       },
 
       reloadTree: async (options?: { silent?: boolean }) => {
+        const request = ++treeRequest
         const silent = options?.silent === true
         if (silent) set({ error: null })
         else set({ loading: true, error: null })
 
         try {
           const tree = await fetchTree()
+          if (request !== treeRequest) return
           assignParentIds(tree)
           const { byPath, byId } = buildIndexes(tree)
           const flatPages = buildFlatPageSearchItems(tree)
@@ -283,6 +288,7 @@ export const useTreeStore = create<TreeStore>()(
           })
           // FIXME: a better error handling is required here
         } catch (err: unknown) {
+          if (request !== treeRequest) return
           if (err instanceof Error) {
             set({ error: err.message })
           } else {
@@ -291,13 +297,13 @@ export const useTreeStore = create<TreeStore>()(
             })
           }
         } finally {
-          if (!silent) set({ loading: false })
+          if (request === treeRequest && get().loading) set({ loading: false })
         }
       },
     }),
     {
       name: 'leafwiki-tree-open-node-ids',
-      storage: createJSONStorage(() => sessionStorage),
+      storage: createJSONStorage(() => readingPositions),
       partialize: (state) => ({
         openNodeIds: state.openNodeIds,
       }),

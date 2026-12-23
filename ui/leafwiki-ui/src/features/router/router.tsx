@@ -1,9 +1,9 @@
+import { DocumentRedirect, EditRoute } from './EditRoute'
 import { createBrowserRouter, Navigate, RouteObject } from 'react-router'
 import {
   AcceptInvitePage,
   ForgotPasswordForm,
   LoginForm,
-  PageEditor,
   PageHistoryPage,
   PageViewer,
   PermalinkRedirect,
@@ -120,26 +120,23 @@ export const createLeafWikiRouter = (
       {
         path: '/e/*',
         element: isReadOnlyViewer ? (
-          <Navigate to="/" />
+          <DocumentRedirect />
         ) : (
           <AuthWrapper>
-            <PageEditor />
+            <EditRoute />
           </AuthWrapper>
         ),
       },
       {
         path: '/history/*',
-        element: !enableRevision ? (
-          <Navigate to="/" replace />
-        ) : isReadOnlyViewer ? (
-          <ReadOnlyWrapper>
-            <PageHistoryPage />
-          </ReadOnlyWrapper>
-        ) : (
-          <AuthWrapper>
-            <PageHistoryPage />
-          </AuthWrapper>
-        ),
+        element:
+          !enableRevision || isReadOnlyViewer ? (
+            <DocumentRedirect />
+          ) : (
+            <AuthWrapper>
+              <PageHistoryPage />
+            </AuthWrapper>
+          ),
       },
       {
         path: '/p/:id/:slug?',

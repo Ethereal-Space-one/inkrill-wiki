@@ -5,6 +5,7 @@ import { ensureSyntaxTree, indentUnit } from '@codemirror/language'
 import {
   countColumn,
   EditorSelection,
+  type ChangeSet,
   type ChangeSpec,
   type EditorState,
   type Extension,
@@ -81,10 +82,90 @@ function highlightDelimiters(
   }
 }
 
+// CommonMark cannot open emphasis between a letter and punctuation, or
+// close it in the reverse case. Escape just the outside letter, keeping the
+// visible text and the source selection intact (including surrogate pairs).
+function escapeFlankingLetter(
+  text: string,
+  position: number,
+  left: boolean,
+): ChangeSpec | undefined {
+  const letter = left ? Array.from(text).at(-1) : Array.from(text)[0]
+  if (!letter || /[\s\p{P}\p{S}]/u.test(letter)) return
+  const from = left ? position - letter.length : position
+  return {
+    from,
+    to: from + letter.length,
+    insert: `&#x${letter.codePointAt(0)!.toString(16).toUpperCase()};`,
+  }
+}
+
+// Remember how to undo generated escapes and split spans only for the exact
+// new document. Never decode entities the author may have written by hand.
+const sourceToggles = new WeakMap<
+  EditorState['doc'],
+  { marker: string; from: number; to: number; undo: ChangeSet }
+>()
+
+function adjacentDelimiter(
+  node: SyntaxNode | null,
+  position: number,
+  side: 'left' | 'right',
+  mark: string,
+  marker: string,
+  state: EditorState,
+) {
+  while (node && node.name !== mark) node = node.parent
+  const delimiter = side === 'left' ? node?.lastChild : node?.firstChild
+  if (
+    delimiter &&
+    (side === 'left' ? delimiter.to : delimiter.from) === position &&
+    state.sliceDoc(delimiter.from, delimiter.to) === marker
+  )
+    return { from: delimiter.from, to: delimiter.to }
+}
+
 export function insertWrappedText(view: EditorView, before: string) {
   const { state } = view
   if (state.readOnly) return
   const { from, to, anchor } = state.selection.main
+  const tree = ensureSyntaxTree(state, to)
+  if (!tree) return
+
+  // Do not turn the formatting syntax into literal code or part of a URL.
+  let cutsLiteral = false
+  tree.iterate({
+    from,
+    to,
+    enter({ node, name, from: start, to: end }) {
+      if (
+        [
+          'InlineCode',
+          'FencedCode',
+          'CodeBlock',
+          'URL',
+          'LinkTitle',
+          'HTMLTag',
+        ].includes(name) &&
+        from < end &&
+        start < to &&
+        (start < from ||
+          to < end ||
+          (name === 'URL' && start === from && end === to)) &&
+        !(
+          before === '`' &&
+          name === 'InlineCode' &&
+          node.firstChild?.to === from &&
+          node.lastChild?.from === to
+        )
+      ) {
+        cutsLiteral = true
+        return false
+      }
+    },
+  })
+  if (cutsLiteral) return
+
   if (from === to) {
     view.dispatch({
       changes: { from, insert: before + before },
@@ -95,10 +176,24 @@ export function insertWrappedText(view: EditorView, before: string) {
     return
   }
 
-  const tree = ensureSyntaxTree(state, to)
-  if (!tree) return
+  const previous = sourceToggles.get(state.doc)
+  if (
+    previous?.marker === before &&
+    previous.from === from &&
+    previous.to === to
+  ) {
+    view.dispatch({
+      changes: previous.undo,
+      annotations: isolateHistory.of('full'),
+    })
+    view.focus()
+    return
+  }
+
+  let rememberToggle = false
   const changes: ChangeSpec[] = []
   const mark = markNodes[before]
+  const emphasis = before === '*' || before === '**' || before === '~~'
   tree.iterate({
     from,
     to,
@@ -119,6 +214,7 @@ export function insertWrappedText(view: EditorView, before: string) {
       // Only toggle an actual Markdown node, so italic can remove existing
       // underscores without stripping a star from around bold text.
       let existing: SyntaxNode | undefined
+      let containing: SyntaxNode | undefined
       if (mark) {
         tree.iterate({
           from: start,
@@ -136,6 +232,16 @@ export function insertWrappedText(view: EditorView, before: string) {
               existing = token.node
               return false
             }
+            if (
+              emphasis &&
+              token.name === mark &&
+              open &&
+              close &&
+              open.to <= start &&
+              end <= close.from
+            ) {
+              containing = token.node
+            }
           },
         })
       }
@@ -145,6 +251,29 @@ export function insertWrappedText(view: EditorView, before: string) {
           { from: firstChild.from, to: firstChild.to },
           { from: lastChild.from, to: lastChild.to },
         )
+      } else if (containing?.firstChild && containing.lastChild) {
+        // Only the middle of an existing span was selected. Keep a single
+        // delimiter around each remaining run and remove empty runs.
+        const open = containing.firstChild
+        const close = containing.lastChild
+        const left = state.sliceDoc(open.to, start).trimEnd()
+        const right = state.sliceDoc(end, close.from).trimStart()
+        // Underscores cannot delimit emphasis inside a word. Normalize the
+        // surviving fragments and keep spaces outside their new boundaries.
+        changes.push({
+          from: open.from,
+          to: open.to,
+          insert: left ? before : '',
+        })
+        if (left) changes.push({ from: open.to + left.length, insert: before })
+        if (right)
+          changes.push({ from: close.from - right.length, insert: before })
+        changes.push({
+          from: close.from,
+          to: close.to,
+          insert: right ? before : '',
+        })
+        rememberToggle = true
       } else {
         const highlight =
           before === '=='
@@ -155,6 +284,46 @@ export function insertWrappedText(view: EditorView, before: string) {
           return false
         }
         const content = state.sliceDoc(start, end)
+        if (emphasis) {
+          const left = adjacentDelimiter(
+            tree.resolve(start, -1),
+            start,
+            'left',
+            mark,
+            before,
+            state,
+          )
+          const right = adjacentDelimiter(
+            tree.resolve(end, 1),
+            end,
+            'right',
+            mark,
+            before,
+            state,
+          )
+          const leading = /^[\p{P}\p{S}]/u.test(content)
+            ? escapeFlankingLetter(
+                state.sliceDoc(Math.max(start - 2, bounds.from), start),
+                start,
+                true,
+              )
+            : undefined
+          const trailing = /[\p{P}\p{S}]$/u.test(content)
+            ? escapeFlankingLetter(
+                state.sliceDoc(end, Math.min(end + 2, bounds.to)),
+                end,
+                false,
+              )
+            : undefined
+          if (leading || trailing) rememberToggle = true
+          if (leading) changes.push(leading)
+          changes.push(
+            left ?? { from: start, insert: before },
+            right ?? { from: end, insert: before },
+          )
+          if (trailing) changes.push(trailing)
+          return false
+        }
         const runLength = before === '`' ? longestBacktickRun(content) : 0
         const fence = runLength ? before.repeat(runLength + 1) : before
         const pad = before === '`' && /^`|`$/.test(content) ? ' ' : ''
@@ -179,6 +348,13 @@ export function insertWrappedText(view: EditorView, before: string) {
         ? EditorSelection.range(start, end)
         : EditorSelection.range(end, start),
   })
+  if (rememberToggle)
+    sourceToggles.set(view.state.doc, {
+      marker: before,
+      from: start,
+      to: end,
+      undo: edits.invert(state.doc),
+    })
   view.focus()
 }
 

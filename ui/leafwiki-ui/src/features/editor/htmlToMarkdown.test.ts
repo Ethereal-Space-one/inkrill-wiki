@@ -193,6 +193,90 @@ describe('htmlToMarkdown', () => {
     })
   })
 
+  describe('formatted clipboard fragments', () => {
+    it('keeps emphasis next to Chinese punctuation and surrounding characters', () => {
+      const md = htmlToMarkdown(
+        '<p>申请<strong>报销，</strong>后继续</p><p>再次<em>（提交）</em>完成</p><p>已<s>撤销。</s>终止</p>',
+      )
+      const { doc } = readVisualDraft(md)
+      expect(doc.textContent).toBe(
+        '申请报销，后继续再次（提交）完成已撤销。终止',
+      )
+      expect(doc.child(0).child(1).marks[0].type.name).toBe('strong')
+      expect(doc.child(1).child(1).marks[0].type.name).toBe('em')
+      expect(doc.child(2).child(1).marks[0].type.name).toBe('strike')
+    })
+
+    it('preserves supported Word span styling and ignores unrelated CSS', () => {
+      const md = htmlToMarkdown(
+        '<p><span style="font-weight:700;color:#123456;position:fixed">甲</span>与<span style="font-style:italic">乙</span>及<span style="text-decoration:line-through">丙</span></p>',
+      )
+      expect(md).toBe(
+        '<span style="color: #123456">**甲**</span>与*乙*及~~丙~~',
+      )
+      expect(readVisualDraft(md).doc.textContent).toBe('甲与乙及丙')
+    })
+
+    it('merges adjacent bold spans without leaking delimiters into text', () => {
+      const md = htmlToMarkdown(
+        '<b style="font-weight:normal"><p>说明<span style="font-weight:700">费用</span><span style="font-weight:bold">情况，</span><span>提交</span></p></b>',
+      )
+      const { doc } = readVisualDraft(md)
+      expect(doc.textContent).toBe('说明费用情况，提交')
+      const bold = doc.child(0).child(1)
+      expect(bold.text).toBe('费用情况，')
+      expect(bold.marks[0].type.name).toBe('strong')
+    })
+
+    it('keeps HTML-only copies of colored marks and checked tasks editable', () => {
+      const md = htmlToMarkdown(
+        '<p><mark>默认</mark>和<mark class="flexible-marker flexible-marker-red">红色</mark></p><ul><li><input type="checkbox" checked disabled><div><p>完成</p></div></li><li><input type="checkbox" disabled><div><p>待办</p></div></li></ul>',
+      )
+      expect(md).toContain('==默认==和=r=红色==')
+      const list = readVisualDraft(md).doc.child(1)
+      expect(list.children.map((item) => item.attrs.checked)).toEqual([
+        true,
+        false,
+      ])
+      expect(list.textContent).toBe('完成待办')
+    })
+
+    it('merges equivalent adjacent and nested Word or web emphasis runs', () => {
+      const md = htmlToMarkdown(
+        '<p>申请<b>报</b><strong>销，</strong>后续</p>' +
+          '<p>询问<strong>联络<b>方式</b></strong>后继续</p>' +
+          '<p><i>甲</i><em>乙</em>和<s>丙</s><del>丁</del><strike>戊</strike></p>' +
+          '<p><b>旧</b><span style="font-weight:700">版</span>合同</p>',
+      )
+      const { doc } = readVisualDraft(md)
+      expect(doc.textContent).toBe(
+        '申请报销，后续询问联络方式后继续甲乙和丙丁戊旧版合同',
+      )
+      expect(doc.child(0).child(1).marks[0].type.name).toBe('strong')
+      expect(doc.child(1).child(1).text).toBe('联络方式')
+      expect(doc.child(2).child(0).marks[0].type.name).toBe('em')
+      expect(doc.child(2).child(2).marks[0].type.name).toBe('strike')
+      expect(doc.child(3).child(0).text).toBe('旧版')
+    })
+
+    it('keeps adjacent bold and italic text across Chinese punctuation', () => {
+      const md = htmlToMarkdown(
+        '<p>申请<strong>报销，</strong><i>后续</i>清单</p>',
+      )
+      const paragraph = readVisualDraft(md).doc.child(0)
+      expect(paragraph.textContent).toBe('申请报销，后续清单')
+      expect(paragraph.child(1).marks[0].type.name).toBe('strong')
+      expect(paragraph.child(2).marks[0].type.name).toBe('em')
+    })
+
+    it('reads the start number in a Word supportLists conditional comment', () => {
+      const md = htmlToMarkdown(
+        '<p style="mso-list:l1 level1 lfo1"><!--[if !supportLists]><span style="mso-list:Ignore">7.<span>&nbsp;</span></span><![endif]-->资料</p><p style="mso-list:l1 level1 lfo1"><!--[if !supportLists]><span style="mso-list:Ignore">8.</span><![endif]-->复核</p>',
+      )
+      expect(md).toBe('7. 资料\n8. 复核')
+    })
+  })
+
   describe('blockquotes', () => {
     it('converts blockquote', () => {
       const html = '<blockquote><p>Quoted text</p></blockquote>'
@@ -209,6 +293,33 @@ describe('htmlToMarkdown', () => {
   })
 
   describe('tables', () => {
+    it('preserves explicit cell breaks and CSS column alignment in mixed HTML', () => {
+      const md = htmlToMarkdown(
+        '<p>前文</p><table><tr><td>单号</td><td style="text-align:right">金额</td></tr>' +
+          '<tr><td>甲|乙<br style="mso-data-placement:same-cell"><b>二行</b></td><td>18</td></tr></table><p>尾文</p>',
+      )
+      const { doc } = readVisualDraft(md)
+      expect(doc.child(0).textContent).toBe('前文')
+      expect(doc.child(2).textContent).toBe('尾文')
+      const row = doc.child(1).child(1)
+      expect(row.child(0).textContent).toBe('甲|乙二行')
+      expect(row.child(0).child(0).child(1).type.name).toBe('hard_break')
+      expect(row.child(0).child(0).child(2).marks[0].type.name).toBe('strong')
+      expect(row.child(1).attrs.align).toBe('right')
+    })
+
+    it('closes and resumes inline cell formatting around hard breaks', () => {
+      const md = htmlToMarkdown(
+        '<p>前段</p><table><tr><td>步骤</td><td>说明</td></tr>' +
+          '<tr><td><b>复核<br>签字<br>归档</b></td><td><a href="/docs">甲<br>乙</a></td></tr></table>',
+      )
+      expect(md).toContain('**复核**<br>**签字**<br>**归档**')
+      expect(md).toContain('[甲](/docs)<br>[乙](/docs)')
+      const row = readVisualDraft(md).doc.child(1).child(1)
+      expect(row.child(0).child(0).child(4).marks[0].type.name).toBe('strong')
+      expect(row.child(1).child(0).child(2).marks[0].attrs.href).toBe('/docs')
+    })
+
     it('converts simple table', () => {
       const html = `
         <table>
@@ -375,7 +486,7 @@ describe('htmlToMarkdown', () => {
         </li></ol>
       </b>`
       // No "1. " prefix — list-style-type:none marks this as a structural wrapper, not a real list
-      expect(htmlToMarkdown(html)).toBe('My Heading')
+      expect(htmlToMarkdown(html)).toBe('**My Heading**')
     })
 
     it('converts h1 inside ol/li with list-style-type:none without list prefix', () => {

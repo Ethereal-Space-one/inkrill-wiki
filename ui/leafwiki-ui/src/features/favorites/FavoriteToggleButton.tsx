@@ -1,6 +1,7 @@
 import { TooltipWrapper } from '@/components/TooltipWrapper'
 import { useFavoritesStore } from '@/stores/favorites'
 import clsx from 'clsx'
+import { useState } from 'react'
 import { Star } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -17,7 +18,10 @@ export function FavoriteToggleButton({ pageId, size = 13, className }: Props) {
   const addFavorite = useFavoritesStore((s) => s.addFavorite)
   const removeFavorite = useFavoritesStore((s) => s.removeFavorite)
 
-  const handleToggle = async () => {
+  const [pending, setPending] = useState(false)
+  const handleToggle = async (button: HTMLButtonElement) => {
+    if (pending) return
+    setPending(true)
     try {
       if (isFavorited) {
         await removeFavorite(pageId)
@@ -25,9 +29,21 @@ export function FavoriteToggleButton({ pageId, size = 13, className }: Props) {
       } else {
         await addFavorite(pageId)
         toast.success(t('favorites.addSuccess'))
+        if (
+          button.isConnected &&
+          window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches
+        )
+          button
+            .querySelector('svg')
+            ?.animate?.([{ scale: 1 }, { scale: 1.22 }, { scale: 1 }], {
+              duration: 190,
+              easing: 'ease-out',
+            })
       }
     } catch {
       toast.error(t('favorites.favoriteError'))
+    } finally {
+      setPending(false)
     }
   }
 
@@ -45,8 +61,10 @@ export function FavoriteToggleButton({ pageId, size = 13, className }: Props) {
         onClick={(e) => {
           e.preventDefault()
           e.stopPropagation()
-          handleToggle()
+          void handleToggle(e.currentTarget)
         }}
+        aria-busy={pending}
+        aria-disabled={pending}
         aria-label={label}
         aria-pressed={isFavorited}
         data-testid={`favorite-toggle-${pageId}`}

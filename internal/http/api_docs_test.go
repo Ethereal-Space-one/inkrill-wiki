@@ -27,9 +27,11 @@ import (
 	"github.com/perber/wiki/internal/test_utils"
 	"github.com/perber/wiki/internal/wiki"
 	"github.com/perber/wiki/internal/wiki/assets"
+	wikiauth "github.com/perber/wiki/internal/wiki/auth"
 	wikibackup "github.com/perber/wiki/internal/wiki/backup"
 	"github.com/perber/wiki/internal/wiki/health"
 	wikiinstancesettings "github.com/perber/wiki/internal/wiki/instancesettings"
+	"github.com/perber/wiki/internal/wiki/pages"
 	wikirestore "github.com/perber/wiki/internal/wiki/restore"
 	"github.com/perber/wiki/internal/wiki/revisions"
 	wikisnapshot "github.com/perber/wiki/internal/wiki/snapshot"
@@ -527,6 +529,7 @@ func TestAPIDocs_Properties_DescribeReadOperations(t *testing.T) {
 func TestAPIDocs_Search_DescribeReadOperations(t *testing.T) {
 	search := apiReadGroupGET("/search", "search")
 	search.query = map[string]queryParam{
+		"section": {"string", false}, "owner": {"string", false}, "status": {"string", false}, "review_date": {"string", false},
 		"q": {"string", false}, "tags": {"array", false}, "offset": {"integer", false}, "limit": {"integer", false},
 	}
 	search.okRef = "SearchResult"
@@ -540,7 +543,7 @@ func TestAPIDocs_Search_DescribeReadOperations(t *testing.T) {
 	// authentication middleware.
 	status := apiReadGroupGET("/search/status", "search")
 	status.okRef = "IndexingStatus"
-	status.okProps = map[string]string{"active": "boolean", "indexed": "integer", "failed": "integer", "finished_at": "string"}
+	status.okProps = map[string]string{"active": "boolean", "aborted": "boolean", "indexed": "integer", "failed": "integer", "finished_at": "string"}
 	status.descriptionMentions = append(status.descriptionMentions, "finished_at")
 	delete(status.refs, "400")
 	status.absent = append(status.absent, "400")
@@ -610,6 +613,80 @@ func TestAPIDocs_Links_DescribeOperations(t *testing.T) {
 	})
 }
 
+func TestAPIDocs_DeletionAndRevisionRestoreRequireConfirmation(t *testing.T) {
+	doc := readAPIDocument(t, "swagger.json")
+	pageID := map[string]queryParam{"id": {"string", true}}
+
+	preview := apiAuthGroupGET("/pages/{id}/delete-preview", "pages")
+	preview.pathParams = pageID
+	preview.absent = nil
+	preview.refs["403"], preview.refs["404"] = "LegacyError", "PageErrorResponse"
+	preview.okRef = "pages.DeletePreviewResponse"
+	preview.okProps = map[string]string{"token": "string", "pages": "integer", "assets": "integer", "backlinks": "array"}
+
+	remove := apiAuthGroupWrite("delete", "/pages/{id}", "pages")
+	remove.pathParams = pageID
+	remove.query = map[string]queryParam{
+		"version": {"string", true}, "recursive": {"boolean", false}, "subtreeToken": {"string", false},
+	}
+	remove.okRef = "pages.DeletePageResponse"
+	remove.okProps = map[string]string{"message": "string"}
+	remove.refs["400"], remove.refs["404"], remove.refs["409"] = "PageErrorResponse", "PageErrorResponse", "PageErrorResponse"
+
+	restore := apiAuthGroupWrite("post", "/pages/{id}/revisions/{revisionId}/restore", "revisions")
+	restore.pathParams = map[string]queryParam{"id": {"string", true}, "revisionId": {"string", true}}
+	restore.bodyRef = "revisions.RestoreRevisionRequest"
+	restore.consumes = []string{"application/json"}
+	restore.okRef = "dto.Page"
+	restore.okProps = map[string]string{
+		"children": "array", "content": "string", "frontmatterFields": "array", "id": "string",
+		"kind": "string", "metadata": "", "path": "string", "pinned": "boolean", "position": "integer",
+		"properties": "object", "slug": "string", "tags": "array", "title": "string", "version": "string",
+	}
+	restore.refs["400"], restore.refs["404"], restore.refs["409"] = "ErrorResponse", "ErrorResponse", "ErrorResponse"
+	assertProperties(t, docObject(t, doc, "definitions", restore.bodyRef), map[string]string{
+		"version": "string", "latestRevisionId": "string", "assetManifestHash": "string",
+	})
+
+	for _, spec := range []opSpec{preview, remove, restore} {
+		t.Run(spec.path, func(t *testing.T) { assertOperation(t, doc, spec) })
+	}
+}
+
+func TestAPIDocs_TrashRequiresAdminSessionAndExplicitPurge(t *testing.T) {
+	doc := readAPIDocument(t, "swagger.json")
+	for _, route := range []struct{ path, method string }{
+		{"/trash", "get"},
+		{"/trash/{id}/restore", "post"},
+		{"/trash/{id}", "delete"},
+	} {
+		op := docObject(t, doc, "paths", route.path, route.method)
+		if op["security"] != nil || !strings.Contains(docString(op, "description"), "administrator session") {
+			t.Errorf("%s %s must describe administrator session access without BearerAuth", route.method, route.path)
+		}
+		if name, _ := resolveDefinition(t, doc, docObject(t, op, "responses", "403", "schema")); name != "dto.LegacyError" {
+			t.Errorf("unexpected %s 403 response model: %s", route.path, name)
+		}
+	}
+	purge := docObject(t, doc, "paths", "/trash/{id}", "delete")
+	if docObject(t, purge, "responses", "204")["schema"] != nil {
+		t.Error("successful trash purge must return no payload")
+	}
+	params, _ := purge["parameters"].([]any)
+	for _, raw := range params {
+		param := raw.(map[string]any)
+		if param["in"] == "body" && param["required"] == true {
+			name, model := resolveDefinition(t, doc, docObject(t, param, "schema"))
+			if name != "pages.TrashPurgeRequest" {
+				t.Fatalf("unexpected confirmation request: %s", name)
+			}
+			assertProperties(t, model, map[string]string{"confirmId": "string"})
+			return
+		}
+	}
+	t.Fatal("permanent deletion must require a confirmation body")
+}
+
 func TestAPIDocs_Revisions_DescribeReadOperations(t *testing.T) {
 	revisionProps := map[string]string{
 		"id": "string", "pageId": "string", "parentId": "string", "type": "string", "authorId": "string", "author": "",
@@ -646,12 +723,12 @@ func TestAPIDocs_Revisions_DescribeReadOperations(t *testing.T) {
 	compare.pathParams = pageID
 	compare.query = map[string]queryParam{"base": {"string", true}, "target": {"string", true}}
 	compare.okRef = "revisions.RevisionComparisonResponse"
-	compare.okProps = map[string]string{"base": "", "target": "", "contentChanged": "boolean", "assetChanges": "array"}
+	compare.okProps = map[string]string{"base": "", "target": "", "contentChanged": "boolean", "assetChanges": "array", "frontmatterDiff": ""}
 
 	get := read("/pages/{id}/revisions/{revisionId}")
 	get.pathParams = revisionPath
 	get.okRef = "revisions.RevisionSnapshotResponse"
-	get.okProps = map[string]string{"revision": "", "content": "string", "assets": "array"}
+	get.okProps = map[string]string{"revision": "", "content": "string", "assets": "array", "frontmatter": "object"}
 	// An empty revision ID is redirected by the router before the handler runs
 	// (TestRevisionRoutes_EmptyPathSegments); the description has to say so.
 	get.descriptionMentions = append(get.descriptionMentions, "301")
@@ -681,6 +758,10 @@ func TestAPIDocs_Revisions_DescribeNestedModels(t *testing.T) {
 	}{
 		{model: "revisions.RevisionResponse", prop: "author", want: "dto.UserLabel"},
 		{model: "revisions.RevisionSnapshotResponse", prop: "revision", want: "revisions.RevisionResponse"},
+		{model: "revisions.RevisionComparisonResponse", prop: "frontmatterDiff", want: "revisions.FrontmatterDiff"},
+		{model: "revisions.FrontmatterDiff", prop: "changes", items: true, want: "revisions.FrontmatterChange"},
+		{model: "revisions.FrontmatterChange", prop: "before", want: "revisions.FrontmatterValue"},
+		{model: "revisions.FrontmatterChange", prop: "after", want: "revisions.FrontmatterValue"},
 		{model: "revisions.RevisionComparisonResponse", prop: "base", want: "revisions.RevisionSnapshotResponse"},
 		{model: "revisions.RevisionComparisonResponse", prop: "target", want: "revisions.RevisionSnapshotResponse"},
 		{model: "revisions.RevisionListResponse", prop: "revisions", items: true, want: "revisions.RevisionResponse"},
@@ -784,11 +865,18 @@ var documentedModels = map[string]reflect.Type{
 	"assets.RenameAssetRequest":            reflect.TypeFor[assets.RenameAssetRequest](),
 	"assets.RenameAssetResponse":           reflect.TypeFor[assets.RenameAssetResponse](),
 	"assets.UploadAssetResponse":           reflect.TypeFor[assets.UploadAssetResponse](),
+	"auth.PreviewEmailLinkRequest":         reflect.TypeFor[wikiauth.PreviewEmailLinkRequest](),
+	"auth.PreviewEmailLinkResponse":        reflect.TypeFor[wikiauth.PreviewEmailLinkResponse](),
 	"dto.Backlink":                         reflect.TypeFor[dto.Backlink](),
 	"dto.BrokenLink":                       reflect.TypeFor[dto.BrokenLink](),
 	"dto.BrokenLinks":                      reflect.TypeFor[dto.BrokenLinks](),
 	"dto.ErrorDetail":                      reflect.TypeFor[dto.ErrorDetail](),
 	"dto.ErrorResponse":                    reflect.TypeFor[dto.ErrorResponse](),
+	"dto.FrontmatterChange":                reflect.TypeFor[dto.FrontmatterChange](),
+	"dto.FrontmatterField":                 reflect.TypeFor[dto.FrontmatterField](),
+	"dto.Node":                             reflect.TypeFor[dto.Node](),
+	"dto.NodeMetadata":                     reflect.TypeFor[dto.NodeMetadata](),
+	"dto.Page":                             reflect.TypeFor[dto.Page](),
 	"dto.IndexingStatus":                   reflect.TypeFor[dto.IndexingStatus](),
 	"dto.LegacyError":                      reflect.TypeFor[dto.LegacyError](),
 	"dto.LinkStatus":                       reflect.TypeFor[dto.LinkStatus](),
@@ -804,6 +892,26 @@ var documentedModels = map[string]reflect.Type{
 	"dto.TaggedPage":                       reflect.TypeFor[dto.TaggedPage](),
 	"dto.UserLabel":                        reflect.TypeFor[dto.UserLabel](),
 	"health.HealthResponse":                reflect.TypeFor[health.HealthResponse](),
+	"pages.CopyPageRequest":                reflect.TypeFor[pages.CopyPageRequest](),
+	"pages.CopyDraftRequest":               reflect.TypeFor[pages.CopyDraftRequest](),
+	"pages.DeletePageResponse":             reflect.TypeFor[pages.DeletePageResponse](),
+	"pages.DeletePreviewResponse":          reflect.TypeFor[pages.DeletePreviewResponse](),
+	"pages.CollaborationFailure":           reflect.TypeFor[pages.CollaborationFailure](),
+	"pages.CollaborationPage":              reflect.TypeFor[pages.CollaborationPage](),
+	"pages.CollaborationResponse":          reflect.TypeFor[pages.CollaborationResponse](),
+	"pages.CollaborationWrite":             reflect.TypeFor[pages.CollaborationWrite](),
+	"pages.PageErrorDetail":                reflect.TypeFor[pages.PageErrorDetail](),
+	"pages.PageErrorResponse":              reflect.TypeFor[pages.PageErrorResponse](),
+	"pages.TrashItem":                      reflect.TypeFor[pages.TrashItem](),
+	"pages.TrashListResponse":              reflect.TypeFor[pages.TrashListResponse](),
+	"pages.TrashPurgeRequest":              reflect.TypeFor[pages.TrashPurgeRequest](),
+	"pages.TrashRestoreRequest":            reflect.TypeFor[pages.TrashRestoreRequest](),
+	"pages.TrashRestoreResponse":           reflect.TypeFor[pages.TrashRestoreResponse](),
+	"pages.UpdatePageRequest":              reflect.TypeFor[pages.UpdatePageRequest](),
+	"revisions.FrontmatterChange":          reflect.TypeFor[revisions.FrontmatterChange](),
+	"revisions.FrontmatterDiff":            reflect.TypeFor[revisions.FrontmatterDiff](),
+	"revisions.FrontmatterValue":           reflect.TypeFor[revisions.FrontmatterValue](),
+	"revisions.RestoreRevisionRequest":     reflect.TypeFor[revisions.RestoreRevisionRequest](),
 	"revisions.RevisionAssetDeltaResponse": reflect.TypeFor[revisions.RevisionAssetDeltaResponse](),
 	"revisions.RevisionAssetResponse":      reflect.TypeFor[revisions.RevisionAssetResponse](),
 	"revisions.RevisionComparisonResponse": reflect.TypeFor[revisions.RevisionComparisonResponse](),
@@ -1157,6 +1265,7 @@ func newAPIDocsRouterWith(t *testing.T, override func(*httpinternal.RouterOption
 		o.PublicAccess = publicAccess
 		o.PageDisplay = pageDisplay
 		o.EnableRevision = true
+		o.EnableCollaboration = true
 		o.EnableLinkRefactor = true
 		o.EnableAPIKeyManagement = true
 		o.APIKeyService = w.APIKeyService()
@@ -1174,6 +1283,9 @@ func TestAPIDocs_RouterFixture_IncludesOptionalOperations(t *testing.T) {
 	actual := actualAPIRoutes(router, "")
 
 	for _, want := range []apiRoute{
+		{"GET", "/api/pages/{id}/collaboration"},
+		{"GET", "/api/pages/{id}/collaboration/live"},
+		{"PUT", "/api/pages/{id}/collaboration"},
 		{"GET", "/api/pages/{id}/revisions"},
 		{"POST", "/api/pages/{id}/refactor/apply"},
 		{"GET", "/api/api-keys"},

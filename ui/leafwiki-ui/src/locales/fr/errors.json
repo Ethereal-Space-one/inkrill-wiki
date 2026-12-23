@@ -1,4 +1,6 @@
 {
+  "a draft attachment is missing or unavailable": "Une pièce jointe du brouillon manque ou est indisponible. Vérifiez les pièces jointes et réessayez.",
+  "failed to copy attachments": "Impossible de copier les pièces jointes. Vérifiez l’espace de stockage et les autorisations.",
   "admin user cannot be deleted": "L'utilisateur administrateur ne peut pas être supprimé",
   "api key not found": "Clé API introuvable",
   "api key request failed": "Échec de la requête de clé API",
@@ -27,6 +29,7 @@
   "circular reference detected": "Le déplacement créerait une référence circulaire",
   "convert not allowed": "Opération de conversion non autorisée",
   "editor limit reached for this plan": "La limite d'éditeurs de ce plan a été atteinte. Mettez à niveau votre plan pour ajouter plus d'éditeurs.",
+  "git pull incomplete": "Échec de la récupération depuis Git. Des fichiers locaux ont peut-être changé. Dans le menu de l’arborescence, choisissez « Relire les fichiers et reconstruire l’index ».",
   "force push refused: the remote has changes the local backup has not applied yet": "Force push refusé : le dépôt distant contient des modifications que ce wiki n'a pas encore appliquées. Les écraser ferait perdre ces modifications.",
   "email disabled": "L'e-mail n'est pas configuré sur ce serveur",
   "failed to clear authentication cookies": "Impossible d'effacer les cookies d'authentification",
@@ -49,6 +52,8 @@
   "https required for auth cookies use allow insecure": "HTTPS est requis pour les cookies d'authentification. Utilisez HTTPS ou démarrez InkRill avec --allow-insecure pour les configurations HTTP de confiance.",
   "import is already running": "Un import est déjà en cours",
   "import state is unavailable": "L'état de l'import est indisponible",
+  "duplicate ZIP path %s": "Le chemin %s apparaît plusieurs fois dans le ZIP. Renommez ou supprimez le doublon et réessayez.",
+  "multiple files map to the same page": "Vérifiez le plan actuel. Choisissez un slug disponible et unique ou ignorez les fichiers en conflit.",
   "importer request failed": "Échec de la requête d'import",
   "internal error": "Erreur interne",
   "invalid asset name %s": "Nom de ressource invalide %s",

@@ -14,7 +14,12 @@
     "fileUploaded": "Uploaded {{filename}}",
     "imageOnly": "Choose an image file.",
     "noImages": "No images on this page yet.",
-    "uploadedWithoutInsert": "{{filename}} was uploaded to the original page’s attachments."
+    "uploadedWithoutInsert": "{{filename}} was uploaded to the original page’s attachments.",
+    "loadFailed": "Couldn't load attachments.",
+    "retry": "Retry",
+    "pickerDropzone": "Drop files here or click to upload and insert",
+    "manageHint": "Uploading adds a file to this page. Insert it separately. To keep the file, remove only its link or image from the text.",
+    "insertMissed": "Couldn't insert here. Return to the document and choose the insertion point again."
   },
   "item": {
     "renameSuccess": "Asset renamed",
@@ -32,7 +37,10 @@
     "insertLink": "Insert link",
     "rename": "Rename",
     "delete": "Delete",
-    "insertAttachment": "Insert attachment link"
+    "insertAttachment": "Insert attachment link",
+    "deleteTitle": "Delete “{{name}}” from this page?",
+    "deleteImpact": "The file is deleted immediately, even if you cancel editing. Links and images that use it will stop working. To keep the file, cancel and remove only the reference in the text.",
+    "deleteFile": "Delete file"
   },
   "dialog": {
     "title": "Asset Manager",

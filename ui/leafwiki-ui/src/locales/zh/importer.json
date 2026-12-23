@@ -13,7 +13,8 @@
     "canceledBeforeCompletion": "导入在取消完成前已结束",
     "planClearedSuccess": "导入计划已清除",
     "cancelOrClearErrorFallback": "取消或清除导入计划失败",
-    "unexpectedCancelResponse": "意外的导入取消响应"
+    "unexpectedCancelResponse": "意外的导入取消响应",
+    "planChanged": "导入计划已变化，请核对最新状态后再操作。"
   },
   "planActions": {
     "create": "创建页面",
@@ -46,11 +47,13 @@
     }
   },
   "nextAction": {
+    "reviewOmissions": "部分文件未进入导入计划，只有计划内的文件会执行导入。请核对遗漏项。",
     "chooseZip": "选择一个 ZIP 文件并创建导入计划。",
     "reviewThenStart": "审阅生成的项，然后开始导入。",
     "cancellationRequested": "已请求取消。导入器会在当前项完成后停止。",
     "running": "导入进行中。你可以留在本页查看进度更新。",
     "completed": "导入成功完成。在下方查看结果，或选择另一个 ZIP 开始新的导入。",
+    "reviewFailures": "部分文件导入失败，请先查看下方的失败项。",
     "failed": "导入因错误停止。请查看下方消息与结果项。",
     "canceled": "导入已取消。已完成的工作会保留并显示在下方。",
     "selectZipToBegin": "选择一个 ZIP 文件开始。"
@@ -79,9 +82,18 @@
     "selectZipFile": "选择 ZIP 文件",
     "supportedInputHint": "支持的输入：单个包含 Markdown 知识库的 `.zip` 压缩包。",
     "importFromZip": "从 ZIP 导入",
-    "planOnlyHint": "这只会创建审阅计划。在你点击“执行导入计划”前不会导入任何页面。"
+    "planOnlyHint": "这只会创建审阅计划。在你点击“执行导入计划”前不会导入任何页面。",
+    "invalidZip": "请选择非空的 ZIP 文件。"
   },
   "plan": {
+    "excludedTitle": "未进入计划的文件（{{total}}）",
+    "invalidPath": "无法生成页面路径。请修改 ZIP 中的文件名或目录名。",
+    "unavailable": "无法读取源文件或确认目标位置。请检查文件和导入目录后重试。",
+    "legacyIssues": "旧计划没有可显示的文件列表。请重新上传 ZIP 检查遗漏项。",
+    "targetConflict": "目标路径冲突",
+    "resolveConflicts": "每个路径最多保留一个文件。可修改页面路径末段或勾选跳过。重命名目录时请修改 ZIP 后重新导入。",
+    "slugFor": "{{source}} 的路径末段",
+    "skipFor": "跳过 {{source}}",
     "title": "导入计划",
     "description": "开始导入前，审阅 墨溪 将要创建、更新或跳过的内容。",
     "currentStatus": "当前状态",
@@ -101,7 +113,9 @@
     "startedAtLabel": "开始于：",
     "finishedAtLabel": "完成于：",
     "startNewImport": "开始新的导入",
-    "closeAndClear": "关闭并清除"
+    "closeAndClear": "关闭并清除",
+    "slugHint": "请用英文字母、数字或下划线，单词间可加一个短横线。不能使用保留名 assets 和 index。",
+    "details": "计划详情"
   },
   "plannedItems": {
     "title": "计划项（{{count}}）",
@@ -123,9 +137,11 @@
     "executeImportPlan": "执行导入计划",
     "cancelRequested": "已请求取消",
     "cancelImport": "取消导入",
-    "clearImportPlan": "清除导入计划"
+    "clearImportPlan": "清除导入计划",
+    "checkStatus": "重新查询导入进度"
   },
   "result": {
+    "writeFailures": "写入失败",
     "title": "导入结果",
     "description": "这是导入的最终结果。跳过的项通常需要人工审阅，失败的项需要关注后再重试。",
     "wantAnotherTitle": "想再导入一个压缩包？",
@@ -148,17 +164,21 @@
     "resultingPage": "结果页面",
     "outcome": "结果",
     "details": "详情",
-    "detailImported": "导入成功",
-    "detailUpdated": "已更新已有页面",
-    "detailSkipped": "无错误地跳过",
-    "detailNone": "无额外详情",
+    "openPage": "打开页面",
+    "skipByChoice": "审阅时选择了跳过。如需导入，请为文件设置唯一的路径，再重新导入 ZIP。",
+    "skipExisting": "目标页面已存在。若要保留两份，请先在 ZIP 中重命名源文件再导入。",
+    "detailSkipped": "请核对目标路径和 ZIP 中的文件，再重新导入。",
+    "retryFailed": "请先检查目标位置是否已写入部分内容，修正 ZIP 中的文件或路径后再重新导入。",
+    "findPage": "请在导航目录中查找该页面。",
     "noItemsMatch": "没有项匹配当前筛选。",
     "filter": {
       "all": "全部",
       "created": "已创建",
+      "updated": "已更新",
       "skipped": "已跳过",
       "failed": "失败"
-    }
+    },
+    "reset": "清除筛选"
   },
   "status": {
     "running": "进行中",

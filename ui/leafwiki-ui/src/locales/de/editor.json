@@ -92,6 +92,24 @@
     "autoSave": "Automatisches Speichern",
     "autoSavePaused": "pausiert"
   },
+  "draft": {
+    "found": "Ungespeicherter Entwurf auf diesem Gerät · {{time}}",
+    "changed": "Die Serverversion wurde geändert.",
+    "restore": "Entwurf wiederherstellen",
+    "discard": "Entwurf verwerfen",
+    "paused": "Entwurf wiederhergestellt. Automatisches Speichern ist bis zum manuellen Speichern pausiert.",
+    "unavailable": "Entwürfe können nicht lokal gespeichert werden. Bitte vor dem Verlassen speichern.",
+    "compare": "Änderungen vergleichen",
+    "explain": "Prüfe beide Versionen. Eine Kopie speichert deine Änderungen auf einer neuen Seite und behält das Original bei.",
+    "server": "Server",
+    "local": "Dein Entwurf",
+    "edit": "Weiter bearbeiten",
+    "overwrite": "Original überschreiben",
+    "copy": "Als Kopie speichern",
+    "copied": "Entwurf als Kopie gespeichert",
+    "copyTitle": "{{title}} (Entwurf)",
+    "retry": "Erneut versuchen"
+  },
   "pageEditor": {
     "savedToast": "Seite erfolgreich gespeichert",
     "saveErrorFallback": "Fehler beim Speichern der Seite",
@@ -110,9 +128,28 @@
     "urlPlaceholder": "https:// oder Seiten durchsuchen…",
     "cancelButton": "Abbrechen",
     "insertButton": "Einfügen",
-    "invalidUrl": "Gib einen Wiki-Pfad oder einen HTTP-, HTTPS- oder E-Mail-Link ein."
+    "invalidUrl": "Gib einen Wiki-Pfad oder einen HTTP-, HTTPS- oder E-Mail-Link ein.",
+    "internal": "Wiki-Seiten",
+    "external": "Externer Link"
   },
   "frontmatterPanel": {
+    "valueLabel": "Wert für {{field}}",
+    "typeLabel": "Eigenschaftstyp",
+    "readOnly": "Schreibgeschützt",
+    "typedHint": "Neue Schlüssel werden wörtlich gespeichert. <code>seo.title</code> ist ein einzelner Schlüssel. › trennt vorhandene verschachtelte Felder.",
+    "types": {
+      "text": "Text",
+      "number": "Zahl",
+      "boolean": "Boolesch",
+      "list": "Liste",
+      "object": "Objekt",
+      "null": "Null",
+      "other": "Sonstiges"
+    },
+    "boolean": {
+      "true": "Wahr",
+      "false": "Falsch"
+    },
     "metadataTitle": "Metadaten",
     "tagsHeading": "Schlagwörter",
     "propertiesHeading": "Eigenschaften",
@@ -123,7 +160,12 @@
     "internalFieldsToggle": "Interne Felder",
     "addPropertyButton": "Eigenschaft hinzufügen",
     "flatHint": "Halten Sie die Felder vorerst flach. Wenn Sie später verschachtelte Metadaten benötigen, verwenden Sie Punkt-Schlüssel wie <code>seo.title</code>.",
-    "unsupportedNotice": "Vorhandene erweiterte Frontmatter bleibt im Hintergrund erhalten, ist in dieser kompakten Ansicht aber noch nicht bearbeitbar."
+    "unsupportedNotice": "Vorhandene erweiterte Frontmatter bleibt im Hintergrund erhalten, ist in dieser kompakten Ansicht aber noch nicht bearbeitbar.",
+    "tagCount_one": "{{count}} Tag",
+    "tagCount_other": "{{count}} Tags",
+    "propertyCount_one": "{{count}} Eigenschaft",
+    "propertyCount_other": "{{count}} Eigenschaften",
+    "protectedHint": "Schreibgeschützte Werte behalten beim Speichern ihre YAML-Struktur."
   },
   "tagInput": {
     "loading": "Wird geladen…",
@@ -144,6 +186,8 @@
     "errorFallback": "Automatisches Speichern fehlgeschlagen"
   },
   "frontmatterValidation": {
+    "numberValue": "Gib eine endliche Dezimalzahl ein.",
+    "booleanValue": "Wähle wahr oder falsch.",
     "tagsWhitespace": "Schlagwörter dürfen keine führenden oder abschließenden Leerzeichen enthalten.",
     "tagsEmpty": "Schlagwörter dürfen nicht leer sein.",
     "tagsUnique": "Schlagwörter müssen eindeutig sein.",
@@ -166,10 +210,17 @@
     "unavailable": "Dieser Bearbeitungsmodus ist momentan nicht verfügbar. Du kannst in Markdown weiterarbeiten."
   },
   "visual": {
+    "inlineLabel": "Format",
+    "inlineCommands": "Formatieren und einfügen",
+    "pastePlainOnce": "Einmal als Klartext einfügen",
+    "pastePlainHint": "Beim nächsten Einfügen bleibt der Originaltext erhalten. Esc zum Abbrechen.",
     "contentLabel": "Dokumentinhalt",
     "contentHint": "/ eingeben, um Formate anzuzeigen",
     "toolbarLabel": "Dokumentformatierung",
     "blockFormats": "Absatzformate",
+    "selectionFormats": "Auswahl formatieren",
+    "mixedFormats": "Mehrere Formate",
+    "unlink": "Link entfernen",
     "textColor": {
       "label": "Schriftfarbe",
       "hint": "Legen Sie die Farbe für den ausgewählten oder als Nächstes eingegebenen Text fest.",
@@ -257,6 +308,7 @@
         "mergedCells": "Der kopierte Bereich enthält verbundene Zellen. Beim Einfügen als Werte bleibt Text in der linken oberen Zelle. Die anderen Zellen bleiben leer. Zeilenumbrüche werden zu Leerzeichen. Formatierungen und Linkziele entfallen.",
         "multilineCell": "Der kopierte Bereich enthält Zeilenumbrüche innerhalb von Zellen. Beim Einfügen als Werte werden die Umbrüche zu Leerzeichen. Formatierungen und Linkziele entfallen."
       }
-    }
+    },
+    "clearStyles": "Textformatierung entfernen"
   }
 }

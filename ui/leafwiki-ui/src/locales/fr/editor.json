@@ -92,6 +92,24 @@
     "autoSave": "Enregistrement auto",
     "autoSavePaused": "en pause"
   },
+  "draft": {
+    "found": "Brouillon non enregistré sur cet appareil · {{time}}",
+    "changed": "La version du serveur a changé.",
+    "restore": "Restaurer le brouillon",
+    "discard": "Supprimer le brouillon",
+    "paused": "Brouillon restauré. Enregistrez manuellement pour réactiver la sauvegarde automatique.",
+    "unavailable": "Stockage local indisponible. Enregistrez vos modifications avant de quitter.",
+    "compare": "Comparer les modifications",
+    "explain": "Vérifiez les deux versions. Enregistrer une copie crée une page avec vos modifications et préserve l’original.",
+    "server": "Serveur",
+    "local": "Votre brouillon",
+    "edit": "Continuer à modifier",
+    "overwrite": "Écraser l’original",
+    "copy": "Enregistrer une copie",
+    "copied": "Brouillon enregistré dans une copie",
+    "copyTitle": "{{title}} (brouillon)",
+    "retry": "Réessayer"
+  },
   "pageEditor": {
     "savedToast": "Page enregistrée avec succès",
     "saveErrorFallback": "Erreur lors de l'enregistrement de la page",
@@ -110,9 +128,28 @@
     "urlPlaceholder": "https:// ou rechercher des pages…",
     "cancelButton": "Annuler",
     "insertButton": "Insérer",
-    "invalidUrl": "Saisissez un chemin du wiki ou un lien HTTP, HTTPS ou de courriel."
+    "invalidUrl": "Saisissez un chemin du wiki ou un lien HTTP, HTTPS ou de courriel.",
+    "internal": "Pages du wiki",
+    "external": "Lien externe"
   },
   "frontmatterPanel": {
+    "valueLabel": "Valeur de {{field}}",
+    "typeLabel": "Type de propriété",
+    "readOnly": "Lecture seule",
+    "typedHint": "Les nouvelles clés sont enregistrées telles quelles. Par exemple, <code>seo.title</code> forme une seule clé. › sépare les champs imbriqués existants.",
+    "types": {
+      "text": "Texte",
+      "number": "Nombre",
+      "boolean": "Booléen",
+      "list": "Liste",
+      "object": "Objet",
+      "null": "Nul",
+      "other": "Autre"
+    },
+    "boolean": {
+      "true": "Vrai",
+      "false": "Faux"
+    },
     "metadataTitle": "Métadonnées",
     "tagsHeading": "Tags",
     "propertiesHeading": "Propriétés",
@@ -123,7 +160,12 @@
     "internalFieldsToggle": "Champs internes",
     "addPropertyButton": "Ajouter une propriété",
     "flatHint": "Gardez les champs plats pour le moment. Si vous avez besoin de métadonnées imbriquées plus tard, utilisez des clés à points comme <code>seo.title</code>.",
-    "unsupportedNotice": "Le frontmatter avancé existant est conservé en arrière-plan mais n'est pas encore modifiable dans cette vue compacte."
+    "unsupportedNotice": "Le frontmatter avancé existant est conservé en arrière-plan mais n'est pas encore modifiable dans cette vue compacte.",
+    "tagCount_one": "{{count}} étiquette",
+    "tagCount_other": "{{count}} étiquettes",
+    "propertyCount_one": "{{count}} propriété",
+    "propertyCount_other": "{{count}} propriétés",
+    "protectedHint": "Les valeurs en lecture seule conservent leur structure YAML à l’enregistrement."
   },
   "tagInput": {
     "loading": "Chargement…",
@@ -144,6 +186,8 @@
     "errorFallback": "Échec de l'enregistrement automatique"
   },
   "frontmatterValidation": {
+    "numberValue": "Saisissez un nombre décimal fini.",
+    "booleanValue": "Sélectionnez vrai ou faux.",
     "tagsWhitespace": "Les tags ne doivent pas contenir d'espaces en début ou en fin.",
     "tagsEmpty": "Les tags ne doivent pas être vides.",
     "tagsUnique": "Les tags doivent être uniques.",
@@ -166,10 +210,17 @@
     "unavailable": "Ce mode d’édition n’a pas pu être ouvert. Vous pouvez continuer à modifier le texte en Markdown."
   },
   "visual": {
+    "inlineLabel": "Format",
+    "inlineCommands": "Format et insertion",
+    "pastePlainOnce": "Coller une fois en texte brut",
+    "pastePlainHint": "Le prochain collage conservera le texte original. Échap pour annuler.",
     "contentLabel": "Contenu du document",
     "contentHint": "Tapez / pour afficher les formats",
     "toolbarLabel": "Mise en forme du document",
     "blockFormats": "Formats de bloc",
+    "selectionFormats": "Mise en forme de la sélection",
+    "mixedFormats": "Plusieurs formats",
+    "unlink": "Supprimer le lien",
     "textColor": {
       "label": "Couleur du texte",
       "hint": "Définissez la couleur du texte sélectionné ou du prochain texte saisi.",
@@ -257,6 +308,7 @@
         "mergedCells": "La plage copiée contient des cellules fusionnées. Le collage des valeurs conserve le texte dans la cellule en haut à gauche. Les autres cellules restent vides. Les sauts de ligne deviennent des espaces. La mise en forme et les destinations des liens sont supprimées.",
         "multilineCell": "La plage copiée contient des sauts de ligne dans certaines cellules. Le collage des valeurs les remplace par des espaces et supprime la mise en forme et les destinations des liens."
       }
-    }
+    },
+    "clearStyles": "Effacer la mise en forme"
   }
 }

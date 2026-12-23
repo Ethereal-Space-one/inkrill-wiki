@@ -1,4 +1,6 @@
 {
+  "a draft attachment is missing or unavailable": "Falta un archivo adjunto del borrador o no está disponible. Revisa los adjuntos y vuelve a intentarlo.",
+  "failed to copy attachments": "No se pudieron copiar los adjuntos. Comprueba el espacio disponible y los permisos.",
   "admin user cannot be deleted": "No se puede eliminar al usuario administrador",
   "api key not found": "No se encontró la clave de API",
   "api key request failed": "La solicitud de la clave de API ha fallado",
@@ -27,6 +29,7 @@
   "circular reference detected": "El movimiento crearía una referencia circular",
   "convert not allowed": "La operación de conversión no está permitida",
   "editor limit reached for this plan": "Se ha alcanzado el límite de editores de este plan. Mejora tu plan para añadir más editores.",
+  "git pull incomplete": "No se pudieron obtener los cambios de Git. Es posible que se hayan modificado archivos locales. En el menú del árbol de páginas, selecciona «Volver a leer los archivos y reconstruir el índice».",
   "force push refused: the remote has changes the local backup has not applied yet": "Envío forzado rechazado: el repositorio remoto tiene cambios que esta wiki aún no ha aplicado. Sobrescribirlos haría que se perdieran.",
   "email disabled": "El correo electrónico no está configurado en este servidor",
   "failed to clear authentication cookies": "No se pudieron borrar las cookies de autenticación",
@@ -49,6 +52,8 @@
   "https required for auth cookies use allow insecure": "Se requiere HTTPS para las cookies de autenticación. Usa HTTPS o inicia InkRill con --allow-insecure en configuraciones HTTP sin cifrar de confianza.",
   "import is already running": "La importación ya está en curso",
   "import state is unavailable": "El estado de importación no está disponible",
+  "duplicate ZIP path %s": "La ruta %s aparece varias veces en el ZIP. Cambia el nombre del duplicado o elimínalo y vuelve a subir el archivo.",
+  "multiple files map to the same page": "Revisa el plan actual. Elige un slug disponible y único u omite los archivos en conflicto.",
   "importer request failed": "La solicitud del importador ha fallado",
   "internal error": "Error interno",
   "invalid asset name %s": "Nombre de recurso no válido: %s",

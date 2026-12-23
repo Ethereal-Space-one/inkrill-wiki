@@ -137,6 +137,17 @@ func runResetAdminPasswordCommand(cfg *serverConfig) error {
 	return nil
 }
 
+// adminPasswordRequiredMessage turns InitDefaultAdmin's ErrAdminPasswordRequired
+// (no admin exists yet and no bootstrap password was given) into the startup
+// message operators know. Once an admin exists, the password may be omitted
+// so the check lives in InitDefaultAdmin, not in flag validation.
+func adminPasswordRequiredMessage(err error) (string, bool) {
+	if !errors.Is(err, auth.ErrAdminPasswordRequired) {
+		return "", false
+	}
+	return "admin password is required. Set it using --admin-password or LEAFWIKI_ADMIN_PASSWORD environment variable.", true
+}
+
 // runServerCommand is the root action: with no subcommand given, leafwiki runs
 // the wiki server.
 func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) error {
@@ -237,14 +248,8 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 		fail("Failed to load page display configuration", "error", err)
 	}
 
-	if !cfg.auth.disableAuth {
-		if cfg.auth.jwtSecret == "" {
-			fail("JWT secret is required. Set it using --jwt-secret or LEAFWIKI_JWT_SECRET environment variable.")
-		}
-
-		if cfg.auth.adminPassword == "" {
-			fail("admin password is required. Set it using --admin-password or LEAFWIKI_ADMIN_PASSWORD environment variable.")
-		}
+	if !cfg.auth.disableAuth && cfg.auth.jwtSecret == "" {
+		fail("JWT secret is required. Set it using --jwt-secret or LEAFWIKI_JWT_SECRET environment variable.")
 	}
 
 	var metrics *httpmetrics.HTTPMetrics
@@ -274,6 +279,7 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 		EnableAPIKeyManagement: cfg.frontend.enableAPIKeyManagement,
 		EnableShareLinks:       cfg.frontend.enableShareLinks,
 		MaxRevisionHistory:     cfg.frontend.maxRevisionHistory,
+		TrashRetentionDays:     cfg.frontend.trashRetentionDays,
 		EditorLimit:            cfg.auth.editorLimit,
 		RevisionCoalesceWindow: cfg.frontend.revisionCoalesceWindow,
 		SMTP: email.Config{
@@ -295,6 +301,9 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 	if err != nil {
 		if msg, ok := corruptDatabaseMessage(err); ok {
 			fail(msg, "error", err)
+		}
+		if msg, ok := adminPasswordRequiredMessage(err); ok {
+			fail(msg)
 		}
 		fail("Failed to initialize Wiki", "error", err)
 	}
@@ -331,6 +340,7 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 			snapshotsDir = filepath.Join(cfg.server.dataDir, "snapshots")
 		}
 		snapshotManager := snapshot.NewManager(snapshot.Config{
+			ContentLock:        w.ContentLock(),
 			BackupsDir:         snapshotsDir,
 			RootDir:            filepath.Join(cfg.server.dataDir, "root"),
 			AssetsDir:          filepath.Join(cfg.server.dataDir, "assets"),
@@ -354,6 +364,8 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 
 		writeGate = restore.NewWriteGate()
 		restoreManager := restore.NewManager(restore.Config{
+			ContentLock:     w.ContentLock(),
+			ReloadContent:   w.ReloadRestoredContent,
 			SnapshotManager: snapshotManager,
 			DataDir:         cfg.server.dataDir,
 			WikiVersion:     Version,
@@ -391,6 +403,8 @@ func runServerCommand(_ context.Context, cmd *cli.Command, cfg *serverConfig) er
 		MaxAssetUploadSizeBytes: maxAssetUploadSize,
 		EnableRevision:          cfg.frontend.enableRevision,
 		EnableVisualEditor:      cfg.frontend.enableVisualEditor,
+		EnableCollaboration:     cfg.frontend.enableCollaboration,
+		EnableInlineEditing:     cfg.frontend.enableInlineEditing,
 		EnableLinkRefactor:      cfg.frontend.enableLinkRefactor,
 		EnableAPIKeyManagement:  cfg.frontend.enableAPIKeyManagement,
 		Metrics:                 metrics,

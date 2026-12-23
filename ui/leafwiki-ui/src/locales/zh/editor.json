@@ -92,6 +92,24 @@
     "autoSave": "自动保存",
     "autoSavePaused": "已暂停"
   },
+  "draft": {
+    "found": "此设备有未保存的草稿 · {{time}}",
+    "changed": "服务器上的文档已更新。",
+    "restore": "恢复草稿",
+    "discard": "丢弃草稿",
+    "paused": "已恢复草稿，自动保存已暂停。请核对后手动保存。",
+    "unavailable": "本地草稿存储不可用。离开前请先保存。",
+    "compare": "对比修改",
+    "explain": "请核对双方的修改。另存副本会把你的修改保存到新页面，保留原文档。",
+    "server": "服务器版本",
+    "local": "我的草稿",
+    "edit": "继续编辑",
+    "overwrite": "覆盖原文档",
+    "copy": "另存副本",
+    "copied": "草稿已另存为副本",
+    "copyTitle": "{{title}}（草稿）",
+    "retry": "重试"
+  },
   "pageEditor": {
     "savedToast": "页面保存成功",
     "saveErrorFallback": "保存页面出错",
@@ -110,9 +128,28 @@
     "urlPlaceholder": "https:// 或搜索页面…",
     "cancelButton": "取消",
     "insertButton": "插入",
-    "invalidUrl": "请输入站内路径、网页地址或邮件链接。"
+    "invalidUrl": "请输入站内路径、网页地址或邮件链接。",
+    "internal": "站内页面",
+    "external": "外部链接"
   },
   "frontmatterPanel": {
+    "valueLabel": "{{field}} 的属性值",
+    "typeLabel": "属性类型",
+    "readOnly": "只读",
+    "typedHint": "新键按原样保存。例如 <code>seo.title</code> 是一个键。已有嵌套字段用 › 分隔。",
+    "types": {
+      "text": "文本",
+      "number": "数字",
+      "boolean": "布尔值",
+      "list": "列表",
+      "object": "对象",
+      "null": "空值",
+      "other": "其他"
+    },
+    "boolean": {
+      "true": "真",
+      "false": "假"
+    },
     "metadataTitle": "元数据",
     "tagsHeading": "标签",
     "propertiesHeading": "属性",
@@ -123,7 +160,12 @@
     "internalFieldsToggle": "内部字段",
     "addPropertyButton": "添加属性",
     "flatHint": "暂时保持字段扁平。若日后需要嵌套元数据，请使用点号键，如 <code>seo.title</code>。",
-    "unsupportedNotice": "已有的高级前置元数据会在后台保留，但暂不能在此紧凑视图中编辑。"
+    "unsupportedNotice": "已有的高级前置元数据会在后台保留，但暂不能在此紧凑视图中编辑。",
+    "tagCount_one": "{{count}} 个标签",
+    "tagCount_other": "{{count}} 个标签",
+    "propertyCount_one": "{{count}} 个属性",
+    "propertyCount_other": "{{count}} 个属性",
+    "protectedHint": "为保留原有 YAML 结构，标记为只读的字段会原样保存。"
   },
   "tagInput": {
     "loading": "加载中…",
@@ -144,6 +186,8 @@
     "errorFallback": "自动保存失败"
   },
   "frontmatterValidation": {
+    "numberValue": "请输入有限的十进制数字。",
+    "booleanValue": "请选择真或假。",
     "tagsWhitespace": "标签首尾不能含空格。",
     "tagsEmpty": "标签不能为空。",
     "tagsUnique": "标签不能重复。",
@@ -166,10 +210,17 @@
     "unavailable": "暂时无法打开当前编辑模式。可以继续在 Markdown 中编辑。"
   },
   "visual": {
+    "inlineLabel": "格式",
+    "inlineCommands": "格式与插入",
+    "pastePlainOnce": "下次粘贴原文",
+    "pastePlainHint": "下一次粘贴将保留原文，按 Esc 取消。",
     "contentLabel": "文档正文",
     "contentHint": "输入 / 查看可用格式",
     "toolbarLabel": "正文格式工具栏",
     "blockFormats": "段落格式",
+    "selectionFormats": "选区格式",
+    "mixedFormats": "多种格式",
+    "unlink": "移除链接",
     "textColor": {
       "label": "字体颜色",
       "hint": "为选中的文字或接下来输入的文字设置颜色。",
@@ -257,6 +308,7 @@
         "mergedCells": "复制的区域含有合并单元格。继续后，内容放在合并区域的左上角，其余格留空，格内换行转为空格。格式和超链接地址会被移除。",
         "multilineCell": "复制的区域含有单元格内换行。继续后，换行转为空格，格式和超链接地址会被移除。"
       }
-    }
+    },
+    "clearStyles": "清除文字格式"
   }
 }

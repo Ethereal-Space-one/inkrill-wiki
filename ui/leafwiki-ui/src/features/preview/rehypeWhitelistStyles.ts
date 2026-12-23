@@ -13,6 +13,7 @@ const ALLOWED_STYLE_PROPS = new Set([
   'padding-left',
   'padding-right',
   'text-align',
+  'text-indent',
   'font-weight',
   'font-style',
   'text-decoration',

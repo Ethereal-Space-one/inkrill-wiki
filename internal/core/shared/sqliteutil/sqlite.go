@@ -192,6 +192,16 @@ func probeReadOnly(dbPath string) error {
 // be absolute: a relative one such as the default ./data would become
 // file:///data/... and fail to open.
 func readOnlyDSN(dbPath string) (string, error) {
+	return fileDSN(dbPath, "ro")
+}
+
+// ExistingDatabaseDSN builds a writable SQLite URI without permitting
+// implicit database creation if the file disappears before the first query.
+func ExistingDatabaseDSN(dbPath string) (string, error) {
+	return fileDSN(dbPath, "rw")
+}
+
+func fileDSN(dbPath, mode string) (string, error) {
 	abs, err := filepath.Abs(dbPath)
 	if err != nil {
 		return "", err
@@ -202,7 +212,7 @@ func readOnlyDSN(dbPath string) (string, error) {
 	}
 	// A UNC path (//server/share/...) gets an empty authority:
 	// file:////server/share/..., which SQLite on Windows opens as UNC.
-	u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&_pragma=busy_timeout(5000)"}
+	u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=" + mode + "&_pragma=busy_timeout(5000)"}
 	return u.String(), nil
 }
 

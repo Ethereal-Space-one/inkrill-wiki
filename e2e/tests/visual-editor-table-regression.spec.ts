@@ -475,7 +475,10 @@ test.describe('Visual editor table regression', () => {
       'href',
       toAppPath(link),
     );
-    await page.getByTestId('toc-version-history').click();
+    await page
+      .getByTestId(/^toc-(dropdown-)?version-history$/)
+      .filter({ visible: true })
+      .click();
     const drawer = page.getByTestId('page-history-drawer');
     await expect(
       drawer.getByTestId(`history-sidebar-revision-current-badge-${timeline[0].id}`),
@@ -489,6 +492,189 @@ test.describe('Visual editor table regression', () => {
     await expectTableSize(table, 3, 2);
     await expect(table.locator('a strong')).toHaveText('Rose');
     expect(await source(page)).toBe(markdown);
+  });
+
+  test('E13 preserves Word emphasis and a multiline table inside a web fragment', async ({
+    page,
+  }) => {
+    const { editor, slug } = await openFixture(page, '前段\n\n替换\n\n尾段');
+    await placeCaret(editor.getByText('替换'));
+    await editor.getByText('替换').selectText();
+    // A synthetic paste can otherwise precede the browser's selectionchange.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('替换');
+    await paste(editor, {
+      'text/html':
+        '<p class="MsoNormal">申请<b>报</b><span style="font-weight:700">销，</span>后继续</p>' +
+        '<table><tr><td>单号</td><td style="text-align:right">金额</td></tr>' +
+        '<tr><td><b>甲|乙<br style="mso-data-placement:same-cell">二行</b></td><td>18</td></tr></table>' +
+        '<p>询问<strong>联络<b>方式</b></strong>后继续</p>',
+    });
+    const check = async () => {
+      await expect(editor.locator(':scope > p')).toHaveText([
+        '前段',
+        '申请报销，后继续',
+        '询问联络方式后继续',
+        '尾段',
+      ]);
+      await expect(editor.locator('strong')).toHaveText(['报销，', '甲|乙', '二行', '联络方式']);
+      await expect(editor.locator('td')).toHaveText(['甲|乙二行', '18']);
+      await expect(editor.locator('td br')).toHaveCount(1);
+      await expect(editor.locator('td').last()).toHaveAttribute('data-align', 'right');
+    };
+    await check();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor.locator(':scope > p')).toHaveText(['前段', '替换', '尾段']);
+    await page.keyboard.press('ControlOrMeta+Shift+z');
+    await check();
+    const save = page.getByTestId('save-page-button');
+    await save.click();
+    await expect(save).toBeDisabled();
+    const markdown = (await storedPage(page, slug)).content;
+    expect(markdown).toContain('**甲\\|乙**<br>**二行**');
+    await page.reload();
+    await page.getByRole('tab', { name: visualName }).click();
+    await check();
+    expect(await source(page)).toBe(markdown);
+  });
+
+  test('E13 keeps a normal-weight span inside a bold italic spreadsheet cell', async ({ page }) => {
+    const { editor, slug } = await openFixture(page, sampleTable);
+    const cell = editor.locator('td').first();
+    await placeCaret(cell.locator('p'));
+    await paste(editor, {
+      'text/html':
+        '<table><tr><td style="font-weight:700;font-style:italic">甲' +
+        '<span style="font-weight:normal;font-style:normal">乙</span>丙</td></tr></table>',
+    });
+    const check = async () => {
+      await expect(editor.locator('td')).toHaveText(['甲乙丙', '10', 'A', 'Pear', '20', 'B']);
+      await expect(cell.locator('em')).toHaveText(['甲', '丙']);
+      await expect(cell.locator('strong')).toHaveText(['甲', '丙']);
+    };
+    await check();
+    const save = page.getByTestId('save-page-button');
+    await save.click();
+    await expect(save).toBeDisabled();
+    const markdown = (await storedPage(page, slug)).content;
+    await page.reload();
+    await page.getByRole('tab', { name: visualName }).click();
+    await check();
+    expect(await source(page)).toBe(markdown);
+  });
+
+  test('E13 preserves colored highlights in HTML-only cross-document table copies', async ({
+    page,
+  }) => {
+    const from = await openFixture(
+      page,
+      '| 重点 | 状态 |\n| --- | --- |\n| =r=待核== | ==完成== |',
+    );
+    const cells = from.editor.locator('td');
+    await selectRectangle(page, cells.first(), cells.last());
+    await expect(from.editor.locator('.selectedCell')).toHaveCount(2);
+    const html = await from.editor.evaluate((node) => {
+      const clipboardData = new DataTransfer();
+      const event = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData });
+      node.dispatchEvent(event);
+      return clipboardData.getData('text/html');
+    });
+    const { editor, slug } = await openFixture(page, sampleTable);
+    await placeCaret(editor.locator('td p').first());
+    await paste(editor, { 'text/html': html });
+    await expect(editor.locator('td')).toHaveText(['待核', '完成', 'A', 'Pear', '20', 'B']);
+    const save = page.getByTestId('save-page-button');
+    await save.click();
+    await expect(save).toBeDisabled();
+    const markdown = (await storedPage(page, slug)).content;
+    expect(markdown).toContain('=r=待核==');
+    await page.reload();
+    await page.getByRole('tab', { name: visualName }).click();
+    await expect(editor.locator('mark.flexible-marker-red')).toHaveText('待核');
+    expect(await source(page)).toBe(markdown);
+  });
+
+  for (const kind of ['HTML', 'TSV']) {
+    test(
+      'E05 pastes multiline spreadsheet ' + kind + ' into a rectangle without flattening it',
+      async ({ page }) => {
+        const { editor, slug } = await openFixture(page, '前文\n\n' + sampleTable + '\n\n尾文');
+        const table = editor.getByRole('table');
+        const cells = table.locator('td');
+        await selectRectangle(page, cells.first(), cells.nth(4));
+        await expect(table.locator('.selectedCell')).toHaveCount(4);
+        const values = '001\t"甲|乙\r\n二行"\r\n002\t"交接""单"""\r\n';
+        const clipboard: Record<string, string> = { 'text/plain': values };
+        if (kind === 'HTML')
+          clipboard['text/html'] =
+            '<html><body><!--StartFragment--><table class="xl65"><tr><td>001</td><td>甲|乙<br style="mso-data-placement:same-cell"><b>二行</b></td></tr><tr><td>002</td><td>交接"单"</td></tr></table><!--EndFragment--></body></html>';
+        await paste(editor, clipboard);
+        const expected = ['001', '甲|乙二行', 'A', '002', '交接"单"', 'B'];
+        await expect(cells).toHaveText(expected);
+        await expect(cells.nth(1).locator('br')).toHaveCount(1);
+        await expect(table.locator('th').nth(1)).toHaveAttribute('data-align', 'right');
+        if (kind === 'HTML') await expect(cells.nth(1).locator('strong')).toHaveText('二行');
+        await page.keyboard.press('ControlOrMeta+z');
+        await expect(cells).toHaveText(['Apple', '10', 'A', 'Pear', '20', 'B']);
+        await page.keyboard.press('ControlOrMeta+Shift+z');
+        await expect(cells).toHaveText(expected);
+        const save = page.getByTestId('save-page-button');
+        await save.click();
+        await expect(save).toBeDisabled();
+        const markdown = (await storedPage(page, slug)).content;
+        expect(markdown).toContain('甲\\|乙<br>' + (kind === 'HTML' ? '**二行**' : '二行'));
+        expect(markdown).toMatch(/^前文\n\n[\s\S]*\n\n尾文$/);
+        await page.goto(toAppPath('/' + slug));
+        const reading = page.locator('.page-viewer__content');
+        await expect(reading.locator('td')).toHaveText(expected);
+        await expect(reading.locator('td br')).toHaveCount(1);
+        await page.goto(toAppPath('/e/' + slug));
+        await page.getByRole('tab', { name: visualName }).click();
+        await expect(cells).toHaveText(expected);
+        await expect(cells.nth(1).locator('br')).toHaveCount(1);
+        expect(await source(page)).toBe(markdown);
+      },
+    );
+  }
+
+  test('E05 copying a rectangle as plain text preserves rows and internal line breaks', async ({
+    page,
+  }) => {
+    const first =
+      '| 编号 | 记录 | 审批人 |\n| :--- | --- | ---: |\n| 001 | **中文**<br>第二行 | 甲 |\n| 002 | A\\|B | 乙 |';
+    const { editor, slug } = await openFixture(page, first + '\n\n正文\n\n' + sampleTable);
+    const tables = editor.getByRole('table');
+    const from = tables.first().locator('td');
+    const to = tables.last().locator('td');
+    await selectRectangle(page, from.nth(0), from.nth(4));
+    await expect(editor.locator('.selectedCell')).toHaveCount(4);
+    const plain = await editor.evaluate((node) => {
+      const clipboardData = new DataTransfer();
+      const event = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData });
+      node.dispatchEvent(event);
+      return clipboardData.getData('text/plain');
+    });
+    expect(plain).toBe('001\t"中文\n第二行"\n002\tA|B');
+    await placeCaret(to.first().locator('p'), 0);
+    await paste(editor, { 'text/plain': plain });
+    const expected = ['001', '中文第二行', 'A', '002', 'A|B', 'B'];
+    await expect(to).toHaveText(expected);
+    await expect(to.nth(1).locator('br')).toHaveCount(1);
+    const save = page.getByTestId('save-page-button');
+    await save.click();
+    await expect(save).toBeDisabled();
+    const markdown = (await storedPage(page, slug)).content;
+    expect(markdown).toContain(first + '\n\n正文\n\n');
+    expect(markdown).toContain('中文<br>第二行');
+    await page.goto(toAppPath('/e/' + slug));
+    await page.getByRole('tab', { name: visualName }).click();
+    await expect(to).toHaveText(expected);
+    await expect(to.nth(1).locator('br')).toHaveCount(1);
   });
 
   test('E05 WPS-style tab-delimited clipboard fills existing cells while preserving neighbors', async ({

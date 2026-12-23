@@ -5,7 +5,9 @@
   "page": {
     "title": "Claves de API",
     "heading": "Claves de API",
-    "loadErrorFallback": "Error al cargar las claves de API"
+    "loadErrorFallback": "Error al cargar las claves de API",
+    "loadFailed": "No se pudo actualizar toda la información de claves o propietarios.",
+    "retry": "Volver a cargar"
   },
   "table": {
     "name": "Nombre",
@@ -16,7 +18,10 @@
     "actions": "Acciones",
     "loading": "Cargando claves de API...",
     "empty": "No se encontraron claves de API.",
-    "revoked": "Revocado"
+    "revoked": "Revocado",
+    "unlimited": "Sin caducidad",
+    "unused": "Sin uso registrado",
+    "expired": "Caducada"
   },
   "role": {
     "admin": "Administrador",
@@ -31,11 +36,13 @@
     "namePlaceholder": "p. ej., agente-investigador",
     "userPlaceholder": "Selecciona un usuario propietario",
     "expiresLabel": "expira el (opcional)",
-    "roleHelper": "Por ahora, las claves nuevas son de tipo lector (solo lectura).",
+    "roleHelper": "Solo lectura. Deja la fecha en blanco para acceso indefinido o elige el último día según tu hora local.",
     "cancel": "Cancelar",
     "submit": "Crear",
     "successToast": "Clave de API creada correctamente",
-    "errorFallback": "Error al crear la clave de API"
+    "errorFallback": "Error al crear la clave de API",
+    "past": "Elige hoy o una fecha posterior.",
+    "pending": "Creando la clave. Mantén abierta esta ventana para copiarla."
   },
   "secret": {
     "title": "Clave de API Creada",

@@ -3,7 +3,8 @@
     "placeholder": "Buscar...",
     "clearButton": "Borrar",
     "minLengthHint_one": "Escribe al menos {{count}} carácter para buscar.",
-    "minLengthHint_other": "Escribe al menos {{count}} caracteres para buscar."
+    "minLengthHint_other": "Escribe al menos {{count}} caracteres para buscar.",
+    "label": "Buscar documentos"
   },
   "tags": {
     "accordionTitle": "Todas las Etiquetas",
@@ -15,17 +16,39 @@
     "error": "No se pudieron cargar las etiquetas.",
     "clearFilter": "Borrar filtro de etiquetas"
   },
+  "filters": {
+    "title": "Filtros",
+    "section": "Sección",
+    "all": "Todas las secciones",
+    "missing": "Sección no disponible",
+    "owner": "Responsable",
+    "status": "Estado",
+    "review_date": "Fecha de revisión",
+    "reset": "Restablecer",
+    "apply": "Aplicar"
+  },
+  "index": {
+    "lastRebuild": "Última reconstrucción del índice · {{time}}",
+    "lastAttempt": "Último intento de reconstrucción · {{time}}",
+    "building": "Indexación en curso ({{indexed}} páginas). Los resultados pueden estar incompletos.",
+    "partial": "Se procesaron {{indexed}} páginas y fallaron {{failed}}. Si había un índice anterior, sigue en uso. Los resultados pueden estar desactualizados o incompletos.",
+    "aborted": "Indexación interrumpida. Los resultados pueden estar incompletos.",
+    "unavailable": "Estado del índice no disponible."
+  },
   "results": {
+    "error": "Búsqueda no disponible. Se mantienen los filtros.",
+    "retry": "Reintentar",
     "loading": "Cargando resultados...",
     "noResults": "No se encontraron resultados.",
-    "resultSummary_one": "Se encontró <bold>{{count}}</bold> resultado para",
-    "resultSummary_other": "Se encontraron <bold>{{count}}</bold> resultados para",
+    "resultSummary_one": "Se encontró <bold>{{count}}</bold> resultado",
+    "resultSummary_other": "Se encontraron <bold>{{count}}</bold> resultados",
     "filterQuery": "\"{{query}}\"",
     "filterQueryWithTags_one": "\"{{query}}\" con {{count}} etiqueta",
     "filterQueryWithTags_other": "\"{{query}}\" con {{count}} etiquetas",
     "filterTagged": "con la etiqueta \"{{tag}}\"",
     "filterTaggedWith_one": "con {{count}} etiqueta",
-    "filterTaggedWith_other": "con {{count}} etiquetas"
+    "filterTaggedWith_other": "con {{count}} etiquetas",
+    "current": "Resultado {{position}} de {{total}}"
   },
   "resultCard": {
     "kindPage": "Página",

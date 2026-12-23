@@ -1,0 +1,143 @@
+name: Release upgrade checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/release/v*.md'
+      - 'scripts/release-smoke.py'
+      - '.github/workflows/release-check.yml'
+  # Select the published tag to repeat the same tests on the public packages.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: (github.event_name == 'pull_request' && startsWith(github.head_ref, 'prep/v')) || (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Last release using the original snapshot format.
+      LEGACY: v0.2.2
+      BASELINE: v0.4.0
+      SOURCE: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Resolve the version
+        id: versions
+        run: |
+          version="${SOURCE#prep/}"
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "legacy=$LEGACY" >> "$GITHUB_OUTPUT"
+          echo "baseline=$BASELINE" >> "$GITHUB_OUTPUT"
+          echo "candidate=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Build candidate packages
+        if: github.event_name == 'pull_request'
+        run: make release VERSION="$VERSION"
+
+      - name: Fetch published packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$LEGACY" --dir "releases/$LEGACY"
+          gh release download "$BASELINE" --dir "releases/$BASELINE"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            gh release download "$VERSION" --dir "releases/$VERSION"
+          fi
+
+      - name: Verify checksums and extract executables
+        run: |
+          set -euo pipefail
+          grep -Fx "source_commit=$(git rev-parse HEAD)" "releases/$VERSION/BUILD.txt"
+          for version in "$LEGACY" "$BASELINE" "$VERSION"; do
+            dir="releases/$version"
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+            for platform in linux-amd64 linux-386 linux-arm64 darwin-arm64 darwin-amd64 windows-amd64; do
+              stem="inkrill-$version-$platform"
+              target="smoke-bin/$platform"
+              mkdir -p "$target"
+              if [[ "$platform" == windows-* ]]; then
+                unzip -p "$dir/$stem.zip" inkrill.exe > "$target/$version.exe"
+              else
+                tar -xOzf "$dir/$stem.tar.gz" inkrill > "$target/$version"
+              fi
+            done
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upgrade-binaries
+          path: smoke-bin/
+          if-no-files-found: error
+          retention-days: 1
+    outputs:
+      legacy: ${{ steps.versions.outputs.legacy }}
+      baseline: ${{ steps.versions.outputs.baseline }}
+      candidate: ${{ steps.versions.outputs.candidate }}
+
+  smoke:
+    name: Upgrade and rollback (${{ matrix.platform }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-amd64, runner: ubuntu-24.04 }
+          # Run the actual 32-bit binary via the x86-64 kernel's IA32 support.
+          - { platform: linux-386, runner: ubuntu-24.04 }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm }
+          - { platform: darwin-arm64, runner: macos-15 }
+          - { platform: darwin-amd64, runner: macos-15-intel }
+          - { platform: windows-amd64, runner: windows-2025 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: upgrade-binaries
+          path: smoke-bin
+      - name: Check versions, upgrade, restore both ZIP formats and roll back
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          LEGACY: ${{ needs.prepare.outputs.legacy }}
+          BASELINE: ${{ needs.prepare.outputs.baseline }}
+          VERSION: ${{ needs.prepare.outputs.candidate }}
+        run: |
+          set -euo pipefail
+          python=python3
+          ext=
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python=python
+            ext=.exe
+          fi
+          prefix="smoke-bin/$PLATFORM"
+          for version in "$LEGACY" "$BASELINE" "$VERSION"; do
+            binary="$prefix/$version$ext"
+            chmod +x "$binary"
+            "$binary" --version | tr -d '\r' | grep -Fx "inkrill version $version"
+          done
+          "$python" scripts/release-smoke.py "$prefix/$LEGACY$ext" "$prefix/$VERSION$ext" --snapshot-format 1
+          "$python" scripts/release-smoke.py "$prefix/$BASELINE$ext" "$prefix/$VERSION$ext" --snapshot-format 2

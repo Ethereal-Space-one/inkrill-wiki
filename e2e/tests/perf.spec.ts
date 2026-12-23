@@ -160,7 +160,7 @@ async function measureTreeNavigation(
   await responsePromise;
   const responseMs = Date.now() - startedAt;
   const requestDurationMs = responseMs - requestStartedMs;
-  await expect(page.locator('article > h1')).toHaveText(targetTitle);
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText(targetTitle);
   const totalMs = Date.now() - startedAt;
   const renderAfterResponseMs = totalMs - responseMs;
 

@@ -1,9 +1,11 @@
+import { useDialogsStore } from '@/stores/dialogs'
+import { openCreatedPage } from './openCreatedPage'
 import BaseDialog from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
 import { copyPage, NODE_KIND_PAGE, PageNode } from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_COPY_PAGE } from '@/lib/registries'
-import { buildEditUrl } from '@/lib/routePath'
+import { useViewerStore } from '../viewer/viewer'
 import { useTreeStore } from '@/stores/tree'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,7 +18,13 @@ const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
 
 type CopyPageSource = Pick<PageNode, 'id' | 'title' | 'kind'>
 
-export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
+export function CopyPageDialog({
+  sourcePage,
+  onCloseAutoFocus,
+}: {
+  sourcePage: CopyPageSource
+  onCloseAutoFocus?: (event: Event) => void
+}) {
   const { t } = useTranslation('page')
   const [targetParentID, setTargetParentID] = useState<string>('root')
   const [title, setTitle] = useState<string>('')
@@ -35,7 +43,9 @@ export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
       ? t('common.pageCapitalized')
       : t('common.sectionCapitalized')
 
-  const { tree, reloadTree } = useTreeStore()
+  const { tree, reloadTree, byId } = useTreeStore()
+  const target = targetParentID === 'root' ? tree : byId[targetParentID]
+  const conflict = target?.children?.some((child) => child.slug === slug)
 
   const handleTitleChange = (val: string) => {
     setTitle(val)
@@ -59,8 +69,10 @@ export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
   }
 
   const isCopyButtonDisabled =
-    !title ||
-    !slug ||
+    !target ||
+    !!conflict ||
+    !title.trim() ||
+    !slug.trim() ||
     loading ||
     (!slugTouched && (slugLoading || title !== lastSlugTitle))
 
@@ -90,9 +102,9 @@ export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
   }
 
   const handleCopy = async (redirect: boolean): Promise<boolean> => {
-    if (!title) return false
+    if (!target || conflict || loading || !title.trim()) return false
 
-    if (!slug) {
+    if (!slug.trim()) {
       toast.error(t('copyDialog.slugNotGenerated'))
       return false
     }
@@ -102,16 +114,16 @@ export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
       return false
     }
 
+    const { instanceId } = useDialogsStore.getState()
     setLoading(true)
     setFieldErrors({})
     try {
-      await copyPage(sourcePage.id, targetParentID, title, slug)
+      const prepare = useViewerStore.getState().beforePageAction
+      if (prepare && !(await prepare(sourcePage.id))) return false
+      const created = await copyPage(sourcePage.id, targetParentID, title, slug)
       toast.success(t('copyDialog.copiedToast', { item: itemLabelCapitalized }))
       await reloadTree()
-      if (redirect) {
-        const fullPath = parentPath !== '' ? `${parentPath}/${slug}` : slug
-        navigate(buildEditUrl(fullPath))
-      }
+      if (redirect) openCreatedPage(created, instanceId, navigate)
       resetForm()
       return true
     } catch (err: unknown) {
@@ -139,6 +151,7 @@ export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
 
   return (
     <BaseDialog
+      onCloseAutoFocus={onCloseAutoFocus}
       dialogTitle={t('copyDialog.title', { item: itemLabelCapitalized })}
       dialogDescription={t('copyDialog.description', { item: itemLabel })}
       dialogType={DIALOG_COPY_PAGE}
@@ -189,13 +202,18 @@ export function CopyPageDialog({ sourcePage }: { sourcePage: CopyPageSource }) {
         onSlugTouchedChange={setSlugTouched}
         onSlugLoadingChange={setSlugLoading}
         onLastSlugTitleChange={setLastSlugTitle}
-        error={fieldErrors.slug}
+        error={
+          conflict ? t('createByPathDialog.existsAlert') : fieldErrors.slug
+        }
         allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
       />
       <PageSelect pageID={targetParentID} onChange={setTargetParentID} />
-      <span className="dialog__path">
-        {t('copyDialog.pathPrefix')} {parentPath !== '' && `${parentPath}/`}
-        {slug && `${slug}`}
+      <span
+        className="dialog__path break-all"
+        data-testid="copy-page-path-display"
+      >
+        {t('copyDialog.pathPrefix')} /{parentPath && `${parentPath}/`}
+        {slug}
       </span>
     </BaseDialog>
   )

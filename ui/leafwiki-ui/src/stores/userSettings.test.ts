@@ -21,7 +21,7 @@ vi.mock('sonner', () => ({
 import * as userSettingsApi from '@/lib/api/userSettings'
 import { toast } from 'sonner'
 import { useConfigStore } from './config'
-import { useUserSettingsStore } from './userSettings'
+import { useUserSettingsStore, watchAutoSave } from './userSettings'
 
 function makeSettings(overrides: Partial<UserSettings> = {}): UserSettings {
   return {
@@ -148,6 +148,59 @@ describe('useUserSettingsStore', () => {
       autoSave: false,
     })
     expect(toast.success).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not let a late preferences read reactivate a disabled autosaver', async () => {
+    let resolve!: (v: UserSettings) => void
+    vi.mocked(userSettingsApi.getUserSettings).mockReturnValueOnce(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+    const loading = useUserSettingsStore.getState().loadUserSettings()
+    vi.mocked(userSettingsApi.updateUserSettings).mockResolvedValueOnce(
+      makeSettings({ autoSave: false }),
+    )
+    await useUserSettingsStore.getState().toggleAutoSave()
+    resolve(makeSettings({ autoSave: true }))
+    await loading
+    expect(useUserSettingsStore.getState()).toMatchObject({
+      loadedFor: 'user-1',
+      autoSave: false,
+      autoSavePending: false,
+    })
+  })
+
+  it('notifies other tabs of a confirmed disable even when a queued re-enable fails', async () => {
+    const postMessage = vi.fn()
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        postMessage = postMessage
+        close() {}
+      },
+    )
+    const stop = watchAutoSave('user-1')
+    try {
+      vi.mocked(userSettingsApi.updateUserSettings)
+        .mockResolvedValueOnce(makeSettings({ autoSave: false }))
+        .mockRejectedValueOnce(new Error('offline'))
+      const disable = useUserSettingsStore.getState().toggleAutoSave()
+      const enable = useUserSettingsStore.getState().toggleAutoSave()
+      expect(useUserSettingsStore.getState()).toMatchObject({
+        autoSave: true,
+        autoSavePending: true,
+      })
+      await Promise.all([disable, enable])
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith('user-1')
+      expect(useUserSettingsStore.getState()).toMatchObject({
+        autoSave: false,
+        autoSavePending: false,
+      })
+    } finally {
+      stop?.()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('toggleAutoSave rolls back and toasts on a failed update', async () => {

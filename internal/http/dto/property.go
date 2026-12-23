@@ -11,7 +11,7 @@ import (
 // PropertyEntry is the HTTP representation of a single property value.
 type PropertyEntry struct {
 	Value string `json:"value"`
-	Type  string `json:"type"` // currently always "text"
+	Type  string `json:"type"` // text, number, boolean, date or list (value holds a JSON array of scalar entries)
 }
 
 // PropertyKeyCount is returned by the property key listing endpoint.

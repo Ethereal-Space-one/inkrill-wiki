@@ -409,7 +409,9 @@ describe('visual Markdown draft', () => {
       'special',
       ':::future-block Title\n\n# Heading inside\n\nBody [link][info]\n\n:::',
     ],
-    ['special', 'A [[Wiki target|label]] plus ==highlight=='],
+    ['special', 'Literal \\[\\[Wiki target|label]] plus ==highlight=='],
+    ['special', 'Literal &#91;&#91;Page]]'],
+    ['special', '[[Target|**formatted alias**]]'],
     ['special', '> [!NOTE]\n> Body'],
     ['reference', '[different]: /different "Reference"'],
   ])('protects %s source and maps its current offsets', (kind, source) => {
@@ -429,6 +431,50 @@ describe('visual Markdown draft', () => {
     const preview = getProtectedBlockPreview(protectedBlock)
     if (kind === 'reference') expect(preview).toBeNull()
     else expect(preview).toContain('[info]: </assets/info.pdf>')
+  })
+
+  it.each([
+    '[[AlphaPage]]',
+    '[[新目标|行内说明]]',
+    'See [[Guide_v1.2|文档]] and [[Other]].',
+  ])('keeps Wiki syntax editable in %s', (text) => {
+    expect(replaceText('old', 'old', text)).toBe(text)
+    expect(replaceText(text, text, text + '!')).toBe(text + '!')
+  })
+
+  it('preserves Wiki links, highlights and ordinary escapes in a modified paragraph', () => {
+    expect(
+      replaceText(
+        'A [[Wiki target|label]] plus ==highlight==',
+        'A [[Wiki target|label]] plus ',
+        'New [[Wiki target|label]] plus ',
+      ),
+    ).toBe('New [[Wiki target|label]] plus ==highlight==')
+    expect(replaceText('[[Page]]', '[[Page]]', 'plain')).toBe('plain')
+    expect(replaceText('code', 'code', '[[unfinished')).toBe('\\[\\[unfinished')
+  })
+
+  it('keeps a Wiki link editable next to an unrelated escaped character', () => {
+    const text = 'See \\[note] and [[Target]]'
+    expect(readVisualDraft(text).doc.firstChild?.type.name).toBe('paragraph')
+    expect(
+      replaceText(
+        text,
+        'See [note] and [[Target]]',
+        'See [note] and [[Updated]]',
+      ),
+    ).toContain('[[Updated]]')
+  })
+
+  it('keeps table Wiki links and cell breaks editable without admitting arbitrary HTML', () => {
+    const table = '| A | B |\n| --- | --- |\n| [[Page]] | first<br/>last |'
+    const changed = replaceText(table, 'last', 'final')
+    expect(changed).toContain('[[Page]]')
+    expect(changed).toContain('first<br>final')
+    const protectedTable = readVisualDraft(
+      table.replace('<br/>', '<br onclick="x">'),
+    )
+    expect(protectedTable.doc.firstChild?.type.name).toBe('protected_block')
   })
 
   it('rejects removing or duplicating an existing protected block', () => {

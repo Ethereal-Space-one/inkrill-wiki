@@ -52,12 +52,20 @@ function remoteIsHttp(remoteUrl: string): boolean {
 // BackupConfigForm is the settings-managed git backup configuration form:
 // remote URL, credentials (SSH key or HTTPS username/token, chosen by the URL
 // scheme), branch, commit author and sync interval, plus Test / Save / Disable.
-export default function BackupConfigForm() {
+export default function BackupConfigForm({
+  busy = false,
+  onSubmitting,
+}: {
+  busy?: boolean
+  onSubmitting?: (active: boolean) => void
+}) {
   const { t } = useTranslation('backup')
   const {
     enabled,
     config,
     configLoading,
+    configAvailable,
+    loadConfig,
     configError,
     encryptionKeyAvailable,
     minIntervalMinutes,
@@ -145,6 +153,7 @@ export default function BackupConfigForm() {
   const canSubmit = form.remoteUrl.trim() !== '' && intervalError === ''
 
   const handleTest = async () => {
+    onSubmitting?.(true)
     setTesting(true)
     setTestResult(null)
     try {
@@ -156,11 +165,13 @@ export default function BackupConfigForm() {
         message: mapApiError(err, t('config.testFailed')).message,
       })
     } finally {
+      onSubmitting?.(false)
       setTesting(false)
     }
   }
 
   const handleSave = async () => {
+    onSubmitting?.(true)
     setSaving(true)
     try {
       await saveConfig(buildInput())
@@ -170,11 +181,13 @@ export default function BackupConfigForm() {
     } catch (err) {
       toast.error(mapApiError(err, t('config.saveFailed')).message)
     } finally {
+      onSubmitting?.(false)
       setSaving(false)
     }
   }
 
   const handleDisable = async () => {
+    onSubmitting?.(true)
     setDisabling(true)
     try {
       await disable()
@@ -182,6 +195,7 @@ export default function BackupConfigForm() {
     } catch (err) {
       toast.error(mapApiError(err, t('config.disableFailed')).message)
     } finally {
+      onSubmitting?.(false)
       setDisabling(false)
     }
   }
@@ -202,7 +216,23 @@ export default function BackupConfigForm() {
         </div>
       )}
 
-      {configError && <p className="text-error text-sm">{configError}</p>}
+      {configError && (
+        <>
+          <p className="text-error text-sm" role="alert">
+            {configError}
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => void loadConfig()}
+            disabled={configLoading}
+          >
+            {t('config.retry')}
+          </Button>
+        </>
+      )}
+      {!configLoading && !configError && configAvailable === false && (
+        <p className="settings__hint">{t('config.unavailable')}</p>
+      )}
 
       {!encryptionKeyAvailable && (
         <p className="settings__hint">
@@ -210,8 +240,11 @@ export default function BackupConfigForm() {
         </p>
       )}
 
-      {!configLoading && (
-        <div className="flex max-w-xl flex-col gap-4">
+      {!configLoading && !configError && configAvailable !== false && (
+        <fieldset
+          className="flex max-w-xl min-w-0 flex-col gap-4"
+          disabled={busy || testing || saving || disabling}
+        >
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="backup-remote">{t('config.remoteUrl')}</Label>
             <Input
@@ -358,7 +391,7 @@ export default function BackupConfigForm() {
             <p className="text-muted text-xs">{t('config.pathHint')}</p>
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row">
             <div className="flex flex-1 flex-col gap-1.5">
               <Label htmlFor="backup-author-name">
                 {t('config.authorName')}
@@ -389,6 +422,8 @@ export default function BackupConfigForm() {
             </Label>
             <Input
               id="backup-interval"
+              aria-invalid={!!intervalError}
+              aria-describedby="backup-interval-hint"
               type="number"
               min={minIntervalMinutes}
               max={maxIntervalMinutes}
@@ -397,6 +432,7 @@ export default function BackupConfigForm() {
               className="max-w-32"
             />
             <p
+              id="backup-interval-hint"
               className={
                 intervalError ? 'text-error text-xs' : 'text-muted text-xs'
               }
@@ -411,6 +447,7 @@ export default function BackupConfigForm() {
 
           {testResult && (
             <div
+              role={testResult.ok ? 'status' : 'alert'}
               className={
                 testResult.ok
                   ? 'border-success/20 bg-success/5 flex items-center gap-2 rounded-md border p-2 text-sm'
@@ -461,7 +498,7 @@ export default function BackupConfigForm() {
               </Button>
             )}
           </div>
-        </div>
+        </fieldset>
       )}
     </div>
   )

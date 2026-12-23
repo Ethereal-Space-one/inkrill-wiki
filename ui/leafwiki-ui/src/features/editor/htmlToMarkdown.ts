@@ -1,6 +1,7 @@
 import { normalizeTextColor } from '@/lib/markdownTextColor'
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
+import { clipboardHighlightCode } from './visual/model/highlightMarkers'
 
 export function normalizeClipboardTextColor(value: string): string | null {
   const hex = normalizeTextColor(value)
@@ -46,6 +47,21 @@ function createConverter(): TurndownService {
 
   td.remove(['style', 'script'])
 
+  // A run of three stars between adjacent bold and italic text can be
+  // ambiguous, particularly when the first run ends with punctuation.
+  td.addRule('adjacentEmphasis', {
+    filter: (node) => node.matches('em,i') && besideBold(node),
+    replacement: (content) => (content.trim() ? '_' + content + '_' : ''),
+  })
+
+  td.addRule('highlight', {
+    filter: 'mark',
+    replacement(content, node) {
+      const code = clipboardHighlightCode((node as HTMLElement).classList)
+      return content ? '=' + code + '=' + content + '==' : ''
+    },
+  })
+
   td.addRule('textColor', {
     filter: (node) =>
       (node.nodeName === 'SPAN' || node.nodeName === 'FONT') &&
@@ -77,8 +93,9 @@ function createConverter(): TurndownService {
         .replace(/^\n+/, '')
         .replace(/\n+$/, '\n')
         .replace(/\n/g, `\n${' '.repeat(Math.max(4, prefix.length))}`)
-        // Collapse double space after task list checkbox marker ([ ]  → [ ] )
-        .replace(/^(\[[ x]\]) {2}/, '$1 ')
+        // A checkbox may be followed by a paragraph wrapper in HTML-only
+        // copies from ProseMirror. A blank line would turn it into literal text.
+        .replace(/^(\[[ x]\])\s+/, '$1 ')
 
       return `${prefix}${content}${node.nextSibling ? '\n' : ''}`
     },
@@ -102,17 +119,6 @@ function createConverter(): TurndownService {
       return (node as HTMLElement).style?.listStyleType === 'none'
     },
     replacement: (content) => `\n\n${content.trim()}\n\n`,
-  })
-
-  // Google Docs wraps all clipboard content in <b style="font-weight:normal;">
-  // to preserve structure without actually making text bold. Strip it transparently.
-  td.addRule('googleDocsBoldWrapper', {
-    filter: (node) => {
-      if (node.nodeName !== 'B') return false
-      const fw = (node as HTMLElement).style?.fontWeight
-      return fw === 'normal' || fw === '400'
-    },
-    replacement: (content) => content,
   })
 
   // Google Docs wraps links in a redirect URL: https://www.google.com/url?q=ACTUAL_URL
@@ -163,12 +169,21 @@ function createConverter(): TurndownService {
           center: ':-:',
         }
         for (const cell of Array.from(tr.cells)) {
-          const align = (cell.getAttribute('align') || '').toLowerCase()
+          const align = (
+            cell.getAttribute('align') || cell.style.textAlign
+          ).toLowerCase()
           borderCells += tableCell(alignMap[align] || '---', cell)
         }
       }
       return `\n${content}${borderCells ? `\n${borderCells}` : ''}`
     },
+  })
+
+  // A mixed clipboard (paragraphs plus a table) bypasses the dedicated
+  // spreadsheet parser. Keep explicit line breaks inside the same GFM row.
+  td.addRule('cellBreak', {
+    filter: (node) => node.nodeName === 'BR' && !!node.closest('td,th'),
+    replacement: () => '<br>',
   })
 
   td.addRule('tableCell', {
@@ -232,9 +247,22 @@ function normalizeWordLists(body: HTMLElement) {
     const marker = Array.from(paragraph.querySelectorAll('span[style]')).find(
       (span) => wordMarkerStyle.test(span.getAttribute('style') ?? ''),
     )
-    const number = /^(\d{1,9})[.)]$/.exec(
-      marker?.textContent?.trim() ?? '',
-    )?.[1]
+    // Word may hide the list marker in an HTML conditional comment.
+    // Extract only the ordinal, without inserting the comment's HTML.
+    const conditional =
+      !marker &&
+      Array.from(paragraph.childNodes).find(
+        (node) =>
+          node.nodeType === 8 &&
+          /^\[if !supportLists\]>/i.test(node.nodeValue ?? ''),
+      )
+    const number =
+      /^\s*(\d{1,9})[.)]$/.exec(marker?.textContent?.trim() ?? '')?.[1] ??
+      (conditional
+        ? /mso-list\s*:\s*Ignore[^>]*>\s*(\d{1,9})[.)]/i.exec(
+            conditional.nodeValue ?? '',
+          )?.[1]
+        : undefined)
     marker?.remove()
 
     while ((levels.at(-1)?.depth ?? 0) > depth) levels.pop()
@@ -255,6 +283,105 @@ function normalizeWordLists(body: HTMLElement) {
     paragraph.remove()
     levels.push({ depth, list, item })
   }
+}
+
+function besideBold(node: Element) {
+  return [node.previousSibling, node.nextSibling].some(
+    (neighbor) => neighbor?.nodeName === 'B' || neighbor?.nodeName === 'STRONG',
+  )
+}
+
+// Browsers and Word can encode emphasis entirely as CSS. Materialize only
+// the supported styles in the detached document, before Turndown runs.
+function normalizeClipboardFormatting(body: HTMLElement) {
+  for (const span of body.querySelectorAll<HTMLElement>('span,b[style]')) {
+    if (span.closest('pre, code')) continue
+    const { fontWeight, fontStyle, textDecoration, textDecorationLine } =
+      span.style
+    // Google Docs wraps whole paragraphs in a b with normal font weight.
+    if (span.localName === 'b' && !/^(normal|400)$/.test(fontWeight)) continue
+    const wrap = (tag: string) => {
+      const inner = body.ownerDocument.createElement(tag)
+      while (span.firstChild) inner.append(span.firstChild)
+      span.append(inner)
+    }
+    if (/^(bold(er)?|[6-9]00)$/.test(fontWeight) && !span.closest('b,strong'))
+      wrap('strong')
+    if (fontStyle === 'italic' && !span.closest('em,i')) wrap('em')
+    if (
+      (textDecorationLine || textDecoration).includes('line-through') &&
+      !span.closest('s,del,strike')
+    )
+      wrap('del')
+
+    // Transparent wrappers hide adjacent runs and punctuation boundaries.
+    if (span.localName === 'span' && clipboardTextColor(span)) continue
+    while (span.firstChild) span.before(span.firstChild)
+    span.remove()
+  }
+
+  // The table reader accepts a bare <br> between runs, never one nested
+  // inside a link or a mark. Split from the end so only the next line moves.
+  for (const br of Array.from(
+    body.querySelectorAll('td br, th br'),
+  ).reverse()) {
+    while (
+      br.parentElement?.matches('a,b,strong,i,em,s,del,strike,span,font,mark')
+    ) {
+      const before = br.parentElement
+      const after = before.cloneNode(false)
+      while (br.nextSibling) after.appendChild(br.nextSibling)
+      before.after(br)
+      if (after.firstChild) br.after(after)
+      if (!before.firstChild) before.remove()
+    }
+  }
+
+  // Word and web fragments can mix equivalent tags, even in the same
+  // word. Remove redundant nesting and join adjacent runs before emitting
+  // delimiters, so "one" and "two" do not become **one****two**.
+  for (const tags of ['strong,b', 'em,i', 's,del,strike']) {
+    for (const el of body.querySelectorAll(tags)) {
+      if (!el.parentNode || el.closest('code, pre')) continue
+      if (el.parentElement?.closest(tags)) {
+        while (el.firstChild) el.before(el.firstChild)
+        el.remove()
+        continue
+      }
+      while (
+        el.nextSibling instanceof Element &&
+        el.nextSibling.matches(tags)
+      ) {
+        const next = el.nextSibling
+        while (next.firstChild) el.append(next.firstChild)
+        next.remove()
+      }
+    }
+  }
+
+  // Emphasis wrapping punctuation between two words is not recognized by
+  // CommonMark. Escape the adjacent character, leaving the rendered text intact.
+  for (const el of body.querySelectorAll('strong,b,em,i,s,del,strike')) {
+    if (el.closest('code, pre')) continue
+    // An underscore cannot open or close inside a word.
+    if (el.matches('em,i') && besideBold(el)) {
+      escapeNeighbor(el.previousSibling, true)
+      escapeNeighbor(el.nextSibling, false)
+      continue
+    }
+    const value = el.textContent ?? ''
+    if (/^[\p{P}\p{S}]/u.test(value)) escapeNeighbor(el.previousSibling, true)
+    if (/[\p{P}\p{S}]$/u.test(value)) escapeNeighbor(el.nextSibling, false)
+  }
+}
+
+function escapeNeighbor(node: ChildNode | null, left: boolean) {
+  if (node?.nodeType !== 3 || !node.nodeValue) return
+  const edge = left ? /[^\s\p{P}\p{S}]$/u : /^[^\s\p{P}\p{S}]/u
+  node.nodeValue = node.nodeValue.replace(
+    edge,
+    (letter) => '&#x' + letter.codePointAt(0)!.toString(16) + ';',
+  )
 }
 
 const converter = createConverter()
@@ -279,12 +406,10 @@ export function htmlToMarkdown(html: string): string {
   // Strip Word/Outlook <o:p> tags before DOM parsing; they survive as unknown
   // elements and produce empty noise in the output.
   const cleaned = html.replace(/<\/?o:p[^>]*>/gi, '')
-  let input: string | HTMLElement = cleaned
-  if (/\bmso-list\s*:\s*l\d+\s+level[1-9]\s+lfo\d+\b/i.test(cleaned)) {
-    const { body } = new DOMParser().parseFromString(cleaned, 'text/html')
+  const { body } = new DOMParser().parseFromString(cleaned, 'text/html')
+  if (/\bmso-list\s*:\s*l\d+\s+level[1-9]\s+lfo\d+\b/i.test(cleaned))
     normalizeWordLists(body)
-    input = body
-  }
-  const converted = converter.turndown(input).trim()
+  normalizeClipboardFormatting(body)
+  const converted = converter.turndown(body).trim()
   return normalizeNbspOutsideCode(converted)
 }

@@ -5,27 +5,29 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/perber/wiki/internal/core/assets"
 	"github.com/perber/wiki/internal/core/revision"
 	"github.com/perber/wiki/internal/core/tree"
 	"github.com/perber/wiki/internal/favorites"
+	"github.com/perber/wiki/internal/http/dto"
 	httpmetrics "github.com/perber/wiki/internal/http/metrics"
+	"github.com/perber/wiki/internal/links"
 	"github.com/perber/wiki/internal/wiki/pagesave"
 )
 
 // DeletePageInput is the input for DeletePageUseCase.
 type DeletePageInput struct {
-	UserID    string
-	ID        string
-	Version   string
-	Recursive bool
+	UserID       string
+	ID           string
+	Version      string
+	Recursive    bool
+	SubtreeToken string
 }
 
-// DeletePageUseCase removes a page (and optionally its subtree) including assets, links, and revisions.
+// DeletePageUseCase moves a page or subtree to the trash.
 type DeletePageUseCase struct {
 	tree         *tree.TreeService
 	revision     *revision.Service
-	assets       *assets.AssetService
+	links        *links.LinkService
 	favorites    *favorites.FavoritesStore
 	orchestrator *pagesave.PageSaveOrchestrator
 	log          *slog.Logger
@@ -36,17 +38,36 @@ type DeletePageUseCase struct {
 func NewDeletePageUseCase(
 	t *tree.TreeService,
 	r *revision.Service,
-	a *assets.AssetService,
+	l *links.LinkService,
 	f *favorites.FavoritesStore,
 	o *pagesave.PageSaveOrchestrator,
 	log *slog.Logger,
 	metrics *httpmetrics.HTTPMetrics,
 ) *DeletePageUseCase {
-	return &DeletePageUseCase{tree: t, revision: r, assets: a, favorites: f, orchestrator: o, log: log, metrics: metrics}
+	return &DeletePageUseCase{tree: t, revision: r, links: l, favorites: f, orchestrator: o, log: log, metrics: metrics}
 }
 
-// Execute deletes the page, cleaning up links (via orchestrator), assets, and revision data.
+// Preview returns external references, affected counts and the confirmation token for the current subtree.
+func (uc *DeletePageUseCase) Preview(id string) (DeletePreviewResponse, error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
+	scope, err := uc.tree.PreviewDeletion(id)
+	if err != nil {
+		return DeletePreviewResponse{}, err
+	}
+	refs, err := uc.links.SubtreeBacklinks(id)
+	if err != nil {
+		return DeletePreviewResponse{}, err
+	}
+	return DeletePreviewResponse{Token: scope.Token, Pages: scope.Pages, Assets: scope.Assets, Backlinks: dto.ToBacklinks(refs)}, nil
+}
+
+// Execute archives the complete page before removing live indexes and favorites.
 func (uc *DeletePageUseCase) Execute(_ context.Context, in DeletePageInput) (err error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	started := time.Now()
 	defer func() {
 		uc.metrics.ObservePageSaveWorkflow(string(pagesave.PageOperationDelete), err, started)
@@ -63,77 +84,40 @@ func (uc *DeletePageUseCase) Execute(_ context.Context, in DeletePageInput) (err
 		return err
 	}
 
-	if in.Recursive {
-		var subtreeIDs []string
-
-		if uc.tree.IsLoaded() {
-			node, err := uc.tree.FindPageByID(in.ID)
-			if err == nil && node != nil {
-				subtreeIDs = collectSubtreeIDs(node)
-			}
-		}
-		if len(subtreeIDs) == 0 {
-			subtreeIDs = []string{in.ID}
-		}
-
-		// Build affected pages list before deletion (paths are no longer reachable after).
-		affectedPages := make([]*tree.Page, 0, len(subtreeIDs))
-		pages, errs := uc.tree.GetPages(subtreeIDs)
-		for i, p := range pages {
-			if errs[i] != nil {
-				uc.log.Warn("failed to get page before recursive delete", "pageID", subtreeIDs[i], "error", errs[i])
-				continue
-			}
-			affectedPages = append(affectedPages, p)
-		}
-
-		oldPath := page.CalculatePath()
-
-		if err := uc.tree.DeleteNode(in.UserID, in.ID, true, in.Version); err != nil {
-			return err
-		}
-
-		uc.orchestrator.Run(pagesave.PageSaveEvent{
-			Operation:     pagesave.PageOperationDelete,
-			UserID:        in.UserID,
-			Before:        page,
-			OldPath:       oldPath,
-			AffectedPages: affectedPages,
-		})
-
-		for _, p := range affectedPages {
-			if err := uc.assets.DeleteAllAssetsForPage(p.PageNode); err != nil {
-				uc.log.Warn("failed to delete assets for page", "pageID", p.ID, "error", err)
-			}
-			if err := uc.favorites.DeleteAllForPage(p.ID); err != nil {
-				uc.log.Warn("failed to delete favorites for page", "pageID", p.ID, "error", err)
-			}
-		}
-
-		return deleteRevisionData(uc.revision, subtreeIDs)
+	if in.Recursive && in.SubtreeToken == "" {
+		return tree.ErrVersionRequired
 	}
-
-	// Non-recursive delete.
-	oldPath := page.CalculatePath()
-
-	if err := uc.tree.DeleteNode(in.UserID, in.ID, false, in.Version); err != nil {
+	preview, err := uc.tree.PreviewDeletion(in.ID)
+	if err != nil {
 		return err
 	}
-
+	if in.SubtreeToken != "" && preview.Token != in.SubtreeToken {
+		return tree.ErrVersionConflict
+	}
+	ids := collectSubtreeIDs(page.PageNode)
+	if len(ids) > 1 && !in.Recursive {
+		return tree.ErrPageHasChildren
+	}
+	affected, errs := uc.tree.GetPages(ids)
+	for _, readErr := range errs {
+		if readErr != nil {
+			return readErr
+		}
+	}
+	oldPath := page.CalculatePath()
+	if err := uc.tree.TrashNode(in.UserID, in.ID, in.Version, in.Recursive, preview); err != nil {
+		return err
+	}
 	uc.orchestrator.Run(pagesave.PageSaveEvent{
-		Operation:     pagesave.PageOperationDelete,
-		UserID:        in.UserID,
-		Before:        page,
-		OldPath:       oldPath,
-		AffectedPages: []*tree.Page{page},
+		Operation: pagesave.PageOperationDelete, UserID: in.UserID, Before: page, OldPath: oldPath, AffectedPages: affected,
 	})
-
-	if err := uc.assets.DeleteAllAssetsForPage(page.PageNode); err != nil {
-		uc.log.Warn("failed to delete assets for page", "pageID", page.ID, "error", err)
+	for _, p := range affected {
+		if err := uc.favorites.DeleteAllForPage(p.ID); err != nil {
+			uc.log.Warn("failed to delete favorites for page", "pageID", p.ID, "error", err)
+		}
 	}
-	if err := uc.favorites.DeleteAllForPage(page.ID); err != nil {
-		uc.log.Warn("failed to delete favorites for page", "pageID", page.ID, "error", err)
+	if uc.revision != nil {
+		uc.revision.ResetCaches()
 	}
-
-	return deleteRevisionData(uc.revision, []string{in.ID})
+	return nil
 }

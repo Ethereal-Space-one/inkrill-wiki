@@ -8,9 +8,12 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   loadMorePageHistory,
+  reloadPageHistory,
   usePageHistory,
   usePageHistoryStore,
 } from './pageHistory'
+
+import { useViewerStore } from '../viewer/viewer'
 
 vi.mock('@/lib/api/revisions', () => ({
   compareRevisions: vi.fn(),
@@ -57,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   usePageHistoryStore.getState().reset()
+  useViewerStore.getState().clear()
 })
 
 describe('saved history comparison', () => {
@@ -118,6 +122,69 @@ describe('saved history comparison', () => {
         'three',
       ),
     )
+  })
+
+  it('keeps the observed baseline until a conflict refresh compares the same target against the new head', async () => {
+    const page = {
+      id: 'document',
+      title: 'Title',
+      path: 'doc',
+      slug: 'doc',
+      content: 'body',
+      kind: 'page' as const,
+      version: 'seen',
+    }
+    useViewerStore.setState({ page })
+    vi.mocked(listRevisions)
+      .mockResolvedValueOnce({
+        revisions: [
+          { ...revision('two'), assetManifestHash: 'old-assets' },
+          revision('one'),
+        ],
+        nextCursor: '',
+      })
+      .mockResolvedValueOnce({
+        revisions: [
+          { ...revision('three'), assetManifestHash: 'new-assets' },
+          revision('two'),
+          revision('one'),
+        ],
+        nextCursor: '',
+      })
+      .mockResolvedValueOnce({
+        revisions: [revision('four'), revision('three')],
+        nextCursor: '',
+      })
+    renderHook(() => usePageHistory('document'))
+    await waitFor(() =>
+      expect(usePageHistoryStore.getState().selectedRevisionId).toBe('one'),
+    )
+    useViewerStore.setState({ page: { ...page, version: 'fresh' } })
+    expect(usePageHistoryStore.getState().restoreBaseline).toEqual({
+      version: 'seen',
+      latestRevisionId: 'two',
+      assetManifestHash: 'old-assets',
+    })
+    await act(async () => reloadPageHistory('document', 'changes', 'one'))
+    await waitFor(() =>
+      expect(compareRevisions).toHaveBeenLastCalledWith(
+        'document',
+        'one',
+        'three',
+      ),
+    )
+    expect(usePageHistoryStore.getState()).toMatchObject({
+      restoreBaseline: {
+        version: 'fresh',
+        latestRevisionId: 'three',
+        assetManifestHash: 'new-assets',
+      },
+      restoreConflict: true,
+      comparisonMode: 'current',
+      selectedRevisionId: 'one',
+    })
+    await act(async () => reloadPageHistory('document', 'changes', 'one'))
+    expect(usePageHistoryStore.getState().selectedRevisionId).toBe('four')
   })
 
   it('uses the opaque cursor to find the predecessor beyond the loaded list', async () => {

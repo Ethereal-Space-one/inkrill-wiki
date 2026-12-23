@@ -1,6 +1,11 @@
 package wikiresync
 
-import "sync"
+import (
+	"errors"
+	"sync"
+
+	"github.com/perber/wiki/internal/search"
+)
 
 type Phase string
 
@@ -17,6 +22,8 @@ type JobStatus struct {
 	Phase   string `json:"phase,omitempty"`
 	Done    bool   `json:"done"`
 	Error   string `json:"error,omitempty"`
+	Indexed int    `json:"indexed,omitempty"`
+	Failed  int    `json:"failed,omitempty"`
 }
 
 // ResyncJob tracks the lifecycle of a single background resync operation.
@@ -77,6 +84,11 @@ func (j *ResyncJob) Status() JobStatus {
 	}
 	if j.err != nil {
 		s.Error = j.err.Error()
+		var partial *search.PartialIndexError
+		if errors.As(j.err, &partial) {
+			s.Indexed = partial.Indexed
+			s.Failed = partial.Failed
+		}
 	}
 	return s
 }

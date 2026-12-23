@@ -28,5 +28,7 @@
   "pagePanelHighlightsCheckboxLabel": "Highlights",
   "pagePanelAttachmentsCheckboxLabel": "Attached Media",
   "pagePanelSavedToast": "Page panel setting saved",
-  "pagePanelUpdateError": "Could not update the page panel setting"
+  "pagePanelUpdateError": "Could not update the page panel setting",
+  "preview": "Site preview",
+  "scope": "Saved immediately for everyone. Personal preferences are unchanged."
 }

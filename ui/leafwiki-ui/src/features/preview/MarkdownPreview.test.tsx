@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useDesignModeStore } from '@/features/designtoggle/designmode'
 import { useTreeStore } from '@/stores/tree'
 import { collectHighlights } from './collectHighlights'
+import { extractTocEntries } from './extractTocEntries'
 import MarkdownPreview from './MarkdownPreview'
 
 function renderPreview(content: string) {
@@ -30,6 +31,76 @@ describe('MarkdownPreview syntax highlighting', () => {
       removeListener: vi.fn(),
       dispatchEvent: vi.fn(),
     }))
+  })
+
+  it.each([
+    {
+      markdown: '## 部署\n\n## 部署\n\n## 部署-1\n\n## 部署',
+      ids: ['部署', '部署-1', '部署-1-1', '部署-2'],
+    },
+    {
+      markdown: '# Café\n\nCafé-1\n---\n\n## **CAFE**\n\n## cafe-2\n\n## cafe',
+      ids: ['cafe', 'cafe-1', 'cafe-2', 'cafe-2-1', 'cafe-3'],
+    },
+    {
+      markdown: '## constructor\n\n## constructor\n\n## constructor-1',
+      ids: ['constructor', 'constructor-1', 'constructor-1-1'],
+    },
+    {
+      markdown:
+        '  ## Guide\r\n\r\n> #### Guide\r\n\r\n~~~\r\n# Guide\r\n~~~\r\n\r\nGuide-1\r\n===\r\n\r\n### Guide',
+      ids: ['guide', 'guide-1', 'guide-1-1', 'guide-2'],
+    },
+  ])('matches rendered IDs for $markdown', ({ markdown, ids }) => {
+    const { container } = render(
+      <MemoryRouter>
+        <TooltipProvider>
+          <MarkdownPreview content={markdown} />
+        </TooltipProvider>
+      </MemoryRouter>,
+    )
+    const all = Array.from(container.querySelectorAll('h1,h2,h3,h4,h5,h6'))
+    expect(all.map((h) => h.id)).toEqual(ids)
+    const toc = extractTocEntries(markdown)
+    expect(toc.map((entry) => entry.id)).toEqual(
+      all.filter((h) => h.matches('h1,h2,h3')).map((h) => h.id),
+    )
+    for (const h of all)
+      expect(h.querySelector('a')).toHaveAttribute('href', '#' + h.id)
+  })
+
+  it('allows underlined text without forwarding HTML attributes', () => {
+    const { container } = renderPreview(
+      '<u id="remove" class="fixed" style="color:red" onclick="bad()">Text</u>',
+    )
+    const underline = container.querySelector('u')
+    expect(underline).toHaveTextContent('Text')
+    expect(underline?.attributes).toHaveLength(0)
+  })
+
+  it.each([
+    '> [!NOTE]\n> **Body** and *more*',
+    '> [!NOTE]\n>\n> **Body** and *more*',
+  ])('preserves alert inline formatting in %s', (source) => {
+    const { container } = renderPreview(source)
+    const note = container.querySelector('aside.markdown-shoutout--note')
+    expect(note?.querySelector('strong')).toHaveTextContent('Body')
+    expect(note?.querySelector('em')).toHaveTextContent('more')
+    expect(note).not.toHaveTextContent('[!NOTE]')
+  })
+
+  it('renders one warning inside a disclosure and retains its surrounding text', () => {
+    const { container } = renderPreview(
+      ':::collapsible 详情\n之前\n:::warning 风险\n**注意**\n:::\n之后\n:::',
+    )
+    const details = container.querySelector('details')
+    expect(details?.querySelector('summary')).toHaveTextContent('详情')
+    expect(
+      details?.querySelector('aside.markdown-shoutout--warning strong'),
+    ).toHaveTextContent('注意')
+    expect(details).toHaveTextContent('之前')
+    expect(details).toHaveTextContent('之后')
+    expect(details).not.toHaveTextContent(':::')
   })
 
   it('numbers nested ordered items using their parent and explicit starts', () => {
@@ -485,11 +556,17 @@ describe('MarkdownPreview sanitizes raw HTML', () => {
     }))
   })
 
-  function renderRouted(content: string) {
+  function renderRouted(
+    content: string,
+    resolveAssetUrl?: (src: string) => string,
+  ) {
     return render(
       <MemoryRouter>
         <TooltipProvider>
-          <MarkdownPreview content={content} />
+          <MarkdownPreview
+            content={content}
+            resolveAssetUrl={resolveAssetUrl}
+          />
         </TooltipProvider>
       </MemoryRouter>,
     )
@@ -975,6 +1052,65 @@ const a = 1
 
     expect(container.querySelector('.fixed, .inset-0')).toBeNull()
     expect(container.querySelector('a[href^="https://e.example"]')).toBeNull()
+  })
+
+  it('preserves column widths of an embedded HTML table', () => {
+    const { container } = renderRouted(
+      '<table><colgroup><col style="width: 120px"><col style="width: 240px"></colgroup>' +
+        '<tbody><tr><td>Route</td><td>Distance</td></tr></tbody></table>',
+    )
+
+    const columns = container.querySelectorAll<HTMLTableColElement>(
+      'table > colgroup > col',
+    )
+    expect(Array.from(columns, (column) => column.style.width)).toEqual([
+      '120px',
+      '240px',
+    ])
+    expect(container.querySelector('table')).toHaveTextContent('RouteDistance')
+  })
+
+  it('preserves embedded HTML captions and paragraph indentation', () => {
+    const { container } = renderRouted(
+      '<p style="text-indent: 2em">The route starts by the river.</p>\n\n' +
+        '<figure><img src="https://example.com/map.png" alt="Route map">' +
+        '<figcaption>River route overview</figcaption></figure>',
+    )
+
+    expect(container.querySelector('p')?.style.textIndent).toBe('2em')
+    expect(container.querySelector('figure img')).toHaveAttribute(
+      'alt',
+      'Route map',
+    )
+    expect(container.querySelector('figure > figcaption')).toHaveTextContent(
+      'River route overview',
+    )
+  })
+
+  it('preserves embedded HTML media sources and responsive image sources', () => {
+    const audio = '/assets/route/guidance.ogg'
+    const historicalAudio =
+      '/api/pages/route/revisions/earlier/assets/guidance.ogg'
+    const video = 'https://example.com/trail.webm'
+    const srcSet =
+      'https://example.com/map.webp 1x, https://example.com/map-2x.webp 2x'
+    const { container } = renderRouted(
+      `<audio controls><source src="${audio}" type="audio/ogg"></audio>\n\n` +
+        `<video controls><source src="${video}" type="video/webm"></video>\n\n` +
+        `<picture><source srcset="${srcSet}"><img src="https://example.com/map.png" alt="Route map"></picture>`,
+      (src) => (src === audio ? historicalAudio : src),
+    )
+
+    const audioSource = container.querySelector('audio > source')
+    expect(audioSource).toHaveAttribute('src', historicalAudio)
+    expect(audioSource).toHaveAttribute('type', 'audio/ogg')
+    const videoSource = container.querySelector('video > source')
+    expect(videoSource).toHaveAttribute('src', video)
+    expect(videoSource).toHaveAttribute('type', 'video/webm')
+    expect(container.querySelector('picture > source')).toHaveAttribute(
+      'srcset',
+      srcSet,
+    )
   })
 
   it('keeps whitelisted inline style and allowed media/mark tags', () => {

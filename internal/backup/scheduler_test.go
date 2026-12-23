@@ -3,9 +3,78 @@ package backup
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
+
+func waitForManualResult(t *testing.T, repo *Repository) StatusSnapshot {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		status := repo.Status()
+		if !status.ManualPending {
+			return status
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("manual backup stayed pending")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestScheduler_ManualPendingDuringSlowRetry(t *testing.T) {
+	repo := makeRepo(t, 0)
+	scheduler := NewScheduler(repo)
+	defer scheduler.Stop()
+	waitForManualResult(t, repo)
+	repo.status.SetError("old failure")
+
+	// Block the actual work, including a second request queued while the
+	// worker owns the first one. Concurrent clicks may coalesce.
+	repo.mu.Lock()
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(scheduler.TriggerNow)
+	}
+	wg.Wait()
+	pending := repo.Status()
+	repo.mu.Unlock()
+	if !pending.ManualPending || pending.LastError != "old failure" {
+		t.Fatalf("queued result = %+v", pending)
+	}
+	if result := waitForManualResult(t, repo); result.LastError != "" || result.LastBackupAt == nil {
+		t.Fatalf("retry result = %+v", result)
+	}
+}
+
+func TestScheduler_CancelsQueuedManualOnStop(t *testing.T) {
+	// No worker yet: cancellation must drain the queue itself.
+	s := &Scheduler{repo: makeRepo(t, 0), done: make(chan struct{}), manual: make(chan struct{}, 1)}
+	s.TriggerNow()
+	s.TriggerNow()
+	if !s.repo.Status().ManualPending {
+		t.Fatal("queue was acknowledged before pending was visible")
+	}
+	s.Stop()
+	s.Stop()
+	if s.tryTriggerNow() || s.repo.Status().ManualPending {
+		t.Fatal("stopped scheduler accepted or retained a queued backup")
+	}
+}
+
+func TestScheduler_ManualPanicSettlesEachRetry(t *testing.T) {
+	// An uninitialised Git repository panics when the worker looks up HEAD.
+	repo := &Repository{status: &Status{}}
+	s := NewScheduler(repo)
+	defer s.Stop()
+	first := waitForManualResult(t, repo)
+	s.TriggerNow()
+	second := waitForManualResult(t, repo)
+	if first.LastError == "" || second.LastError != first.LastError {
+		t.Fatalf("unexpected retry status: %+v, %+v", first, second)
+	}
+}
 
 func waitForBackup(t *testing.T, repo *Repository, timeout time.Duration) time.Time {
 	t.Helper()

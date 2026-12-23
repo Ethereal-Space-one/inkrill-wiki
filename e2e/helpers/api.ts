@@ -1,4 +1,5 @@
 import { Page } from '@playwright/test';
+import { toAppPath } from '../pages/appPath';
 
 export type BrowserResponse<T> = { ok: boolean; status: number; body: T };
 
@@ -61,7 +62,7 @@ export async function createPage(
 ) {
   const { title, slug, content } = input;
   const created = expectOk(
-    await browserFetch<{ id: string; version: string }>(page, '/api/pages', {
+    await browserFetch<{ id: string; version: string }>(page, toAppPath('/api/pages'), {
       method: 'POST',
       body: { parentId: null, title, slug, kind: 'page' },
     }),
@@ -69,7 +70,7 @@ export async function createPage(
   );
   if (content !== undefined) {
     expectOk(
-      await browserFetch(page, `/api/pages/${created.id}`, {
+      await browserFetch(page, toAppPath(`/api/pages/${created.id}`), {
         method: 'PUT',
         body: { version: created.version, title, slug, content, tags: [], properties: {} },
       }),

@@ -23,13 +23,14 @@ export function useAutoSave(): { status: AutoSaveStatus } {
     0,
   )
 
-  const autoSave = useUserSettingsStore((s) => s.autoSave)
+  const autoSave = useUserSettingsStore((s) => s.autoSave && !s.autoSavePending)
   const content = usePageEditorStore((s) => s.content)
   const tags = usePageEditorStore((s) => s.tags)
   const frontmatterFields = usePageEditorStore((s) => s.frontmatterFields)
   const page = usePageEditorStore((s) => s.page)
   const slug = usePageEditorStore((s) => s.slug)
   const dirty = usePageEditorStore(isDirtyState)
+  const review = usePageEditorStore((s) => s.review)
 
   // Track the page version so we can detect a manual save after a conflict
   const lastPageVersionRef = useRef<string | undefined>(page?.version)
@@ -123,6 +124,10 @@ export function useAutoSave(): { status: AutoSaveStatus } {
   useEffect(() => {
     // Do nothing if auto-save is off
     if (!autoSave) return
+    if (review !== 'normal' && dirty) {
+      updateStatus('paused')
+      return
+    }
 
     // Do nothing if paused (waiting for manual save after conflict)
     if (statusRef.current === 'paused') return
@@ -159,6 +164,7 @@ export function useAutoSave(): { status: AutoSaveStatus } {
       const validationErrors = validateEditorFrontmatterMetadata(
         state.tags,
         state.frontmatterFields,
+        state.page?.frontmatterFields,
       )
       if (Object.keys(validationErrors).length > 0) return
 
@@ -212,6 +218,7 @@ export function useAutoSave(): { status: AutoSaveStatus } {
     frontmatterFields,
     autoSave,
     dirty,
+    review,
     slug,
     page?.slug,
     status,
@@ -275,9 +282,11 @@ export function useAutoSave(): { status: AutoSaveStatus } {
         const validationErrors = validateEditorFrontmatterMetadata(
           pageEditorState.tags,
           pageEditorState.frontmatterFields,
+          pageEditorState.page?.frontmatterFields,
         )
         if (
           useUserSettingsStore.getState().autoSave &&
+          !useUserSettingsStore.getState().autoSavePending &&
           isDirtyState(pageEditorState) &&
           pageEditorState.page?.slug === pageEditorState.slug &&
           Object.keys(validationErrors).length === 0

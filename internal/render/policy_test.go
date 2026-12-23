@@ -99,6 +99,7 @@ func TestRenderHTML_XSSCorpus_IsNeutralized(t *testing.T) {
 		{name: "id clobbers mermaid renderer", content: `<span id="mermaid-renderer">x</span>`, wantNot: []string{"id=", "mermaid-renderer"}},
 		{name: "name clobbering", content: `<img name="getElementById" src="x.png"><a name="cookie" href="/x">y</a>`, wantNot: []string{"name="}},
 		{name: "class dropped", content: `<p class="hidden">x</p>`, want: []string{"<p>x</p>"}, wantNot: []string{"class="}},
+		{name: "preview-only underline keeps text", content: `A <u id="remove" class="fixed" style="color:red">word</u> here`, want: []string{"<p>A word here</p>"}},
 		{name: "style with url", content: `<p style="background:url(javascript:alert(1))">x</p>`, want: []string{"<p>x</p>"}, wantNot: []string{"style=", "url("}},
 		{name: "style with expression", content: `<span style="width:expression(alert(1))">x</span>`, wantNot: []string{"style=", "expression"}},
 		{name: "target blank dropped", content: `<a href="https://example.com" target="_blank">x</a>`, want: []string{`<a href="https://example.com">x</a>`}, wantNot: []string{"target"}},
@@ -144,7 +145,7 @@ func TestRenderHTML_XSSCorpus_IsNeutralized(t *testing.T) {
 // policy in policy.go is compared against. When the schema changes, check
 // that the policy is still at least as strict (no id, name, class or style;
 // no media; same schemes), then update the hash.
-const previewSanitizeSchemaSHA256 = "9c1423f4b7cb59a53ef23061409d3550da9be88f9f48f40159aa231bbf7e8ed9"
+const previewSanitizeSchemaSHA256 = "a492ad84c5018959191c659ae252a82ea87b1a121292ce6eae7f92da36babc49"
 
 func TestPolicy_FrontendSchema_IsPinned(t *testing.T) {
 	data, err := os.ReadFile("../../ui/leafwiki-ui/src/features/preview/previewSanitizeSchema.ts")
