@@ -101,6 +101,14 @@ describe('inline block integration', () => {
     expect(screen.queryByTestId('live-code-copy')).toBeNull()
   })
 
+  it('renders collapsed highlights as closed disclosures without changing the source', () => {
+    const { onChange } = start(':::collapsed Notes\nInside ==hidden==\n:::')
+    const preview = screen.getByTestId('live-block-preview')
+    expect(preview.querySelector('details')).not.toHaveAttribute('open')
+    expect(preview.querySelector('details mark')).toHaveTextContent('hidden')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('uses the sanitized reader for raw HTML only after an explicit preview request', () => {
     const raw = '<div><b>Label</b><script>bad()</script></div>'
     const { onChange } = start(raw)

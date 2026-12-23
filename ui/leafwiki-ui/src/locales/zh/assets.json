@@ -14,7 +14,12 @@
     "fileUploaded": "已上传 {{filename}}",
     "imageOnly": "请选择图片文件。",
     "noImages": "此页面暂无图片。",
-    "uploadedWithoutInsert": "{{filename}} 已上传到原页面的附件中。"
+    "uploadedWithoutInsert": "{{filename}} 已上传到原页面的附件中。",
+    "loadFailed": "附件列表加载失败。",
+    "retry": "重试",
+    "pickerDropzone": "拖放或点击上传，完成后插入正文",
+    "manageHint": "上传只会将文件添加到本页。需要时再插入正文。要保留文件，只需从正文移除链接或图片。",
+    "insertMissed": "无法在当前位置插入。请返回正文重新选择插入位置。"
   },
   "item": {
     "renameSuccess": "附件已重命名",
@@ -32,7 +37,10 @@
     "insertLink": "插入链接",
     "rename": "重命名",
     "delete": "删除",
-    "insertAttachment": "插入附件链接"
+    "insertAttachment": "插入附件链接",
+    "deleteTitle": "从本页删除文件“{{name}}”？",
+    "deleteImpact": "文件会立即删除，取消编辑也无法撤销。引用该文件的链接和图片将失效。要保留文件，请取消并只移除正文里的引用。",
+    "deleteFile": "删除文件"
   },
   "dialog": {
     "title": "附件管理器",

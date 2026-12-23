@@ -1,12 +1,11 @@
+import { useDialogsStore } from '@/stores/dialogs'
+import { openCreatedPage } from './openCreatedPage'
 import BaseDialog from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
 import { copyPage, NODE_KIND_PAGE, PageNode } from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_COPY_PAGE } from '@/lib/registries'
 import { useViewerStore } from '../viewer/viewer'
-import { useConfigStore } from '@/stores/config'
-import { normalizeWikiRoutePath } from '@/lib/wikiPath'
-import { buildEditUrl } from '@/lib/routePath'
 import { useTreeStore } from '@/stores/tree'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -44,7 +43,9 @@ export function CopyPageDialog({
       ? t('common.pageCapitalized')
       : t('common.sectionCapitalized')
 
-  const { tree, reloadTree } = useTreeStore()
+  const { tree, reloadTree, byId } = useTreeStore()
+  const target = targetParentID === 'root' ? tree : byId[targetParentID]
+  const conflict = target?.children?.some((child) => child.slug === slug)
 
   const handleTitleChange = (val: string) => {
     setTitle(val)
@@ -68,8 +69,10 @@ export function CopyPageDialog({
   }
 
   const isCopyButtonDisabled =
-    !title ||
-    !slug ||
+    !target ||
+    !!conflict ||
+    !title.trim() ||
+    !slug.trim() ||
     loading ||
     (!slugTouched && (slugLoading || title !== lastSlugTitle))
 
@@ -99,9 +102,9 @@ export function CopyPageDialog({
   }
 
   const handleCopy = async (redirect: boolean): Promise<boolean> => {
-    if (!title) return false
+    if (!target || conflict || loading || !title.trim()) return false
 
-    if (!slug) {
+    if (!slug.trim()) {
       toast.error(t('copyDialog.slugNotGenerated'))
       return false
     }
@@ -111,22 +114,16 @@ export function CopyPageDialog({
       return false
     }
 
+    const { instanceId } = useDialogsStore.getState()
     setLoading(true)
     setFieldErrors({})
     try {
       const prepare = useViewerStore.getState().beforePageAction
       if (prepare && !(await prepare(sourcePage.id))) return false
-      await copyPage(sourcePage.id, targetParentID, title, slug)
+      const created = await copyPage(sourcePage.id, targetParentID, title, slug)
       toast.success(t('copyDialog.copiedToast', { item: itemLabelCapitalized }))
       await reloadTree()
-      if (redirect) {
-        const fullPath = parentPath !== '' ? `${parentPath}/${slug}` : slug
-        navigate(
-          useConfigStore.getState().enableInlineEditing
-            ? normalizeWikiRoutePath(fullPath)
-            : buildEditUrl(fullPath),
-        )
-      }
+      if (redirect) openCreatedPage(created, instanceId, navigate)
       resetForm()
       return true
     } catch (err: unknown) {
@@ -205,13 +202,18 @@ export function CopyPageDialog({
         onSlugTouchedChange={setSlugTouched}
         onSlugLoadingChange={setSlugLoading}
         onLastSlugTitleChange={setLastSlugTitle}
-        error={fieldErrors.slug}
+        error={
+          conflict ? t('createByPathDialog.existsAlert') : fieldErrors.slug
+        }
         allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
       />
       <PageSelect pageID={targetParentID} onChange={setTargetParentID} />
-      <span className="dialog__path">
-        {t('copyDialog.pathPrefix')} {parentPath !== '' && `${parentPath}/`}
-        {slug && `${slug}`}
+      <span
+        className="dialog__path break-all"
+        data-testid="copy-page-path-display"
+      >
+        {t('copyDialog.pathPrefix')} /{parentPath && `${parentPath}/`}
+        {slug}
       </span>
     </BaseDialog>
   )

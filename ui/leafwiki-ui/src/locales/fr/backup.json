@@ -1,7 +1,7 @@
 {
   "pageTitle": "Sauvegarde Git du contenu",
   "loadStatusErrorFallback": "Impossible de charger le statut de la sauvegarde",
-  "pageDescription": "Sauvegardez le contenu des pages du wiki dans un dépôt Git. Cela couvre uniquement le contenu et n'inclut pas la restauration complète du système.",
+  "pageDescription": "Git sauvegarde les pages et les pièces jointes. Pour restaurer aussi les comptes, l’historique et les paramètres, utilisez une sauvegarde complète.",
   "sectionTitle": "Sauvegarde Git du contenu",
   "sectionDescription": "Pousse automatiquement les modifications du wiki vers le dépôt Git distant configuré. Configurez le dépôt cible et les identifiants dans les paramètres de votre serveur.",
   "statusLabel": "Statut",
@@ -19,9 +19,9 @@
   "fileConflictTitle": "Conflit — fichier modifié des deux côtés",
   "fileConflictDescription": "Le dépôt distant contient des modifications de fichiers qui ont aussi été modifiés dans ce wiki ; les sauvegardes sont donc en pause. Pour le résoudre, annulez sur le dépôt distant la modification de chaque fichier listé ci-dessous. Modifier la page ici ne résout pas le conflit. La prochaine sauvegarde planifiée réessaiera alors automatiquement. Forcer le push n'est pas proposé ici, car il supprimerait les modifications distantes.",
   "hintDisabled": "La sauvegarde Git n'est pas activée. Pour l'activer, configurez un dépôt distant dans les paramètres d'environnement de votre serveur.",
-  "manualSectionTitle": "Sauvegarde manuelle",
-  "manualSectionDescription": "Déclencher une synchronisation immédiate (pull puis push) de tout le contenu actuel du wiki avec le dépôt distant sans attendre la prochaine synchronisation planifiée.",
-  "pushNow": "Synchroniser maintenant",
+  "manualSectionTitle": "Synchronisation manuelle",
+  "manualSectionDescription": "La synchronisation récupère les changements avant d’envoyer le contenu. Une analyse locale reconstruit l’index à partir des seuls fichiers de ce serveur.",
+  "pushNow": "Récupérer et envoyer",
   "pushing": "Synchronisation…",
   "menuLabel": "Sauvegarde Git du contenu",
   "warningAriaLabel": "Avertissement de sauvegarde",
@@ -33,7 +33,7 @@
   },
   "config": {
     "sectionTitle": "Dépôt et planification",
-    "sectionDescription": "Configurez le dépôt Git distant, les identifiants et l'intervalle de synchronisation. Les modifications prennent effet immédiatement — aucun redémarrage nécessaire.",
+    "sectionDescription": "Le test de connexion n’enregistre rien. L’enregistrement lance immédiatement une synchronisation, qui se répète ensuite à l’intervalle choisi.",
     "envManagedHint": "La sauvegarde Git est configurée via des variables d'environnement sur ce serveur. Pour la modifier, mettez à jour la configuration du serveur ; elle ne peut pas être modifiée ici.",
     "credentialsUnencryptedHint": "L'authentification est désactivée sur ce serveur, il n'y a donc pas de clé pour chiffrer les identifiants au repos. La clé SSH et le mot de passe sont stockés en clair dans le fichier de configuration (lisible uniquement par l'utilisateur du serveur).",
     "loadError": "Impossible de charger la configuration de sauvegarde",
@@ -68,12 +68,14 @@
     "testButton": "Tester la connexion",
     "testSuccess": "Connexion réussie — le dépôt distant est accessible et les identifiants sont acceptés.",
     "testFailed": "Échec du test de connexion",
-    "saveButton": "Enregistrer",
+    "saveButton": "Enregistrer et appliquer",
     "saveSuccess": "Configuration de la sauvegarde Git enregistrée",
     "saveFailed": "Impossible d'enregistrer la configuration de sauvegarde",
     "disableButton": "Désactiver la sauvegarde Git",
     "disableSuccess": "Sauvegarde Git désactivée",
-    "disableFailed": "Impossible de désactiver la sauvegarde Git"
+    "disableFailed": "Impossible de désactiver la sauvegarde Git",
+    "retry": "Recharger les paramètres",
+    "unavailable": "Ce serveur ne permet pas de configurer Git."
   },
   "toast": {
     "backupFailed": "Sauvegarde échouée : {{message}}",
@@ -82,5 +84,6 @@
     "backupTriggerFailed": "Impossible de déclencher la sauvegarde",
     "forcePushSuccess": "Push forcé réussi — conflit résolu",
     "forcePushFailed": "Échec du push forcé"
-  }
+  },
+  "refreshStatus": "Actualiser l’état"
 }

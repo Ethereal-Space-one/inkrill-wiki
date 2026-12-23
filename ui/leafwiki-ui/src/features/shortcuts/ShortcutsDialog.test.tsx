@@ -1,6 +1,8 @@
 import { DIALOG_SHORTCUTS_HELP } from '@/lib/registries'
+import { createHotkeyDefinition } from '@/lib/shortcuts/shortcutCatalog'
 import { useDialogsStore } from '@/stores/dialogs'
-import { render, screen } from '@testing-library/react'
+import { useHotKeysStore } from '@/stores/hotkeys'
+import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ShortcutsDialog } from './ShortcutsDialog'
@@ -29,7 +31,38 @@ describe('ShortcutsDialog', () => {
     expect(screen.queryByText('Back to page')).not.toBeInTheDocument()
   })
 
+  it('only lists active page actions and updates when they are removed', () => {
+    const { registerHotkey, unregisterHotkey } = useHotKeysStore.getState()
+    const edit = createHotkeyDefinition('viewer.page.edit', () => {})
+    const history = createHotkeyDefinition('viewer.page.history', () => {}, {
+      enabled: false,
+    })
+    registerHotkey(edit)
+    registerHotkey(history)
+    render(
+      <MemoryRouter initialEntries={['/docs']}>
+        <ShortcutsDialog />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Edit page')).toBeVisible()
+    expect(screen.queryByText('Page history')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Toggle table of contents'),
+    ).not.toBeInTheDocument()
+    act(() => {
+      unregisterHotkey(edit)
+      unregisterHotkey(history)
+    })
+    expect(screen.queryByText('Edit page')).not.toBeInTheDocument()
+    expect(screen.getByText('Search knowledge base')).toBeVisible()
+  })
+
   it('shows edit-mode shortcuts on an editor route', () => {
+    const { registerHotkey, unregisterHotkey } = useHotKeysStore.getState()
+    const save = createHotkeyDefinition('editor.page.save', () => {})
+    const close = createHotkeyDefinition('editor.page.close', () => {})
+    registerHotkey(save)
+    registerHotkey(close)
     render(
       <MemoryRouter initialEntries={['/e/docs/getting-started']}>
         <ShortcutsDialog />
@@ -41,6 +74,12 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByText('Open explorer')).toBeInTheDocument()
     expect(screen.getByText('Close dialog')).toBeInTheDocument()
     expect(screen.queryByText('Search knowledge base')).not.toBeInTheDocument()
+    act(() => {
+      unregisterHotkey(save)
+      unregisterHotkey(close)
+    })
+    expect(screen.queryByText('Save page')).not.toBeInTheDocument()
+    expect(screen.queryByText('Close editor')).not.toBeInTheDocument()
   })
 
   it('renders the current mode label via i18n', () => {

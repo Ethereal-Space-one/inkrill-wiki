@@ -13,7 +13,8 @@
     "canceledBeforeCompletion": "Import finished before cancellation completed",
     "planClearedSuccess": "Import plan cleared",
     "cancelOrClearErrorFallback": "Failed to cancel or clear import plan",
-    "unexpectedCancelResponse": "Unexpected import cancel response"
+    "unexpectedCancelResponse": "Unexpected import cancel response",
+    "planChanged": "The import plan changed. Check its current status before continuing."
   },
   "planActions": {
     "create": "Create page",
@@ -81,7 +82,8 @@
     "selectZipFile": "Select Zip File",
     "supportedInputHint": "Supported input: a single `.zip` archive containing your Markdown knowledge base.",
     "importFromZip": "Import from Zip",
-    "planOnlyHint": "This only creates the review plan. No pages are imported until you click `Execute Import Plan`."
+    "planOnlyHint": "This only creates the review plan. No pages are imported until you click `Execute Import Plan`.",
+    "invalidZip": "Select a non-empty ZIP file."
   },
   "plan": {
     "excludedTitle": "Files excluded from the plan ({{total}})",
@@ -111,7 +113,9 @@
     "startedAtLabel": "Started At:",
     "finishedAtLabel": "Finished At:",
     "startNewImport": "Start New Import",
-    "closeAndClear": "Close and Clear"
+    "closeAndClear": "Close and Clear",
+    "slugHint": "Use letters a–z, digits and underscores. Separate words with a single hyphen. The names assets and index are reserved.",
+    "details": "Plan details"
   },
   "plannedItems": {
     "title": "Planned Items ({{count}})",
@@ -133,7 +137,8 @@
     "executeImportPlan": "Execute Import Plan",
     "cancelRequested": "Cancel Requested",
     "cancelImport": "Cancel Import",
-    "clearImportPlan": "Clear Import Plan"
+    "clearImportPlan": "Clear Import Plan",
+    "checkStatus": "Check import status"
   },
   "result": {
     "writeFailures": "Failed writes",
@@ -172,7 +177,8 @@
       "updated": "Updated",
       "skipped": "Skipped",
       "failed": "Failed"
-    }
+    },
+    "reset": "Clear filters"
   },
   "status": {
     "running": "Running",

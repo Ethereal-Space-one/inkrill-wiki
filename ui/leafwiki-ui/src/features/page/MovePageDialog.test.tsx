@@ -2,7 +2,7 @@ import { DIALOG_MOVE_PAGE } from '@/lib/registries'
 import { useConfigStore } from '@/stores/config'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -116,6 +116,28 @@ describe('MovePageDialog', () => {
   })
 
   afterEach(() => useViewerStore.getState().clear())
+
+  it('excludes the whole source tree and ignores selection during IME composition', async () => {
+    useConfigStore.setState({ enableLinkRefactor: false })
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter>
+        <MovePageDialog pageId="section-a" />
+      </MemoryRouter>,
+    )
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+    const input = screen.getByRole('combobox')
+    await user.type(input, '/section-b')
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    const confirm = screen.getByTestId('move-page-dialog-button-confirm')
+    expect(confirm).toBeDisabled()
+    await user.keyboard('{Enter}')
+    expect(confirm).toBeEnabled()
+    expect(screen.getByTestId('move-page-preview')).toHaveTextContent(
+      '/section-b/section-a',
+    )
+    expect(movePage).not.toHaveBeenCalled()
+  })
 
   it('waits for the active document to be saved before moving it', async () => {
     useConfigStore.setState({ enableLinkRefactor: false })

@@ -181,6 +181,24 @@ test.describe('Print layout', () => {
     expect(heading?.breakInside).toBe('avoid');
   });
 
+  test('page actions are grouped and stay out of print even while the menu is open', async ({
+    page,
+  }) => {
+    await createLongPage(page, `Print Actions ${Date.now()}`);
+    await page.getByTestId('toolbar-overflow-button').click();
+    await expect(page.getByTestId('print-page-menu-item')).toBeVisible();
+    for (const action of ['copy-page', 'delete-page']) {
+      await expect(
+        page.locator(`[role="separator"] + [data-testid="${action}-menu-item"]`),
+      ).toBeVisible();
+    }
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('article')).toBeVisible();
+    await expect(page.locator('.page-action-menu')).toBeHidden();
+    await expect(page.getByTestId('toolbar-overflow-button')).toBeHidden();
+    await expect(page.getByTestId('user-menu-avatar')).toBeHidden();
+  });
+
   // The side TOC pane is navigation chrome — it must not print alongside the
   // article (the in-flow inline TOC is already hidden for print).
   test('side TOC pane is hidden in print', async ({ page }) => {

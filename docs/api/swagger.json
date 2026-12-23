@@ -12,6 +12,64 @@
     },
     "basePath": "/api",
     "paths": {
+        "/auth/email-link/preview": {
+            "post": {
+                "description": "Validates the emailed token for the requested purpose without consuming it. An active invite returns the username and role. A reset returns an empty object. Always submit the original link token when setting a password.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Check a password reset or invitation link",
+                "parameters": [
+                    {
+                        "description": "Email link",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/auth.PreviewEmailLinkRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/auth.PreviewEmailLinkResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Email is disabled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid or expired link",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "description": "Public liveness and readiness probe; no authentication is required and session cookies are never validated. Global middleware can still reject a request before the handler runs: 401 for an invalid, revoked or expired API key (only when API-key management is enabled) or for an identity asserted by a trusted reverse proxy that LeafWiki rejects (only when reverse-proxy authentication is enabled), and 429 when API-key attempts are throttled.",
@@ -2532,6 +2590,36 @@
             "properties": {
                 "file": {
                     "description": "File is the URL of the stored asset.",
+                    "type": "string"
+                }
+            }
+        },
+        "auth.PreviewEmailLinkRequest": {
+            "type": "object",
+            "required": [
+                "purpose",
+                "token"
+            ],
+            "properties": {
+                "purpose": {
+                    "type": "string",
+                    "enum": [
+                        "invite",
+                        "password_reset"
+                    ]
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "auth.PreviewEmailLinkResponse": {
+            "type": "object",
+            "properties": {
+                "role": {
+                    "type": "string"
+                },
+                "username": {
                     "type": "string"
                 }
             }

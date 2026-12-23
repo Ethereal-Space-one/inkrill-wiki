@@ -128,7 +128,9 @@
     "urlPlaceholder": "https:// ou rechercher des pages…",
     "cancelButton": "Annuler",
     "insertButton": "Insérer",
-    "invalidUrl": "Saisissez un chemin du wiki ou un lien HTTP, HTTPS ou de courriel."
+    "invalidUrl": "Saisissez un chemin du wiki ou un lien HTTP, HTTPS ou de courriel.",
+    "internal": "Pages du wiki",
+    "external": "Lien externe"
   },
   "frontmatterPanel": {
     "valueLabel": "Valeur de {{field}}",
@@ -158,7 +160,12 @@
     "internalFieldsToggle": "Champs internes",
     "addPropertyButton": "Ajouter une propriété",
     "flatHint": "Gardez les champs plats pour le moment. Si vous avez besoin de métadonnées imbriquées plus tard, utilisez des clés à points comme <code>seo.title</code>.",
-    "unsupportedNotice": "Le frontmatter avancé existant est conservé en arrière-plan mais n'est pas encore modifiable dans cette vue compacte."
+    "unsupportedNotice": "Le frontmatter avancé existant est conservé en arrière-plan mais n'est pas encore modifiable dans cette vue compacte.",
+    "tagCount_one": "{{count}} étiquette",
+    "tagCount_other": "{{count}} étiquettes",
+    "propertyCount_one": "{{count}} propriété",
+    "propertyCount_other": "{{count}} propriétés",
+    "protectedHint": "Les valeurs en lecture seule conservent leur structure YAML à l’enregistrement."
   },
   "tagInput": {
     "loading": "Chargement…",
@@ -301,6 +308,7 @@
         "mergedCells": "La plage copiée contient des cellules fusionnées. Le collage des valeurs conserve le texte dans la cellule en haut à gauche. Les autres cellules restent vides. Les sauts de ligne deviennent des espaces. La mise en forme et les destinations des liens sont supprimées.",
         "multilineCell": "La plage copiée contient des sauts de ligne dans certaines cellules. Le collage des valeurs les remplace par des espaces et supprime la mise en forme et les destinations des liens."
       }
-    }
+    },
+    "clearStyles": "Effacer la mise en forme"
   }
 }

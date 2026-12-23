@@ -1,3 +1,18 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
+import { useConfigStore } from '@/stores/config'
+import { useSessionStore } from '@/stores/session'
+import { Link } from 'react-router'
+import { useIndexRebuild } from '../tree/useIndexRebuild'
 import { Button } from '@/components/ui/button'
 import { asApiLocalizedError, mapApiError } from '@/lib/api/errors'
 import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
@@ -33,9 +48,25 @@ export default function BackupSettings() {
     forcePush,
     stopPolling,
     loadConfig,
+    configLoading,
   } = useBackupStore()
 
+  const { busy, rebuild } = useIndexRebuild()
+  const isAdmin = useSessionStore((s) => s.user?.role === 'admin')
+  const authDisabled = useConfigStore((s) => s.authDisabled)
+  const snapshotEnabled = useConfigStore((s) => s.snapshotEnabled)
+  const [editingConfig, setEditingConfig] = useState(false)
+  const [isPushing, setIsPushing] = useState(false)
   const [isForcePushing, setIsForcePushing] = useState(false)
+
+  const pending =
+    busy ||
+    isPushing ||
+    isForcePushing ||
+    isPolling ||
+    isLoading ||
+    editingConfig ||
+    configLoading
 
   useSetTitle({ title: t('pageTitle') })
 
@@ -54,7 +85,9 @@ export default function BackupSettings() {
     if (!isPolling) return
     const hasNewBackup = lastBackupAt !== null && pollingFromAt !== lastBackupAt
     const hasError = lastError !== ''
-    if (hasNewBackup || hasError) {
+    if (statusError || !enabled) {
+      stopPolling()
+    } else if (hasNewBackup || hasError) {
       stopPolling()
       if (hasError) {
         toast.error(t('toast.backupFailed', { message: lastError }))
@@ -62,7 +95,16 @@ export default function BackupSettings() {
         toast.success(t('toast.backupCompleted'))
       }
     }
-  }, [lastBackupAt, lastError, isPolling, pollingFromAt, stopPolling, t])
+  }, [
+    lastBackupAt,
+    lastError,
+    isPolling,
+    pollingFromAt,
+    stopPolling,
+    t,
+    statusError,
+    enabled,
+  ])
 
   const handleForcePush = async () => {
     setIsForcePushing(true)
@@ -86,32 +128,59 @@ export default function BackupSettings() {
   }
 
   const handlePush = async () => {
+    setIsPushing(true)
     try {
       await triggerPush()
-      toast.success(t('toast.backupTriggered'))
+      toast.info(t('toast.backupTriggered'))
     } catch {
       toast.error(t('toast.backupTriggerFailed'))
+    } finally {
+      setIsPushing(false)
     }
   }
 
   return (
-    <div className="settings">
+    <div className="settings [overflow-wrap:anywhere] [&_button]:h-auto [&_button]:whitespace-normal">
       <h1 className="settings__title">{t('pageTitle')}</h1>
-      <p className="settings__section-description">{t('pageDescription')}</p>
+      <p className="settings__section-description">
+        {t('pageDescription')}
+        {snapshotEnabled && (
+          <>
+            {' '}
+            <Link to="/settings/snapshots" className="text-primary underline">
+              {t('menuLabel', { ns: 'snapshot' })}
+            </Link>
+          </>
+        )}
+      </p>
 
       {statusError && (
         <div className="settings__section">
-          <p className="text-error text-sm">{statusError}</p>
+          <p role="alert" className="text-error text-sm">
+            {statusError}
+          </p>
         </div>
       )}
 
       {/* Status */}
       <div className="settings__section">
-        <h2 className="settings__section-title">{t('sectionTitle')}</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="settings__section-title">{t('sectionTitle')}</h2>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pending}
+            onClick={() => void loadStatus()}
+          >
+            {t('refreshStatus')}
+          </Button>
+        </div>
 
         <div className="settings__preview">
           <span className="settings__preview-label">{t('statusLabel')}</span>
-          {isLoading ? (
+          {statusError ? (
+            <span>—</span>
+          ) : isLoading ? (
             <Loader2 className="text-muted h-4 w-4 animate-spin" />
           ) : enabled ? (
             <span className="settings__pill settings__pill-success text-success font-medium">
@@ -143,7 +212,7 @@ export default function BackupSettings() {
         )}
 
         {!isLoading && bootError && (
-          <div className="settings__preview border-error/20 bg-error/5">
+          <div className="settings__preview border-error/20 bg-error/5 flex-wrap">
             <span className="settings__preview-label flex items-center gap-1.5">
               <TriangleAlert className="text-error h-3.5 w-3.5" />
               {t('config.bootErrorLabel')}
@@ -153,7 +222,7 @@ export default function BackupSettings() {
         )}
 
         {!isLoading && lastError && !needsIntervention && (
-          <div className="settings__preview border-error/20 bg-error/5">
+          <div className="settings__preview border-error/20 bg-error/5 flex-wrap">
             <span className="settings__preview-label flex items-center gap-1.5">
               <TriangleAlert className="text-error h-3.5 w-3.5" />
               {t('lastErrorLabel')}
@@ -163,7 +232,7 @@ export default function BackupSettings() {
         )}
 
         {!isLoading && needsIntervention && conflictKind === 'diverged' && (
-          <div className="settings__preview border-warning/20 bg-warning/5">
+          <div className="settings__preview border-warning/20 bg-warning/5 flex-wrap">
             <span className="settings__preview-label flex items-center gap-1.5">
               <GitMerge className="text-warning h-3.5 w-3.5" />
               {t('conflictTitle')}
@@ -175,20 +244,45 @@ export default function BackupSettings() {
               <span className="text-muted text-xs">{conflictDetails}</span>
               <span className="text-muted text-xs">{t('conflictWarning')}</span>
               <div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleForcePush}
-                  disabled={isForcePushing}
-                  className="border-warning/40 text-warning hover:bg-warning/10 mt-1"
-                >
-                  {isForcePushing ? (
-                    <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <GitMerge className="mr-2 h-3.5 w-3.5" />
-                  )}
-                  {isForcePushing ? t('pushing') : t('forcePushButton')}
-                </Button>
+                <AlertDialog key={conflictDetails}>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={pending || !!statusError}
+                      className="border-warning/40 text-warning hover:bg-warning/10 mt-1"
+                    >
+                      {isForcePushing ? (
+                        <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <GitMerge className="mr-2 h-3.5 w-3.5" />
+                      )}
+                      {isForcePushing ? t('pushing') : t('forcePushButton')}
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent className="max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]">
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>{t('conflictTitle')}</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        {t('conflictWarning')}
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>
+                        {t('unsavedChangesDialog.cancelButton', {
+                          ns: 'common',
+                        })}
+                      </AlertDialogCancel>
+                      <AlertDialogAction
+                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        disabled={pending || !!statusError}
+                        onClick={handleForcePush}
+                      >
+                        {t('forcePushButton')}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
             </div>
           </div>
@@ -198,7 +292,7 @@ export default function BackupSettings() {
             Force Push: the local backup is behind the remote, so overwriting
             would drop the remote commits. */}
         {!isLoading && needsIntervention && conflictKind !== 'diverged' && (
-          <div className="settings__preview border-warning/20 bg-warning/5">
+          <div className="settings__preview border-warning/20 bg-warning/5 flex-wrap">
             <span className="settings__preview-label flex items-center gap-1.5">
               <TriangleAlert className="text-warning h-3.5 w-3.5" />
               {t('fileConflictTitle')}
@@ -224,24 +318,47 @@ export default function BackupSettings() {
           <p className="settings__section-description">
             {t('manualSectionDescription')}
           </p>
-          <div className="settings__actions">
+          <div className="settings__actions flex-wrap">
             <Button
               onClick={handlePush}
-              disabled={isPolling || needsIntervention}
+              disabled={pending || needsIntervention || !!statusError}
             >
               {isPolling ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
                 <CloudUpload className="mr-2 h-4 w-4" />
               )}
-              {isPolling ? t('pushing') : t('pushNow')}
+              {isPolling || isPushing ? t('pushing') : t('pushNow')}
             </Button>
+            {isAdmin && !authDisabled && (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={pending || !!statusError || needsIntervention}
+                  onClick={async () => {
+                    await rebuild('git')
+                    await loadStatus()
+                  }}
+                >
+                  {t('toolbar.pullAndRescan', { ns: 'viewer' })}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => void rebuild('local')}
+                >
+                  {t('toolbar.retryIndex', { ns: 'viewer' })}
+                </Button>
+              </>
+            )}
           </div>
         </div>
       )}
 
       {/* Configuration form (settings-managed only) */}
-      {!envManaged && <BackupConfigForm />}
+      {!envManaged && (
+        <BackupConfigForm busy={pending} onSubmitting={setEditingConfig} />
+      )}
     </div>
   )
 }

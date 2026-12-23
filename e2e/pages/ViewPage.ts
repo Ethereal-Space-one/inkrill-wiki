@@ -156,6 +156,9 @@ export default class ViewPage {
   }
 
   async getTitle() {
+    if (process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_EDITING === '1') {
+      return this.page.getByTestId('document-info').innerText();
+    }
     return this.page.locator('article>h1').innerText();
   }
 

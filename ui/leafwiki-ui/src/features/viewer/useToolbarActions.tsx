@@ -216,6 +216,8 @@ export function useToolbarActions({
     registerHotkey(deleteHotkey)
 
     return () => {
+      // Permalink resolution and missing targets have no toolbar of their own.
+      setButtons([])
       unregisterHotkey(editHotkey)
       unregisterHotkey(permalinkHotkey)
       unregisterHotkey(copyHotkey)

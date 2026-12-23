@@ -169,6 +169,12 @@ test.describe('inline document actions', () => {
     const { slug } = await openDocument(page);
     const toolbar = page.locator('.page-viewer__subheader');
     expect(await toolbar.evaluate((el) => el.clientHeight)).toBeLessThan(56);
+    const saved = page.getByTestId('live-status').locator('span');
+    await expect(saved).toHaveText('Saved');
+    await expect(saved).toBeInViewport({ ratio: 1 });
+    expect(
+      await saved.evaluate((el) => el.clientWidth >= el.scrollWidth && el.clientHeight > 1),
+    ).toBe(true);
     for (const id of [
       'document-info',
       'live-commands',

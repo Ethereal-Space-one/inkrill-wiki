@@ -2,14 +2,15 @@
   "menuLabel": "Liens brisés",
   "pageTitle": "Liens brisés",
   "title": "Liens brisés",
-  "description": "Recherchez les pages qui pointent vers des pages wiki manquantes.",
+  "description": "Ouvrez la page source sous chaque cible manquante pour corriger le lien. L’actualisation consulte l’index actuel.",
   "heading": "Pages manquantes",
   "sortLabel": "Triées par ordre alphabétique",
   "linksTo": "pointe vers",
   "loading": "Chargement des liens brisés…",
   "button": {
     "text": "Actualiser",
-    "refreshing": "Actualisation…"
+    "refreshing": "Actualisation…",
+    "retry": "Réessayer"
   },
   "summaryCard": {
     "broken": "Liens brisés",
@@ -22,9 +23,12 @@
   },
   "empty": {
     "title": "Aucun lien brisé",
-    "description": "Tous les liens du wiki pointent vers des pages existantes."
+    "description": "L’index actuel ne contient aucun lien de page rompu."
   },
   "error": {
-    "loadFailed": "Impossible de charger les liens brisés."
-  }
+    "loadFailed": "Impossible de charger les liens brisés.",
+    "scanFailed": "Analyse incomplète. Relancez l’analyse locale."
+  },
+  "scanned": "Dernière analyse réussie dans cette vue · {{time}}",
+  "notScanned": "Aucune analyse terminée depuis l’ouverture de cette vue."
 }

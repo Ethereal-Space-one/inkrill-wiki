@@ -24,7 +24,10 @@ export interface SnapshotStatusResponse {
 }
 
 export async function fetchSnapshotStatus(): Promise<SnapshotStatusResponse> {
-  return await fetchWithAuth<SnapshotStatusResponse>(SNAPSHOT_STATUS_URL, {})
+  return await fetchWithAuth<SnapshotStatusResponse>(SNAPSHOT_STATUS_URL, {
+    // Bound a single status read, never the backup job itself.
+    signal: AbortSignal.timeout(15000),
+  })
 }
 
 export async function fetchSnapshots(): Promise<SnapshotEntry[]> {

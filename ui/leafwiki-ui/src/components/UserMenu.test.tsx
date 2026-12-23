@@ -1,6 +1,7 @@
 import { DialogManager } from '@/components/DialogManager'
 import { HotKeyHandler } from '@/components/HotKeyHandler'
 import UserMenu from '@/components/UserMenu'
+import RequireAuth from '@/features/auth/RequireAuth'
 import * as authAPI from '@/lib/api/auth'
 import { useConfigStore } from '@/stores/config'
 import { useDialogsStore } from '@/stores/dialogs'
@@ -12,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 describe('UserMenu', () => {
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -61,6 +63,22 @@ describe('UserMenu', () => {
     await waitFor(() => {
       expect(screen.getByTestId('settings-page-sentinel')).toBeInTheDocument()
     })
+  })
+
+  it('labels the account menu and returns focus when dismissed', async () => {
+    const user = userEvent.setup({ delay: null })
+    render(
+      <MemoryRouter>
+        <UserMenu />
+      </MemoryRouter>,
+    )
+    const trigger = screen.getByRole('button', {
+      name: 'Account menu for alice',
+    })
+    await user.click(trigger)
+    expect(screen.getByTestId('user-menu-settings')).toBeVisible()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(trigger).toHaveFocus())
   })
 
   it('opens the shortcuts dialog from the user menu', async () => {
@@ -240,8 +258,71 @@ describe('UserMenu', () => {
       ).not.toBeInTheDocument()
     })
 
+    it('keeps local accounts on the page until logout succeeds before an external redirect', async () => {
+      const user = userEvent.setup({ delay: null })
+      const logoutUrl = 'https://control-plane.example.com/logout'
+      useConfigStore.setState({ logoutUrl })
+      const logout = vi
+        .spyOn(authAPI, 'logout')
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce(undefined)
+      renderWithLoginRoute()
+      const trigger = screen.getByRole('button', {
+        name: 'Account menu for alice',
+      })
+
+      await user.click(trigger)
+      await user.click(screen.getByTestId('user-menu-logout'))
+      expect(window.location.href).toBe('')
+      expect(trigger).toBeVisible()
+      await user.click(trigger)
+      await user.click(screen.getByTestId('user-menu-logout'))
+      await waitFor(() => expect(window.location.href).toBe(logoutUrl))
+      expect(logout).toHaveBeenCalledTimes(2)
+    })
+
+    it('leaves proxy-managed logout to the identity provider even if cookie cleanup fails', async () => {
+      const user = userEvent.setup({ delay: null })
+      const logoutUrl = 'https://control-plane.example.com/logout'
+      useConfigStore.setState({ logoutUrl, httpRemoteUserEnabled: true })
+      vi.spyOn(authAPI, 'logout').mockRejectedValueOnce(new Error('offline'))
+      renderWithLoginRoute()
+
+      await user.click(
+        screen.getByRole('button', { name: 'Account menu for alice' }),
+      )
+      await user.click(screen.getByTestId('user-menu-logout'))
+      expect(window.location.href).toBe(logoutUrl)
+    })
+
+    it('does not replace a completed logout redirect with the login URL', async () => {
+      const user = userEvent.setup({ delay: null })
+      const logoutUrl = 'https://control-plane.example.com/logout'
+      useConfigStore.setState({
+        logoutUrl,
+        loginUrl: 'https://control-plane.example.com/login',
+      })
+      vi.spyOn(authAPI, 'logout').mockImplementationOnce(async () => {
+        useSessionStore.setState({ user: null })
+      })
+      render(
+        <MemoryRouter>
+          <RequireAuth>
+            <UserMenu />
+          </RequireAuth>
+        </MemoryRouter>,
+      )
+
+      await user.click(
+        screen.getByRole('button', { name: 'Account menu for alice' }),
+      )
+      await user.click(screen.getByTestId('user-menu-logout'))
+      expect(window.location.href).toBe(logoutUrl)
+    })
+
     it('falls back to the local /login route when no logout URL is configured', async () => {
       const user = userEvent.setup({ delay: null })
+      vi.spyOn(authAPI, 'logout').mockResolvedValue()
       useConfigStore.setState({ logoutUrl: '' })
 
       renderWithLoginRoute()

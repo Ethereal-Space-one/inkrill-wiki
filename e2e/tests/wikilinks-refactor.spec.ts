@@ -282,18 +282,20 @@ test.describe('WikiLink [[Title]] refactoring and link status', () => {
     const viewPage = new ViewPage(page);
     await viewPage.goto(`/${sourceSlug}`);
 
-    // Wait for backlinks panel to finish loading (no more "Loading…" text).
-    await expect
-      .poll(async () => page.locator('.backlinks__content').textContent(), { timeout: 15000 })
-      .not.toContain('Loading');
-
-    // "Broken links" count must be 0 — ambiguous [[Title]] is not a broken link.
-    const brokenGroupTitle = page
-      .locator('.backlinks__group-title')
-      .filter({ hasText: 'Broken links' });
-    await expect(brokenGroupTitle).toContainText('0');
-
-    // No broken-link items should be visible.
+    // Empty groups are hidden, so verify the link index independently.
+    const { id } = expectOk(
+      await browserFetch<{ id: string }>(page, pageByPathUrl(sourceSlug)),
+      'lookup',
+    );
+    const status = expectOk(
+      await browserFetch<{ counts: { broken_outgoings: number } }>(
+        page,
+        '/api/pages/' + id + '/links',
+      ),
+      'link status',
+    );
+    expect(status.counts.broken_outgoings).toBe(0);
+    await expect(page.locator('.backlinks__pane')).toHaveCount(0);
     await expect(page.locator('.backlinks__item--broken')).toHaveCount(0);
   });
 

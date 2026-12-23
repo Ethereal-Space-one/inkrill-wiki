@@ -1,3 +1,4 @@
+import { duplicateTitles } from '@/features/tree/shortcutPaths'
 import { PageNode } from '@/lib/api/pages'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useTreeStore } from '@/stores/tree'
@@ -13,11 +14,16 @@ export function FavoritesSection() {
     .sort((a, b) => a.title.localeCompare(b.title))
 
   if (favoritePages.length === 0) return null
+  const duplicates = duplicateTitles(favoritePages)
 
   return (
     <div className="tree-view__favorites" data-testid="favorites-section">
       {favoritePages.map((node) => (
-        <FavoriteItem key={node.id} node={node} />
+        <FavoriteItem
+          key={node.id}
+          node={node}
+          showPath={duplicates.has(node.title)}
+        />
       ))}
     </div>
   )

@@ -1,3 +1,4 @@
+import type { AssetPickerMode } from '../assets/AssetManager'
 import { VisualLineHandle } from '../editor/visual/VisualLineHandle'
 import {
   isVisualLineInsertion,
@@ -13,10 +14,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { getHotkeyComboFromEvent } from '@/lib/hotkeys'
-import { DIALOG_LINK_INSERT } from '@/lib/registries'
+import { openInlineLink } from './openInlineLink'
 import { getShortcutDefinition } from '@/lib/shortcuts/shortcutCatalog'
 import { useDialogsStore } from '@/stores/dialogs'
-import { Baseline, ClipboardType, Plus, Unlink } from 'lucide-react'
+import { Baseline, ClipboardType, FolderOpen, Plus, Unlink } from 'lucide-react'
 import type { EditorState } from 'prosemirror-state'
 import { isInTable } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
@@ -30,7 +31,6 @@ import {
   type VisualAction,
 } from '../editor/visual/visualCommands'
 import { visualFormatState } from '../editor/visual/visualFormatState'
-import { selectedLinkHref, visualLink } from '../editor/visual/visualLink'
 import {
   VisualTableConfirmation,
   VisualTableSizePicker,
@@ -60,21 +60,6 @@ const shortcuts = new Map<string, VisualAction>([
 
 type SessionRef = { current: CommandSession | null }
 
-function insertLink(session: SessionRef, state: EditorState, rejected: string) {
-  const { from, to } = state.selection
-  useDialogsStore.getState().openDialog(DIALOG_LINK_INSERT, {
-    selectedText: state.doc.textBetween(from, to, '\n'),
-    selectedHref: selectedLinkHref(state),
-    onInsertLink(text: string, href: string) {
-      const view = commandTarget(session.current, state)
-      const tr = view && visualLink(state, text, href)
-      if (view && tr) dispatchInline(view, tr)
-      else toast.error(rejected)
-    },
-    onCloseFocus: () => session.current?.commandView()?.focus(),
-  })
-}
-
 export function InlineCommands({
   session,
   picker,
@@ -82,7 +67,7 @@ export function InlineCommands({
 }: {
   session: SessionRef
   composing?: boolean
-  picker?: (kind: 'image' | 'attachment') => void
+  picker?: (kind: AssetPickerMode) => void
 }) {
   const { t } = useTranslation('editor')
   const [editor, setEditor] = useState<EditorView>()
@@ -113,7 +98,12 @@ export function InlineCommands({
       if (!view?.hasFocus() || event.target !== view.dom) return
       event.preventDefault()
       if (!isVisualActionAvailable(view.state, action)) return
-      if (action === 'link') insertLink(session, view.state, rejected)
+      if (action === 'link')
+        openInlineLink(
+          () => session.current?.commandView(),
+          view.state,
+          rejected,
+        )
       else runInlineCommand(view, action)
     }
     document.addEventListener('keydown', shortcut)
@@ -174,7 +164,8 @@ export function InlineCommands({
     actions.map((action) => item(action))
 
   function insert(view: EditorView, action: VisualAction) {
-    if (action === 'link') insertLink(session, view.state, rejected)
+    if (action === 'link')
+      openInlineLink(() => session.current?.commandView(), view.state, rejected)
     if (action === 'image' || action === 'attachment') picker?.(action)
     if (action === 'table') {
       setState(view.state)
@@ -355,6 +346,18 @@ export function InlineCommands({
               </DropdownMenuItem>
             )}
             {items('image', 'attachment')}
+            {picker && (
+              <DropdownMenuItem
+                data-testid="live-command-files"
+                disabled={!state}
+                onSelect={() => {
+                  if (target()) picker('files')
+                }}
+              >
+                <FolderOpen aria-hidden="true" />
+                <span>{t('dialog.title', { ns: 'assets' })}</span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               data-testid="live-command-pastePlain"
               className="odd:col-span-2"

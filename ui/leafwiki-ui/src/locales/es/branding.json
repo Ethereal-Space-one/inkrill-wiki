@@ -46,5 +46,7 @@
     "logoUploadFailed": "No se pudo subir el logotipo",
     "faviconUploaded": "Favicon subido correctamente",
     "faviconUploadFailed": "No se pudo subir el favicon"
-  }
+  },
+  "preview": "Vista previa del nombre",
+  "instant": "Las imágenes cambian al instante. Guarda el nombre por separado."
 }

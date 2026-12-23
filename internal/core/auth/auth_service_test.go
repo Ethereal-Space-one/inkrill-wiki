@@ -597,7 +597,7 @@ func TestAuthService_ConfirmTOTPSetup_RevokesOtherSessionsButKeepsCurrent(t *tes
 	if err := f.sessionStr.CreateSession("other-device", f.userID, "refresh", time.Now().Add(time.Hour)); err != nil {
 		t.Fatalf("failed to seed other-device session: %v", err)
 	}
-	currentRefreshToken, currentJTI, _, err := f.authService.sessions.generateToken(&User{ID: f.userID}, time.Hour, "refresh")
+	currentRefreshToken, currentJTI, _, err := f.authService.sessions.generateToken(&User{ID: f.userID}, time.Hour, "refresh", "")
 	if err != nil {
 		t.Fatalf("failed to generate current refresh token: %v", err)
 	}
@@ -972,12 +972,12 @@ func TestAuthService_RevokeAllUserSessions(t *testing.T) {
 	}
 
 	// Both refresh tokens should work before revocation
-	_, err = authService.RefreshToken(tokens1.RefreshToken)
+	tokens1, err = authService.RefreshToken(tokens1.RefreshToken)
 	if err != nil {
 		t.Fatalf("First refresh token should work: %v", err)
 	}
 
-	_, err = authService.RefreshToken(tokens2.RefreshToken)
+	tokens2, err = authService.RefreshToken(tokens2.RefreshToken)
 	if err != nil {
 		t.Fatalf("Second refresh token should work: %v", err)
 	}

@@ -2,14 +2,15 @@
   "menuLabel": "Defekte Links",
   "pageTitle": "Defekte Links",
   "title": "Defekte Links",
-  "description": "Finde Seiten, die auf fehlende Wiki-Seiten verweisen.",
+  "description": "Öffnen Sie unter dem fehlenden Ziel eine Quellseite und korrigieren Sie den Link. Aktualisieren liest den aktuellen Index.",
   "heading": "Fehlende Seiten",
   "sortLabel": "Alphabetisch sortiert",
   "linksTo": "verweist auf",
   "loading": "Defekte Links werden geladen…",
   "button": {
     "text": "Aktualisieren",
-    "refreshing": "Wird aktualisiert…"
+    "refreshing": "Wird aktualisiert…",
+    "retry": "Erneut versuchen"
   },
   "summaryCard": {
     "broken": "Defekte Links",
@@ -22,9 +23,12 @@
   },
   "empty": {
     "title": "Keine defekten Links",
-    "description": "Alle Links im Wiki verweisen auf vorhandene Seiten."
+    "description": "Der aktuelle Index enthält keine defekten Seitenlinks."
   },
   "error": {
-    "loadFailed": "Defekte Links konnten nicht geladen werden."
-  }
+    "loadFailed": "Defekte Links konnten nicht geladen werden.",
+    "scanFailed": "Scan unvollständig. Starten Sie den lokalen Scan erneut."
+  },
+  "scanned": "Letzter erfolgreicher Scan in dieser Ansicht · {{time}}",
+  "notScanned": "Seit dem Öffnen dieser Ansicht wurde kein Scan abgeschlossen."
 }

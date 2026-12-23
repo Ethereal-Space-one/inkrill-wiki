@@ -9,7 +9,8 @@
     "username": "Benutzername",
     "email": "E-Mail",
     "role": "Rolle",
-    "actions": "Aktionen"
+    "actions": "Aktionen",
+    "status": "Status"
   },
   "actions": {
     "edit": "Bearbeiten",
@@ -23,7 +24,10 @@
     "resending": "Wird erneut gesendet...",
     "resendSuccessToast": "Einladungs-E-Mail erneut gesendet",
     "resendErrorFallback": "Fehler beim erneuten Senden der Einladung",
-    "emailNotSentWarning": "Benutzer erstellt, aber die Einladungs-E-Mail konnte nicht gesendet werden. Verwenden Sie „Einladung erneut senden“, um es erneut zu versuchen."
+    "emailNotSentWarning": "Benutzer erstellt, aber die Einladungs-E-Mail konnte nicht gesendet werden. Verwenden Sie „Einladung erneut senden“, um es erneut zu versuchen.",
+    "active": "Aktiv",
+    "disabled": "Lokale Einladungen sind hier nicht verfügbar.",
+    "retry": "Versand fehlgeschlagen. Erneut versuchen."
   },
   "validation": {
     "passwordTooShort": "Das Passwort muss mindestens 8 Zeichen lang sein",
@@ -31,14 +35,15 @@
   },
   "changePasswordDialog": {
     "title": "Passwort für {{username}} ändern",
-    "description": "Legen Sie ein neues Passwort für den Benutzer fest.",
+    "description": "Das alte Passwort wird ungültig und alle Sitzungen dieses Kontos werden beendet.",
     "cancel": "Abbrechen",
     "update": "Passwort aktualisieren",
     "updating": "Wird aktualisiert...",
     "newPasswordLabel": "Neues Passwort",
     "confirmPasswordLabel": "Passwort bestätigen",
     "successToast": "Passwort erfolgreich geändert",
-    "errorFallback": "Fehler beim Aktualisieren des Passworts"
+    "errorFallback": "Fehler beim Aktualisieren des Passworts",
+    "acceptInvite": "Das Passwort aktiviert das Konto auch ohne Annahme der Einladung."
   },
   "userForm": {
     "editTitle": "Benutzer bearbeiten",
@@ -61,11 +66,14 @@
     "roleAdmin": "Administrator",
     "modeSetPassword": "Passwort jetzt festlegen",
     "modeInvite": "Einladungs-E-Mail senden",
-    "inviteSuccessToast": "Einladung erfolgreich gesendet"
+    "inviteSuccessToast": "Einladung erfolgreich gesendet",
+    "inviteAction": "Benutzer einladen",
+    "inviteHint": "Der Empfänger legt sein Passwort über den E-Mail-Link fest.",
+    "send": "Einladung senden"
   },
   "deleteUser": {
     "title": "Benutzer löschen?",
-    "description": "Möchten Sie diesen Benutzer wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+    "description": "Das Konto verliert den Zugriff. Seine Dokumente bleiben erhalten. Die Löschung kann nicht rückgängig gemacht werden.",
     "cancel": "Abbrechen",
     "deleting": "Wird gelöscht...",
     "delete": "Löschen",

@@ -34,6 +34,7 @@ export const useSnapshotStore = create<SnapshotState>((set, get) => {
   // A slower response from before a manual backup/delete must not replace
   // the more recent list (or bring stale actions back after a read error).
   let listRequest = 0
+  let statusRequest = 0
 
   // The trigger POST only starts the job (202 Accepted); the snapshot itself
   // finishes asynchronously on the server. Poll status until it's done
@@ -45,18 +46,27 @@ export const useSnapshotStore = create<SnapshotState>((set, get) => {
     let consecutiveErrors = 0
     while (get().isRunning) {
       await sleep(POLL_INTERVAL_MS)
+      const request = ++statusRequest
       try {
         const data = await fetchSnapshotStatus()
+        if (request !== statusRequest) continue
         set({
           isRunning: data.status?.isRunning ?? false,
+          isLoading: false,
+          statusError: '',
           lastSnapshotAt: data.status?.lastSnapshotAt ?? null,
           lastError: data.status?.lastError ?? '',
           lastPruneError: data.status?.lastPruneError ?? '',
         })
         consecutiveErrors = 0
       } catch {
+        if (request !== statusRequest) continue
         consecutiveErrors++
         if (consecutiveErrors >= POLL_ERROR_LIMIT) {
+          set({
+            isLoading: false,
+            statusError: i18next.t('statusLoadError', { ns: 'snapshot' }),
+          })
           return
         }
       }
@@ -77,9 +87,11 @@ export const useSnapshotStore = create<SnapshotState>((set, get) => {
     listFailed: false,
 
     loadStatus: async () => {
+      const request = ++statusRequest
       set({ isLoading: true })
       try {
         const data = await fetchSnapshotStatus()
+        if (request !== statusRequest) return
         set({
           enabled: data.enabled,
           retentionCount: data.retentionCount ?? 0,
@@ -91,6 +103,7 @@ export const useSnapshotStore = create<SnapshotState>((set, get) => {
           statusError: '',
         })
       } catch (error) {
+        if (request !== statusRequest) return
         console.error('Failed to load snapshot status', error)
         set({
           isLoading: false,

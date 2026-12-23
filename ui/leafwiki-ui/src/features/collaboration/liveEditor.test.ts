@@ -195,6 +195,8 @@ describe('live Markdown editor', () => {
     }
     live.setPeers([peer])
     const caret = view.dom.querySelector<HTMLElement>('.live-peer-caret')!
+    expect(caret).not.toHaveAttribute('contenteditable', 'false')
+    expect(caret).toBeEmptyDOMElement()
     caret.scrollIntoView = vi.fn()
     expect(live.locate(9.5)).toBe(false)
     expect(live.locate(7)).toBe(false)

@@ -2,14 +2,15 @@
   "menuLabel": "Broken Links",
   "pageTitle": "Broken Links",
   "title": "Broken Links",
-  "description": "Find pages that link to missing wiki pages.",
+  "description": "Open a source page under each missing target to repair the link. Refresh reads the current index.",
   "heading": "Missing pages",
   "sortLabel": "Sorted alphabetically",
   "linksTo": "links to",
   "loading": "Loading broken links…",
   "button": {
     "text": "Refresh",
-    "refreshing": "Refreshing…"
+    "refreshing": "Refreshing…",
+    "retry": "Retry"
   },
   "summaryCard": {
     "broken": "Broken links",
@@ -22,9 +23,12 @@
   },
   "empty": {
     "title": "No broken links",
-    "description": "All links in the wiki point to existing pages."
+    "description": "The current index contains no broken page links."
   },
   "error": {
-    "loadFailed": "Failed to load broken links."
-  }
+    "loadFailed": "Failed to load broken links.",
+    "scanFailed": "Scan incomplete. Retry the local scan."
+  },
+  "scanned": "Last successful scan in this view • {{time}}",
+  "notScanned": "No scan completed since opening this view."
 }

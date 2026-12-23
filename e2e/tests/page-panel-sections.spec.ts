@@ -17,6 +17,18 @@ import { toAppPath } from '../pages/appPath';
 const user = process.env.E2E_ADMIN_USER || 'admin';
 const password = process.env.E2E_ADMIN_PASSWORD || 'admin';
 const fileName = 'notes.txt';
+const inline = process.env.E2E_INLINE_EDITING === '1' && process.env.E2E_COLLABORATION === '1';
+
+async function openPanelPage(page: Page, slug: string) {
+  await page.goto(toAppPath('/' + slug));
+  if (inline) {
+    // The first frame is the reader. Verify the mounted editor instead.
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved', {
+      timeout: 12000,
+    });
+    await expect(page.locator('article .live-editor')).toBeVisible();
+  }
+}
 
 // A page with one heading below the title: too few for the TOC by default.
 async function createShortPageWithAttachment(prefix: string) {
@@ -41,8 +53,10 @@ test('attachments keep the side panel open when the TOC is hidden', async ({ pag
 
   await new LoginPage(page).loginViaApi(user, password);
   await new ViewPage(page).expectUserLoggedIn();
-  await page.goto(toAppPath(`/${slug}`));
-  await expect(page.locator('article>h1')).toHaveText('Panel Page');
+  await openPanelPage(page, slug);
+  await expect(page.locator(inline ? 'article .live-editor h1' : 'article>h1')).toHaveText(
+    'Panel Page',
+  );
 
   const panel = page.getByTestId('toc-side-panel');
   await expect(panel).toBeVisible();
@@ -65,8 +79,10 @@ test('the side panel lists headings first, then the attachments under their own 
 
   await new LoginPage(page).loginViaApi(user, password);
   await new ViewPage(page).expectUserLoggedIn();
-  await page.goto(toAppPath(`/${slug}`));
-  await expect(page.locator('article>h1')).toHaveText('Panel Page');
+  await openPanelPage(page, slug);
+  await expect(page.locator(inline ? 'article .live-editor h1' : 'article>h1')).toHaveText(
+    'Panel Page',
+  );
 
   const panel = page.getByTestId('toc-side-panel');
   await expect(panel.getByText('On this page')).toHaveCount(1);
@@ -88,8 +104,10 @@ test('the dropdown below the panel breakpoint lists the same sections', async ({
   await page.setViewportSize({ width: 1024, height: 800 });
   await new LoginPage(page).loginViaApi(user, password);
   await new ViewPage(page).expectUserLoggedIn();
-  await page.goto(toAppPath(`/${slug}`));
-  await expect(page.locator('article>h1')).toHaveText('Panel Page');
+  await openPanelPage(page, slug);
+  await expect(page.locator(inline ? 'article .live-editor h1' : 'article>h1')).toHaveText(
+    'Panel Page',
+  );
   await expect(page.getByTestId('toc-side-panel')).toBeHidden();
 
   await page.getByRole('button', { name: 'On this page' }).click();
@@ -134,7 +152,7 @@ test('a page with only highlights shows the panel titled "Highlights"', async ({
 
   await new LoginPage(page).loginViaApi(user, password);
   await new ViewPage(page).expectUserLoggedIn();
-  await page.goto(toAppPath(`/${slug}`));
+  await openPanelPage(page, slug);
   await expect(page.locator('article mark', { hasText: 'first mark' })).toBeVisible();
 
   const panel = page.getByTestId('toc-side-panel');
@@ -160,8 +178,10 @@ test('the side panel lists headings, then highlights, then attachments', async (
 
   await new LoginPage(page).loginViaApi(user, password);
   await new ViewPage(page).expectUserLoggedIn();
-  await page.goto(toAppPath(`/${slug}`));
-  await expect(page.locator('article>h1')).toHaveText('Highlights Page');
+  await openPanelPage(page, slug);
+  await expect(page.locator(inline ? 'article .live-editor h1' : 'article>h1')).toHaveText(
+    'Highlights Page',
+  );
 
   await expect(page.getByTestId('toc-side-panel-list').locator('li')).toHaveText([
     'Highlights Page',
@@ -194,10 +214,15 @@ test('the highlights follow in-app navigation between pages', async ({ page }) =
 
   await new LoginPage(page).loginViaApi(user, password);
   await new ViewPage(page).expectUserLoggedIn();
-  await page.goto(toAppPath(`/${source}`));
+  await openPanelPage(page, source);
   await expect(highlightLabels(page)).toHaveText(['source one', 'source two']);
 
-  await page.locator('article a', { hasText: 'go' }).click();
+  if (inline) {
+    await page.locator('article [data-inline-link]', { hasText: 'go' }).click();
+    await page.getByTestId('live-link-tools').getByRole('link').click();
+  } else {
+    await page.locator('article a', { hasText: 'go' }).click();
+  }
   await expect(page).toHaveURL(new RegExp(`/${target}$`));
   await expect(highlightLabels(page)).toHaveText(['target mark']);
 
@@ -224,16 +249,28 @@ test('a highlight added in the editor shows up after saving', async ({ page }) =
   await new LoginPage(page).loginViaApi(user, password);
   const viewPage = new ViewPage(page);
   await viewPage.expectUserLoggedIn();
-  await page.goto(toAppPath(`/${slug}`));
+  await openPanelPage(page, slug);
   await expect(highlightLabels(page)).toHaveText(['before']);
 
-  await viewPage.clickEditPageButton();
-  const editPage = new EditPage(page);
-  await page.locator('.cm-editor').click();
-  await page.keyboard.press('ControlOrMeta+End');
-  await editPage.writeContent('\n\nThen ==after==.');
-  await editPage.savePage();
-  await editPage.closeEditor();
+  if (inline) {
+    await page.getByTestId('toolbar-overflow-button').click();
+    await page.getByTestId('live-source-menu-item').click();
+    const source = page.getByTestId('live-source');
+    await source.locator('.cm-line').last().click();
+    await page.keyboard.press('End');
+    await page.keyboard.insertText('\n\nThen ==after==.');
+    await page.getByTestId('live-source-apply').click();
+    await expect(source).toBeHidden();
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+  } else {
+    await viewPage.clickEditPageButton();
+    const editPage = new EditPage(page);
+    await page.locator('.cm-editor').click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await editPage.writeContent('\n\nThen ==after==.');
+    await editPage.savePage();
+    await editPage.closeEditor();
+  }
 
   await expect(highlightLabels(page)).toHaveText(['before', 'after']);
 });
@@ -261,7 +298,7 @@ test('clicking highlights after async content (math, mermaid, image) hits the ri
 
   await new LoginPage(page).loginViaApi(user, password);
   await new ViewPage(page).expectUserLoggedIn();
-  await page.goto(toAppPath(`/${slug}`));
+  await openPanelPage(page, slug);
   await expect(page.locator('article svg').first()).toBeVisible();
   await expect(highlightLabels(page)).toHaveText([
     'top mark',
@@ -289,6 +326,25 @@ test('clicking highlights after async content (math, mermaid, image) hits the ri
   page.on('pageerror', (e) => errors.push(e.message));
   const urlBefore = page.url();
   const details = page.locator('article details', { hasText: 'hidden mark' });
+  if (inline) {
+    // Switching a protected block to source and back changes the visible
+    // highlights without editing the document.
+    const block = page.locator('article .live-protected', { hasText: 'hidden mark' });
+    const toggle = block.getByTestId('live-toggle-block');
+    await block.hover();
+    await toggle.click();
+    await expect(highlightLabels(page)).toHaveText(['top mark', longText, 'bottom mark']);
+    await page.getByTestId('toc-highlight-2').click();
+    await expect(page.locator('article mark', { hasText: 'bottom mark' })).toBeInViewport();
+    await block.hover();
+    await toggle.click();
+    await expect(highlightLabels(page)).toHaveText([
+      'top mark',
+      longText,
+      'hidden mark',
+      'bottom mark',
+    ]);
+  }
   await expect(details).not.toHaveAttribute('open');
   await page.getByTestId('toc-highlight-2').click();
   await expect(details).toHaveAttribute('open');
@@ -305,11 +361,11 @@ test('the dropdown below the panel breakpoint lists the highlights and scrolls t
   await page.setViewportSize({ width: 1024, height: 800 });
   await new LoginPage(page).loginViaApi(user, password);
   await new ViewPage(page).expectUserLoggedIn();
-  await page.goto(toAppPath(`/${slug}`));
+  await openPanelPage(page, slug);
   await expect(page.locator('article mark', { hasText: 'first mark' })).toBeVisible();
   await expect(page.getByTestId('toc-side-panel')).toBeHidden();
 
-  await page.getByRole('button', { name: 'Highlights' }).click();
+  await page.getByRole('button', { name: 'Highlights', exact: true }).click();
   const menu = page.getByRole('menu');
   await expect(menu.locator('[data-testid^="toc-dropdown-highlight-"]')).toHaveText([
     'first mark',
@@ -329,8 +385,10 @@ test('history alone leaves the reading column free and returns keyboard focus', 
   await page.setViewportSize({ width: 1280, height: 820 });
   await new LoginPage(page).loginViaApi(user, password);
   await new ViewPage(page).expectUserLoggedIn();
-  await page.goto(toAppPath(`/${slug}`));
-  await expect(page.locator('article>h1')).toHaveText('Plain page');
+  await openPanelPage(page, slug);
+  await expect(page.locator(inline ? 'article .live-editor h1' : 'article>h1')).toHaveText(
+    'Plain page',
+  );
   await expect(page.getByTestId('sidebar-toggle-button')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('toc-side-panel')).toHaveCount(0);
   await expect.poll(() => page.locator('article').evaluate((node) => node.clientWidth)).toBe(680);
@@ -353,8 +411,10 @@ test('a hidden sidebar skips Tab and reopening search restores the query and foc
   const slug = await createPage('reader-focus', 'Reader', '# Reader\n\nA short page.');
   await new LoginPage(page).loginViaApi(user, password);
   await new ViewPage(page).expectUserLoggedIn();
-  await page.goto(toAppPath(`/${slug}`));
-  await expect(page.locator('article>h1')).toHaveText('Reader');
+  await openPanelPage(page, slug);
+  await expect(page.locator(inline ? 'article .live-editor h1' : 'article>h1')).toHaveText(
+    'Reader',
+  );
 
   const toggle = page.getByTestId('sidebar-toggle-button');
   const sidebar = page.locator('#sidebar-container');
@@ -435,7 +495,7 @@ test('history returns to the visible menu or rail even if the viewport changed',
   await page.setViewportSize({ width: 390, height: 820 });
   await new LoginPage(page).loginViaApi(user, password);
   await new ViewPage(page).expectUserLoggedIn();
-  await page.goto(toAppPath(`/${slug}`));
+  await openPanelPage(page, slug);
   const trigger = page.getByRole('button', { name: 'Highlights', exact: true });
   const history = page.getByTestId('toc-version-history');
   const drawer = page.getByTestId('page-history-drawer');

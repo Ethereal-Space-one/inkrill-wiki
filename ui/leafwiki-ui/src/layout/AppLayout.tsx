@@ -25,12 +25,14 @@ import { useTocPanelStore } from '@/stores/tocPanel'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { SidebarFrame } from './SidebarFrame'
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation('viewer')
   const appMode = useAppMode()
+  const { pathname } = useLocation()
+  const inSettings = appMode === 'settings'
   const [isEditor, setIsEditor] = useState(appMode === 'edit')
 
   useTrackLastWikiLocation()
@@ -43,11 +45,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const setTocPaneRoot = useLayoutPortalsStore((s) => s.setTocPaneRoot)
   const isMobile = useIsMobile()
   useAutoCloseSidebarOnMobile(isMobile)
+  const drawerOpen =
+    !inSettings && isMobile && sidebarVisible && !documentFocused
 
   const { siteName, logoFile, logoVersion } = useBrandingStore()
 
   const sidebarToggleRef = useRef<HTMLButtonElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+
+  // Sections share the same scroller, but each should open at its heading.
+  useLayoutEffect(() => {
+    if (inSettings && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0
+    }
+  }, [inSettings, pathname])
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -107,26 +118,28 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       >
         <div className="app-layout__header-inner" data-mode={appMode}>
           <div className="app-layout__home">
-            <div className="app-layout__sidebar-toggle-container">
-              {/* Sidebar Toggle Button */}
-              <Button
-                variant="ghost"
-                className="app-layout__sidebar-toggle-button"
-                onClick={() => setSidebarVisible(!sidebarVisible)}
-                aria-label={t('layout.toggleSidebar')}
-                ref={sidebarToggleRef}
-                aria-controls="sidebar-container"
-                data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
-                aria-expanded={sidebarVisible}
-                data-testid="sidebar-toggle-button"
-              >
-                {sidebarVisible ? (
-                  <PanelLeftClose aria-hidden />
-                ) : (
-                  <PanelLeftOpen aria-hidden />
-                )}
-              </Button>
-            </div>
+            {!inSettings && (
+              <div className="app-layout__sidebar-toggle-container">
+                {/* Sidebar Toggle Button */}
+                <Button
+                  variant="ghost"
+                  className="app-layout__sidebar-toggle-button"
+                  onClick={() => setSidebarVisible(!sidebarVisible)}
+                  aria-label={t('layout.toggleSidebar')}
+                  ref={sidebarToggleRef}
+                  aria-controls="sidebar-container"
+                  data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
+                  aria-expanded={sidebarVisible}
+                  data-testid="sidebar-toggle-button"
+                >
+                  {sidebarVisible ? (
+                    <PanelLeftClose aria-hidden />
+                  ) : (
+                    <PanelLeftOpen aria-hidden />
+                  )}
+                </Button>
+              </div>
+            )}
             <div className="app-layout__logo-n-title">
               <h2>
                 <Link to="/" aria-label={siteName}>
@@ -164,19 +177,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </header>
       <div className="app-layout__header-spacer" />
       <div
-        className="app-layout__content-wrapper"
+        className={cn(
+          'app-layout__content-wrapper',
+          inSettings && isMobile && 'flex-col',
+        )}
         data-document-focused={documentFocused || undefined}
       >
-        <SidebarFrame
-          isMobile={isMobile}
-          visible={sidebarVisible && !documentFocused}
-          toggleRef={sidebarToggleRef}
-        >
-          {appMode === 'settings' ? <SettingsNav /> : <Sidebar />}
-        </SidebarFrame>
+        {inSettings ? (
+          <SettingsNav mobile={isMobile} />
+        ) : (
+          <SidebarFrame
+            isMobile={isMobile}
+            visible={sidebarVisible && !documentFocused}
+            toggleRef={sidebarToggleRef}
+          >
+            <Sidebar />
+          </SidebarFrame>
+        )}
 
         {/* Overlay for mobile sidebar */}
-        {isMobile && sidebarVisible && !documentFocused && (
+        {drawerOpen && (
           <button
             type="button"
             className="app-layout__sidebar-overlay-mobile"
@@ -187,10 +207,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             aria-label={t('layout.closeSidebar')}
           />
         )}
-        <div
-          className="app-layout__main-column"
-          inert={isMobile && sidebarVisible && !documentFocused}
-        >
+        <div className="app-layout__main-column" inert={drawerOpen}>
           <div
             id="app-subheader-root"
             ref={setSubheaderRoot}
@@ -199,7 +216,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div
             id="scroll-container"
             ref={scrollContainerRef}
-            className={`app-layout__content-row custom-scrollbar${isMobile && sidebarVisible && !documentFocused ? 'overflow-hidden' : ''}`}
+            className={cn(
+              'app-layout__content-row custom-scrollbar',
+              drawerOpen && 'overflow-hidden',
+            )}
           >
             {/* Main content area */}
             <main

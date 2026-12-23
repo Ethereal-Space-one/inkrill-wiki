@@ -366,9 +366,15 @@ export function PageHistoryContent({
 
     setRestoreLoading(true)
     try {
+      // In a previous-version comparison the selected revision is the
+      // target, whereas in a current-version comparison it is the base.
+      const chosen = [snapshot, comparison?.base, comparison?.target].find(
+        (item) => item?.revision.id === selectedRevision.id,
+      )
       const confirmed = await confirmRestoreRevision(
         selectedRevision,
         pageSlug || '',
+        chosen?.assets.length,
       )
       const history = usePageHistoryStore.getState()
       if (
@@ -415,7 +421,17 @@ export function PageHistoryContent({
         }
         return
       }
-      toast.error(mapped.message)
+      if (
+        mapped.code === 'revision_restore_assets_missing' ||
+        mapped.code === 'revision_restore_content_missing' ||
+        mapped.code === 'revision_restore_revision_not_found'
+      ) {
+        toast.error(t('errors.restoreMissing'))
+      } else if (mapped.code === 'revision_restore_failed') {
+        toast.error(t('errors.restoreFailed'))
+      } else {
+        toast.error(mapped.message)
+      }
     } finally {
       setRestoreLoading(false)
     }

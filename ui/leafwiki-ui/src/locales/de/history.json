@@ -8,7 +8,9 @@
     "loadListFallback": "Seitenverlauf konnte nicht geladen werden",
     "loadPreviewFallback": "Revisionsvorschau konnte nicht geladen werden",
     "compareFallback": "Revisionen konnten nicht verglichen werden",
-    "loadMoreFallback": "Weitere Revisionen konnten nicht geladen werden"
+    "loadMoreFallback": "Weitere Revisionen konnten nicht geladen werden",
+    "restoreMissing": "Inhalt oder Anhänge dieser Version sind nicht verfügbar. Nichts wurde wiederhergestellt. Wählen Sie eine andere Version oder lassen Sie den Verlauf prüfen.",
+    "restoreFailed": "Wiederherstellung fehlgeschlagen. Prüfen Sie zuerst die aktuelle Seite und die Anhänge."
   },
   "trigger": {
     "contentUpdate": "Gespeichert nach Inhaltsänderung",
@@ -29,7 +31,8 @@
     "cancel": "Abbrechen",
     "confirm": "Revision wiederherstellen",
     "restoredTitleLabel": "Wiederhergestellter Titel:",
-    "slugNote": "Diese Revision verwendete den Slug <mono>{{revisionSlug}}</mono>. Der aktuelle Slug <mono>{{currentSlug}}</mono> bleibt unverändert."
+    "slugNote": "Diese Revision verwendete den Slug <mono>{{revisionSlug}}</mono>. Der aktuelle Slug <mono>{{currentSlug}}</mono> bleibt unverändert.",
+    "target": "Zielversion"
   },
   "diff": {
     "noTextDifference": "Kein Textunterschied zwischen dieser Revision und der aktiven Version.",

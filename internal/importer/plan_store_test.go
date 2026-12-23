@@ -161,3 +161,54 @@ func TestPlanStoreUpdateExecutionProgress_UpdatesEmbeddedFields(t *testing.T) {
 		t.Fatalf("expected started_at to be updated, got %#v", retrieved.StartedAt)
 	}
 }
+
+func TestTerminalImportCannotRestart(t *testing.T) {
+	for _, tc := range []struct {
+		status ExecutionStatus
+		cause  error
+	}{
+		{ExecutionStatusCanceled, ErrImportCanceled},
+		{ExecutionStatusFailed, errors.New("write failed")},
+	} {
+		t.Run(string(tc.status), func(t *testing.T) {
+			stateFile := filepath.Join(t.TempDir(), "plan.json")
+			store := NewPlanStore(stateFile)
+			if err := store.Set(&StoredPlan{
+				Plan:              &PlanResult{ID: "plan-1"},
+				ExecutionStatus:   ExecutionStatusRunning,
+				ExecutionProgress: ExecutionProgress{ProcessedItems: 1, TotalItems: 2},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.FinishExecution("plan-1", &ExecutionResult{ImportedCount: 1}, tc.cause); err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.ReadFile(stateFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			store = NewPlanStore(stateFile)
+			sp, started, err := store.TryStartExecution("another-user")
+			if err != nil || started || sp.ExecutionStatus != tc.status {
+				t.Fatalf("terminal plan was restarted: started=%v err=%v", started, err)
+			}
+
+			service := NewImporterService(nil, store, t.TempDir(), 0)
+			choices := &ExecutionChoices{PlanID: "plan-1"}
+			state, started, err := service.StartWithChoices("another-user", choices)
+			if err != nil || started || state.ExecutionStatus != tc.status ||
+				state.ExecutionResult == nil || state.ExecutionResult.ImportedCount != 1 ||
+				state.ProcessedItems != 1 || state.FinishedAt == nil {
+				t.Fatalf("replayed choices changed the report: state=%+v started=%v err=%v", state, started, err)
+			}
+			if _, err := service.ExecuteCurrentPlan("another-user"); err == nil || err.Error() != tc.cause.Error() {
+				t.Fatalf("synchronous execution: expected %v, got %v", tc.cause, err)
+			}
+			after, err := os.ReadFile(stateFile)
+			if err != nil || string(after) != string(before) {
+				t.Fatalf("replay altered persisted report: %v", err)
+			}
+		})
+	}
+}

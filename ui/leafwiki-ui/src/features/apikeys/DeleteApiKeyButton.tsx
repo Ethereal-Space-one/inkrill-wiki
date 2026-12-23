@@ -20,6 +20,7 @@ export function DeleteApiKeyButton({ apiKey }: DeleteApiKeyButtonProps) {
         openDialog(DIALOG_DELETE_API_KEY_CONFIRMATION, {
           apiKeyId: apiKey.id,
           apiKeyName: apiKey.name,
+          apiKeyPrefix: apiKey.prefix,
         })
       }
     >

@@ -252,6 +252,26 @@ describe('fetchWithAuth', () => {
 })
 
 describe('confirmPasswordReset', () => {
+  it.each([true, false])(
+    'clears the local session only for a matching reset (same account %s)',
+    async (same) => {
+      useSessionStore.setState({ user: testUser, accessTokenExpiresAt: 456 })
+      const user = same ? testUser : { ...testUser, id: 'user-2' }
+      vi.stubGlobal(
+        'fetch',
+        createFetchMock({
+          '/api/auth/password/reset': { status: 200, body: { user } },
+        }),
+      )
+      await confirmPasswordReset('sample.link', 'example-password')
+      expect(useSessionStore.getState().user).toEqual(same ? null : testUser)
+      expect(useSessionStore.getState().accessTokenExpiresAt).toBe(
+        same ? null : 456,
+      )
+      useSessionStore.setState({ user: null, accessTokenExpiresAt: null })
+    },
+  )
+
   it('re-throws a field-validation body untouched instead of the literal "validation_error"', async () => {
     const body = {
       error: 'validation_error',

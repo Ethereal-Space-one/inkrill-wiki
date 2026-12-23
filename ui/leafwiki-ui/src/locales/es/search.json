@@ -3,7 +3,8 @@
     "placeholder": "Buscar...",
     "clearButton": "Borrar",
     "minLengthHint_one": "Escribe al menos {{count}} carácter para buscar.",
-    "minLengthHint_other": "Escribe al menos {{count}} caracteres para buscar."
+    "minLengthHint_other": "Escribe al menos {{count}} caracteres para buscar.",
+    "label": "Buscar documentos"
   },
   "tags": {
     "accordionTitle": "Todas las Etiquetas",
@@ -46,7 +47,8 @@
     "filterQueryWithTags_other": "\"{{query}}\" con {{count}} etiquetas",
     "filterTagged": "con la etiqueta \"{{tag}}\"",
     "filterTaggedWith_one": "con {{count}} etiqueta",
-    "filterTaggedWith_other": "con {{count}} etiquetas"
+    "filterTaggedWith_other": "con {{count}} etiquetas",
+    "current": "Resultado {{position}} de {{total}}"
   },
   "resultCard": {
     "kindPage": "Página",

@@ -3,7 +3,8 @@
     "placeholder": "搜索…",
     "clearButton": "清空",
     "minLengthHint_one": "请至少输入 {{count}} 个字符进行搜索。",
-    "minLengthHint_other": "请至少输入 {{count}} 个字符进行搜索。"
+    "minLengthHint_other": "请至少输入 {{count}} 个字符进行搜索。",
+    "label": "搜索文档"
   },
   "tags": {
     "accordionTitle": "全部标签",
@@ -46,7 +47,8 @@
     "filterQueryWithTags_other": "“{{query}}”，标签 {{count}} 个",
     "filterTagged": "标签为“{{tag}}”",
     "filterTaggedWith_one": "标签 {{count}} 个",
-    "filterTaggedWith_other": "标签 {{count}} 个"
+    "filterTaggedWith_other": "标签 {{count}} 个",
+    "current": "第 {{position}} 条，共 {{total}} 条"
   },
   "resultCard": {
     "kindPage": "页面",

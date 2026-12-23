@@ -1,4 +1,10 @@
 {
+  "library": {
+    "empty": "Aún no hay documentos",
+    "create": "Crear el primer documento",
+    "reader": "Actualiza la lista cuando tu equipo añada un documento.",
+    "loadError": "No se pudo cargar el árbol de páginas"
+  },
   "document": {
     "info": "Información del documento",
     "focus": "Vista de concentración",
@@ -72,7 +78,11 @@
     "adopt": "Usar versión del servidor",
     "retry": "Reintentar",
     "close": "Volver a la lectura",
-    "leave": "Hay cambios sin confirmar. Descarga una copia antes de salir. ¿Salir ahora?"
+    "leave": "Hay cambios sin confirmar. Descarga una copia antes de salir. ¿Salir ahora?",
+    "draftManual": "Borrador local · manual",
+    "draftNewer": "El documento cambió. Revisa las dos versiones antes de continuar.",
+    "draftCurrent": "Texto guardado actual",
+    "draftPreview": "Ver borrador"
   },
   "searchLocationUnavailable": "Se abrió la página, pero no se pudo localizar la coincidencia en el texto mostrado.",
   "layout": {
@@ -125,7 +135,7 @@
     "brokenIncomingTitle": "Páginas que enlazan con una ruta antigua"
   },
   "pinned": {
-    "sectionTitle": "Fijadas",
+    "sectionTitle": "Fijados para todos",
     "pagesSectionTitle": "Páginas",
     "pinPage": "Fijar",
     "unpinPage": "Desfijar",
@@ -137,7 +147,7 @@
     "unpinPageAriaLabel": "Desfijar página"
   },
   "favorites": {
-    "sectionTitle": "Favoritos",
+    "sectionTitle": "Mis favoritos",
     "addFavorite": "Añadir a favoritos",
     "removeFavorite": "Quitar de favoritos",
     "addSuccess": "Añadido a favoritos",
@@ -227,7 +237,8 @@
     "playbackFailed": "El navegador no pudo reproducir este vídeo. Descárgalo para abrirlo."
   },
   "imagePreview": {
-    "openInNewTab": "Abrir en una pestaña nueva"
+    "openInNewTab": "Abrir en una pestaña nueva",
+    "failed": "Imagen no disponible. Reintenta o abre el archivo original."
   },
   "pdfEmbed": {
     "defaultTitle": "PDF"

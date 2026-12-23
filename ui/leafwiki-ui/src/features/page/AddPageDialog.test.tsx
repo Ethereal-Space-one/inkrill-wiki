@@ -1,4 +1,4 @@
-import { createPage, NODE_KIND_SECTION } from '@/lib/api/pages'
+import { createPage, NODE_KIND_SECTION, type Page } from '@/lib/api/pages'
 import { normalizeHotkeyCombo } from '@/lib/hotkeys'
 import { DIALOG_ADD_PAGE } from '@/lib/registries'
 import { buildEditUrl } from '@/lib/routePath'
@@ -50,9 +50,10 @@ describe('AddPageDialog', () => {
       getPathById: () => '',
     })
 
-    vi.mocked(createPage).mockResolvedValue(
-      undefined as unknown as ReturnType<typeof createPage>,
-    )
+    vi.mocked(createPage).mockResolvedValue({
+      id: 'created',
+      path: 'my-page',
+    } as Page)
   })
 
   it('closes the dialog before navigating to the newly created page', async () => {
@@ -73,6 +74,34 @@ describe('AddPageDialog', () => {
     // transition and the dialog's own close/exit-animation state, which
     // otherwise causes the dialog to visibly flash back open once (#flicker).
     expect(firstCloseIndex).toBeLessThan(navigateIndex)
+  })
+
+  it('follows the created ID even if a parent moved before the tree refreshed', async () => {
+    useTreeStore.setState({
+      getPathById: (id) => (id === 'created' ? 'new/my-page' : 'old'),
+    })
+    const user = userEvent.setup()
+    render(<AddPageDialog parentId="parent" />)
+    await user.type(screen.getByTestId('add-page-title-input'), 'My Page')
+    await user.type(screen.getByTestId('add-page-slug-input'), 'my-page')
+    await pressEnter()
+    expect(navigateMock).toHaveBeenCalledWith('/e/new/my-page')
+  })
+
+  it('does not navigate or close a new dialog if a previous request finishes late', async () => {
+    const user = userEvent.setup()
+    render(<AddPageDialog parentId="" />)
+    await user.type(screen.getByTestId('add-page-title-input'), 'My Page')
+    await user.type(screen.getByTestId('add-page-slug-input'), 'my-page')
+    vi.mocked(createPage).mockImplementationOnce(async () => {
+      useDialogsStore
+        .getState()
+        .openDialog(DIALOG_ADD_PAGE, { parentId: 'next' })
+      return { id: 'created', path: 'my-page' } as Page
+    })
+    await pressEnter()
+    expect(navigateMock).not.toHaveBeenCalled()
+    expect(useDialogsStore.getState().dialogProps).toEqual({ parentId: 'next' })
   })
 
   // The Enter key runs the dialog's 'dialog.confirm' hotkey, which the global

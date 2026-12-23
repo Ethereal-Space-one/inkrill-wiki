@@ -131,7 +131,10 @@ export default function TreeView() {
   const isLoggedIn = user !== null
   const authDisabled = useConfigStore((s) => s.authDisabled)
   const canRescan = !authDisabled && user?.role === 'admin'
-  const hasFavorites = isLoggedIn && favoritePageIds.size > 0
+  const hasFavorites = useTreeStore(
+    (state) =>
+      isLoggedIn && Array.from(favoritePageIds).some((id) => !!state.byId[id]),
+  )
   const openDialog = useDialogsStore((state) => state.openDialog)
   const readOnlyMode = useIsReadOnly()
   const openSections = useSidebarPanelsStore((s) => s.openSections)
@@ -191,25 +194,25 @@ export default function TreeView() {
 
   if (loading)
     return (
-      <p className="tree-view__status tree-view__status--loading">
+      <p role="status" className="tree-view__status tree-view__status--loading">
         {t('treeActions.loading')}
       </p>
     )
 
-  if (error || !tree)
+  if (!tree && !error) return null
+
+  if (error)
     return (
-      <p className="tree-view__status tree-view__status--error">
+      <p role="alert" className="tree-view__status tree-view__status--error">
         {t('treeActions.loadErrorPrefix', { error })}
-        {error && (
-          <button
-            type="button"
-            className="ml-2 underline"
-            onClick={handleRefresh}
-            disabled={busy || refreshing}
-          >
-            {t('toolbar.refresh')}
-          </button>
-        )}
+        <button
+          type="button"
+          className="ml-2 underline"
+          onClick={() => void reloadTree()}
+          disabled={busy || refreshing}
+        >
+          {t('toolbar.refresh')}
+        </button>
       </p>
     )
 

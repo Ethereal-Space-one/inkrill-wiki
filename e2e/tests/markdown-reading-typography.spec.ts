@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { productionStyles } from '../helpers/productionStyles';
 
 const surfaces = [
   { name: 'viewer', className: 'page-viewer__content', padded: false },
@@ -26,19 +27,12 @@ for (const surface of surfaces) {
       test(`${surface.name} ${theme} ${width}: readable prose with wide technical content`, async ({
         page,
       }) => {
-        const response = await page.request.get('/');
-        expect(response.ok()).toBe(true);
-        const stylesheetLink = (await response.text()).match(
-          /<link\b[^>]*\brel=["']stylesheet["'][^>]*>/,
-        )?.[0];
-        const href = stylesheetLink?.match(/\bhref=["']([^"']+)["']/)?.[1];
-        expect(href, 'The served frontend includes its production stylesheet').toBeTruthy();
-        const stylesheet = new URL(href!, response.url()).href;
+        const styles = await productionStyles(page);
         await page.setViewportSize({ width, height: 1000 });
         await page.route('**/__markdown-reading-typography', (route) =>
           route.fulfill({
             contentType: 'text/html',
-            body: `<!doctype html><html class="${theme}"><head><link rel="stylesheet" href="${stylesheet}"></head>
+            body: `<!doctype html><html class="${theme}"><head>${styles}</head>
 <body><main style="margin:24px auto;padding:0 16px"><article class="${surface.className}">${surface.padded ? `<div class="p-4">${content}</div>` : content}</article></main></body></html>`,
           }),
         );
@@ -123,17 +117,12 @@ for (const scenario of [
   test(`viewer ${scenario.name}: chrome and nested content share the centered reading column`, async ({
     page,
   }) => {
-    const response = await page.request.get('/');
-    const href = (await response.text())
-      .match(/<link\b[^>]*\brel=["']stylesheet["'][^>]*>/)?.[0]
-      .match(/\bhref=["']([^"']+)["']/)?.[1];
-    expect(href).toBeTruthy();
-    const stylesheet = new URL(href!, response.url()).href;
+    const styles = await productionStyles(page);
     await page.setViewportSize({ width: scenario.width, height: 1000 });
     await page.route('**/__markdown-centered-viewer', (route) =>
       route.fulfill({
         contentType: 'text/html',
-        body: `<!doctype html><html><head><link rel="stylesheet" href="${stylesheet}"></head><body>
+        body: `<!doctype html><html><head>${styles}</head><body>
       <div class="page-viewer__subheader ${scenario.className}"><div class="page-viewer__subheader-inner"><div class="page-viewer__subheader-main"><div class="page-viewer__subheader-copy"><nav class="breadcrumbs-nav"><ol class="breadcrumbs-nav__list"><li class="breadcrumbs-nav__item">Reading /</li><li class="breadcrumbs-nav__item"><span class="breadcrumbs-nav__current">${'A long current page title with several related details '.repeat(3)}</span></li></ol></nav><div class="page-viewer__metadata">Updated recently</div></div><button class="page-viewer__favorite-toggle">Favorite</button></div></div></div>
       <main style="width:calc(100% - ${scenario.reserved}px)">
       <div class="page-viewer__metadata-bar"><div class="page-viewer__metadata-bar-inner"><div class="page-metadata page-metadata--two-col"><div class="page-metadata__tags"><div class="page-metadata__tags-list"><button class="page-metadata__tag-chip">reading</button></div></div><div class="page-metadata__properties"><button class="page-metadata__props-toggle" aria-expanded="true">Properties</button><dl class="page-metadata__props-list"><div class="page-metadata__prop-row"><dt class="page-metadata__prop-key">description</dt><dd class="page-metadata__prop-value">${paragraph}</dd></div><div class="page-metadata__prop-row"><dt class="page-metadata__prop-key">url</dt><dd class="page-metadata__prop-value">https://example.com/${'LongUnbrokenValue'.repeat(12)}</dd></div></dl></div></div></div></div>

@@ -1,4 +1,4 @@
-import { useState, useMemo, useId } from 'react'
+import { useState, useMemo, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ export function SearchFiltersPanel({ filters, onChange }: Props) {
   const { t } = useTranslation('search')
   const [open, setOpen] = useState(false)
   const id = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
   const pages = useTreeStore((s) => s.flatPages)
   const sections = useMemo(
     () => pages.filter((p) => p.kind === 'section'),
@@ -31,12 +32,30 @@ export function SearchFiltersPanel({ filters, onChange }: Props) {
     .join(' · ')
 
   return (
-    <div className="mt-2 min-w-0">
+    <div
+      className="mt-2 min-w-0"
+      data-local-escape={open || undefined}
+      onKeyDown={(event) => {
+        if (
+          !open ||
+          event.key !== 'Escape' ||
+          event.defaultPrevented ||
+          event.nativeEvent.isComposing ||
+          event.keyCode === 229
+        )
+          return
+        event.preventDefault()
+        event.stopPropagation()
+        setOpen(false)
+        trigger.current?.focus({ preventScroll: true })
+      }}
+    >
       <button
+        ref={trigger}
         type="button"
         data-testid="search-filters-toggle"
         aria-expanded={open}
-        aria-controls={id}
+        aria-controls={open ? id : undefined}
         className="text-interface-text hover:bg-surface-alt flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-sm"
         onClick={() => setOpen(!open)}
       >

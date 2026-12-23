@@ -1,9 +1,21 @@
 import { getRestoreStatus, type RestoreStatus } from '@/lib/api/restore'
 import { useRestoreStore } from '@/stores/restore'
 import { useSnapshotStore } from '@/stores/snapshot'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import SnapshotSettings from './SnapshotSettings'
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}))
 
 vi.mock('@/lib/api/restore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/restore')>()),
@@ -152,3 +164,73 @@ it('blocks destructive actions for an issue from a newer server', () => {
   expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled()
   expect(screen.getAllByRole('button', { name: 'Restore' })[0]).toBeDisabled()
 })
+
+it('offers status retry rather than calling the feature disabled when status is unavailable', async () => {
+  vi.mocked(getRestoreStatus).mockResolvedValue({
+    running: false,
+    phase: null,
+    done: false,
+  })
+  const loadStatus = vi.fn(async () => {})
+  useSnapshotStore.setState({
+    loadStatus,
+    enabled: false,
+    statusError: 'offline',
+  })
+  render(<SnapshotSettings />)
+  expect(screen.getByRole('alert')).toHaveTextContent('offline')
+  expect(screen.queryByText('Disabled')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry status check' }))
+  expect(loadStatus).toHaveBeenCalledTimes(2)
+  await waitFor(() =>
+    expect(useSnapshotStore.getState().loadList).toHaveBeenCalledTimes(2),
+  )
+})
+
+it('confirms a completed backup with a new timestamp', async () => {
+  vi.mocked(getRestoreStatus).mockResolvedValue({
+    running: false,
+    phase: null,
+    done: false,
+  })
+  useSnapshotStore.setState({
+    enabled: true,
+    lastSnapshotAt: '2026-08-09T12:00:00Z',
+    triggerNow: async () => {
+      useSnapshotStore.setState({ lastSnapshotAt: '2026-08-09T13:00:00Z' })
+    },
+  })
+  render(<SnapshotSettings />)
+  fireEvent.click(screen.getByRole('button', { name: 'Create backup now' }))
+  await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+  expect(toast.warning).not.toHaveBeenCalled()
+})
+
+it.each(['failed', 'unconfirmed', 'unchanged'])(
+  'does not report success for an accepted job that ended %s',
+  async (outcome) => {
+    vi.mocked(getRestoreStatus).mockResolvedValue({
+      running: false,
+      phase: null,
+      done: false,
+    })
+    useSnapshotStore.setState({
+      enabled: true,
+      lastSnapshotAt: '2026-08-09T12:00:00Z',
+      triggerNow: async () => {
+        useSnapshotStore.setState({
+          isRunning: outcome === 'unconfirmed',
+          lastError: outcome === 'failed' ? 'disk full' : '',
+        })
+      },
+    })
+    render(<SnapshotSettings />)
+    fireEvent.click(screen.getByRole('button', { name: 'Create backup now' }))
+    await waitFor(() =>
+      expect(
+        outcome === 'failed' ? toast.error : toast.warning,
+      ).toHaveBeenCalledTimes(1),
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+  },
+)

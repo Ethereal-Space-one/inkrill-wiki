@@ -1,6 +1,15 @@
+import {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from '@/components/ui/alert-dialog'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { avatarUrl, checkAvatar } from '@/lib/api/avatar'
 import { mapApiError } from '@/lib/api/errors'
 import { formatBytes } from '@/lib/config'
@@ -104,21 +113,42 @@ export function AvatarPanel() {
           {t('account.avatar.currentLabel')}
         </span>
         <AvatarPreview key={src} src={src} username={user.username}>
-          <Button
-            variant="destructive"
-            size="sm"
-            className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal sm:min-h-8"
-            onClick={handleDelete}
-            disabled={isLoading}
-          >
-            <TrashIcon aria-hidden />
-            {t('account.avatar.deleteButton')}
-          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="destructive"
+                size="sm"
+                className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal sm:min-h-8"
+                disabled={isLoading}
+              >
+                <TrashIcon aria-hidden />
+                {t('account.avatar.deleteButton')}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="max-w-[min(26rem,94vw)] rounded-lg">
+              <AlertDialogTitle>
+                {t('account.avatar.deleteButton')}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {t('account.avatar.removePrompt')}
+              </AlertDialogDescription>
+              <AlertDialogFooter>
+                <AlertDialogCancel>
+                  {t('unsavedChangesDialog.cancelButton', { ns: 'common' })}
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleDelete}
+                  className="bg-destructive hover:bg-destructive/90"
+                >
+                  {t('account.avatar.deleteButton')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </AvatarPreview>
       </div>
 
       <div className="settings__field">
-        <Label>{t('account.avatar.uploadButton')}</Label>
         <input
           type="file"
           ref={fileInputRef}

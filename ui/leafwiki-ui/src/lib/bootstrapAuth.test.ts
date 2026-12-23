@@ -36,6 +36,24 @@ beforeEach(() => {
 })
 
 describe('useBootstrapAuth', () => {
+  it('blocks redirects from the first enabled render until identity is resolved', async () => {
+    let finish!: () => void
+    vi.mocked(ensureRefresh).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+    )
+    const { result, rerender } = renderHook(
+      (enabled: boolean) => useBootstrapAuth(enabled),
+      { initialProps: false },
+    )
+    expect(result.current).toBe(true)
+    rerender(true)
+    expect(result.current).toBe(false)
+    finish()
+    await waitFor(() => expect(result.current).toBe(true))
+  })
+
   it('calls fetchMe (not ensureRefresh) when config failed to load', async () => {
     useConfigStore.setState({
       configLoadSucceeded: false,

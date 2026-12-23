@@ -22,7 +22,7 @@ export function ToolbarButton({
   hotkey,
   onClick,
   disabled = false,
-  active = false,
+  active,
   icon,
   variant = 'outline',
   className,

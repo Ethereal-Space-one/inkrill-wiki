@@ -7,11 +7,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { User } from '@/lib/api/users'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_USER_FORM } from '@/lib/registries'
-import { useConfigStore } from '@/stores/config'
+import { useInvitationsEnabled } from './useInvitationsEnabled'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useSessionStore } from '@/stores/session'
 import { useUserStore } from '@/stores/users'
@@ -23,17 +22,25 @@ const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
 
 type UserFormDialogProps = {
   user?: User
+  invite?: boolean
+  trigger?: HTMLButtonElement
 }
 
-export function UserFormDialog({ user }: UserFormDialogProps) {
+export function UserFormDialog({
+  user,
+  invite = false,
+  trigger,
+}: UserFormDialogProps) {
   const { t } = useTranslation('users')
   const isEdit = !!user
-  const smtpEnabled = useConfigStore((s) => s.smtpEnabled)
+  const canInvite = useInvitationsEnabled()
   // The invite/password-now toggle only makes sense on create — editing an
   // existing user's password already has its own dedicated flow (change
   // password), and an invite can't be "resent" from this dialog.
-  const [mode, setMode] = useState<'password' | 'invite'>('password')
-  const isInvite = !isEdit && smtpEnabled && mode === 'invite'
+  const [mode, setMode] = useState<'password' | 'invite'>(
+    !isEdit && canInvite && invite ? 'invite' : 'password',
+  )
+  const isInvite = !isEdit && canInvite && mode === 'invite'
   const [username, setUsername] = useState(user?.username || '')
   const [email, setEmail] = useState(user?.email || '')
   const [password, setPassword] = useState('')
@@ -56,7 +63,11 @@ export function UserFormDialog({ user }: UserFormDialogProps) {
 
   const handleSubmit = async (): Promise<boolean> => {
     if (!isCurrent()) return false
-    if (!username || !email || (!isEdit && !isInvite && !password)) {
+    if (
+      !username.trim() ||
+      !email.trim() ||
+      (!isEdit && !isInvite && !password)
+    ) {
       return false // Should not happen due to button disabling
     }
 
@@ -100,14 +111,30 @@ export function UserFormDialog({ user }: UserFormDialogProps) {
   return (
     <BaseDialog
       dialogType={DIALOG_USER_FORM}
-      dialogTitle={isEdit ? t('userForm.editTitle') : t('userForm.newTitle')}
+      onCloseAutoFocus={(e) => {
+        if (
+          !trigger?.isConnected ||
+          useDialogsStore.getState().isAnyDialogOpen()
+        )
+          return
+        e.preventDefault()
+        trigger.focus({ preventScroll: true })
+      }}
+      dialogTitle={
+        isEdit
+          ? t('userForm.editTitle')
+          : t(isInvite ? 'userForm.inviteAction' : 'userForm.newTitle')
+      }
       dialogDescription={
-        isEdit ? t('userForm.editDescription') : t('userForm.newDescription')
+        isEdit
+          ? t('userForm.editDescription')
+          : t(isInvite ? 'userForm.inviteHint' : 'userForm.newDescription')
       }
       onClose={() => true}
       onConfirm={async (): Promise<boolean> => {
         return await handleSubmit()
       }}
+      contentClassName="max-h-[94dvh] overflow-y-auto"
       testidPrefix="user-form-dialog"
       cancelButton={{
         label: t('userForm.cancel'),
@@ -116,29 +143,44 @@ export function UserFormDialog({ user }: UserFormDialogProps) {
       }}
       buttons={[
         {
-          label: t('userForm.save'),
+          label: t(isInvite ? 'userForm.send' : 'userForm.save'),
           actionType: 'confirm',
           loading,
           disabled:
             loading ||
-            !username ||
-            !email ||
+            !username.trim() ||
+            !email.trim() ||
             (!isEdit && !isInvite && !password),
         },
       ]}
     >
       <div className="space-y-4 pt-2">
-        {!isEdit && smtpEnabled && (
-          <Tabs value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
-            <TabsList className="w-full">
-              <TabsTrigger value="password" className="flex-1">
-                {t('userForm.modeSetPassword')}
-              </TabsTrigger>
-              <TabsTrigger value="invite" className="flex-1">
-                {t('userForm.modeInvite')}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+        {!isEdit && canInvite && (
+          <fieldset className="bg-muted-surface flex min-w-0 rounded-lg p-1">
+            <legend className="sr-only">{t('userForm.newTitle')}</legend>
+            {(['password', 'invite'] as const).map((option) => (
+              <label
+                key={option}
+                className="flex min-w-0 flex-1 cursor-pointer"
+              >
+                <input
+                  type="radio"
+                  className="peer sr-only"
+                  name="creation-mode"
+                  value={option}
+                  checked={mode === option}
+                  onChange={() => setMode(option)}
+                />
+                <span className="text-muted peer-checked:bg-background peer-checked:text-foreground peer-focus-visible:ring-ring flex flex-1 items-center justify-center rounded-md px-3 py-1 text-center text-sm font-medium wrap-anywhere peer-checked:shadow-sm peer-focus-visible:ring-2">
+                  {t(
+                    option === 'password'
+                      ? 'userForm.modeSetPassword'
+                      : 'userForm.modeInvite',
+                  )}
+                </span>
+              </label>
+            ))}
+          </fieldset>
         )}
         <FormInput
           autoFocus={true}
@@ -183,29 +225,32 @@ export function UserFormDialog({ user }: UserFormDialogProps) {
             allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
           />
         )}
-        <Select
-          disabled={isOwnUser}
-          value={role}
-          onValueChange={(role) => {
-            setRole(role as User['role'])
-            setFieldErrors((prev) => ({ ...prev, role: '' }))
-          }}
-        >
-          <SelectTrigger aria-label={t('columns.role')}>
-            <SelectValue placeholder={t('userForm.rolePlaceholder')} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem key="viewer" value="viewer">
-              {t('userForm.roleViewer')}
-            </SelectItem>
-            <SelectItem key="editor" value="editor">
-              {t('userForm.roleEditor')}
-            </SelectItem>
-            <SelectItem key="admin" value="admin">
-              {t('userForm.roleAdmin')}
-            </SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="space-y-1">
+          <span className="text-sm font-medium">{t('columns.role')}</span>
+          <Select
+            disabled={isOwnUser}
+            value={role}
+            onValueChange={(role) => {
+              setRole(role as User['role'])
+              setFieldErrors((prev) => ({ ...prev, role: '' }))
+            }}
+          >
+            <SelectTrigger aria-label={t('columns.role')}>
+              <SelectValue placeholder={t('userForm.rolePlaceholder')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem key="viewer" value="viewer">
+                {t('userForm.roleViewer')}
+              </SelectItem>
+              <SelectItem key="editor" value="editor">
+                {t('userForm.roleEditor')}
+              </SelectItem>
+              <SelectItem key="admin" value="admin">
+                {t('userForm.roleAdmin')}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
     </BaseDialog>
   )

@@ -2,9 +2,10 @@
 // This store manages sidebar state: visibility and active mode (tree/search).
 // Only desktop visibility is a preference. A mobile drawer always starts closed.
 
+import { sidebarPreferences } from '@/lib/navigationStorage'
 import { SIDEBAR_TREE_PANEL_ID } from '@/lib/registries'
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 
 export const DEFAULT_SIDEBAR_WIDTH = 345
 export const MIN_SIDEBAR_WIDTH = 220
@@ -64,7 +65,8 @@ export const useSidebarStore = create<SidebarStore>()(
         })),
     }),
     {
-      name: 'leafwiki-sidebar', // localStorage key
+      name: 'leafwiki-sidebar',
+      storage: createJSONStorage(() => sidebarPreferences),
       partialize: (state) => ({
         sidebarVisible: state.desktopVisibility ?? state.sidebarVisible,
         sidebarMode: state.sidebarMode,

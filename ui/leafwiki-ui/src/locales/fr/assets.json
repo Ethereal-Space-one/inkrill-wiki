@@ -14,7 +14,12 @@
     "fileUploaded": "{{filename}} envoyé",
     "imageOnly": "Choisissez un fichier image.",
     "noImages": "Cette page ne contient aucune image pour le moment.",
-    "uploadedWithoutInsert": "{{filename}} a été ajouté aux pièces jointes de la page d’origine."
+    "uploadedWithoutInsert": "{{filename}} a été ajouté aux pièces jointes de la page d’origine.",
+    "loadFailed": "Impossible de charger les pièces jointes.",
+    "retry": "Réessayer",
+    "pickerDropzone": "Déposez des fichiers ou cliquez pour les importer et les insérer",
+    "manageHint": "Le fichier est ajouté à cette page. Insérez-le séparément. Pour le conserver, ne retirez que le lien ou l’image du texte.",
+    "insertMissed": "Insertion impossible ici. Revenez au document et sélectionnez à nouveau le point d’insertion."
   },
   "item": {
     "renameSuccess": "Ressource renommée",
@@ -32,7 +37,10 @@
     "insertLink": "Insérer un lien",
     "rename": "Renommer",
     "delete": "Supprimer",
-    "insertAttachment": "Insérer un lien vers la pièce jointe"
+    "insertAttachment": "Insérer un lien vers la pièce jointe",
+    "deleteTitle": "Supprimer « {{name}} » de cette page ?",
+    "deleteImpact": "Le fichier est supprimé immédiatement, même si vous annulez la modification. Les liens et images qui l’utilisent ne fonctionneront plus. Pour le garder, annulez et retirez seulement la référence du texte.",
+    "deleteFile": "Supprimer le fichier"
   },
   "dialog": {
     "title": "Gestionnaire de ressources",

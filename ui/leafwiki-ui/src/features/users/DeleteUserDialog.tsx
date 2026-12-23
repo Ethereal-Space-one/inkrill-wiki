@@ -54,6 +54,7 @@ export function DeleteUserDialog({ userId, username }: DeleteUserDialogProps) {
         {
           label: loading ? t('deleteUser.deleting') : t('deleteUser.delete'),
           actionType: 'confirm',
+          variant: 'destructive',
           autoFocus: false,
           loading,
           disabled: loading,

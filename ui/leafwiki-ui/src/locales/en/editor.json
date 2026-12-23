@@ -128,7 +128,9 @@
     "urlPlaceholder": "https:// or search pages…",
     "cancelButton": "Cancel",
     "insertButton": "Insert",
-    "invalidUrl": "Enter a wiki path or an HTTP, HTTPS or email link."
+    "invalidUrl": "Enter a wiki path or an HTTP, HTTPS or email link.",
+    "internal": "Wiki pages",
+    "external": "External link"
   },
   "frontmatterPanel": {
     "valueLabel": "Value for {{field}}",
@@ -158,7 +160,12 @@
     "internalFieldsToggle": "Internal fields",
     "addPropertyButton": "Add property",
     "flatHint": "Keep fields flat for now. If you need nested metadata later, use dot keys like <code>seo.title</code>.",
-    "unsupportedNotice": "Existing advanced frontmatter is preserved in the background but not editable in this compact view yet."
+    "unsupportedNotice": "Existing advanced frontmatter is preserved in the background but not editable in this compact view yet.",
+    "tagCount_one": "{{count}} tag",
+    "tagCount_other": "{{count}} tags",
+    "propertyCount_one": "{{count}} property",
+    "propertyCount_other": "{{count}} properties",
+    "protectedHint": "Read-only values keep their original YAML structure when you save."
   },
   "tagInput": {
     "loading": "Loading…",
@@ -301,6 +308,7 @@
         "mergedCells": "The clipboard contains merged cells. Pasting as values keeps text in the top-left cell of each merge, leaves the other cells blank, and converts line breaks to spaces. Formatting and link destinations are dropped.",
         "multilineCell": "The clipboard contains line breaks inside cells. Pasting as values replaces them with spaces and drops formatting and link destinations."
       }
-    }
+    },
+    "clearStyles": "Clear text formatting"
   }
 }

@@ -62,11 +62,26 @@ export function LinkInsertDialog({
 
   const query = url.startsWith('/') ? url.slice(1) : url
   // flatPages is built from the signed-in user's server-scoped tree.
-  const showSuggestions =
-    urlFocused && !EXTERNAL_URL_PREFIX.test(url.trimStart())
+  const external = EXTERNAL_URL_PREFIX.test(url.trimStart())
+  const showSuggestions = urlFocused && !external
   const suggestions = showSuggestions
     ? searchFlatPageSearchItems(flatPages, query, MAX_SUGGESTIONS)
     : []
+
+  const activeId = suggestions[highlightedIndex]?.id
+  const options = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    const list = options.current
+    if (!activeId || !list) return
+    const selected = list
+      .querySelector('[aria-selected="true"]')
+      ?.getBoundingClientRect()
+    if (!selected) return
+    const bounds = list.getBoundingClientRect()
+    if (selected.top < bounds.top) list.scrollTop += selected.top - bounds.top
+    else if (selected.bottom > bounds.bottom)
+      list.scrollTop += selected.bottom - bounds.bottom
+  }, [activeId])
 
   const selectSuggestion = (path: string, title: string) => {
     setUrl(`/${path}`)
@@ -105,7 +120,7 @@ export function LinkInsertDialog({
       }}
     >
       <DialogContent
-        className="max-w-sm"
+        className="max-h-[90dvh] max-w-sm overflow-y-auto"
         aria-describedby={undefined}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -134,13 +149,31 @@ export function LinkInsertDialog({
               onChange={(e) => setText(e.target.value)}
               placeholder={t('linkInsertDialog.textPlaceholder')}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing)
+                if (
+                  e.key === 'Enter' &&
+                  !e.nativeEvent.isComposing &&
+                  e.keyCode !== 229
+                )
                   handleConfirm()
               }}
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="link-url">{t('linkInsertDialog.urlLabel')}</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="link-url">{t('linkInsertDialog.urlLabel')}</Label>
+              {(external || suggestions.length > 0 || url.startsWith('/')) && (
+                <span
+                  data-testid="link-destination-kind"
+                  className="text-muted-foreground text-xs"
+                >
+                  {t(
+                    external
+                      ? 'linkInsertDialog.external'
+                      : 'linkInsertDialog.internal',
+                  )}
+                </span>
+              )}
+            </div>
             <div className="relative">
               <Input
                 id="link-url"
@@ -154,9 +187,13 @@ export function LinkInsertDialog({
                 }}
                 placeholder={t('linkInsertDialog.urlPlaceholder')}
                 onFocus={() => setUrlFocused(true)}
-                onBlur={() => setUrlFocused(false)}
+                onBlur={(event) => {
+                  // Keep the footer still between pointer down and click.
+                  if (!(event.relatedTarget instanceof HTMLButtonElement))
+                    setUrlFocused(false)
+                }}
                 onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing) return
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return
                   if (suggestions.length > 0) {
                     if (e.key === 'ArrowDown') {
                       e.preventDefault()
@@ -196,9 +233,10 @@ export function LinkInsertDialog({
               />
               {suggestions.length > 0 && (
                 <ul
+                  ref={options}
                   id="link-page-options"
                   role="listbox"
-                  className="border-border bg-surface absolute top-full right-0 left-0 z-50 mt-1 max-h-48 overflow-y-auto rounded-md border shadow-md"
+                  className="border-border bg-surface mt-1 max-h-[min(12rem,30dvh)] overflow-y-auto rounded-md border"
                 >
                   {suggestions.map((s, i) => (
                     <li key={s.id} role="presentation">
@@ -213,9 +251,11 @@ export function LinkInsertDialog({
                         onClick={() => selectSuggestion(s.path, s.title)}
                         onMouseEnter={() => setHighlightedIndex(i)}
                       >
-                        <div className="font-medium">{s.title}</div>
-                        <div className="text-muted-foreground text-xs">
-                          {s.breadcrumb}
+                        <div className="font-medium [overflow-wrap:anywhere]">
+                          {s.title}
+                        </div>
+                        <div className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
+                          {s.breadcrumb} · /{s.path}
                         </div>
                       </button>
                     </li>

@@ -145,7 +145,7 @@ registerDialog(DIALOG_PAGE_QUICK_SWITCHER, PageQuickSwitcherDialog, {
   withoutProps: true,
 })
 
-registerDialog(DIALOG_SHORTCUTS_HELP, ShortcutsDialog, { withoutProps: true })
+registerDialog(DIALOG_SHORTCUTS_HELP, ShortcutsDialog)
 
 registerDialog(DIALOG_PAGE_REFACTOR_CONFIRMATION, PageRefactorDialog, {
   key: (props) =>

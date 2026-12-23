@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { productionStyles } from '../helpers/productionStyles';
 
 const surfaces = ['page-viewer__content', 'markdown-editor__preview', 'page-history__preview-body'];
 const variants = [
@@ -22,22 +23,13 @@ for (const surface of surfaces) {
       test(`${surface} ${theme} ${width}: understated panels and native disclosure controls`, async ({
         page,
       }) => {
-        const indexResponse = await page.request.get('/');
-        expect(indexResponse.ok()).toBe(true);
-        const indexHtml = await indexResponse.text();
-        const stylesheetLink = indexHtml.match(/<link\b[^>]*\brel=["']stylesheet["'][^>]*>/)?.[0];
-        const stylesheetHref = stylesheetLink?.match(/\bhref=["']([^"']+)["']/)?.[1];
-        expect(
-          stylesheetHref,
-          'The served frontend includes its production stylesheet',
-        ).toBeTruthy();
-        const stylesheet = new URL(stylesheetHref!, indexResponse.url()).href;
+        const styles = await productionStyles(page);
         await page.setViewportSize({ width, height: 1100 });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.route('**/__markdown-block-design', (route) =>
           route.fulfill({
             contentType: 'text/html',
-            body: `<!doctype html><html class="${theme}"><head><link rel="stylesheet" href="${stylesheet}"></head>
+            body: `<!doctype html><html class="${theme}"><head>${styles}</head>
 <body><main style="max-width:760px;margin:24px auto;padding:0 16px"><article class="${surface} prose">
 ${variants.map((variant, index) => `<aside class="markdown-shoutout markdown-shoutout--${variant}">${index < 4 || index % 2 === 0 ? `<p class="markdown-shoutout__title">${variant} notice</p>` : ''}<div class="markdown-shoutout__content"><p>Original body formatting stays normal.</p></div></aside>`).join('')}
 <aside class="markdown-shoutout markdown-shoutout--info"><div class="markdown-shoutout__content"><p>An untitled semantic note</p></div></aside>

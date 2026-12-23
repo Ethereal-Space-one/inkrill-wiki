@@ -8,6 +8,7 @@ import (
 type Status struct {
 	mu             sync.RWMutex
 	IsRunning      bool
+	manualPending  int // accepted manual jobs, including the one being processed
 	LastSnapshotAt time.Time
 	LastError      string
 	LastPruneError string
@@ -64,7 +65,7 @@ func (s *Status) Snapshot() StatusSnapshot {
 		lastSnapshotAt = &t
 	}
 	return StatusSnapshot{
-		IsRunning:      s.IsRunning,
+		IsRunning:      s.IsRunning || s.manualPending > 0,
 		LastSnapshotAt: lastSnapshotAt,
 		LastError:      s.LastError,
 		LastPruneError: s.LastPruneError,

@@ -99,13 +99,34 @@ function canHighlight(): boolean {
   )
 }
 
+export function revealTableHit(range: Range, rangeRect: DOMRect) {
+  const table = range.startContainer.parentElement?.closest<HTMLElement>(
+    '.table-wrapper, .tableWrapper',
+  )
+  if (table && table.scrollWidth > table.clientWidth) {
+    const box = table.getBoundingClientRect()
+    if (rangeRect.left < box.left || rangeRect.right > box.right) {
+      table.scrollLeft +=
+        rangeRect.left - box.left - (table.clientWidth - rangeRect.width) / 2
+    }
+  }
+}
+
 function scrollRangeIntoView(
   range: Range,
   scrollContainer: HTMLElement,
   behavior: ScrollBehavior,
+  onlyIfHidden = false,
 ) {
   const rangeRect = range.getBoundingClientRect()
   const containerRect = scrollContainer.getBoundingClientRect()
+  revealTableHit(range, rangeRect)
+  if (
+    onlyIfHidden &&
+    rangeRect.top >= containerRect.top &&
+    rangeRect.bottom <= containerRect.bottom
+  )
+    return
   const offset =
     rangeRect.top -
     containerRect.top -
@@ -158,6 +179,19 @@ function waitUntilHeightStabilizes(
  */
 export function scrollToSearchQuery(
   query: string,
+  options: ScrollToSearchQueryOptions = {},
+): () => void {
+  const trimmed = query.trim()
+  if (trimmed.length < MIN_SEARCH_QUERY_LENGTH) return () => {}
+  return scrollToPageRange(
+    (root) => findSearchQueryRange(root, trimmed),
+    options,
+  )
+}
+
+// Search hits and incoming references share the same layout and cleanup rules.
+export function scrollToPageRange(
+  locate: (root: HTMLElement) => Range | null,
   {
     behavior = 'auto',
     waitForStableLayout = true,
@@ -165,25 +199,44 @@ export function scrollToSearchQuery(
     onLocated,
   }: ScrollToSearchQueryOptions = {},
 ): () => void {
-  const trimmed = query.trim()
-  if (trimmed.length < MIN_SEARCH_QUERY_LENGTH) return () => {}
-
   const scrollContainer = document.getElementById(
     SCROLL_CONTAINER_ID,
   ) as HTMLElement | null
   if (!scrollContainer) return () => {}
 
-  let cancelled = false
   let highlight: Highlight | null = null
+  let resize: ResizeObserver | undefined
+  const listeners = new AbortController()
+  const stopFollowing = () => {
+    resize?.disconnect()
+    listeners.abort()
+  }
+  if (waitForStableLayout) {
+    // A slow image or a panel resize may displace the hit. Follow it only
+    // until the reader takes over, including while waiting for first paint.
+    const options = { signal: listeners.signal, passive: true }
+    for (const event of ['wheel', 'pointerdown', 'touchstart']) {
+      scrollContainer.addEventListener(event, stopFollowing, options)
+    }
+    document.addEventListener('keydown', stopFollowing, options)
+  }
 
-  const run = () => {
-    if (cancelled) return
-
+  let cancelWait: (() => void) | undefined
+  const run = (early = false) => {
     const contentRoot = document.querySelector(
       rootSelector,
     ) as HTMLElement | null
-    const range = contentRoot && findSearchQueryRange(contentRoot, trimmed)
-    if (!range) {
+    const range = contentRoot && locate(contentRoot)
+    if (!contentRoot || !range) {
+      if (early) {
+        // Wiki links and other asynchronous content may not be ready yet.
+        cancelWait = waitUntilHeightStabilizes(scrollContainer, run)
+        return
+      }
+      // The missing-hit callback also moves the viewport to the top. Don't
+      // displace a selection or typing that began while layout was settling.
+      if (listeners.signal.aborted) return
+      stopFollowing()
       onLocated?.(false)
       return
     }
@@ -192,17 +245,59 @@ export function scrollToSearchQuery(
       highlight = new Highlight(range)
       CSS.highlights.set(SEARCH_QUERY_HIGHLIGHT, highlight)
     }
-    scrollRangeIntoView(range, scrollContainer, behavior)
+    if (!listeners.signal.aborted) {
+      const start = range.startContainer.parentElement
+      for (
+        let parent = start;
+        parent && parent !== contentRoot;
+        parent = parent.parentElement
+      ) {
+        if (
+          parent instanceof HTMLDetailsElement &&
+          !parent.open &&
+          !parent.querySelector(':scope > summary')?.contains(start)
+        ) {
+          parent.open = true
+        }
+      }
+      scrollRangeIntoView(range, scrollContainer, behavior)
+      if (waitForStableLayout && typeof ResizeObserver !== 'undefined') {
+        resize = new ResizeObserver(() => {
+          if (
+            listeners.signal.aborted ||
+            range.collapsed ||
+            !contentRoot.contains(range.startContainer)
+          ) {
+            stopFollowing()
+            return
+          }
+          scrollRangeIntoView(range, scrollContainer, 'auto', true)
+        })
+        resize.observe(contentRoot)
+        resize.observe(scrollContainer)
+      }
+    }
     onLocated?.(true)
   }
 
-  const cancelWait = waitForStableLayout
-    ? waitUntilHeightStabilizes(scrollContainer, run)
-    : undefined
-  if (!cancelWait) run()
+  if (!waitForStableLayout) {
+    run()
+  } else if (
+    typeof ResizeObserver !== 'undefined' &&
+    scrollContainer.querySelector(
+      '.page-viewer:not([data-inline]) .page-viewer__content',
+    )
+  ) {
+    // Read-only Markdown can be measured on the next frame. ResizeObserver
+    // handles later shifts. The live editor may still replace its preview.
+    const frame = requestAnimationFrame(() => run(true))
+    cancelWait = () => cancelAnimationFrame(frame)
+  } else {
+    cancelWait = waitUntilHeightStabilizes(scrollContainer, run)
+  }
 
   return () => {
-    cancelled = true
+    stopFollowing()
     cancelWait?.()
     // Only remove our own entry; a newer call may have replaced it.
     if (highlight && CSS.highlights.get(SEARCH_QUERY_HIGHLIGHT) === highlight) {

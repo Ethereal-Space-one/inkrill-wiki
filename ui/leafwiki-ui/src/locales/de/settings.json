@@ -2,7 +2,14 @@
   "exit": "Einstellungen verlassen",
   "nav": {
     "title": "Einstellungen",
-    "account": "Konto"
+    "account": "Konto",
+    "personal": "Persönlich",
+    "site": "Websiteverwaltung",
+    "denied": "Nur Administratoren haben hier Zugriff. Unten findest du deine Kontoeinstellungen.",
+    "disabled": "Diese Funktion ist hier nicht aktiviert.",
+    "external": "Konten werden extern verwaltet. Öffne Benutzer im Einstellungsmenü.",
+    "newTab": "Öffnet in einem neuen Tab",
+    "noAuth": "Anmeldung ist deaktiviert. Gäste können bearbeiten. Konto- und Verwaltungsoptionen sind gesperrt. Öffentlicher Lesezugriff allein erlaubt nur Lesen."
   },
   "account": {
     "pageTitle": "Konto",
@@ -17,7 +24,8 @@
       "uploadSuccess": "Profilbild hochgeladen",
       "uploadFailed": "Profilbild konnte nicht hochgeladen werden",
       "deleteSuccess": "Profilbild entfernt",
-      "deleteFailed": "Profilbild konnte nicht entfernt werden"
+      "deleteFailed": "Profilbild konnte nicht entfernt werden",
+      "removePrompt": "Profilbild entfernen und Initialen anzeigen?"
     },
     "passwordSectionTitle": "Passwort",
     "passwordSectionDescription": "Ändern Sie Ihr Passwort. Merken Sie es sich gut!",
@@ -48,6 +56,12 @@
         "h24": "24-Stunden (14:30)",
         "h12": "12-Stunden (2:30 PM)"
       }
-    }
+    },
+    "enabled": "Aktiv",
+    "disabled": "Aus",
+    "externalLogin": "Die Anmeldung wird extern verwaltet. Ändere dort deine Anmeldedaten.",
+    "recoveryOnce": "Speichere die Codes jetzt. Nach dem Schließen sind sie nicht mehr sichtbar.",
+    "recoveryDone": "Codes gespeichert",
+    "copyFailed": "Kopieren fehlgeschlagen. Kopiere die Codes manuell."
   }
 }

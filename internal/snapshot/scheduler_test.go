@@ -241,3 +241,40 @@ func TestScheduler_RecentSnapshotAllowsManualBackup(t *testing.T) {
 	}
 	waitForSnapshotAfter(t, m, seeded, 30*time.Second)
 }
+
+// Hold the consumer until after the status read to cover the gap between
+// accepting a POST and actually starting the snapshot without a timing race.
+func TestScheduler_QueuedBackupKeepsStatusRunning(t *testing.T) {
+	m := NewManager(newTestConfig(t))
+	previous := time.Now().UTC().Add(-time.Hour)
+	m.status.SetSuccess(previous, "")
+	s := &Scheduler{manager: m, manual: make(chan struct{}, 1), done: make(chan struct{})}
+	if !s.TriggerNow() || s.TriggerNow() {
+		t.Fatal("expected one accepted request and one rejected duplicate")
+	}
+	status := m.Status()
+	if !status.IsRunning || status.LastSnapshotAt == nil || !status.LastSnapshotAt.Equal(previous) {
+		t.Fatalf("queued backup exposed the previous result as final: %+v", status)
+	}
+	s.wg.Add(1)
+	go s.run()
+	defer s.Stop()
+	waitForSnapshotAfter(t, m, previous, 30*time.Second)
+	s.Stop()
+	if m.Status().IsRunning || s.TriggerNow() {
+		t.Fatal("a stopped scheduler should be idle and reject new requests")
+	}
+}
+
+func TestScheduler_StopClearsQueuedSnapshot(t *testing.T) {
+	m := NewManager(newTestConfig(t))
+	s := &Scheduler{manager: m, manual: make(chan struct{}, 1), done: make(chan struct{})}
+	if !s.TriggerNow() {
+		t.Fatal("trigger not accepted")
+	}
+	s.Stop()
+	s.Stop()
+	if m.Status().IsRunning || s.TriggerNow() {
+		t.Fatal("a stopped scheduler should be idle and reject new requests")
+	}
+}

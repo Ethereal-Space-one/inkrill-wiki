@@ -2,7 +2,7 @@
   "menuLabel": "公开访问",
   "pageTitle": "公开访问",
   "sectionTitle": "公开模式",
-  "sectionDescription": "开启公开模式后，无需登录即可阅读所有页面。编辑仍需登录账户。",
+  "sectionDescription": "只想分享文档链接？在文档里复制链接即可，不会改变全站访问权限。",
   "statusOn": "公开模式已开启——无需登录即可阅读所有页面。",
   "statusOff": "公开模式已关闭——访客必须登录才能阅读页面。",
   "enableButton": "公开整个站点",
@@ -15,5 +15,8 @@
   "disabledToast": "公开模式已关闭",
   "updateError": "无法更新公开访问设置",
   "envManagedTitle": "由环境配置设定",
-  "envManagedDescription": "本实例的公开模式由 LEAFWIKI_PUBLIC_ACCESS / --public-access 设置（或 --disable-auth）控制，只能在该处修改。"
+  "envManagedDescription": "本实例的公开模式由 LEAFWIKI_PUBLIC_ACCESS / --public-access 设置（或 --disable-auth）控制，只能在该处修改。",
+  "disableTitle": "确认恢复为登录后阅读？",
+  "disableDescription": "访客打开已分享的链接时也需要登录。已有账号的权限保持不变。",
+  "noAuth": "本站已停用身份验证，访客无需登录即可阅读和编辑。请在服务器上调整此配置。"
 }

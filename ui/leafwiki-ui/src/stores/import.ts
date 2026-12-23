@@ -49,6 +49,8 @@ async function pollImportPlanUntilSettled(
         throw err
       }
     }
+    if (currentPlan.id !== initialPlan.id)
+      throw new Error(t('toast.planChanged'))
   }
 
   return currentPlan
@@ -62,6 +64,16 @@ export const useImportStore = create<ImportStore>((set, get) => ({
   loadingImportPlan: false,
   importResult: null,
   createImportPlan: async (sourcePath: File) => {
+    const state = get()
+    if (
+      state.creatingImportPlan ||
+      state.loadingImportPlan ||
+      state.importPlan ||
+      state.cancelingImportPlan ||
+      state.executingImportPlan
+    )
+      return false
+    let refresh = false
     set({ creatingImportPlan: true })
     try {
       const importPlan = await importAPI.createImportPlanFromZip(sourcePath)
@@ -75,13 +87,26 @@ export const useImportStore = create<ImportStore>((set, get) => ({
       set({ importPlan, importResult: null })
       return true
     } catch (err) {
-      toast.error(mapApiError(err, t('toast.createPlanErrorFallback')).message)
+      const mapped = mapApiError(err, t('toast.createPlanErrorFallback'))
+      refresh = mapped.code === 'importer_plan_changed'
+      toast.error(refresh ? t('toast.planChanged') : mapped.message)
       return false
     } finally {
       set({ creatingImportPlan: false })
+      if (refresh) await get().loadImportPlan()
     }
   },
   loadImportPlan: async () => {
+    const state = get()
+    // A mounted importer may already be following this plan through another
+    // navigation or execution. Keep a single owner for status polling.
+    if (
+      state.creatingImportPlan ||
+      state.loadingImportPlan ||
+      state.executingImportPlan ||
+      state.cancelingImportPlan
+    )
+      return
     set({ loadingImportPlan: true })
     try {
       let importPlan = await importAPI.getImportPlan()
@@ -93,6 +118,7 @@ export const useImportStore = create<ImportStore>((set, get) => ({
       if (importPlan.execution_status === 'running') {
         set({ executingImportPlan: true })
         importPlan = await pollImportPlanUntilSettled(importPlan, set)
+        useTreeStore.getState().reloadTree()
         set({
           importPlan,
           importResult: importPlan.execution_result ?? null,
@@ -119,6 +145,16 @@ export const useImportStore = create<ImportStore>((set, get) => ({
       toast.error(t('toast.noPlanToExecute'))
       return
     }
+    const state = get()
+    if (
+      importPlan.execution_status !== 'planned' ||
+      (choices && choices.plan_id !== importPlan.id) ||
+      state.executingImportPlan ||
+      state.loadingImportPlan ||
+      state.cancelingImportPlan
+    )
+      return
+    let refresh = false
     try {
       set({ executingImportPlan: true, importResult: null })
       let currentPlan = await importAPI.executeImportPlan(choices)
@@ -158,9 +194,14 @@ export const useImportStore = create<ImportStore>((set, get) => ({
         )
       }
     } catch (err) {
-      toast.error(mapApiError(err, t('toast.executeErrorFallback')).message)
+      const mapped = mapApiError(err, t('toast.executeErrorFallback'))
+      refresh =
+        mapped.code === 'importer_target_conflict' ||
+        mapped.code === 'importer_no_plan'
+      toast.error(mapped.message)
     } finally {
       set({ executingImportPlan: false })
+      if (refresh) await get().loadImportPlan()
       // reload tree
       useTreeStore.getState().reloadTree()
     }
@@ -171,16 +212,32 @@ export const useImportStore = create<ImportStore>((set, get) => ({
       toast.error(t('toast.noPlanToClear'))
       return false
     }
+    const state = get()
+    if (
+      state.cancelingImportPlan ||
+      (importPlan.cancel_requested &&
+        importPlan.execution_status === 'running') ||
+      ((state.executingImportPlan || state.loadingImportPlan) &&
+        importPlan.execution_status !== 'running')
+    )
+      return false
+    let refresh = false
     try {
       set({ cancelingImportPlan: true })
-      const response = await importAPI.cancelImportPlan()
+      const response = await importAPI.cancelImportPlan(importPlan)
 
       if (
         response &&
         response.execution_status === 'running' &&
         response.cancel_requested
       ) {
-        set({ importPlan: response })
+        const latest = get().importPlan
+        // A late cancel response must not replace a finished result or start
+        // a second polling loop while load/execute is already following it.
+        if (latest?.id !== response.id || latest.execution_status !== 'running')
+          return false
+        set({ importPlan: { ...latest, cancel_requested: true } })
+        if (get().executingImportPlan) return true
         const finalPlan = await pollImportPlanUntilSettled(response, set)
         toast.success(
           finalPlan.execution_status === 'canceled'
@@ -199,12 +256,13 @@ export const useImportStore = create<ImportStore>((set, get) => ({
       set({ importPlan: null, importResult: null })
       return true
     } catch (err) {
-      toast.error(
-        mapApiError(err, t('toast.cancelOrClearErrorFallback')).message,
-      )
+      const mapped = mapApiError(err, t('toast.cancelOrClearErrorFallback'))
+      refresh = mapped.code === 'importer_plan_changed'
+      toast.error(refresh ? t('toast.planChanged') : mapped.message)
       return false
     } finally {
       set({ cancelingImportPlan: false })
+      if (refresh) await get().loadImportPlan()
     }
   },
 }))

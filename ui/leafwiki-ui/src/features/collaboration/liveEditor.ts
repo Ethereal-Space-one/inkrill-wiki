@@ -199,6 +199,10 @@ function cursors(doc: Node, peers: Peer[], headings: DecorationSet) {
         },
         {
           key: JSON.stringify([clientId, username, tint, head, anchor]),
+          // The caret is an empty span painted by CSS. A default widget
+          // becomes a non-editable island: Shift+Arrow then spends a step
+          // on the marker rather than extending across the next character.
+          raw: true,
           side: -1,
           ignoreSelection: true,
         },
@@ -540,7 +544,7 @@ export function openLiveEditor(
 
   const tools =
     options.inline && options.onSelectionTools
-      ? createSelectionTools(view, options.onSelectionTools)
+      ? createSelectionTools(view, options.onSelectionTools, commandView)
       : undefined
 
   // Reading mode renders the ordinary preview next to a hidden editor.

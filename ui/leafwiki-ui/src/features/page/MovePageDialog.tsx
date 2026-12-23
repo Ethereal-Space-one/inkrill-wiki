@@ -22,7 +22,7 @@ import { confirmPageRefactor } from './pageRefactorDialogState'
 
 export function MovePageDialog({ pageId }: { pageId: string }) {
   const { t } = useTranslation('page')
-  const { tree } = useTreeStore()
+  const { tree, byId, getAncestors } = useTreeStore()
   const [loading, setLoading] = useState(false)
   const [, setFieldErrors] = useState<Record<string, string>>({})
   const page = useTreeStore((s) => s.getPageById(pageId))
@@ -58,32 +58,22 @@ export function MovePageDialog({ pageId }: { pageId: string }) {
       ? t('common.pageCapitalized')
       : t('common.sectionCapitalized')
 
-  const getSyntheticMovePreview = (): PageRefactorPreview => {
-    const nextParent = newParentId
-      ? useTreeStore.getState().getPageById(newParentId)
-      : null
-    const nextParentPath = nextParent?.path ?? ''
-    const normalizedParentPath =
-      nextParentPath && nextParentPath !== '/' ? nextParentPath : ''
-
-    return {
-      kind: 'move',
-      pageId,
-      oldPath: page.path,
-      newPath: normalizedParentPath
-        ? `${normalizedParentPath}/${page.slug}`
-        : `/${page.slug}`,
-      affectedPages: [],
-      counts: {
-        affectedPages: 0,
-        matchedLinks: 0,
-      },
-      warnings: [],
-    }
-  }
+  const target = newParentId === 'root' ? tree : byId[newParentId]
+  const targetPath =
+    target?.path && target.path !== '/'
+      ? `${target.path}/${page.slug}`
+      : page.slug
+  const changed =
+    !!target &&
+    newParentId !== parentId &&
+    newParentId !== pageId &&
+    !getAncestors(newParentId).includes(pageId)
+  const conflict =
+    changed && target.children?.some((child) => child.slug === page.slug)
+  const disabled = loading || !changed || !!conflict
 
   const handleMove = async (): Promise<boolean> => {
-    if (!newParentId || newParentId === parentId) return false
+    if (disabled) return false
 
     setLoading(true)
     try {
@@ -112,7 +102,15 @@ export function MovePageDialog({ pageId }: { pageId: string }) {
         })
       } else {
         await movePage(pageId, version, newParentId)
-        preview = getSyntheticMovePreview()
+        preview = {
+          kind: 'move',
+          pageId,
+          oldPath: page.path,
+          newPath: targetPath,
+          affectedPages: [],
+          counts: { affectedPages: 0, matchedLinks: 0 },
+          warnings: [],
+        }
       }
 
       await refreshAfterPageRefactor({
@@ -159,12 +157,45 @@ export function MovePageDialog({ pageId }: { pageId: string }) {
         {
           label: t('moveDialog.move'),
           actionType: 'confirm',
-          disabled: newParentId === parentId || loading,
+          disabled,
           variant: 'default',
         },
       ]}
     >
-      <PageSelect pageID={newParentId} onChange={setNewParentId} autoFocus />
+      <PageSelect
+        pageID={newParentId}
+        excludeId={pageId}
+        onChange={setNewParentId}
+        autoFocus
+      />
+      <div
+        className="space-y-1 text-sm"
+        data-testid="move-page-preview"
+        aria-live="polite"
+      >
+        <p>
+          {t('refactorDialog.oldPath')}{' '}
+          <span className="dialog__path break-all">/{page.path}</span>
+        </p>
+        {changed && (
+          <>
+            <p>
+              {t('refactorDialog.newPath')}{' '}
+              <span className="dialog__path break-all">/{targetPath}</span>
+            </p>
+            {conflict ? (
+              <p role="alert" className="text-error">
+                {t('createByPathDialog.existsAlert')}
+              </p>
+            ) : (
+              <p className="text-muted">
+                {t('moveDialog.keepAssets')}{' '}
+                {!enableLinkRefactor && t('moveDialog.noRewrite')}
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </BaseDialog>
   )
 }

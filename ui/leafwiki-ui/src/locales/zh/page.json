@@ -28,7 +28,9 @@
     "moveErrorFallback": "移动{{item}}出错",
     "title": "移动{{item}}",
     "description": "为此{{item}}选择新的父级",
-    "move": "移动"
+    "move": "移动",
+    "keepAssets": "附件随页面保留。",
+    "noRewrite": "未启用链接更新，指向原路径的链接可能失效。"
   },
   "deleteDialog": {
     "deletedToast": "{{item}}已移入回收站",
@@ -61,7 +63,10 @@
     "descending": "Z → A",
     "sortSections": "章节分组：",
     "sectionsFirst": "章节优先",
-    "sectionsLast": "章节在后"
+    "sectionsLast": "章节在后",
+    "up": "上移「{{title}}」",
+    "down": "下移「{{title}}」",
+    "position": "「{{title}}」位于第 {{index}} 项，共 {{total}} 项"
   },
   "copyDialog": {
     "slugNotGenerated": "无法生成路径，请手动输入。",
@@ -78,7 +83,7 @@
     "pathPrefix": "路径："
   },
   "permalinkDialog": {
-    "copyErrorToast": "无法复制永久链接",
+    "copyErrorToast": "复制失败，请选中链接手动复制。",
     "copiedToast": "永久链接已复制",
     "title": "分享页面",
     "description": "指向{{title}}的永久链接",
@@ -86,8 +91,13 @@
     "urlLabel": "永久链接",
     "copyLink": "复制链接",
     "openLink": "打开链接",
-    "purposeNote": "这是一个永久内部链接。即使页面被重命名或移动也依然有效，可放心收藏或被其他页面引用。",
-    "accessNote": "它不是公开链接。除非整个 Wiki 设为公开访问，否则收件人仍需登录才能打开。墨溪 无法在保持其他页面私密的同时单独公开某个页面。"
+    "purposeNote": "改名或移动页面后链接仍有效。复制链接不会改变访问权限。",
+    "checkingAccess": "正在核对站点访问权限…",
+    "openEditing": "站点已关闭身份验证，能访问本站的人均可直接阅读和编辑。",
+    "publicReading": "全站已公开阅读，无需登录即可查看。",
+    "externalAccess": "本站使用外部登录，收件人需要通过对应服务获得访问权限。",
+    "accessNote": "收件人需要登录本站才能阅读。",
+    "unknownAccess": "暂时无法确认站点的访问范围。发送链接前，请先核对谁能阅读。"
   },
   "createByPathDialog": {
     "createdToast": "页面创建成功",
@@ -104,7 +114,10 @@
     "titleLabel": "标题",
     "titlePlaceholder": "页面标题",
     "pathLabel": "路径",
-    "pathPlaceholder": "页面路径"
+    "pathPlaceholder": "页面路径",
+    "checking": "正在检查路径…",
+    "invalidPath": "此路径不能用于新建页面。",
+    "retry": "路径检查失败，点击重试"
   },
   "select": {
     "topLevel": "顶层",

@@ -11,7 +11,7 @@ import {
   TrashIcon,
   UploadIcon,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useSetTitle } from '../viewer/setTitle'
@@ -40,8 +40,11 @@ export default function BrandingSettings() {
 
   useSetTitle({ title: t('pageTitle') })
 
-  const [localSiteName, setLocalSiteName] = useState(siteName)
   const [saving, setSaving] = useState(false)
+  const [draft, setDraft] = useState<string>()
+  const localSiteName = draft ?? siteName
+  const name = localSiteName.trim()
+  const canSave = !saving && !isLoading && !!name && name !== siteName
 
   const logoInputRef = useRef<HTMLInputElement>(null)
   const faviconInputRef = useRef<HTMLInputElement>(null)
@@ -49,10 +52,6 @@ export default function BrandingSettings() {
   useLayoutEffect(() => {
     loadBranding()
   }, [loadBranding])
-
-  useEffect(() => {
-    setLocalSiteName(siteName)
-  }, [siteName])
 
   const handleLogoDelete = async () => {
     try {
@@ -73,11 +72,13 @@ export default function BrandingSettings() {
   }
 
   const handleSave = async () => {
+    if (!canSave) return
     setSaving(true)
     try {
       await updateBranding({
-        siteName: localSiteName,
+        siteName: name,
       })
+      setDraft(undefined)
       toast.success(t('toast.brandingSaved'))
     } catch (err) {
       toast.error(mapApiError(err, t('toast.brandingSaveFailed')).message)
@@ -88,6 +89,7 @@ export default function BrandingSettings() {
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
 
     try {
@@ -102,6 +104,7 @@ export default function BrandingSettings() {
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
 
     try {
@@ -116,7 +119,13 @@ export default function BrandingSettings() {
     <>
       <div className="settings">
         <h1 className="settings__title">{t('pageTitle')}</h1>
-        <div className="settings__section">
+        <form
+          className="settings__section"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void handleSave()
+          }}
+        >
           <h2 className="settings__section-title">{t('siteName.title')}</h2>
           <p className="settings__section-description">
             {t('siteName.description')}
@@ -126,11 +135,32 @@ export default function BrandingSettings() {
             <Input
               id="siteName"
               value={localSiteName}
-              onChange={(e) => setLocalSiteName(e.target.value)}
+              disabled={saving}
+              onChange={(e) => setDraft(e.target.value)}
               placeholder={t('siteName.placeholder')}
             />
           </div>
-        </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <output
+              htmlFor="siteName"
+              className="text-brand min-w-0 flex-1 basis-40 text-base font-semibold break-words"
+              aria-label={t('preview')}
+            >
+              {name || '—'}
+            </output>
+            <div className="settings__actions">
+              <Button type="submit" disabled={!canSave}>
+                {saving ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <SaveIcon className="mr-2 h-4 w-4" />
+                )}
+                {t('save')}
+              </Button>
+            </div>
+          </div>
+        </form>
+        <p className="settings__section-description">{t('instant')}</p>
 
         <div className="settings__section">
           <h2 className="settings__section-title">{t('logo.title')}</h2>
@@ -253,17 +283,6 @@ export default function BrandingSettings() {
               })}
             </p>
           </div>
-        </div>
-
-        <div className="settings__actions">
-          <Button onClick={handleSave} disabled={saving || isLoading}>
-            {saving ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <SaveIcon className="mr-2 h-4 w-4" />
-            )}
-            {t('save')}
-          </Button>
         </div>
       </div>
     </>
