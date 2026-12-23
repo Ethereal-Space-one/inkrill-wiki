@@ -3,11 +3,13 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { EditorView } from 'prosemirror-view'
+import type { trackSelectionPointer } from './visualSelectionPointer'
 
 type Props = {
   session: {
     view: EditorView
     handle: { focus: () => void }
+    selectionPointer?: ReturnType<typeof trackSelectionPointer>
     onSelectionEscape: (dismiss?: () => boolean) => void
   }
   selection: Selection
@@ -27,7 +29,7 @@ export function VisualSelectionTools({
 }: Props) {
   const { t } = useTranslation('editor')
   const ref = useRef<HTMLDivElement>(null)
-  const { view } = session
+  const { view, selectionPointer } = session
 
   useLayoutEffect(() => {
     const panel = ref.current!
@@ -44,9 +46,8 @@ export function VisualSelectionTools({
         view.isDestroyed ||
         !view.state.selection.eq(selection) ||
         view.composing ||
-        // Hide formatting controls during a drag. A tap opens the link at
-        // a caret after pointerup, while touch browsers still match :active.
-        (!selection.empty && view.dom.matches(':active')) ||
+        // Touch browsers can keep :active long after a completed double tap.
+        (!selection.empty && selectionPointer?.pressed) ||
         (!view.hasFocus() && !panel.contains(owner.activeElement))
       ) {
         panel.hidden = true
@@ -73,8 +74,15 @@ export function VisualSelectionTools({
       panel.style.maxWidth = right - left + 'px'
       panel.hidden = false
       const { width, height } = panel.getBoundingClientRect()
-      const above = start.top - height - 8
-      const below = end.bottom + 8
+      // Leave room for native selection handles on touch screens. A very
+      // short keyboard viewport may only have space for the normal gap.
+      const gap =
+        window.matchMedia?.('(pointer: coarse)').matches &&
+        Math.max(start.top - top, bottom - end.bottom) >= height + 20
+          ? 20
+          : 8
+      const above = start.top - height - gap
+      const below = end.bottom + gap
       const row = above >= top ? above : below
       if (row + height > bottom || right - left < width) {
         panel.hidden = true
@@ -149,8 +157,7 @@ export function VisualSelectionTools({
     resize?.observe(view.dom)
     view.dom.addEventListener('keydown', keyboard)
     panel.addEventListener('keydown', keyboard)
-    owner.addEventListener('pointerup', schedule)
-    owner.addEventListener('pointercancel', schedule)
+    selectionPointer?.onChange(schedule)
     owner.addEventListener('focusin', schedule)
     owner.addEventListener('focusout', schedule)
     window.addEventListener('scroll', schedule, true)
@@ -163,8 +170,7 @@ export function VisualSelectionTools({
       resize?.disconnect()
       view.dom.removeEventListener('keydown', keyboard)
       panel.removeEventListener('keydown', keyboard)
-      owner.removeEventListener('pointerup', schedule)
-      owner.removeEventListener('pointercancel', schedule)
+      selectionPointer?.onChange()
       owner.removeEventListener('pointerdown', outside)
       owner.removeEventListener('focusin', schedule)
       owner.removeEventListener('focusout', schedule)
@@ -173,7 +179,7 @@ export function VisualSelectionTools({
       window.visualViewport?.removeEventListener('resize', schedule)
       window.visualViewport?.removeEventListener('scroll', schedule)
     }
-  }, [view, session, selection, onOutsidePointerDown])
+  }, [view, session, selection, selectionPointer, onOutsidePointerDown])
   return createPortal(
     <div
       ref={ref}

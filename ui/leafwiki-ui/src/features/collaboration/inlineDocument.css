@@ -127,6 +127,7 @@
 .inline-document {
   position: relative;
   min-width: 0;
+  padding-block-end: var(--inline-keyboard-inset, 0px);
 }
 .inline-document .live-editor.ProseMirror {
   outline: none;

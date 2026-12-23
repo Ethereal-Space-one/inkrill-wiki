@@ -59,6 +59,7 @@ export function Toolbar({ compact = false }: { compact?: boolean }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
+            collisionPadding={8}
             onCloseAutoFocus={(event) => {
               // In focus view, Find moves into this menu. Let its input keep
               // focus instead of Radix returning to the overflow button.

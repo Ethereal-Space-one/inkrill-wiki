@@ -134,7 +134,8 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
-            className="page-action-menu max-h-[min(65dvh,24rem)] max-w-[min(18rem,90vw)] min-w-52 overflow-y-auto"
+            collisionPadding={8}
+            className="page-action-menu max-h-[min(65dvh,24rem,var(--radix-dropdown-menu-content-available-height))] max-w-[min(18rem,90vw)] min-w-52 overflow-y-auto"
           >
             <DropdownMenuLabel className="text-muted-foreground text-xs">
               {t('members', { count: members.length })}

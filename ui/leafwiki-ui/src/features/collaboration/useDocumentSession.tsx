@@ -15,6 +15,10 @@ import { VisualTableConfirmation } from '../editor/visual/VisualTableControls'
 function offerPasteUndo(action: () => void) {
   const id = toast(i18next.t('collaboration.pasted', { ns: 'viewer' }), {
     duration: 6000,
+    // Leave the undo action reachable above an overlay keyboard.
+    position: window.matchMedia?.('(pointer: coarse)').matches
+      ? 'top-center'
+      : undefined,
     action: {
       label: i18next.t('visual.command.undo', { ns: 'editor' }),
       onClick: action,

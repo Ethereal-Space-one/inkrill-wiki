@@ -63,6 +63,7 @@ import {
 } from './visualLineCommands'
 import { visualNodeViews, type VisualWidget } from './visualNodeViews'
 import { mapEditorSelection } from './visualSourceSelection'
+import { trackSelectionPointer } from './visualSelectionPointer'
 import { visualBlockDecorations } from './visualBlockDecorations'
 import { insertVisualTable } from './visualTableCommands'
 import { createVisualTableResizing } from './visualTableResize'
@@ -694,9 +695,11 @@ export function openVisualSession(
   }
 
   update()
+  const selectionPointer = trackSelectionPointer(view.dom)
   return {
     view,
     handle,
+    selectionPointer,
     onSelectionEscape(dismiss: typeof dismissSelection) {
       dismissSelection = dismiss
     },
@@ -724,6 +727,7 @@ export function openVisualSession(
     canApplyLine,
     applyLine,
     destroy() {
+      selectionPointer.destroy()
       compositionEnd.clear()
       tableResize.destroy()
       view.destroy()

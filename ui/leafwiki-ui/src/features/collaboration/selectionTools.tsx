@@ -8,6 +8,7 @@ import { TextSelection, type EditorState } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
 import type { ReactNode } from 'react'
 import { VisualSelectionTools } from '../editor/visual/VisualSelectionTools'
+import { trackSelectionPointer } from '../editor/visual/visualSelectionPointer'
 import {
   actions,
   formatIcons,
@@ -67,6 +68,7 @@ export function createSelectionTools(
   let dismiss: (() => boolean) | undefined
   const session = {
     view,
+    selectionPointer: trackSelectionPointer(view.dom),
     handle: { focus: () => view.focus() },
     onSelectionEscape(handler?: () => boolean) {
       dismiss = handler
@@ -122,6 +124,10 @@ export function createSelectionTools(
 
   return {
     hide,
+    destroy() {
+      session.selectionPointer.destroy()
+      hide()
+    },
     escape() {
       link = undefined
       return dismiss?.() ?? false

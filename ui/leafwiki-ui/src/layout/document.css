@@ -199,6 +199,36 @@ body:has(.inline-document) .dialog-overlay {
     border-radius: 1rem;
   }
 }
+/* In focus mode page actions join the document bar. A return button
+   after following a peer can use up the rest of the title's space.
+   Keep the title and favorite together, in the original tab order. */
+@container (width < 26rem) {
+  .page-viewer__subheader[data-inline]
+    .page-viewer__subheader-inner:is(
+      :has([data-page-actions]):has(
+        .inline-participants,
+        [data-testid='live-save']
+      ),
+      :has([data-testid='live-back'])
+    ) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(3, max-content);
+    column-gap: 0;
+    padding-inline: 0;
+    inline-size: calc(100% - 1rem);
+
+    .page-viewer__subheader-main {
+      grid-column: 1 / -1;
+      justify-content: space-between;
+    }
+    .inline-bar {
+      min-width: 0;
+    }
+    .inline-status [role='status'] {
+      margin-inline-end: auto;
+    }
+  }
+}
 @container (width < 24rem) {
   .page-viewer__subheader[data-inline] .page-viewer__subheader-inner {
     inline-size: calc(100% - 1rem);
@@ -216,6 +246,18 @@ body:has(.inline-document) .dialog-overlay {
 @media (pointer: coarse) {
   .page-viewer__subheader[data-inline] button {
     min-height: 2.375rem;
+  }
+  .page-viewer__subheader[data-inline]
+    :is(
+      .inline-command-trigger,
+      .document-focus,
+      [data-page-actions],
+      .page-viewer__toc-button button
+    ) {
+    min-width: 2.375rem;
+  }
+  .page-action-menu {
+    overscroll-behavior: contain;
   }
   .page-action-menu [role='menuitem'] {
     min-height: 2.625rem;

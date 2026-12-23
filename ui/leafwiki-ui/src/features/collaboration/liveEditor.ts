@@ -35,6 +35,7 @@ import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
 import { livePaste } from './livePaste'
 import { editedTable } from './liveTable'
 import { typingKeys, typedBlock } from './liveTyping'
+import { watchInlineViewport } from './inlineViewport'
 import { createSelectionTools } from './selectionTools'
 import {
   readLiveDraft,
@@ -586,6 +587,9 @@ export function openLiveEditor(
       })
     : undefined
   visibility?.observe(host, { attributeFilter: ['hidden'] })
+  const stopViewport = options.inline
+    ? watchInlineViewport(view, host)
+    : undefined
 
   function dispatchPaste(tr: Transaction | null | undefined, plain: boolean) {
     if (!tr?.docChanged) {
@@ -722,7 +726,8 @@ export function openLiveEditor(
       clearPaste()
       compositionEnd.clear()
       visibility?.disconnect()
-      tools?.hide()
+      stopViewport?.()
+      tools?.destroy()
       view.destroy()
     },
   }

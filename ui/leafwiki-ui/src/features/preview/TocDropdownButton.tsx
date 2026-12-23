@@ -90,12 +90,13 @@ export function TocDropdownButton({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
+        collisionPadding={8}
         onCloseAutoFocus={(event) => {
           // Radix would otherwise steal focus back from the new drawer.
           if (openingHistory.current) event.preventDefault()
           openingHistory.current = false
         }}
-        className="page-action-menu max-h-[70vh] max-w-[min(24rem,95vw)] min-w-48 overflow-y-auto"
+        className="page-action-menu max-h-[min(70dvh,var(--radix-dropdown-menu-content-available-height))] max-w-[min(24rem,95vw)] min-w-48 overflow-y-auto"
       >
         {visibleSections.map((section, index) => (
           <Fragment key={section.id}>
