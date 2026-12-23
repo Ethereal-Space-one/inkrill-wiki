@@ -864,9 +864,8 @@ export function joinDocument(
         )
       }
       backup()
-      // A failed write still moves an in-memory recovery to this editor's
-      // key. Leaving both copies would offer stale text on the next rejoin.
-      if (!storageFailed || draft.inMemory) this.forget(draft)
+      if (drafts.consume(draft)) previous = previous.filter((d) => d !== draft)
+      else refreshDrafts(draft.key)
       schedule()
     },
     forget(draft: Draft) {

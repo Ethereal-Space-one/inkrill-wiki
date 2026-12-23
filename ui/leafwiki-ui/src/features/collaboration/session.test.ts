@@ -842,3 +842,64 @@ it('isolates failed writes and does not discard a newer in-memory draft', () => 
     author.remove()
   }
 })
+
+it('retires a resumed disk draft after a successful manual save even when the store stayed full', async () => {
+  const source = draftStore('author', 'page', 'source', 'epoch')
+  source.write('on disk', original.version, original.content, true)
+  await joinInline()
+  const storage = vi
+    .spyOn(Storage.prototype, 'setItem')
+    .mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+  try {
+    connection.restore(state.drafts[0])
+    update('latest')
+    expect(state.storageFailed).toBe(true)
+    expect(localStorage.length).toBe(1)
+    expect(state.drafts).toEqual([])
+    await joinInline(false)
+    expect(state.drafts).toEqual([])
+    await joinInline()
+    expect(state.drafts.map((d) => d.content)).toEqual(['latest'])
+    connection.restore(state.drafts[0])
+    expect(localStorage.length).toBe(1)
+    expect(state.manualSave).toBe(true)
+    apiFetch.mockResolvedValueOnce({
+      ...session,
+      page: { ...original, version: 'saved', content: 'latest' },
+    })
+    await connection.saveNow()
+    expect(state.status).toBe('saved')
+    expect(draftStore('author', 'page', 'check', 'epoch').read()).toEqual([])
+    expect(state.drafts).toEqual([])
+  } finally {
+    storage.mockRestore()
+  }
+})
+
+it.each([false, true])(
+  'cleans up the exact fallback when storage recovers (other tab changed: %s)',
+  async (changed) => {
+    const source = draftStore('author', 'page', 'source', 'epoch')
+    source.write('on disk', original.version, original.content, true)
+    await joinInline()
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    try {
+      connection.restore(state.drafts[0])
+      expect(state.storageFailed).toBe(true)
+      if (changed)
+        source.write('other tab edit', original.version, original.content, true)
+      update('new local text')
+      expect(state.storageFailed).toBe(false)
+      const drafts = draftStore('author', 'page', 'check', 'epoch').read()
+      expect(drafts.map((d) => d.content).sort()).toEqual(
+        changed ? ['new local text', 'other tab edit'] : ['new local text'],
+      )
+    } finally {
+      vi.mocked(Storage.prototype.setItem).mockRestore()
+    }
+  },
+)

@@ -13,7 +13,8 @@ export type Draft = {
 // This tab can outlive its editor (e.g. a temporary loss of write access).
 // Only keep failed writes here. Use the same full identity as storage so a
 // different account, page or restored site cannot pick up an old draft.
-const unsaved = new Map<string, Draft>()
+type Pending = { draft: Draft; fallback?: Draft }
+const unsaved = new Map<string, Pending>()
 
 function draftPrefix(userId: string, pageId: string, generation: string) {
   return (
@@ -49,7 +50,7 @@ export function draftStore(
   function readOther(k: string): Draft | undefined {
     if (!k.startsWith(prefix) || k === key) return
     const pending = unsaved.get(k)
-    if (pending) return pending
+    if (pending) return pending.draft
     try {
       const d = JSON.parse(localStorage.getItem(k) ?? 'null')
       if (
@@ -88,6 +89,22 @@ export function draftStore(
       return draft
     return current
   }
+  function removeStored(target: string) {
+    try {
+      localStorage.removeItem(target)
+    } catch {
+      /* Storage may be unavailable. */
+    }
+  }
+
+  function retirePending(target: string) {
+    const fallback = unsaved.get(target)?.fallback
+    unsaved.delete(target)
+    // Another editor can still own this key. Only retire the exact copy
+    // we resumed, after its replacement is durable or explicitly discarded.
+    if (fallback && recheck(fallback) === fallback) removeStored(fallback.key)
+  }
+
   return {
     recheck,
     write(
@@ -105,23 +122,31 @@ export function draftStore(
       }
       try {
         localStorage.setItem(key, JSON.stringify(record))
-        unsaved.delete(key)
+        retirePending(key)
         return true
       } catch {
         // Retain the latest text over any older successful write, but still
         // signal failure: a reload can lose this copy. Recovery is explicit.
-        unsaved.set(key, { ...record, key, inMemory: true, manualSave: true })
+        unsaved.set(key, {
+          draft: { ...record, key, inMemory: true, manualSave: true },
+          fallback: unsaved.get(key)?.fallback,
+        })
         return false
       }
     },
     read(): Draft[] {
-      const drafts = Array.from(unsaved.values()).filter(
-        (d) => d.key.startsWith(prefix) && d.key !== key,
-      )
+      const drafts: Draft[] = []
+      const fallbacks = new Set<string>()
+      for (const { draft, fallback } of unsaved.values()) {
+        if (!draft.key.startsWith(prefix)) continue
+        if (draft.key !== key) drafts.push(draft)
+        if (fallback && recheck(fallback) === fallback)
+          fallbacks.add(fallback.key)
+      }
       try {
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i)
-          if (!k || unsaved.has(k)) continue
+          if (!k || unsaved.has(k) || fallbacks.has(k)) continue
           const draft = readOther(k)
           if (draft) drafts.push(draft)
         }
@@ -130,15 +155,27 @@ export function draftStore(
       }
       return drafts.sort((a, b) => b.savedAt - a.savedAt)
     },
+    // A full store cannot hold both the original and the replacement.
+    // Keep one disk fallback across repeated role changes in this tab.
+    consume(draft: Draft) {
+      if (recheck(draft) !== draft) return false
+      const pending = unsaved.get(key)
+      if (pending && !draft.inMemory) {
+        pending.fallback = draft
+        return true
+      }
+      if (pending) {
+        pending.fallback = unsaved.get(draft.key)?.fallback
+        unsaved.delete(draft.key)
+      } else retirePending(draft.key)
+      removeStored(draft.key)
+      return true
+    },
     remove(draft?: Draft) {
       if (draft && recheck(draft) !== draft) return
       const target = draft?.key ?? key
-      unsaved.delete(target)
-      try {
-        localStorage.removeItem(target)
-      } catch {
-        /* Storage may be unavailable. */
-      }
+      retirePending(target)
+      removeStored(target)
     },
   }
 }
