@@ -403,6 +403,12 @@ func (r *Routes) handleLogout(rctx httpinternal.RouterContext) gin.HandlerFunc {
 		refresh, _ := rctx.AuthCookies.ReadRefresh(c)
 		if access != "" || refresh != "" {
 			if err := r.logout.Execute(c.Request.Context(), LogoutInput{AccessToken: access, RefreshToken: refresh}); err != nil {
+				// Keep local cookies for a retry if revocation could not be
+				// recorded. Proxy sessions are ended by the identity provider.
+				if !rctx.Opts.HTTPRemoteUser.Enabled && !rctx.Opts.AuthDisabled {
+					respondWithAuthError(c, err)
+					return
+				}
 				slog.Default().Warn("failed to revoke current session during logout", "error", err)
 			}
 		}

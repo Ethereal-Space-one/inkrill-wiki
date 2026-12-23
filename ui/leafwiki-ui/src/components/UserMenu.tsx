@@ -104,10 +104,8 @@ export default function UserMenu() {
   }
 
   const handleLogout = async () => {
-    if (logoutUrl) {
-      // Redirect immediately instead of clearing local session state first —
-      // clearing it here would flash the local login screen before the
-      // browser navigates away (see plans/logout-flash-and-external-user-management.md).
+    if (httpRemoteUserEnabled && logoutUrl) {
+      // Only the upstream identity provider can end a proxy session.
       authAPI.logout().catch(() => {})
       redirectToExternal(logoutUrl)
       return
@@ -115,8 +113,11 @@ export default function UserMenu() {
     if (signingOut) return
     setSigningOut(true)
     try {
+      // A custom destination alone does not make the session proxy-managed.
+      // Wait for local revocation so failures can be retried on this page.
       await logout()
-      navigate('/login')
+      if (logoutUrl) redirectToExternal(logoutUrl)
+      else navigate('/login')
     } catch {
       toast.error(t('userMenu.logoutFailed'))
     } finally {

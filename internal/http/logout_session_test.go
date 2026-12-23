@@ -1,7 +1,9 @@
 package http_test
 
 import (
+	"database/sql"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -69,5 +71,44 @@ func TestLogoutWithMissingOrMismatchedRefreshKeepsOtherDevice(t *testing.T) {
 		if got := other.send(router, http.MethodGet, "/api/tree", nil).Code; got != http.StatusOK {
 			t.Fatalf("other session lost access (%d)", got)
 		}
+	}
+}
+
+// A temporary write error must not report a successful logout or discard the
+// cookies needed to retry. Only this test instance uses the failing trigger.
+func TestLogoutRetriesAfterSessionWriteFailure(t *testing.T) {
+	w := createWikiTestInstance(t)
+	defer test_utils.WrapCloseWithErrorCheck(w.Close, t)
+	router := createRouterTestInstance(w, t)
+	current := loginSession(t, router, "admin", "adminpassword")
+
+	db, err := sql.Open("sqlite", filepath.Join(w.GetStorageDir(), "sessions.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer test_utils.WrapCloseWithErrorCheck(db.Close, t)
+	if _, err := db.Exec(`CREATE TRIGGER fail_logout BEFORE UPDATE OF revoked_at ON sessions
+ BEGIN SELECT RAISE(ABORT, 'temporary write failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	failed := current.send(router, http.MethodPost, "/api/auth/logout", nil)
+	if failed.Code != http.StatusInternalServerError {
+		t.Fatalf("failed session update returned %d", failed.Code)
+	}
+	response := failed.Result()
+	defer test_utils.WrapCloseWithErrorCheck(response.Body.Close, t)
+	for _, cookie := range response.Cookies() {
+		if cookie.MaxAge < 0 {
+			t.Fatalf("cleared %s before revocation", cookie.Name)
+		}
+	}
+	if _, err := db.Exec("DROP TRIGGER fail_logout"); err != nil {
+		t.Fatal(err)
+	}
+	if got := current.send(router, http.MethodPost, "/api/auth/logout", nil).Code; got != http.StatusOK {
+		t.Fatalf("logout retry got %d", got)
+	}
+	if got := current.send(router, http.MethodGet, "/api/tree", nil).Code; got != http.StatusUnauthorized {
+		t.Fatalf("still signed in after retry (%d)", got)
 	}
 }
