@@ -8,7 +8,7 @@ InkRill is a self-hosted wiki for writing, searching, and revisiting team docume
 
 **[Download latest release](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest)** · [Quick start](#quick-start) · [Editing modes](#try-live-collaboration) · [Server deployment](#server-deployment) · [Backup and restore](#backup-and-restore)
 
-**v0.4.0** supports live collaboration. With inline editing enabled, click in the document to start typing. Pasted Markdown becomes editable headings, lists and tables. Upgrading keeps the existing editor until an administrator enables collaboration.
+**v0.4.1** takes you to matching passages and keeps your filters and position when you return to search results. Other writers’ cursors no longer interrupt keyboard selection. On desktop, settings navigation stays visible and separates personal preferences from site management.
 
 ![InkRill showing a fictional trail handbook with a document tree, a route table, and access to version history](assets/readme/inkrill-preview.png)
 
@@ -90,7 +90,9 @@ The installer downloads and verifies the binary for your architecture. For offli
 
 ### Upgrade
 
-When upgrading from v0.3.0 to v0.4.0, live collaboration and inline editing are off by default. Ask everyone to save their changes or keep a separate copy of any drafts. Site backups exclude browser drafts. Download a full-site backup from Settings, then stop the service and copy the entire data directory, including the hidden `.leafwiki` folder. Keep the old binary, configuration and JWT secret.
+To upgrade from v0.4.0 to v0.4.1, keep the existing configuration to retain your editing mode. Collaboration and inline editing both default to off. Existing browser sessions may need to refresh. Sign in again if a session cannot be renewed.
+
+Ask everyone to save their work or keep a separate copy of their drafts. Site backups exclude browser drafts. Create and download a snapshot under **Settings → Site management → Full Backup**, then stop the service and copy the entire data directory, including the hidden `.leafwiki` folder. Keep the old binary and configuration. Before rolling back, follow the key rotation steps in [Backup and restore](#backup-and-restore).
 
 - **Linux systemd** uses the target release's `update.sh`. Run the command below from that release’s extracted directory. For offline updates, add `--release-dir`. If the updated service fails to start, the script attempts to restore the previous binary.
 - **Manual deployment** users can verify and extract the new package, stop the old process, replace the executable, and start it with the existing configuration and data. Confirm the version with `inkrill --version` or `inkrill.exe --version`.
@@ -104,7 +106,9 @@ test -n "$target_version" && sudo bash update.sh --version "$target_version"
 
 Choose **Search knowledge base** or press `⌘⌥P` / `Ctrl+Alt+P`. Recent pages and favorites appear before you type. Recent pages stay in the current tab. Titles and paths match immediately, and content search starts at two characters. Use the path to distinguish pages with the same name. Select with the arrow keys, press Enter to open or Esc to return. Choose **All results and filters** to continue in the sidebar.
 
-A two-character search such as `报销` also finds `申请报销流程` in the body. Use **Filters** to restrict results to a section and its descendants. Pages must match the query, all selected tags and each property filter. For example, either Alice or Bob matches the owner of a page with this YAML frontmatter.
+A two-character search such as `报销` also finds `申请报销流程` in the body. Open a result to jump to the highlighted passage. If the visible text has no match, the page explains why. Use your browser’s Back button to pick up where you left off in the filtered results.
+
+Use **Filters** to restrict results to a section and its descendants. Pages must match the query, all selected tags and each property filter. For example, either Alice or Bob matches the owner of a page with this YAML frontmatter.
 
 ```yaml
 ---
@@ -118,7 +122,9 @@ Property values match exactly and are case-sensitive. Previous full-text results
 
 **Refresh list** only reloads the page tree. After editing Markdown files on disk, an administrator can open the page tree menu and select **Rescan files and rebuild index**. With Git backup enabled, **Pull from Git and rebuild index** is a separate action. If the pull fails, the scan stops and an error is shown. Search shows when the last index rebuild finished and how many pages failed, if any.
 
-The browser keeps unsaved edits in local storage by site, account and page. Open the editor again to recover a draft, review it and save manually. If someone else has saved changes, compare the versions and use **Save as copy** to keep their document intact. Local drafts do not sync across devices and are excluded from server backups. Clearing site data removes drafts. On shared devices, save or discard drafts before leaving.
+The browser tries to save drafts by site, account and page. Reopen the editor to preview a draft before restoring it. If someone else has saved changes, compare the versions and use **Save as copy** to keep their document intact.
+
+Local drafts do not sync across devices and are excluded from server backups. If browser storage is full or unavailable, your latest edits may exist only in this tab. Save, download or copy your work before reloading, closing the tab or clearing site data.
 
 A page copy has its own attachments. Relative and absolute links to the source page’s attachments point to the copies, so they keep working after you move the original to the trash. Code examples and external links stay unchanged.
 
@@ -132,7 +138,7 @@ Update [API clients](docs/api/swagger.yaml) to send `version`, `latestRevisionId
 
 ## Trash
 
-Pages deleted after the upgrade go to Trash. Administrators can restore them to their original paths under **Settings → Trash**. If a path is taken or its parent no longer exists, choose an available path under an existing parent. Restoring preserves page IDs, attachments and history. Old direct share links expire. Sharing settings on the destination folder still apply. Manual permanent deletion requires confirmation.
+Pages deleted after the upgrade go to Trash. Administrators can restore them to their original paths under **Settings → Site management → Trash**. If a path is taken or its parent no longer exists, choose an available path under an existing parent. Restoring preserves page IDs, attachments and history. Old direct share links expire. Sharing settings on the destination folder still apply. Manual permanent deletion requires confirmation.
 
 Only signed-in administrators can manage Trash. If authentication is disabled, deleted content still goes to Trash. Enable authentication to restore it in the UI.
 
@@ -156,12 +162,12 @@ With inline editing enabled, edit the body or section introduction directly on t
 
 - When a collaborator renames the page or moves a parent section, the address bar and page tree follow the open document. Edits in manual save mode stay local. Use a permalink for long-term sharing.
 - Click the title for the full path, last update, tags and properties. The expand icon widens the document and temporarily hides navigation. Page actions remain under **…**. Press `Esc` to close an open menu or dialog, then again to exit focus view.
-- Select text to format it. Press `Alt+F10` and use the arrow keys to navigate the selection toolbar. Hover to the left of a paragraph or press `Shift+F10` for block actions. Start a paragraph with `##`, `-` or `>` followed by a space for a heading, list or quote. Type `/` to find a command or use **+ Format** for tables, images, attachments and links.
+- Select text to format it. Press `Alt+F10` and use the arrow keys to navigate the selection toolbar. Hover to the left of a paragraph or press `Shift+F10` for block actions. Start a paragraph with `##`, `-` or `>` followed by a space for a heading, list or quote. Type `/` to find a command or use **Format & insert** for tables, images, attachments and links.
 - Press `⌘F` or `Ctrl+F` in the body to find and replace. Matches stay within a single run of editable text. They skip link destinations, protected blocks and phrases spanning different styles. Undo a batch replacement in one step.
 - The top-right menu offers page properties, preview, Markdown source and a download of the current body. Close the preview to resume typing. You can jump to the source of an equation or Mermaid diagram from its block. Apply source corrections explicitly. If the document changes while the source is open, copy your edits and check them against the new version.
 
 - Use `Cmd+V` or `Ctrl+V` to paste responses from ChatGPT and similar apps. Supported headings, lists, tables and code become editable blocks. Code preserves literal text. Unsupported blocks may appear as code or plain text.
-- Use `Cmd+Shift+V` or `Ctrl+Shift+V` for literal text, or choose **+ Format → Paste as plain text once**. Escape cancels this choice. Click **Undo** in the paste notification or press `Cmd+Z` or `Ctrl+Z` once to undo the entire paste.
+- Use `Cmd+Shift+V` or `Ctrl+Shift+V` for literal text, or choose **Format & insert → Paste as plain text once**. Escape cancels this choice. Click **Undo** in the paste notification or press `Cmd+Z` or `Ctrl+Z` once to undo the entire paste.
 - Choose a writer in the participant list to jump to their active cursor and use the return button to go back. Click link text to reveal its destination. Choose **Preview** to read embeds. Viewers keep the reading layout and receive confirmed updates automatically.
 
 Editors and administrators can write. Viewers can follow live. By default, changes save after about 650 ms of inactivity or every three seconds during continuous typing. The server checks the version and writes Markdown before broadcasting the result. History follows the site settings. The writer sees a warning if recording a revision fails. Edit around protected Markdown blocks without changing their source. To change protected blocks, review and confirm the edits in **Markdown source**. You can compare and download local drafts from the old editor. They never overwrite the shared page automatically.
@@ -176,7 +182,12 @@ Unconfirmed drafts stay in this browser, scoped by site, account, page and site 
 
 ## Backup and restore
 
-Administrators can create, download, or restore a snapshot in **Settings → Full backup**, or upload a backup ZIP. A restore replaces current content, accounts, and site settings with the snapshot and revokes existing browser sessions. Users sign in again with their restored accounts.
+Open settings from your avatar. The desktop settings sidebar stays visible independently of the document tree. On narrow screens, use the top menu. **Personal** settings apply to your account. Administrators also have access to **Site management**.
+
+- **Git Content Backup** saves pages and attachments. It is off by default. Set `LEAFWIKI_GIT_BACKUP=true` on the server and leave `LEAFWIKI_GIT_BACKUP_REMOTE` empty for local backups. To push to your own repository, configure an SSH or HTTP(S) remote and its credentials. Choose the branch with `LEAFWIKI_GIT_BACKUP_BRANCH` (default `main`).
+- **Full Backup** also covers accounts, two-factor authentication data, revisions, historical attachments, trash and site settings. Keep backup ZIPs private. Administrators can create, download, restore or upload snapshots in **Settings → Site management → Full Backup**. Wait for the current job to finish, then check the backup time and file.
+
+A full restore replaces current content, accounts and site settings with the snapshot and revokes existing browser sessions. Sign in again with a restored account.
 
 Format 2 snapshots, introduced in v0.3.0, include revisions, historical attachments and trash. Restore checks the inventory, SHA-256 hashes and revision references before swapping files. Empty directories are restored as empty. Restoring a page revision refreshes the attachment list.
 
