@@ -666,13 +666,22 @@ export function openLiveEditor(
       })
       return true
     },
-    applyRemote(content: string) {
+    applyRemote(content: string, earlier: string[] = []) {
       if (view.isDestroyed || composing || view.composing) return false
       if (content === markdown) return true
       try {
         cancelResize()
-        const incoming = readLiveDraft(content, view.state.doc)
-        const patched = patchDocument(view.state, incoming.doc)
+        // Map the caret through each change. A single replacement spanning
+        // both ends of a paragraph would swallow the untouched selection.
+        // Publish only the final state, after every patch has been verified.
+        let state = view.state
+        for (const step of earlier) {
+          const draft = readLiveDraft(step, state.doc)
+          state = patchDocument(state, draft.doc)
+          if (!state.doc.eq(draft.doc)) return false
+        }
+        const incoming = readLiveDraft(content, state.doc)
+        const patched = patchDocument(state, incoming.doc)
         if (!patched.doc.eq(incoming.doc)) return false
         const next = guardHistory(patched)
         const rebased = writerFor(incoming, next.doc)

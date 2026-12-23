@@ -1,6 +1,6 @@
 import { tableGrid as grid } from './liveTable'
 import { readVisualDraft } from '../editor/visual/model'
-import { sameProtectedBlocks } from './protectedMarkdown'
+import { isProtected, sameProtectedSources } from './protectedMarkdown'
 
 export type Choice = 'local' | 'remote'
 export type Difference = {
@@ -15,24 +15,34 @@ export type MergePlan = {
   resolve: (choices: Choice[]) => string | null
 }
 
-type Block = { kind: string; gap: string; text: string }
+type Block = { kind: string; gap: string; text: string; plain?: boolean }
 type Edit = { from: number; to: number; value: Block[] }
 type Segment = Block | ((choices: Choice[]) => Block[])
 
-function blocks(source: string): Block[] {
+function blocks(source: string) {
+  const draft = readVisualDraft(source)
   const result: Block[] = []
   let end = 0
-  for (const { node, from, to } of readVisualDraft(source).blocks) {
+  for (const { node, from, to } of draft.blocks) {
+    const text = source.slice(from, to)
     result.push({
       kind: node.type.name,
       gap: source.slice(end, from),
-      text: source.slice(from, to),
+      text,
+      plain:
+        node.type.name === 'paragraph' &&
+        node.childCount === 1 &&
+        node.firstChild?.text === text &&
+        !node.firstChild.marks.length,
     })
     end = to
   }
   // Trailing line breaks and the empty document also have an exact source.
   result.push({ kind: 'end', gap: source.slice(end), text: '' })
-  return result
+  return {
+    items: result,
+    protectedNodes: draft.doc.children.filter(isProtected),
+  }
 }
 
 function source(units: Block[]) {
@@ -102,6 +112,70 @@ function edits(a: Block[], b: Block[]): Edit[] | null {
   }
   for (const text of inserted) if (seen.has(text)) return null
   return result
+}
+
+// Only take a single, unambiguous replacement from each side. If the
+// common ends overlap, a repeated substring could place the edit elsewhere.
+function textEdit(before: string, after: string) {
+  let from = 0
+  const limit = Math.min(before.length, after.length)
+  while (from < limit && before[from] === after[from]) from++
+  let suffix = 0
+  while (suffix < limit && before.at(-suffix - 1) === after.at(-suffix - 1))
+    suffix++
+  if (from + suffix > limit) {
+    // Inserting a word between spaces can match the same separator on
+    // either end. Include it in the replacement so neither side can reuse it.
+    if (from + suffix !== limit + 1 || before[from - 1] !== ' ') return null
+    from--
+    suffix--
+  }
+  return {
+    from,
+    to: before.length - suffix,
+    value: after.slice(from, after.length - suffix),
+  }
+}
+
+function mergeParagraph(a: Block, l: Block, r: Block): Block | null {
+  // Stay within single-line unformatted prose. Exclude markup delimiters,
+  // combining characters and surrogate pairs from code-unit comparisons.
+  if (
+    ![a, l, r].every(
+      (b) =>
+        b.plain &&
+        b.gap === a.gap &&
+        /^[\p{L}\p{N} ,，.。!?！？:：;；、()（）“”‘’'"％%+-]+$/u.test(b.text) &&
+        !/[\uD800-\uDFFF]/.test(b.text),
+    )
+  )
+    return null
+  const mine = textEdit(a.text, l.text)
+  const theirs = textEdit(a.text, r.text)
+  if (!mine || !theirs) return null
+  const [left, right] =
+    mine.from < theirs.from ? [mine, theirs] : [theirs, mine]
+  if (left.to >= right.from) return null
+  const kept = a.text.slice(left.to, right.from)
+  // Two edits to different digits of one amount must never invent a third.
+  if (
+    /^[\p{N}.,，:：+ eE零〇一二三四五六七八九十百千万亿两点元角分年月日时秒-]+$/u.test(
+      kept,
+    ) &&
+    /[\p{N}零〇一二三四五六七八九十百千万亿两]/u.test(
+      a.text.slice(left.from, right.to) + left.value + right.value,
+    )
+  )
+    return null
+  return {
+    ...a,
+    text:
+      a.text.slice(0, left.from) +
+      left.value +
+      kept +
+      right.value +
+      a.text.slice(right.to),
+  }
 }
 
 function mergeTable(
@@ -209,11 +283,19 @@ export function planMerge(
   local: string,
   remote: string,
 ): MergePlan | null {
-  if (!sameProtectedBlocks(original, local, remote)) return null
   try {
-    const base = blocks(original)
-    const mine = edits(base, blocks(local)),
-      theirs = edits(base, blocks(remote))
+    // Reuse each parse for both protection and block alignment, especially
+    // when several versions of a long document have arrived together.
+    const { items: base, protectedNodes } = blocks(original)
+    const left = blocks(local)
+    const right = blocks(remote)
+    if (
+      !sameProtectedSources(protectedNodes, left.protectedNodes) ||
+      !sameProtectedSources(protectedNodes, right.protectedNodes)
+    )
+      return null
+    const mine = edits(base, left.items),
+      theirs = edits(base, right.items)
     if (!mine || !theirs) return null
     const all = [
       ...mine.map((change) => ({ ...change, side: 'local' })),
@@ -254,13 +336,14 @@ export function planMerge(
         parts.push(...l)
         continue
       }
-      const table =
-        a.length === 1 && l.length === 1 && r.length === 1
-          ? mergeTable(start, a[0], l[0], r[0], differences)
-          : null
-      if (table) {
-        parts.push(table)
-        continue
+      if (a.length === 1 && l.length === 1 && r.length === 1) {
+        const merged =
+          mergeParagraph(a[0], l[0], r[0]) ??
+          mergeTable(start, a[0], l[0], r[0], differences)
+        if (merged) {
+          parts.push(merged)
+          continue
+        }
       }
       const pos =
         differences.push({
@@ -286,13 +369,16 @@ export function planMerge(
             typeof part === 'function' ? part(choices) : [part],
           )
           const result = source(assembled)
-          const verified = blocks(result)
+          const { items: verified, protectedNodes: retained } = blocks(result)
           if (
             verified.length !== assembled.length ||
-            verified.some((b, i) => !equal(b, assembled[i]))
+            verified.some(
+              (b, i) =>
+                !equal(b, assembled[i]) || (assembled[i].plain && !b.plain),
+            )
           )
             return null
-          return sameProtectedBlocks(remote, result) ? result : null
+          return sameProtectedSources(protectedNodes, retained) ? result : null
         } catch {
           return null
         }

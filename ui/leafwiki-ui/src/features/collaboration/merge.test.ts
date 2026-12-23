@@ -2,6 +2,76 @@ import { expect, it } from 'vitest'
 
 import { mergeParagraphs, planMerge } from './merge'
 
+it.each([
+  [
+    '甲区库存：48',
+    '初盘：甲区库存：48',
+    '甲区库存：48 件',
+    '初盘：甲区库存：48 件',
+  ],
+  ['甲区库存：48', '乙区库存：48', '甲区库存：62', '乙区库存：62'],
+  [
+    '核对甲区库存，待出库',
+    '甲区库存，待出库',
+    '核对甲区库存，已出库',
+    '甲区库存，已出库',
+  ],
+  [
+    'Start middle end',
+    'Start here middle end',
+    'Start middle done',
+    'Start here middle done',
+  ],
+])(
+  'combines independent edits in %s in either order, preserving its Markdown surroundings',
+  (source, mine, theirs, merged) => {
+    const wrap = (s: string) => '## 记录\r\n\r\n' + s + '\r\n\r\n---\r\n'
+    expect(mergeParagraphs(wrap(source), wrap(mine), wrap(theirs))).toBe(
+      wrap(merged),
+    )
+    expect(mergeParagraphs(wrap(source), wrap(theirs), wrap(mine))).toBe(
+      wrap(merged),
+    )
+  },
+)
+
+it.each([
+  ['库存', '库存 甲', '库存 乙'],
+  ['甲区库存', '甲库', '甲区存'],
+  ['重复复核库存', '重复核库存', '重复复核库存完成'],
+  ['库存 480', '库存 180', '库存 489'],
+  ['金额 48.90 元', '金额 18.90 元', '金额 48.99 元'],
+  ['金额 1万2千元', '金额 3万2千元', '金额 1万8千元'],
+  ['总计 一百二十', '总计 三百二十', '总计 一百八十'],
+  ['总计 1e3', '总计 2e3', '总计 1e4'],
+  ['48', '148', '489'],
+  ['甲 **库存** 乙', '一 **库存** 乙', '甲 **库存** 二'],
+  ['甲 [库存](/p) 乙', '一 [库存](/p) 乙', '甲 [库存](/p) 二'],
+  ['姓名和备注', '**姓名和备注', '姓名和备注**'],
+  ['甲区\n库存', '乙区\n库存', '甲区\n库存完成'],
+  ['甲e\u0301备注', '乙e\u0301备注', '甲e\u0301记录'],
+  ['甲👨‍👩‍👧备注', '乙👨‍👩‍👧备注', '甲👨‍👩‍👧记录'],
+])(
+  'leaves ambiguous text, numbers and rich content for review in %s',
+  (source, mine, theirs) => {
+    const plan = planMerge(source, mine, theirs)
+    expect(plan?.resolve([])).toBeNull()
+    expect(plan?.resolve(['local'])).toBe(mine)
+    expect(plan?.resolve(['remote'])).toBe(theirs)
+  },
+)
+
+it('keeps a same-paragraph merge when resolving a competing block', () => {
+  const plan = planMerge(
+    '甲区库存：48\n\n备注',
+    '初盘：甲区库存：48\n\n备注甲',
+    '甲区库存：48 件\n\n备注乙',
+  )
+  expect(plan?.differences.map((item) => item.block)).toEqual([2])
+  expect(plan?.resolve(['local'])).toBe('初盘：甲区库存：48 件\n\n备注甲')
+  expect(plan?.resolve(['remote'])).toBe('初盘：甲区库存：48 件\n\n备注乙')
+})
+
 const table =
   '| Item | Stock | Date |\n| --- | --- | --- |\n| Tea | 48 | 12/16 |\n| Coffee | 80 | 12/17 |'
 it('merges independent width and cell changes but surfaces competing layouts', () => {

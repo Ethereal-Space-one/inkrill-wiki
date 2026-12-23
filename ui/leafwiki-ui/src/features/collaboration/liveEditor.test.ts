@@ -370,6 +370,17 @@ describe('live Markdown editor', () => {
     expect(onChange).toHaveBeenLastCalledWith('A\n\ntwo\n\nC')
   })
 
+  it('maps the selection through both ends of one paragraph without replaying remote text as input', () => {
+    const { live, onChange } = start('甲区库存待核')
+    select(3, 5)
+    expect(
+      live.applyRemote('初盘：甲区库存待核完成', ['初盘：甲区库存待核']),
+    ).toBe(true)
+    const { from, to } = view.state.selection
+    expect(view.state.doc.textBetween(from, to)).toBe('库存')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it.each(['24', '14', '124', 'new\n\n12'])(
     'prevents a local undo from replacing a later remote value of %s',
     (remote) => {

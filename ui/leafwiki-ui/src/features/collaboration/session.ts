@@ -40,6 +40,56 @@ type Update = {
   previousVersion?: string
   username?: string
 }
+type PendingUpdates = {
+  latest: Update
+  earlier: Update[] | null
+  size: number
+}
+
+// Keep only a short, ordered series during composition or an in-flight PUT.
+// Once a link is missing, later broadcasts cannot re-establish the old base.
+function enqueue(
+  pending: PendingUpdates | undefined,
+  latest: Update,
+): PendingUpdates {
+  if (!pending) return { latest, earlier: [], size: latest.page.content.length }
+  const last = pending.latest
+  if (
+    last.page.version === latest.page.version &&
+    last.page.content === latest.page.content
+  )
+    return pending
+  const size = pending.size + latest.page.content.length
+  if (
+    !pending.earlier ||
+    !latest.previousVersion ||
+    latest.previousVersion !== last.page.version ||
+    pending.earlier.length >= 15 ||
+    size > 2_000_000
+  )
+    return { latest, earlier: null, size: 0 }
+  return { latest, earlier: [...pending.earlier, last], size }
+}
+
+// Plan against each successive base without changing the editor or backup.
+// A failed step must leave the entire original local draft available for review.
+function rebase(base: Snapshot, local: string, updates: Update[]) {
+  const steps: string[] = []
+  for (const update of updates) {
+    if (!update.previousVersion || update.previousVersion !== base.version)
+      return null
+    const next = update.page
+    if (base.content !== next.content) {
+      const merged = planMerge(base.content, local, next.content)?.resolve([])
+      if (merged == null) return null
+      if (merged !== local) steps.push(merged)
+      local = merged
+    }
+    base = next
+  }
+  return steps
+}
+
 type LiveEvent = Update | { type: 'presence'; members: Member[] }
 export type Review = {
   version: string
@@ -145,7 +195,7 @@ export function joinDocument(
   // Even an undo back to the old base must survive until the next handshake.
   let uncertain = false
   let handshakeTimer: number | undefined
-  let buffered: Update | undefined
+  let buffered: PendingUpdates | undefined
   let fatal: 'denied' | 'unavailable' | 'invalid' | 'restored' | undefined
   let failed = false
   let storageFailed = false
@@ -401,7 +451,7 @@ export function joinDocument(
     editor?.setEditable(false)
     backup()
   }
-  function receive(event: Update) {
+  function receive(event: Update, earlier: Update[] | null = []) {
     if (stopped || fatal || !base || event.page.id !== id) return
     const next = event.page
     if (next.generation !== base.generation) {
@@ -433,7 +483,7 @@ export function joinDocument(
         writing.confirmed = next
         backup()
       }
-      buffered = event
+      buffered = enqueue(buffered, event)
       return
     }
     if (conflict?.version === next.version) return
@@ -446,36 +496,54 @@ export function joinDocument(
       return
     }
     const localChanges = dirty()
+    const ordered =
+      earlier && (earlier[0] ?? event).previousVersion === base.version
     // A rename or tag edit can change the version without changing a
     // single byte of the base Markdown. Retain typing during the refresh.
     const metadataOnly =
-      localChanges && !uncertain && !conflict && next.content === base.content
-    uncertain = false
+      localChanges &&
+      !uncertain &&
+      !conflict &&
+      earlier?.length === 0 &&
+      (!event.previousVersion || ordered) &&
+      next.content === base.content
     if (!metadataOnly && localChanges && content !== next.content) {
-      const plan = planMerge(base.content, content, next.content)
       // A new connection, a history restore, or a missed event requires a
       // human decision, even if all visible changes are in different blocks.
-      const candidate =
-        !conflict && event.previousVersion === base.version
-          ? plan?.resolve([])
+      const steps =
+        !conflict && !uncertain && ordered
+          ? rebase(base, content, [...earlier, event])
           : null
+      const candidate = steps?.pop() ?? content
+      uncertain = false
       if (
-        candidate == null ||
-        (candidate !== content && !editor.applyRemote(candidate))
+        !steps ||
+        (candidate !== content && !editor.applyRemote(candidate, steps))
       ) {
-        pauseForReview(next, plan, event.username)
+        pauseForReview(
+          next,
+          planMerge(base.content, content, next.content),
+          event.username,
+        )
         presence()
         schedule()
         return
       }
       content = candidate
     } else if (!metadataOnly && next.content !== content) {
-      if (!editor.applyRemote(next.content)) {
+      // Even a cancelled composition can leave a caret between two edits.
+      // With no local changes the latest valid snapshot is authoritative.
+      const via = ordered ? earlier.map(({ page }) => page.content) : []
+      if (
+        !editor.applyRemote(next.content, via) &&
+        (!via.length || !editor.applyRemote(next.content))
+      ) {
         freeze('invalid')
         return
       }
       content = next.content
     }
+    uncertain = false
     conflict = undefined
     review = undefined
     base = next
@@ -490,9 +558,17 @@ export function joinDocument(
   }
   function drain() {
     if (!buffered || composing || writing) return
-    const update = buffered
+    const { latest, earlier } = buffered
     buffered = undefined
-    receive(update)
+    // A successful PUT has already advanced the base past its own broadcast.
+    // A 409 has not. Only skip the exact acknowledged snapshot.
+    if (
+      base &&
+      earlier?.[0]?.page.version === base.version &&
+      earlier[0].page.content === base.content
+    )
+      earlier.shift()
+    receive(latest, earlier)
   }
   function canFlush() {
     return (
@@ -621,7 +697,7 @@ export function joinDocument(
         if (!buffered)
           await new Promise((resolve) => window.setTimeout(resolve, 250))
         if (stopped || fatal || ticket !== generation) return
-        if (buffered && buffered.page.version !== base.version) {
+        if (buffered && buffered.latest.page.version !== base.version) {
           writing = undefined
           drain()
           return
