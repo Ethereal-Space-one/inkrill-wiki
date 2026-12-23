@@ -11,6 +11,7 @@ import {
   invalidatePageAttachments,
   listPageAttachments,
   uploadAsset,
+  watchPageAttachments,
 } from './assets'
 
 describe('listPageAttachments', () => {
@@ -94,6 +95,36 @@ describe('getPageAttachments — caching', () => {
     expect(await getPageAttachments('p1')).toEqual([
       { name: 'notes.pdf', url: '/assets/p1/notes.pdf' },
     ])
+  })
+
+  it('updates a mounted list after a late upload and ignores stale and unrelated responses', async () => {
+    let resolveOld!: (value: { files: string[] }) => void
+    mockFetchWithAuth
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (resolveOld = resolve)),
+      )
+      .mockResolvedValueOnce({ file: 'new.pdf' })
+      .mockResolvedValueOnce({ files: ['new.pdf'] })
+    const onChange = vi.fn()
+    const stop = watchPageAttachments('p1', onChange)
+    try {
+      const old = getPageAttachments('p1')
+      invalidatePageAttachments('p2')
+      await uploadAsset('p1', new File(['x'], 'new.pdf'))
+      await vi.waitFor(() =>
+        expect(onChange).toHaveBeenCalledWith([
+          { name: 'new.pdf', url: '/assets/new.pdf' },
+        ]),
+      )
+      resolveOld({ files: ['before.pdf'] })
+      await old
+      await Promise.resolve()
+      expect(onChange).toHaveBeenCalledTimes(1)
+    } finally {
+      stop()
+    }
+    invalidatePageAttachments('p1')
+    expect(mockFetchWithAuth).toHaveBeenCalledTimes(3)
   })
 
   it('invalidates the list only after a successful restore', async () => {

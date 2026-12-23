@@ -210,3 +210,51 @@ test('inline file management separates uploading, undoing a reference, and delet
     await ctx.dispose();
   }
 });
+
+test('a late upload refreshes the visible attachment list after closing the manager', async ({
+  page,
+}) => {
+  test.skip(!inline, 'Requires inline editing');
+  const ctx = await loggedIn();
+  const slug = 'late-upload-' + randomUUID();
+  try {
+    const id = await createPageViaApi(ctx, { slug, title: slug, content: 'Evidence' });
+    await loginEditor(page);
+    await page.goto(toAppPath('/' + slug));
+    const doc = page.locator('article .live-editor');
+    await expect(doc).toHaveAttribute('contenteditable', 'true');
+    await doc.locator('p').click();
+    const get = (name: string) => page.getByTestId(name);
+    await get('live-commands').click();
+    await get('live-command-files').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const endpoint = '**/api/pages/' + id + '/assets';
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    await page.route(endpoint, async (route) => {
+      if (route.request().method() === 'POST') await hold;
+      await route.continue();
+    });
+    try {
+      const uploading = page.waitForRequest(
+        (req) => req.method() === 'POST' && req.url().endsWith('/' + id + '/assets'),
+      );
+      await dialog
+        .locator('input[type=file]')
+        .setInputFiles(path.resolve(__dirname, '../assets/upload-test.png'));
+      await uploading;
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+    } finally {
+      release();
+    }
+    await expect
+      .poll(async () => (await (await ctx.get('/api/pages/' + id + '/assets')).json()).files.length)
+      .toBe(1);
+    await expect(get('toc-preview-upload-test.png')).toBeVisible();
+    expect((await (await ctx.get('/api/pages/' + id)).json()).content.trim()).toBe('Evidence');
+  } finally {
+    await ctx.dispose();
+  }
+});
