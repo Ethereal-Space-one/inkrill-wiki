@@ -1,3 +1,5 @@
+import { useDialogsStore } from '@/stores/dialogs'
+import { openCreatedPage } from './openCreatedPage'
 import { format } from 'date-fns'
 import BaseDialog, { BaseDialogConfirmButton } from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
@@ -6,10 +8,6 @@ import { createPage, NODE_KIND_PAGE } from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import i18next from '@/lib/i18n'
 import { DIALOG_ADD_PAGE } from '@/lib/registries'
-import { useConfigStore } from '@/stores/config'
-import { normalizeWikiRoutePath } from '@/lib/wikiPath'
-import { buildEditUrl } from '@/lib/routePath'
-import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
 import { CalendarDays } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
@@ -92,27 +90,21 @@ export function AddPageDialog({
         return false
       }
 
+      const { instanceId } = useDialogsStore.getState()
       setLoading(true)
       setFieldErrors({})
       try {
-        await createPage({ title, slug, parentId, kind: nodeKind })
+        const created = await createPage({
+          title,
+          slug,
+          parentId,
+          kind: nodeKind,
+        })
         toast.success(
           t('addDialog.createdToast', { item: itemLabelCapitalized }),
         )
         await reloadTree()
-        if (redirect) {
-          const fullPath = parentPath !== '' ? `${parentPath}/${slug}` : slug
-          // Close before navigating: committing the route change first
-          // leaves a render race between the transition and this dialog's
-          // own close state, which can flash the dialog back open for a
-          // frame.
-          useDialogsStore.getState().closeDialog()
-          navigate(
-            useConfigStore.getState().enableInlineEditing
-              ? normalizeWikiRoutePath(fullPath)
-              : buildEditUrl(fullPath),
-          )
-        }
+        if (redirect) openCreatedPage(created, instanceId, navigate)
         return true
       } catch (err: unknown) {
         console.warn(err)
@@ -135,7 +127,6 @@ export function AddPageDialog({
       slugLoading,
       lastSlugTitle,
       reloadTree,
-      parentPath,
       navigate,
       itemLabel,
       itemLabelCapitalized,

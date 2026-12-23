@@ -1,11 +1,10 @@
+import { useDialogsStore } from '@/stores/dialogs'
+import { openCreatedPage } from './openCreatedPage'
 import BaseDialog from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
 import { ensurePage, lookupPath, PathLookupResult } from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_CREATE_PAGE_BY_PATH } from '@/lib/registries'
-import { useConfigStore } from '@/stores/config'
-import { normalizeWikiRoutePath } from '@/lib/wikiPath'
-import { buildEditUrl } from '@/lib/routePath'
 import { useDebounce } from '@/lib/useDebounce'
 import { useTreeStore } from '@/stores/tree'
 import { Check, X } from 'lucide-react'
@@ -76,21 +75,14 @@ export function CreatePageByPathDialog({
 
   const handleCreate = async (): Promise<boolean> => {
     if (isCreateButtonDisabled) return false
+    const { instanceId } = useDialogsStore.getState()
     setLoading(true)
     setFieldErrors({})
 
     try {
-      await ensurePage(path, title)
+      const created = await ensurePage(path, title)
       await reloadTree()
-      // On success, close the dialog
-      if (forwardToEditMode) {
-        navigate(
-          useConfigStore.getState().enableInlineEditing
-            ? normalizeWikiRoutePath(path)
-            : buildEditUrl(path),
-        )
-      }
-
+      if (forwardToEditMode) openCreatedPage(created, instanceId, navigate)
       toast.success(t('createByPathDialog.createdToast'))
       return true // Close the dialog
     } catch (err: unknown) {
