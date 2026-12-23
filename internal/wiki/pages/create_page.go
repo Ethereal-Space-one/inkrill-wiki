@@ -47,6 +47,9 @@ func NewCreatePageUseCase(
 
 // Execute validates input, creates the page node, and fires post-save side effects.
 func (uc *CreatePageUseCase) Execute(_ context.Context, in CreatePageInput) (out *CreatePageOutput, err error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	started := time.Now()
 	defer func() {
 		uc.metrics.ObservePageSaveWorkflow(string(pagesave.PageOperationCreate), err, started)

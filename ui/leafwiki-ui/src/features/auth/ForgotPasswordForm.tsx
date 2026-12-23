@@ -2,13 +2,22 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { requestPasswordReset } from '@/lib/api/auth'
 import { useBrandingStore } from '@/stores/branding'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 
 export default function ForgotPasswordForm() {
   const { t } = useTranslation('auth')
   const { siteName } = useBrandingStore()
+  const { state } = useLocation()
+  const pending = useRef(false)
+  const back = (
+    <Button asChild variant="ghost" className="login__totp-back">
+      <Link to="/login" state={state} replace>
+        {t('forgotPassword.backToLogin')}
+      </Link>
+    </Button>
+  )
   const [identifier, setIdentifier] = useState('')
   const [loading, setLoading] = useState(false)
   // Once true, the form always shows the same generic confirmation — the
@@ -19,6 +28,8 @@ export default function ForgotPasswordForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (pending.current || !identifier.trim()) return
+    pending.current = true
     setLoading(true)
     try {
       await requestPasswordReset(identifier)
@@ -39,18 +50,14 @@ export default function ForgotPasswordForm() {
       <>
         <title>{t('forgotPassword.pageTitle', { siteName })}</title>
         <div className="login">
-          <div className="login__form">
+          <div className="login__form" role="status">
             <h1 className="login__title">
               {t('forgotPassword.confirmationTitle')}
             </h1>
             <p className="login__totp-description">
               {t('forgotPassword.confirmationDescription')}
             </p>
-            <Link to="/login">
-              <Button variant="ghost" className="login__totp-back">
-                {t('forgotPassword.backToLogin')}
-              </Button>
-            </Link>
+            {back}
           </div>
         </div>
       </>
@@ -70,6 +77,8 @@ export default function ForgotPasswordForm() {
           <div className="login__field">
             <Input
               type="text"
+              aria-label={t('forgotPassword.identifierPlaceholder')}
+              readOnly={loading}
               placeholder={t('forgotPassword.identifierPlaceholder')}
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
@@ -85,18 +94,14 @@ export default function ForgotPasswordForm() {
           <Button
             type="submit"
             className="login__submit"
-            disabled={loading}
+            disabled={loading || !identifier.trim()}
             data-testid="forgot-password-submit"
           >
             {loading
               ? t('forgotPassword.submitting')
               : t('forgotPassword.submit')}
           </Button>
-          <Link to="/login">
-            <Button variant="ghost" className="login__totp-back">
-              {t('forgotPassword.backToLogin')}
-            </Button>
-          </Link>
+          {back}
         </form>
       </div>
     </>

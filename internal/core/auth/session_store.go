@@ -225,6 +225,22 @@ func (s *SessionStore) signingGeneration() (string, error) {
 	return generation, err
 }
 
+// activeSessionGeneration reads the signing generation and checks a single
+// session by primary key in the same statement. Revocation must take effect
+// without a TTL cache or another round trip on each authenticated request.
+func (s *SessionStore) activeSessionGeneration(id, userID string, now time.Time) (string, error) {
+	var generation string
+	err := s.withDB(func(db *sql.DB) error {
+		return db.QueryRow(`
+   SELECT generation FROM session_signing_state
+   WHERE id = 1 AND EXISTS (
+    SELECT 1 FROM sessions WHERE id = ? AND user_id = ? AND token_type = 'refresh'
+    AND revoked_at IS NULL AND expires_at > ?
+   )`, id, userID, now.Unix()).Scan(&generation)
+	})
+	return generation, err
+}
+
 // InvalidateAllSessions rotates the signing generation and clears stored
 // refresh tokens and login challenges in the same transaction. This state
 // belongs to the live instance and is never included in snapshots.
@@ -238,7 +254,7 @@ func (s *SessionStore) InvalidateAllSessions() error {
 		if err != nil {
 			return err
 		}
-		defer tx.Rollback()
+		defer func() { _ = tx.Rollback() }()
 		if _, err := tx.Exec(`
 			INSERT INTO session_signing_state (id, generation) VALUES (1, ?)
 			ON CONFLICT(id) DO UPDATE SET generation = excluded.generation

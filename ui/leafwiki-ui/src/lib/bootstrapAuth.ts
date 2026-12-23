@@ -1,20 +1,38 @@
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
-import { useEffect } from 'react'
-import { ApiError, ensureRefresh, fetchMe } from './api/auth'
+import { useEffect, useState } from 'react'
+import {
+  ApiError,
+  ensureRefresh,
+  fetchMe,
+  hasFreshAccessLifetime,
+} from './api/auth'
+import { sessionGuard, watchAccountChange } from './api/browserSession'
 
 export function useBootstrapAuth(enabled = true) {
+  // On a public site the first render can otherwise redirect a bookmarked
+  // admin URL as anonymous before the cookie check has even started.
+  const [settled, setSettled] = useState(false)
   const setUser = useSessionStore((s) => s.setUser)
   const setRefreshing = useSessionStore((s) => s.setRefreshing)
   const httpRemoteUserEnabled = useConfigStore((s) => s.httpRemoteUserEnabled)
   const configLoadSucceeded = useConfigStore((s) => s.configLoadSucceeded)
 
   useEffect(() => {
+    if (!enabled || !configLoadSucceeded || httpRemoteUserEnabled) return
+    return watchAccountChange(() => {
+      useSessionStore.setState({ user: null, accessTokenExpiresAt: null })
+    })
+  }, [enabled, configLoadSucceeded, httpRemoteUserEnabled])
+
+  useEffect(() => {
     if (!enabled) {
       setRefreshing(false)
+      setSettled(false)
       return
     }
     let cancelled = false
+    const current = sessionGuard()
 
     ;(async () => {
       setRefreshing(true)
@@ -28,19 +46,34 @@ export function useBootstrapAuth(enabled = true) {
           const user = await fetchMe()
           if (!cancelled) setUser(user)
         } else {
+          // Reopening a page need not rotate a still-valid session cookie. A
+          // second navigation could discard the rotating response. Always ask
+          // the server who is signed in; the persisted expiry is only a hint.
+          const expiry = useSessionStore.getState().accessTokenExpiresAt
+          if (hasFreshAccessLifetime(expiry)) {
+            const user = await fetchMe(true)
+            if (cancelled || !current()) return
+            if (user) {
+              setUser(user)
+              return
+            }
+            // The server explicitly returned anonymous. A later transient
+            // refresh failure must not leave the cached identity active.
+            setUser(null)
+          }
           await ensureRefresh()
         }
       } catch (err) {
-        // Only clear the session for explicit auth failures (4xx).
-        // Server errors (5xx) and network failures must not log the user out —
-        // the backend returns 200 for both authenticated and unauthenticated
-        // states, so a throw always indicates a genuine server problem.
+        // A temporary outage or rate limit does not revoke the account.
         const isAuthFailure =
-          err instanceof ApiError && err.status >= 400 && err.status < 500
-        if (!cancelled && isAuthFailure) setUser(null)
+          err instanceof ApiError && [401, 403, 422].includes(err.status)
+        if (!cancelled && current() && isAuthFailure) setUser(null)
         console.debug('[bootstrapAuth] Auth bootstrap failed:', err)
       } finally {
-        if (!cancelled) setRefreshing(false)
+        if (!cancelled) {
+          setRefreshing(false)
+          setSettled(true)
+        }
       }
     })()
 
@@ -54,4 +87,5 @@ export function useBootstrapAuth(enabled = true) {
     httpRemoteUserEnabled,
     configLoadSucceeded,
   ])
+  return !enabled || settled
 }

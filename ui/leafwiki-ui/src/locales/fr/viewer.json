@@ -1,4 +1,90 @@
 {
+  "library": {
+    "empty": "Aucun document pour le moment",
+    "create": "Créer le premier document",
+    "reader": "Actualisez la liste quand votre équipe aura ajouté un document.",
+    "loadError": "Impossible de charger l’arborescence"
+  },
+  "document": {
+    "info": "Informations sur le document",
+    "focus": "Mode concentration",
+    "exitFocus": "Quitter le mode concentration"
+  },
+  "collaboration": {
+    "toolDraft": "La saisie reste uniquement sur cette page. Copiez-la avant de quitter ou reprenez quand vous pourrez modifier le document.",
+    "toolDraftChanged": "Le document a changé. Copiez et vérifiez votre saisie. La restauration directe est impossible.",
+    "toolDraftPending": "Vérifiez d’abord votre saisie en haut du document.",
+    "find": "Rechercher et remplacer",
+    "downloadStarted": "Téléchargement de {{name}} lancé",
+    "exportMarkdown": "Télécharger le Markdown",
+    "sectionPlaceholder": "Présentez cette section…",
+    "confirmReplace": "Remplacer les {{count}} occurrences du document ?",
+    "updatedSearch": "Le document a changé. Vérifiez les nouvelles occurrences.",
+    "pasted": "Contenu collé",
+    "renamedOnly": "Chemin mis à jour. Les étiquettes ou propriétés ne sont pas encore enregistrées.",
+    "pagePreview": "Aperçu",
+    "closePreview": "Fermer l’aperçu",
+    "details": "Propriétés de la page",
+    "source": "Source Markdown",
+    "applySource": "Appliquer au document",
+    "sourceUnavailable": "Le document ou la connexion a changé. Copiez vos modifications et rouvrez la source.",
+    "sourceProtected": "Ces modifications touchent des blocs protégés. Les appliquer ?",
+    "members": "En ligne ({{count}})",
+    "you": "Vous",
+    "locate": "Aller au curseur",
+    "returnToPosition": "Revenir à ma position",
+    "write": "Modifier sur place",
+    "read": "Lire",
+    "placeholder": "Commencez à écrire…",
+    "finishInput": "Terminez la saisie.",
+    "localOnly": "Non enregistré sur le serveur",
+    "saveFirst": "Enregistrez le document avant de continuer.",
+    "waitSave": "Attendez la sauvegarde ou résolvez le conflit.",
+    "historyFailed": "Contenu enregistré sans historique. Contactez un administrateur.",
+    "rejected": "Conversion impossible. L’original a été conservé.",
+    "open": "Collaborer",
+    "body": "Document partagé",
+    "connecting": "Connexion…",
+    "offline": "Hors ligne · modifications locales",
+    "pending": "Brouillon local en attente",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré",
+    "viewer": "Lecture seule · en direct",
+    "conflict": "Conflit · enregistrement suspendu",
+    "unavailable": "Document supprimé ou indisponible",
+    "invalid": "Modification suspendue. Impossible de synchroniser ce format en toute sécurité.",
+    "denied": "Session ou droits modifiés. Rouvrez la page.",
+    "failed": "Échec de l’enregistrement. Téléchargez le brouillon puis réessayez.",
+    "noStorage": "Stockage local indisponible. Téléchargez le brouillon.",
+    "readOnly": "Lecture seule",
+    "draft": "Brouillon local non envoyé",
+    "resume": "Reprendre",
+    "download": "Télécharger le brouillon",
+    "discardConfirm": "Supprimer ce brouillon local ?",
+    "discard": "Supprimer",
+    "compare": "Les modifications indépendantes sont conservées. Choisissez chaque version et vérifiez l’aperçu ou téléchargez le brouillon.",
+    "restored": "Site restauré. Reconnectez-vous et ouvrez la page.",
+    "author": "Modifié par {{name}}",
+    "block": "Bloc {{number}}",
+    "cell": "Ligne {{row}}, colonne {{column}}",
+    "original": "Original",
+    "local": "Ma modification",
+    "remote": "Modification du serveur",
+    "empty": "Vide ou supprimé",
+    "preview": "Aperçu de la fusion",
+    "manual": "Fusion risquée. Téléchargez le brouillon et comparez-le à la version en ligne avant de modifier.",
+    "remoteSource": "Afficher le Markdown du serveur",
+    "apply": "Confirmer la fusion",
+    "adopt": "Utiliser la version du serveur",
+    "retry": "Réessayer",
+    "close": "Retour à la lecture",
+    "leave": "Modifications non confirmées. Téléchargez une copie avant de quitter. Quitter maintenant ?",
+    "draftManual": "Brouillon local · manuel",
+    "draftNewer": "Le document a changé. Vérifiez les deux versions avant de reprendre.",
+    "draftCurrent": "Texte enregistré actuel",
+    "draftPreview": "Voir le brouillon"
+  },
+  "searchLocationUnavailable": "La page a été ouverte, mais le résultat n’a pas pu être localisé dans le texte affiché.",
   "layout": {
     "toggleSidebar": "Afficher/masquer la barre latérale",
     "resizeSidebar": "Redimensionner la barre latérale",
@@ -49,7 +135,7 @@
     "brokenIncomingTitle": "Pages pointant vers un ancien chemin"
   },
   "pinned": {
-    "sectionTitle": "Épinglées",
+    "sectionTitle": "Épinglés pour tous",
     "pagesSectionTitle": "Pages",
     "pinPage": "Épingler",
     "unpinPage": "Désépingler",
@@ -61,7 +147,7 @@
     "unpinPageAriaLabel": "Désépingler la page"
   },
   "favorites": {
-    "sectionTitle": "Favoris",
+    "sectionTitle": "Mes favoris",
     "addFavorite": "Ajouter aux favoris",
     "removeFavorite": "Retirer des favoris",
     "addSuccess": "Ajouté aux favoris",
@@ -83,7 +169,11 @@
     "expandAll": "Tout développer",
     "collapseAll": "Tout réduire",
     "sortPages": "Trier les pages",
-    "refresh": "Actualiser l'explorateur",
+    "refresh": "Actualiser la liste",
+    "retryIndex": "Relire les fichiers et reconstruire l’index",
+    "pullAndRescan": "Récupérer les fichiers Git et reconstruire l’index",
+    "indexSuccess": "Index reconstruit",
+    "indexPartial": "Index incomplet. Pages indexées : {{indexed}}. Échecs : {{failed}}. Consultez les journaux du serveur, corrigez les erreurs et réessayez.",
     "refreshSuccess": "Explorateur actualisé",
     "refreshError": "Échec de l'actualisation",
     "refreshAlreadyRunning": "Actualisation déjà en cours",
@@ -147,20 +237,33 @@
     "playbackFailed": "Le navigateur ne peut pas lire cette vidéo. Téléchargez-la pour l’ouvrir."
   },
   "imagePreview": {
-    "openInNewTab": "Ouvrir dans un nouvel onglet"
+    "openInNewTab": "Ouvrir dans un nouvel onglet",
+    "failed": "Image indisponible. Réessayez ou ouvrez le fichier original."
   },
   "pdfEmbed": {
     "defaultTitle": "PDF"
   },
   "pageSwitcher": {
-    "trigger": "Aller à la page",
-    "triggerWithHotkey": "Aller à la page ({{hotkey}})",
-    "dialogTitle": "Aller à la page",
-    "dialogDescription": "Recherchez des pages existantes par titre, chemin ou fil d'Ariane.",
-    "searchPlaceholder": "Saisissez un titre de page…",
-    "searchAriaLabel": "Rechercher des pages",
+    "trigger": "Rechercher dans la base",
+    "triggerWithHotkey": "Rechercher dans la base ({{hotkey}})",
+    "dialogTitle": "Rechercher dans la base",
+    "dialogDescription": "Rechercher par titre, chemin ou contenu.",
+    "searchPlaceholder": "Titre, chemin ou contenu",
+    "searchAriaLabel": "Rechercher dans la base",
     "noMatch": "Aucune page correspondante.",
-    "matchingPagesAriaLabel": "Pages correspondantes"
+    "matchingPagesAriaLabel": "Pages correspondantes",
+    "short": "Chercher",
+    "recent": "Pages récentes",
+    "favorites": "Favoris",
+    "pages": "Pages",
+    "titles": "Titres et chemins",
+    "content": "Contenu",
+    "clear": "Effacer la recherche",
+    "failed": "Recherche de contenu indisponible.",
+    "retry": "Réessayer",
+    "loading": "Recherche en cours…",
+    "advanced": "Résultats et filtres",
+    "keys": "↑ ↓ Choisir   Entrée Ouvrir   Échap Fermer"
   },
   "metadata": {
     "propertiesToggle": "Propriétés ({{count}})"
@@ -187,7 +290,7 @@
     },
     "items": {
       "goToPage": {
-        "action": "Aller à la page"
+        "action": "Rechercher dans la base"
       },
       "openShortcutsHelp": {
         "action": "Ouvrir les raccourcis clavier"

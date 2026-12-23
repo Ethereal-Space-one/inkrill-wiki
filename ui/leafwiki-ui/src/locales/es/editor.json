@@ -92,6 +92,24 @@
     "autoSave": "Autoguardado",
     "autoSavePaused": "pausado"
   },
+  "draft": {
+    "found": "Borrador sin guardar en este dispositivo · {{time}}",
+    "changed": "La versión del servidor ha cambiado.",
+    "restore": "Restaurar borrador",
+    "discard": "Descartar borrador",
+    "paused": "Borrador restaurado. El guardado automático se reanudará al guardar manualmente.",
+    "unavailable": "No se puede guardar el borrador localmente. Guarda los cambios antes de salir.",
+    "compare": "Comparar cambios",
+    "explain": "Revisa ambas versiones. Guardar una copia conserva tus cambios en otra página y mantiene el original intacto.",
+    "server": "Servidor",
+    "local": "Tu borrador",
+    "edit": "Seguir editando",
+    "overwrite": "Sobrescribir original",
+    "copy": "Guardar como copia",
+    "copied": "Borrador guardado como copia",
+    "copyTitle": "{{title}} (borrador)",
+    "retry": "Reintentar"
+  },
   "pageEditor": {
     "savedToast": "Página guardada correctamente",
     "saveErrorFallback": "Error al guardar la página",
@@ -110,9 +128,28 @@
     "urlPlaceholder": "https:// o buscar páginas…",
     "cancelButton": "Cancelar",
     "insertButton": "Insertar",
-    "invalidUrl": "Introduce una ruta del wiki o un enlace HTTP, HTTPS o de correo."
+    "invalidUrl": "Introduce una ruta del wiki o un enlace HTTP, HTTPS o de correo.",
+    "internal": "Páginas de la wiki",
+    "external": "Enlace externo"
   },
   "frontmatterPanel": {
+    "valueLabel": "Valor de {{field}}",
+    "typeLabel": "Tipo de propiedad",
+    "readOnly": "Solo lectura",
+    "typedHint": "Las claves nuevas se guardan literalmente. Por ejemplo, <code>seo.title</code> es una clave. › separa los campos anidados existentes.",
+    "types": {
+      "text": "Texto",
+      "number": "Número",
+      "boolean": "Booleano",
+      "list": "Lista",
+      "object": "Objeto",
+      "null": "Nulo",
+      "other": "Otro"
+    },
+    "boolean": {
+      "true": "Verdadero",
+      "false": "Falso"
+    },
     "metadataTitle": "Metadatos",
     "tagsHeading": "Etiquetas",
     "propertiesHeading": "Propiedades",
@@ -123,7 +160,12 @@
     "internalFieldsToggle": "Campos internos",
     "addPropertyButton": "Añadir propiedad",
     "flatHint": "Por ahora, mantén los campos planos. Si más adelante necesitas metadatos anidados, usa claves con puntos como <code>seo.title</code>.",
-    "unsupportedNotice": "El frontmatter avanzado existente se conserva en segundo plano, pero todavía no se puede editar en esta vista compacta."
+    "unsupportedNotice": "El frontmatter avanzado existente se conserva en segundo plano, pero todavía no se puede editar en esta vista compacta.",
+    "tagCount_one": "{{count}} etiqueta",
+    "tagCount_other": "{{count}} etiquetas",
+    "propertyCount_one": "{{count}} propiedad",
+    "propertyCount_other": "{{count}} propiedades",
+    "protectedHint": "Los valores de solo lectura conservan su estructura YAML al guardar."
   },
   "tagInput": {
     "loading": "Cargando…",
@@ -144,6 +186,8 @@
     "errorFallback": "El autoguardado ha fallado"
   },
   "frontmatterValidation": {
+    "numberValue": "Introduce un número decimal finito.",
+    "booleanValue": "Selecciona verdadero o falso.",
     "tagsWhitespace": "Las etiquetas no deben contener espacios al principio ni al final.",
     "tagsEmpty": "Las etiquetas no pueden estar vacías.",
     "tagsUnique": "Las etiquetas deben ser únicas.",
@@ -166,10 +210,17 @@
     "unavailable": "No se ha podido abrir este modo de edición. Puedes seguir editando en Markdown."
   },
   "visual": {
+    "inlineLabel": "Formato",
+    "inlineCommands": "Formato e inserción",
+    "pastePlainOnce": "Pegar una vez como texto sin formato",
+    "pastePlainHint": "El próximo pegado conservará el texto original. Pulsa Esc para cancelar.",
     "contentLabel": "Contenido del documento",
     "contentHint": "Escribe / para ver los formatos",
     "toolbarLabel": "Formato del documento",
     "blockFormats": "Formatos de bloque",
+    "selectionFormats": "Formato de la selección",
+    "mixedFormats": "Varios formatos",
+    "unlink": "Quitar enlace",
     "textColor": {
       "label": "Color de texto",
       "hint": "Cambia el color del texto seleccionado o del que escribas a continuación.",
@@ -257,6 +308,7 @@
         "mergedCells": "El rango copiado contiene celdas combinadas. Al pegar como valores, el texto se queda en la celda superior izquierda y las demás quedan vacías. Los saltos de línea se sustituyen por espacios. Se pierden el formato y los destinos de los enlaces.",
         "multilineCell": "El rango copiado contiene saltos de línea dentro de celdas. Al pegar como valores, se sustituyen por espacios y se pierden el formato y los destinos de los enlaces."
       }
-    }
+    },
+    "clearStyles": "Borrar formato de texto"
   }
 }

@@ -1,6 +1,8 @@
 package restore
 
 import (
+	"sync"
+
 	"github.com/perber/wiki/internal/core/auth"
 	"github.com/perber/wiki/internal/core/settings"
 	"github.com/perber/wiki/internal/snapshot"
@@ -37,6 +39,12 @@ type ResyncProgress struct {
 // Config holds everything the restore Manager needs to validate, stage, and
 // swap a snapshot back into a live instance.
 type Config struct {
+	// ContentLock excludes snapshots and asynchronous document writes during the swap.
+	ContentLock sync.Locker
+	// ReloadContent publishes the new directory tree and clears stale caches
+	// while writes remain blocked. It must leave the previous tree intact on
+	// error so the swap can roll back.
+	ReloadContent func() error
 	// SnapshotManager resolves a snapshot id to its ZIP path (SnapshotZipPath
 	// is also the security boundary against path traversal — see
 	// internal/snapshot.Manager).

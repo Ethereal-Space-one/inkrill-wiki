@@ -1,16 +1,73 @@
+import {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from '@/components/ui/alert-dialog'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { avatarUrl } from '@/lib/api/avatar'
+import { avatarUrl, checkAvatar } from '@/lib/api/avatar'
 import { mapApiError } from '@/lib/api/errors'
 import { formatBytes } from '@/lib/config'
 import { useAvatarStore } from '@/stores/avatar'
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
 import { TrashIcon, UploadIcon } from 'lucide-react'
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+
+function AvatarPreview({
+  src,
+  username,
+  children,
+}: React.PropsWithChildren<{ src: string; username: string }>) {
+  const { t } = useTranslation('settings')
+  const [attempt, setAttempt] = useState(0)
+  const [preview, setPreview] = useState('idle')
+  const [check, setCheck] = useState<Awaited<ReturnType<typeof checkAvatar>>>()
+
+  useEffect(() => {
+    if (preview !== 'error') return
+    const controller = new AbortController()
+    void checkAvatar(src, controller.signal).then((result) => {
+      if (!controller.signal.aborted) setCheck(result)
+    })
+    return () => controller.abort()
+  }, [src, preview])
+
+  return (
+    <>
+      <Avatar key={attempt} className="h-16 w-16">
+        <AvatarImage
+          src={src}
+          alt={username}
+          onLoadingStatusChange={setPreview}
+        />
+        <AvatarFallback>{username[0].toUpperCase()}</AvatarFallback>
+      </Avatar>
+      {(preview === 'loaded' || check === 'present') && children}
+      {check === 'unknown' && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-auto max-w-full whitespace-normal"
+          onClick={() => {
+            setPreview('idle')
+            setCheck(undefined)
+            setAttempt((current) => current + 1)
+          }}
+        >
+          {t('account.avatar.retryCheck')}
+        </Button>
+      )}
+    </>
+  )
+}
 
 export function AvatarPanel() {
   const { t } = useTranslation('settings')
@@ -47,32 +104,51 @@ export function AvatarPanel() {
   }
 
   if (!user) return null
+  const src = avatarUrl(user.id, avatarVersion)
 
   return (
     <div data-testid="account-avatar-panel">
-      <div className="settings__preview">
+      <div className="settings__preview flex-wrap">
         <span className="settings__preview-label">
           {t('account.avatar.currentLabel')}
         </span>
-        <Avatar className="h-16 w-16">
-          <AvatarImage
-            src={avatarUrl(user.id, avatarVersion)}
-            alt={user.username}
-          />
-          <AvatarFallback>{user.username[0].toUpperCase()}</AvatarFallback>
-        </Avatar>
-        <Button
-          variant="destructive"
-          size="sm"
-          onClick={handleDelete}
-          disabled={isLoading}
-        >
-          <TrashIcon />
-        </Button>
+        <AvatarPreview key={src} src={src} username={user.username}>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="destructive"
+                size="sm"
+                className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal sm:min-h-8"
+                disabled={isLoading}
+              >
+                <TrashIcon aria-hidden />
+                {t('account.avatar.deleteButton')}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="max-w-[min(26rem,94vw)] rounded-lg">
+              <AlertDialogTitle>
+                {t('account.avatar.deleteButton')}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {t('account.avatar.removePrompt')}
+              </AlertDialogDescription>
+              <AlertDialogFooter>
+                <AlertDialogCancel>
+                  {t('unsavedChangesDialog.cancelButton', { ns: 'common' })}
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleDelete}
+                  className="bg-destructive hover:bg-destructive/90"
+                >
+                  {t('account.avatar.deleteButton')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </AvatarPreview>
       </div>
 
       <div className="settings__field">
-        <Label>{t('account.avatar.uploadButton')}</Label>
         <input
           type="file"
           ref={fileInputRef}

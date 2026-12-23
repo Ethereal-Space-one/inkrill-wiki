@@ -5,7 +5,9 @@
   "page": {
     "title": "API Keys",
     "heading": "API Keys",
-    "loadErrorFallback": "Error loading API keys"
+    "loadErrorFallback": "Error loading API keys",
+    "loadFailed": "Some key or owner information could not be refreshed.",
+    "retry": "Retry refresh"
   },
   "table": {
     "name": "Name",
@@ -16,7 +18,10 @@
     "actions": "Actions",
     "loading": "Loading API keys...",
     "empty": "No API keys found.",
-    "revoked": "Revoked"
+    "revoked": "Revoked",
+    "unlimited": "No expiry",
+    "unused": "No usage recorded",
+    "expired": "Expired"
   },
   "role": {
     "admin": "Admin",
@@ -31,11 +36,13 @@
     "namePlaceholder": "e.g. research-agent",
     "userPlaceholder": "Select an owning user",
     "expiresLabel": "expires at (optional)",
-    "roleHelper": "New keys are viewer (read-only) for now.",
+    "roleHelper": "Read-only. Leave the date blank for no expiry, or choose the last day of access in your local time.",
     "cancel": "Cancel",
     "submit": "Create",
     "successToast": "API key created successfully",
-    "errorFallback": "Error creating API key"
+    "errorFallback": "Error creating API key",
+    "past": "Choose today or a later date.",
+    "pending": "Creating the key. Keep this window open to copy it."
   },
   "secret": {
     "title": "API Key Created",

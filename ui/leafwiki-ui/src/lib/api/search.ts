@@ -1,6 +1,7 @@
 import { fetchWithAuth } from './auth'
 
 export type IndexingStatus = {
+  aborted?: boolean
   active: boolean
   indexed: number
   failed: number
@@ -30,16 +31,40 @@ export type SearchResult = {
   tag_facets: SearchTagFacet[]
 }
 
+export const searchFilterKeys = [
+  'section',
+  'owner',
+  'status',
+  'review_date',
+] as const
+export type SearchFilters = Partial<
+  Record<(typeof searchFilterKeys)[number], string>
+>
+
+export function readSearchFilters(params: URLSearchParams) {
+  const filters: SearchFilters = {}
+  for (const key of searchFilterKeys) {
+    const value = params.get(key)
+    if (value?.trim()) filters[key] = value
+  }
+  return filters
+}
+
 export async function searchPages(
   query: string,
   offset: number,
   limit: number,
   tags: string[] = [],
+  filters: SearchFilters = {},
 ): Promise<SearchResult> {
   if (offset < 0) offset = 0
   if (limit < 1 || limit > 100) limit = 10
 
-  if (!query && tags.length === 0) {
+  if (
+    !query &&
+    tags.length === 0 &&
+    !searchFilterKeys.some((key) => filters[key]?.trim())
+  ) {
     return { count: 0, items: [], limit: 10, offset: 0, tag_facets: [] }
   }
 
@@ -47,6 +72,10 @@ export async function searchPages(
     offset: String(offset),
     limit: String(limit),
   })
+  for (const key of searchFilterKeys) {
+    const value = filters[key]
+    if (value?.trim()) params.set(key, value)
+  }
   if (query) params.set('q', query)
   for (const tag of tags) {
     params.append('tags', tag)

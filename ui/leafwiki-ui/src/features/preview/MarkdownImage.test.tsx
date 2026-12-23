@@ -17,6 +17,37 @@ describe('MarkdownImage', () => {
     expect(src).toMatch(/\?v=\d+$/)
   })
 
+  it('offers the original file on failure and retries when the URL changes', () => {
+    const { rerender } = render(
+      <MarkdownImage src="/assets/failed.png" alt="plan" />,
+    )
+    const image = screen.getByAltText('plan')
+    const src = image.getAttribute('src')
+    fireEvent.error(image)
+    expect(screen.getByRole('link', { name: /plan/ })).toHaveAttribute(
+      'href',
+      src,
+    )
+    rerender(<MarkdownImage src="/assets/updated.png" alt="plan" />)
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.getByAltText('plan')).toBeVisible()
+  })
+
+  it('does not create nested or non-web links for failed images', () => {
+    render(
+      <>
+        <a href="/docs">
+          <MarkdownImage src="/assets/a.png" alt="a" />
+        </a>
+        <MarkdownImage src="data:image/png;base64,eA==" alt="b" />
+      </>,
+    )
+    fireEvent.error(screen.getByAltText('a'))
+    fireEvent.error(screen.getByAltText('b'))
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/docs')
+  })
+
   it('opens the image preview dialog when not wrapped in a link', () => {
     render(<MarkdownImage src="/assets/foo.png" alt="foo" />)
 

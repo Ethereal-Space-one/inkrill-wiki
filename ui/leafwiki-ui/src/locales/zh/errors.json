@@ -1,4 +1,6 @@
 {
+  "a draft attachment is missing or unavailable": "草稿中引用的附件已缺失或无法读取。请检查附件后重试。",
+  "failed to copy attachments": "复制附件失败。请检查存储空间和访问权限。",
   "admin user cannot be deleted": "管理员账户不能被删除",
   "api key not found": "未找到 API 密钥",
   "api key request failed": "API 密钥请求失败",
@@ -27,6 +29,7 @@
   "circular reference detected": "移动将造成循环引用",
   "convert not allowed": "不允许转换操作",
   "editor limit reached for this plan": "已达本套餐的编辑者上限。升级套餐以添加更多编辑者。",
+  "git pull incomplete": "Git 拉取失败，部分本地文件可能已更改。请在目录的「更多操作」中选择「重新扫描文件并重建索引」。",
   "force push refused: the remote has changes the local backup has not applied yet": "已拒绝强制推送：远端有此 Wiki 尚未应用的更改。覆盖它们会导致这些更改丢失。",
   "email disabled": "本服务器未配置邮件",
   "failed to clear authentication cookies": "清除认证 Cookie 失败",
@@ -49,6 +52,8 @@
   "https required for auth cookies use allow insecure": "认证 Cookie 需要 HTTPS。请使用 HTTPS，或以 --allow-insecure 启动 墨溪 以用于受信任的纯 HTTP 环境。",
   "import is already running": "导入已在进行中",
   "import state is unavailable": "导入状态不可用",
+  "duplicate ZIP path %s": "ZIP 中的路径 %s 重复。请重命名或移除重复文件后重新上传。",
+  "multiple files map to the same page": "请确认当前计划，改用可用且不重复的路径名称，或跳过冲突文件。",
   "importer request failed": "导入器请求失败",
   "internal error": "内部错误",
   "invalid asset name %s": "无效的附件名称 %s",

@@ -1,4 +1,6 @@
+import { invalidatePageAttachments } from './assets'
 import { fetchWithAuth } from './auth'
+import type { Page } from './pages'
 
 export type RevisionUserLabel = {
   id: string
@@ -45,11 +47,33 @@ export type RevisionAssetChange = {
   status: 'added' | 'removed' | 'modified'
 }
 
+export type FrontmatterValue = {
+  type:
+    | 'missing'
+    | 'null'
+    | 'boolean'
+    | 'string'
+    | 'integer'
+    | 'number'
+    | 'array'
+    | 'object'
+  // Literal text, including the quotes around strings. Do not parse it.
+  value: string
+}
+
 export type RevisionComparison = {
   base: RevisionSnapshot
   target: RevisionSnapshot
   contentChanged: boolean
   assetChanges: RevisionAssetChange[]
+  frontmatterDiff?: {
+    changes: {
+      path: string
+      before: FrontmatterValue
+      after: FrontmatterValue
+    }[]
+    truncated: boolean
+  }
 }
 
 export type RevisionListResponse = {
@@ -98,13 +122,26 @@ export async function compareRevisions(
   )
 }
 
-export async function restoreRevision(pageId: string, revisionId: string) {
-  return await fetchWithAuth(
+export type RestoreBaseline = {
+  version: string
+  latestRevisionId: string
+  assetManifestHash: string
+}
+
+export async function restoreRevision(
+  pageId: string,
+  revisionId: string,
+  baseline: RestoreBaseline,
+) {
+  const restored = await fetchWithAuth<Page>(
     `/api/pages/${pageId}/revisions/${revisionId}/restore`,
     {
       method: 'POST',
+      body: JSON.stringify(baseline),
     },
   )
+  invalidatePageAttachments(pageId)
+  return restored
 }
 
 function encodeAssetName(name: string): string {

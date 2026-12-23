@@ -21,6 +21,7 @@ const (
 
 type Status struct {
 	mu                sync.RWMutex
+	manualPending     int // running plus the single coalesced scheduler request
 	LastBackupAt      time.Time
 	LastError         string
 	NeedsIntervention bool
@@ -77,6 +78,7 @@ func (s *Status) Snapshot() StatusSnapshot {
 		lastBackupAt = &t
 	}
 	return StatusSnapshot{
+		ManualPending:     s.manualPending > 0,
 		LastBackupAt:      lastBackupAt,
 		LastError:         s.LastError,
 		NeedsIntervention: s.NeedsIntervention,
@@ -86,6 +88,7 @@ func (s *Status) Snapshot() StatusSnapshot {
 }
 
 type StatusSnapshot struct {
+	ManualPending     bool         `json:"manualPending,omitempty"`
 	LastBackupAt      *time.Time   `json:"lastBackupAt,omitempty"`
 	LastError         string       `json:"lastError,omitempty"`
 	NeedsIntervention bool         `json:"needsIntervention,omitempty"`

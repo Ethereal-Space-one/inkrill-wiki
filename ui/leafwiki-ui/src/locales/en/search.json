@@ -3,7 +3,8 @@
     "placeholder": "Search...",
     "clearButton": "Clear",
     "minLengthHint_one": "Type at least {{count}} character to search.",
-    "minLengthHint_other": "Type at least {{count}} characters to search."
+    "minLengthHint_other": "Type at least {{count}} characters to search.",
+    "label": "Search documents"
   },
   "tags": {
     "accordionTitle": "All Tags",
@@ -15,17 +16,39 @@
     "error": "Failed to load tags.",
     "clearFilter": "Clear tag filter"
   },
+  "filters": {
+    "title": "Filters",
+    "section": "Section",
+    "all": "All sections",
+    "missing": "Section unavailable",
+    "owner": "Owner",
+    "status": "Status",
+    "review_date": "Review date",
+    "reset": "Reset",
+    "apply": "Apply"
+  },
+  "index": {
+    "lastRebuild": "Last index rebuild · {{time}}",
+    "lastAttempt": "Last rebuild attempt · {{time}}",
+    "building": "Indexing pages ({{indexed}} indexed). Results may be incomplete.",
+    "partial": "Processed {{indexed}} pages, {{failed}} failed. Any previous index stays in use. Results may be outdated or incomplete.",
+    "aborted": "Indexing stopped early. Results may be incomplete.",
+    "unavailable": "Index status unavailable."
+  },
   "results": {
+    "error": "Search is unavailable. Your filters are unchanged.",
+    "retry": "Retry",
     "loading": "Loading results...",
     "noResults": "No results found.",
-    "resultSummary_one": "Found <bold>{{count}}</bold> result for",
-    "resultSummary_other": "Found <bold>{{count}}</bold> results for",
+    "resultSummary_one": "Found <bold>{{count}}</bold> result",
+    "resultSummary_other": "Found <bold>{{count}}</bold> results",
     "filterQuery": "\"{{query}}\"",
     "filterQueryWithTags_one": "\"{{query}}\" with {{count}} tag",
     "filterQueryWithTags_other": "\"{{query}}\" with {{count}} tags",
     "filterTagged": "tagged \"{{tag}}\"",
     "filterTaggedWith_one": "tagged with {{count}} tag",
-    "filterTaggedWith_other": "tagged with {{count}} tags"
+    "filterTaggedWith_other": "tagged with {{count}} tags",
+    "current": "Result {{position}} of {{total}}"
   },
   "resultCard": {
     "kindPage": "Page",

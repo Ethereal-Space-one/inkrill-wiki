@@ -10,14 +10,20 @@ type LinkStatusStore = {
   clear: () => void
 }
 
+let request = 0
+
 export const useLinkStatusStore = create<LinkStatusStore>((set) => ({
   status: null,
   loading: false,
   error: null,
 
-  clear: () => set({ status: null, loading: false, error: null }),
+  clear: () => {
+    request++
+    set({ status: null, loading: false, error: null })
+  },
 
   fetchLinkStatusForPage: async (pageId: string) => {
+    const current = ++request
     if (!pageId) {
       set({
         status: null,
@@ -29,8 +35,10 @@ export const useLinkStatusStore = create<LinkStatusStore>((set) => ({
     set({ loading: true, error: null })
     try {
       const data = await fetchLinkStatus(pageId)
+      if (current !== request) return
       set({ status: data, loading: false })
     } catch (err: unknown) {
+      if (current !== request) return
       const msg =
         err instanceof Error
           ? err.message

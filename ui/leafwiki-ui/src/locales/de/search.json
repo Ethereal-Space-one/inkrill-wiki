@@ -3,7 +3,8 @@
     "placeholder": "Suchen...",
     "clearButton": "Löschen",
     "minLengthHint_one": "Mindestens {{count}} Zeichen eingeben, um zu suchen.",
-    "minLengthHint_other": "Mindestens {{count}} Zeichen eingeben, um zu suchen."
+    "minLengthHint_other": "Mindestens {{count}} Zeichen eingeben, um zu suchen.",
+    "label": "Dokumente durchsuchen"
   },
   "tags": {
     "accordionTitle": "Alle Schlagwörter",
@@ -15,17 +16,39 @@
     "error": "Schlagwörter konnten nicht geladen werden.",
     "clearFilter": "Schlagwortfilter löschen"
   },
+  "filters": {
+    "title": "Filter",
+    "section": "Abschnitt",
+    "all": "Alle Abschnitte",
+    "missing": "Abschnitt nicht verfügbar",
+    "owner": "Verantwortlich",
+    "status": "Status",
+    "review_date": "Prüfdatum",
+    "reset": "Zurücksetzen",
+    "apply": "Anwenden"
+  },
+  "index": {
+    "lastRebuild": "Letzter Indexaufbau · {{time}}",
+    "lastAttempt": "Letzter Versuch des Indexaufbaus · {{time}}",
+    "building": "Indexierung läuft ({{indexed}} Seiten). Ergebnisse können unvollständig sein.",
+    "partial": "{{indexed}} Seiten verarbeitet, {{failed}} fehlgeschlagen. Ein vorhandener Index bleibt aktiv. Ergebnisse können veraltet oder unvollständig sein.",
+    "aborted": "Indexierung abgebrochen. Ergebnisse können unvollständig sein.",
+    "unavailable": "Indexstatus nicht verfügbar."
+  },
   "results": {
+    "error": "Suche nicht verfügbar. Ihre Filter bleiben erhalten.",
+    "retry": "Erneut versuchen",
     "loading": "Ergebnisse werden geladen...",
     "noResults": "Keine Ergebnisse gefunden.",
-    "resultSummary_one": "<bold>{{count}}</bold> Ergebnis gefunden für",
-    "resultSummary_other": "<bold>{{count}}</bold> Ergebnisse gefunden für",
+    "resultSummary_one": "<bold>{{count}}</bold> Ergebnis gefunden",
+    "resultSummary_other": "<bold>{{count}}</bold> Ergebnisse gefunden",
     "filterQuery": "„{{query}}“",
     "filterQueryWithTags_one": "„{{query}}“ mit {{count}} Schlagwort",
     "filterQueryWithTags_other": "„{{query}}“ mit {{count}} Schlagwörtern",
     "filterTagged": "markiert mit „{{tag}}“",
     "filterTaggedWith_one": "markiert mit {{count}} Schlagwort",
-    "filterTaggedWith_other": "markiert mit {{count}} Schlagwörtern"
+    "filterTaggedWith_other": "markiert mit {{count}} Schlagwörtern",
+    "current": "Ergebnis {{position}} von {{total}}"
   },
   "resultCard": {
     "kindPage": "Seite",

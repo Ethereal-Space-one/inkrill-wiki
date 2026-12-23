@@ -29,6 +29,7 @@ type CurrentPlanState struct {
 	TreeHash        string           `json:"tree_hash"`
 	Items           []PlanItem       `json:"items"`
 	Errors          []string         `json:"errors"`
+	PlanIssues      []PlanIssue      `json:"plan_issues,omitempty"`
 	ExecutionStatus ExecutionStatus  `json:"execution_status"`
 	CancelRequested bool             `json:"cancel_requested"`
 	ExecutionResult *ExecutionResult `json:"execution_result,omitempty"`
@@ -76,21 +77,10 @@ func NewImporterService(planner *Planner, planStore *PlanStore, workspaceBaseDir
 
 // CreateImportPlanFromFolder creates an import plan from a folder path
 func (is *ImporterService) CreateImportPlanFromFolder(folderPath string, targetBasePath string) (*PlanResult, error) {
-	// single-plan semantics: cleanup old plan workspace if present
-	if old, err := is.planStore.Get(); err == nil && old != nil {
-		if old.ExecutionStatus == ExecutionStatusRunning {
-			return nil, ErrImportExecutionRunning
-		}
-		err = os.RemoveAll(old.WorkspaceRoot)
-		if err != nil {
-			return nil, fmt.Errorf("cleanup old import workspace: %w", err)
-		}
-		if _, err := is.planStore.Clear(); err != nil {
-			return nil, err
-		}
-		is.logger.Info("Old import workspace cleaned up")
-	}
+	return is.createImportPlanFromFolder(folderPath, targetBasePath, false)
+}
 
+func (is *ImporterService) createImportPlanFromFolder(folderPath, targetBasePath string, requireEmpty bool) (*PlanResult, error) {
 	entries, err := FindMarkdownEntries(folderPath)
 	if err != nil {
 		return nil, err
@@ -106,14 +96,18 @@ func (is *ImporterService) CreateImportPlanFromFolder(folderPath string, targetB
 		return nil, err
 	}
 
-	if err := is.planStore.Set(&StoredPlan{
+	old, err := is.planStore.publish(&StoredPlan{
 		Plan:            plan,
 		PlanOptions:     opts,
 		WorkspaceRoot:   folderPath,
 		CreatedAt:       time.Now(),
 		ExecutionStatus: ExecutionStatusPlanned,
-	}); err != nil {
+	}, requireEmpty)
+	if err != nil {
 		return nil, err
+	}
+	if old != nil && old.WorkspaceRoot != folderPath {
+		is.cleanupWorkspace(old.WorkspaceRoot)
 	}
 	is.logger.Info("Import plan created", "entries", len(entries), "workspace", folderPath)
 	return plan, nil
@@ -142,6 +136,20 @@ func (is *ImporterService) ClearCurrentPlan() error {
 	return err
 }
 
+// CancelOrClearCurrentPlan preserves the original unconditioned DELETE for
+// older clients. Only remove the workspace detached by this operation.
+func (is *ImporterService) CancelOrClearCurrentPlan(expected *PlanCondition) (*CurrentPlanState, error) {
+	sp, err := is.planStore.cancelOrClear(expected)
+	if err != nil || sp == nil {
+		return nil, err
+	}
+	if sp.ExecutionStatus == ExecutionStatusRunning {
+		return currentPlanStateFromStored(sp), nil
+	}
+	is.cleanupWorkspace(sp.WorkspaceRoot)
+	return nil, nil
+}
+
 func (is *ImporterService) CancelCurrentPlan() (*CurrentPlanState, bool, error) {
 	sp, requested, err := is.planStore.RequestCancel()
 	if err != nil {
@@ -165,6 +173,8 @@ func (is *ImporterService) ExecuteCurrentPlan(userID string) (*ExecutionResult, 
 				return nil, errors.New("import completed without result")
 			}
 			return sp.ExecutionResult, nil
+		case ExecutionStatusCanceled:
+			return nil, ErrImportCanceled
 		case ExecutionStatusFailed:
 			if sp.ExecutionError != nil {
 				return nil, errors.New(*sp.ExecutionError)
@@ -185,7 +195,11 @@ func (is *ImporterService) ExecuteCurrentPlan(userID string) (*ExecutionResult, 
 }
 
 func (is *ImporterService) StartCurrentPlanExecution(userID string) (*CurrentPlanState, bool, error) {
-	sp, started, err := is.planStore.TryStartExecution(userID)
+	return is.StartWithChoices(userID, nil)
+}
+
+func (is *ImporterService) StartWithChoices(userID string, choices *ExecutionChoices) (*CurrentPlanState, bool, error) {
+	sp, started, err := is.planStore.tryStartExecution(userID, is.planner, choices)
 	if err != nil {
 		return nil, false, err
 	}
@@ -231,36 +245,22 @@ func FindMarkdownEntries(sourceBasePath string) ([]ImportMDFile, error) {
 		return nil
 	})
 
-	// Order entries by depth (shallow first)
-	if err == nil {
-		sort.SliceStable(out, func(i, j int) bool {
-			depthI := strings.Count(out[i].SourcePath, "/")
-			depthJ := strings.Count(out[j].SourcePath, "/")
-			if depthI == depthJ {
-				return out[i].SourcePath < out[j].SourcePath
-			}
-			return depthI < depthJ
-		})
-	}
-
-	// index.md should always come first if present
-	if err == nil {
-		sort.SliceStable(out, func(i, j int) bool {
-			nameI := strings.ToLower(filepath.Base(out[i].SourcePath))
-			nameJ := strings.ToLower(filepath.Base(out[j].SourcePath))
-			if nameI == indexFilename && nameJ != indexFilename {
-				return true
-			}
-			if nameJ == indexFilename && nameI != indexFilename {
-				return false
-			}
-			return false
-		})
-	}
-
 	if err != nil {
 		return nil, err
 	}
+
+	// Import each parent before any descendant can implicitly create it.
+	// A nested index.md names its folder, not another level beneath it.
+	depth := func(source string) int {
+		d := strings.Count(source, "/")
+		if strings.EqualFold(filepath.Base(source), indexFilename) {
+			d--
+		}
+		return d
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return depth(out[i].SourcePath) < depth(out[j].SourcePath)
+	})
 	return out, nil
 }
 
@@ -269,12 +269,18 @@ func (is *ImporterService) CreateImportPlanFromZipUpload(
 	r io.Reader,
 	targetBasePath string,
 ) (*PlanResult, error) {
+	return is.PlanZipUpload(r, targetBasePath, false)
+}
+
+// PlanZipUpload lets clients that selected a ZIP on an empty screen require
+// that no newer import is already under review when their plan is ready.
+func (is *ImporterService) PlanZipUpload(r io.Reader, targetBasePath string, requireEmpty bool) (*PlanResult, error) {
 	ws, err := is.extractZipReaderToTemp(r)
 	if err != nil {
 		return nil, fmt.Errorf("extract zip to temp: %w", err)
 	}
 
-	plan, err := is.CreateImportPlanFromFolder(ws.Root, targetBasePath)
+	plan, err := is.createImportPlanFromFolder(ws.Root, targetBasePath, requireEmpty)
 	if err != nil {
 		if err := ws.Cleanup(); err != nil {
 			is.logger.Error("cleanup failed", "error", err)
@@ -349,11 +355,21 @@ func currentPlanStateFromStored(sp *StoredPlan) *CurrentPlanState {
 		return nil
 	}
 
+	// Plans from older versions held raw filesystem errors. Preserve the
+	// number of omissions without sending absolute paths to clients.
+	messages := sp.Plan.Errors
+	if len(messages) > 0 && len(sp.Plan.PlanIssues) == 0 {
+		messages = make([]string, len(messages))
+		for i := range messages {
+			messages[i] = "source unavailable"
+		}
+	}
 	return &CurrentPlanState{
 		ID:              sp.Plan.ID,
 		TreeHash:        sp.Plan.TreeHash,
 		Items:           sp.Plan.Items,
-		Errors:          sp.Plan.Errors,
+		Errors:          messages,
+		PlanIssues:      sp.Plan.PlanIssues,
 		ExecutionStatus: sp.ExecutionStatus,
 		CancelRequested: sp.CancelRequested,
 		ExecutionResult: sp.ExecutionResult,

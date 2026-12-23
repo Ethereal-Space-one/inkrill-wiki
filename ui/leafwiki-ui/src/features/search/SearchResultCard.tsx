@@ -3,7 +3,7 @@ import { SearchResultItem } from '@/lib/api/search'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { buildViewUrl } from '@/lib/routePath'
 import { normalizeWikiRoutePath } from '@/lib/wikiPath'
-import { forwardRef } from 'react'
+import { forwardRef, type MouseEventHandler } from 'react'
 import { Link, useLocation } from 'react-router'
 import { usePageEditorStore } from '../editor/pageEditorStore'
 import HighlightedSearchTitle from './HighlightedSearchTitle'
@@ -14,13 +14,13 @@ const t = (key: string, opts?: Record<string, unknown>) =>
 type SearchResultCardProps = {
   item: SearchResultItem
   isSelected?: boolean
-  onMouseEnter?: () => void
+  onClick?: MouseEventHandler<HTMLAnchorElement>
   onFocus?: () => void
 }
 
 const SearchResultCard = forwardRef<HTMLAnchorElement, SearchResultCardProps>(
   function SearchResultCard(
-    { item, isSelected = false, onMouseEnter, onFocus },
+    { item, isSelected = false, onClick, onFocus },
     ref,
   ) {
     const location = useLocation()
@@ -44,10 +44,14 @@ const SearchResultCard = forwardRef<HTMLAnchorElement, SearchResultCardProps>(
       <Link
         ref={ref}
         to={resultUrl}
-        state={createNavigationVisitState()}
+        replace={false}
+        onClick={onClick}
+        state={createNavigationVisitState({
+          searchResult: true,
+          searchOriginKey: location.key,
+        })}
         data-testid={`search-result-card-${item.page_id}`}
         aria-current={isRouteActive ? 'page' : undefined}
-        onMouseEnter={onMouseEnter}
         onFocus={onFocus}
         className={`list-view__item search-result-card ${
           isActive ? 'list-view__item--active search-result-card--selected' : ''
@@ -65,7 +69,7 @@ const SearchResultCard = forwardRef<HTMLAnchorElement, SearchResultCardProps>(
         <div className="search-result-card__meta">
           <span className="search-result-card__badge">{kindLabel}</span>
         </div>
-        <div className="search-result-card__path">
+        <div className="search-result-card__path wrap-anywhere">
           {item.path.split('/').join(' / ')}
         </div>
       </Link>

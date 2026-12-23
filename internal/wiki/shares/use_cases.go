@@ -43,6 +43,20 @@ func resolveScope(ctx context.Context, links linkResolver, token string) (*shari
 	return grant, scopedread.ReadScope{RootID: grant.PageID, IncludeDescendants: grant.IncludeDescendants}, nil
 }
 
+// confirmGrant prevents a read that waited for a trash restore from returning
+// newly visible content under a revoked token. Resolve after the scoped reader
+// has released the tree lock, so no store lock spans a tree operation.
+func confirmGrant(ctx context.Context, links linkResolver, token string, grant *sharing.Grant) error {
+	current, err := links.Resolve(ctx, token)
+	if err != nil {
+		return err
+	}
+	if current == nil || *current != *grant {
+		return errShareLinkNotFound()
+	}
+	return nil
+}
+
 // scopedReadError maps the error of a read through grant: anything the scope
 // hides is share_link_not_found, like an unknown link; operational errors are
 // wrapped with the link ID for the server log.
@@ -94,6 +108,9 @@ func (uc *GetSharedPageUseCase) Execute(ctx context.Context, in GetSharedPageInp
 	if err != nil {
 		return nil, scopedReadError(grant, "page", err)
 	}
+	if err := confirmGrant(ctx, uc.links, in.Token, grant); err != nil {
+		return nil, err
+	}
 	return &GetSharedPageOutput{Page: page}, nil
 }
 
@@ -131,6 +148,9 @@ func (uc *GetSharedTreeUseCase) Execute(ctx context.Context, in GetSharedTreeInp
 	view, err := uc.trees.Tree(ctx, scope)
 	if err != nil {
 		return nil, scopedReadError(grant, "tree", err)
+	}
+	if err := confirmGrant(ctx, uc.links, in.Token, grant); err != nil {
+		return nil, err
 	}
 	return &GetSharedTreeOutput{Tree: view}, nil
 }
@@ -173,6 +193,10 @@ func (uc *GetSharedAssetUseCase) Execute(ctx context.Context, in GetSharedAssetI
 	asset, err := uc.assets.Asset(ctx, scope, in.PageID, in.Filename)
 	if err != nil {
 		return nil, scopedReadError(grant, "asset", err)
+	}
+	if err := confirmGrant(ctx, uc.links, in.Token, grant); err != nil {
+		_ = asset.Content.Close()
+		return nil, err
 	}
 	return &GetSharedAssetOutput{Asset: asset}, nil
 }

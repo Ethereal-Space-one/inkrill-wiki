@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiLocalizedError } from '@/lib/api/errors'
 import { toast } from 'sonner'
@@ -52,6 +58,15 @@ function makeState(overrides: Partial<Record<string, unknown>> = {}) {
     loadConfig: vi.fn(),
     ...overrides,
   }
+}
+
+function confirmForcePush() {
+  fireEvent.click(screen.getByText('forcePushButton'))
+  fireEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: 'forcePushButton',
+    }),
+  )
 }
 
 describe('BackupSettings', () => {
@@ -120,7 +135,7 @@ describe('BackupSettings', () => {
     render(<BackupSettings />)
     loadStatus.mockClear()
 
-    fireEvent.click(screen.getByText('forcePushButton'))
+    confirmForcePush()
 
     await waitFor(() => expect(loadStatus).toHaveBeenCalledTimes(1))
     expect(toast.error).toHaveBeenCalledWith('force push refused')
@@ -212,7 +227,7 @@ describe('BackupSettings conflict edge cases', () => {
           ),
         })
         render(<BackupSettings />)
-        fireEvent.click(screen.getByText('forcePushButton'))
+        confirmForcePush()
         await waitFor(() =>
           expect(toast.error).toHaveBeenCalledWith(translation),
         )
@@ -238,7 +253,7 @@ describe('BackupSettings conflict edge cases', () => {
     })
     render(<BackupSettings />)
     loadStatus.mockClear()
-    fireEvent.click(screen.getByText('forcePushButton'))
+    confirmForcePush()
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         'force push failed: network down',

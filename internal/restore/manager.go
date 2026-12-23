@@ -282,7 +282,9 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 	}
 	defer func() { _ = os.RemoveAll(stagingDir) }()
 
-	if meta.Version != "" && m.cfg.WikiVersion != "" && meta.Version != m.cfg.WikiVersion {
+	if meta.Format == 0 {
+		m.job.SetVersionWarning(legacyWarning)
+	} else if meta.Version != "" && m.cfg.WikiVersion != "" && meta.Version != m.cfg.WikiVersion {
 		m.job.SetVersionWarning(fmt.Sprintf("snapshot was created by version %s, this server is running %s", meta.Version, m.cfg.WikiVersion))
 	}
 
@@ -292,6 +294,21 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 		m.cfg.WriteGate.Disengage()
 		m.job.Finish(errors.New("timed out waiting for in-flight writes to finish before restore"))
 		return
+	}
+
+	// Acquire only after draining writes: an admitted writer can be waiting
+	// on this exact same lock. Background snapshots use it too.
+	if m.cfg.ContentLock != nil {
+		m.cfg.ContentLock.Lock()
+		defer m.cfg.ContentLock.Unlock()
+	}
+
+	if meta.Format == 0 {
+		if err := stageLegacyHistory(m.cfg.DataDir, stagingDir); err != nil {
+			m.cfg.WriteGate.Disengage()
+			m.job.Finish(fmt.Errorf("prepare legacy history: %w", err))
+			return
+		}
 	}
 
 	// Each store's OS-level handle must be released before SwapAll renames
@@ -346,6 +363,9 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 		resumeSessions = resume
 		defer resumeSessions()
 		m.job.requireLogin()
+	} else if err := invalidateStoredSessions(m.cfg.DataDir); err != nil {
+		m.recoverPreparation(err)
+		return
 	}
 
 	m.job.SetPhase(PhaseSwapping)
@@ -355,8 +375,7 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 		return
 	}
 
-	// AuthService is nil when the server runs with --disable-auth: there's no
-	// user/session state to reopen or invalidate in that mode.
+	// With --disable-auth there is no live user store to reopen.
 	if m.cfg.AuthService != nil {
 		m.job.SetPhase(PhaseReopeningAuth)
 		if err := m.cfg.AuthService.ReplaceUserStore(m.cfg.DataDir); err != nil {
@@ -387,6 +406,14 @@ func (m *Manager) runFromZipPath(zipPath string, limits coreshared.ExtractionLim
 		return
 	}
 
+	// Rebuild the live tree before releasing either lock. Starting only an
+	// asynchronous resync leaves a window for edits against pre-swap IDs.
+	if m.cfg.ReloadContent != nil {
+		if err := m.cfg.ReloadContent(); err != nil {
+			m.rollbackOrIntervene(sw, fmt.Errorf("failed to reload restored content: %w", err), resumeSessions)
+			return
+		}
+	}
 	sw.CommitAll()
 	resumeSessions()
 	m.cfg.WriteGate.Disengage()

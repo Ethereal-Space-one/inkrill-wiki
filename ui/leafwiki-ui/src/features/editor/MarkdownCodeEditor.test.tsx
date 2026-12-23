@@ -34,6 +34,7 @@ vi.mock('@codemirror/view', () => ({
   EditorView: Object.assign(
     class {
       dom = document.createElement('div')
+      contentDOM = this.dom
       state = { doc: { toString: () => '' }, selection: { main: { head: 0 } } }
       destroy = destroySpy
       dispatch = dispatchSpy

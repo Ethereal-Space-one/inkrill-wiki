@@ -1,9 +1,12 @@
 package properties
 
 import (
+	"context"
+	"encoding/json"
 	"strings"
 
 	"github.com/perber/wiki/internal/core/markdown"
+	yaml "gopkg.in/yaml.v3"
 )
 
 type PropertiesService struct {
@@ -47,24 +50,22 @@ func (s *PropertiesService) GetPropertiesForPages(pageIDs []string) (map[string]
 	return s.store.GetPropertiesForPages(pageIDs)
 }
 
-// ExtractPropertiesFromContent parses frontmatter and returns scalar properties.
-// Skips system keys (tags, leafwiki_*), lists, and nil values.
-// Nested YAML maps are flattened using dot notation (e.g. a.b: value).
+// GetPageIDsByProperties requires every key to match, with exact list
+// membership for list-valued fields. An empty result is always non-nil.
+func (s *PropertiesService) GetPageIDsByProperties(ctx context.Context, filters map[string]string) ([]string, error) {
+	return s.store.GetPageIDsByProperties(ctx, filters)
+}
+
+// ExtractPropertiesFromContent indexes single-line values and scalar lists.
+// A dot separates nested keys; literal dots and backslashes are escaped within
+// each segment so paths never compete for the same row during a rebuild.
 func ExtractPropertiesFromContent(content string) map[string]PropertyEntry {
-	fm, _, has, err := markdown.ParseFrontmatter(content)
-	if err != nil || !has || len(fm.ExtraFields) == 0 {
+	root := markdown.ReadPropertyMapping(content)
+	if root == nil {
 		return nil
 	}
-
 	result := make(map[string]PropertyEntry)
-	for rawKey, value := range fm.ExtraFields {
-		key := strings.TrimSpace(rawKey)
-		if markdown.IsSystemKey(key) {
-			continue
-		}
-		extractFlatEntry(key, value, result)
-	}
-
+	extractMapping(root, "", 0, result)
 	if len(result) == 0 {
 		return nil
 	}
@@ -73,49 +74,82 @@ func ExtractPropertiesFromContent(content string) map[string]PropertyEntry {
 
 const maxNestedPropertyDepth = 20
 
-// extractFlatEntry walks a potentially-nested value and stores all scalar leaves
-// under dot-joined keys (e.g. {"a": {"b": "v"}} → "a.b" = "v").
-// depth guards against unbounded recursion from crafted deeply-nested YAML.
-func extractFlatEntry(prefix string, value interface{}, result map[string]PropertyEntry) {
-	extractFlatEntryDepth(prefix, value, result, 0)
-}
+var escapeSegment = strings.NewReplacer(`\`, `\\`, `.`, `\.`)
 
-func extractFlatEntryDepth(prefix string, value interface{}, result map[string]PropertyEntry, depth int) {
+func extractMapping(node *yaml.Node, prefix string, depth int, result map[string]PropertyEntry) {
 	if depth >= maxNestedPropertyDepth {
 		return
 	}
-	switch v := value.(type) {
-	case string:
-		if _, exists := result[prefix]; !exists {
-			entry, ok := toPropertyEntry(v)
-			if ok {
-				result[prefix] = entry
-			}
+	// Decode just one level. yaml.v3 resolves merge keys while retaining
+	// the original YAML tokens instead of rounding numbers to float64.
+	var fields map[string]yaml.Node
+	if err := node.Decode(&fields); err != nil {
+		return
+	}
+	for key, child := range fields {
+		name := strings.TrimSpace(key)
+		if name == "" || strings.HasPrefix(strings.ToLower(name), "leafwiki_") || depth == 0 && markdown.IsSystemKey(name) {
+			continue
 		}
-	case map[string]interface{}:
-		for childKey, childValue := range v {
-			childKey = strings.TrimSpace(childKey)
-			if childKey == "" {
-				continue
-			}
-			// Skip child segments that use the system-reserved prefix so that
-			// e.g. {"meta": {"leafwiki_id": "x"}} cannot pollute the index.
-			if strings.HasPrefix(strings.ToLower(childKey), "leafwiki_") {
-				continue
-			}
-			extractFlatEntryDepth(prefix+"."+childKey, childValue, result, depth+1)
+		path := prefix + escapeSegment.Replace(key)
+		value := propertyTarget(&child)
+		if value.Kind == yaml.MappingNode {
+			extractMapping(value, path+".", depth+1, result)
+			continue
+		}
+		if entry, ok := toPropertyEntry(value); ok {
+			result[path] = entry
 		}
 	}
 }
 
-func toPropertyEntry(value interface{}) (PropertyEntry, bool) {
-	s, ok := value.(string)
-	if !ok {
+func propertyTarget(node *yaml.Node) *yaml.Node {
+	if node.Kind == yaml.AliasNode && node.Alias != nil {
+		return node.Alias
+	}
+	return node
+}
+
+func toPropertyEntry(node *yaml.Node) (PropertyEntry, bool) {
+	if node.Kind != yaml.SequenceNode {
+		return scalarEntry(node)
+	}
+	// Preserve order, duplicates, and per-item types in a JSON string to keep
+	// the existing (value, type) response shape. Never stringify nested objects.
+	values := make([]PropertyEntry, 0, len(node.Content))
+	for _, child := range node.Content {
+		if entry, ok := scalarEntry(propertyTarget(child)); ok {
+			values = append(values, entry)
+		}
+	}
+	if len(values) == 0 {
 		return PropertyEntry{}, false
 	}
-	s = strings.TrimSpace(s)
-	if s == "" || strings.ContainsRune(s, '\n') {
+	raw, err := json.Marshal(values)
+	if err != nil {
 		return PropertyEntry{}, false
 	}
-	return PropertyEntry{Value: s, Type: "text"}, true
+	return PropertyEntry{Value: string(raw), Type: "list"}, true
+}
+
+func scalarEntry(node *yaml.Node) (PropertyEntry, bool) {
+	if node.Kind != yaml.ScalarNode {
+		return PropertyEntry{}, false
+	}
+	value := strings.TrimSpace(node.Value)
+	if value == "" || strings.ContainsAny(value, "\n\r") {
+		return PropertyEntry{}, false
+	}
+	switch node.ShortTag() {
+	case "!!str":
+		return PropertyEntry{Value: value, Type: "text"}, true
+	case "!!int", "!!float":
+		return PropertyEntry{Value: value, Type: "number"}, true
+	case "!!bool":
+		return PropertyEntry{Value: strings.ToLower(value), Type: "boolean"}, true
+	case "!!timestamp":
+		return PropertyEntry{Value: value, Type: "date"}, true
+	default:
+		return PropertyEntry{}, false
+	}
 }

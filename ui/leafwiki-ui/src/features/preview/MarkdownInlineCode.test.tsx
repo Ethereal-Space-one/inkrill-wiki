@@ -54,7 +54,7 @@ describe('MarkdownInlineCode', () => {
   beforeEach(() => {
     mockIsMobile = false
     copyMock.mockReset()
-    copyMock.mockReturnValue(true)
+    copyMock.mockResolvedValue(true)
     vi.mocked(toast.error).mockReset()
     vi.mocked(toast.success).mockReset()
   })
@@ -63,7 +63,7 @@ describe('MarkdownInlineCode', () => {
     vi.useRealTimers()
   })
 
-  it('copies only the rendered code text and shows temporary feedback', () => {
+  it('copies only the rendered code text and renews feedback on repeated success', async () => {
     vi.useFakeTimers()
     render(
       <MarkdownInlineCode>
@@ -75,7 +75,9 @@ describe('MarkdownInlineCode', () => {
     const tooltip = screen.getByTestId('inline-code-tooltip')
     expect(tooltip).toHaveAttribute('data-label', 'Copy code')
     expect(tooltip).toHaveAttribute('data-as-child', 'true')
-    fireEvent.click(button)
+    await act(async () => {
+      fireEvent.click(button)
+    })
 
     expect(copyMock).toHaveBeenCalledWith('npm run test')
     expect(toast.success).toHaveBeenCalled()
@@ -83,25 +85,37 @@ describe('MarkdownInlineCode', () => {
     expect(tooltip).toHaveAttribute('data-label', 'Copied')
 
     act(() => {
-      vi.advanceTimersByTime(2000)
+      vi.advanceTimersByTime(1000)
+    })
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(button).toHaveAttribute('aria-label', 'Code copied')
+    act(() => {
+      vi.advanceTimersByTime(1000)
     })
     expect(button).toHaveAttribute('aria-label', 'Copy code')
     expect(tooltip).toHaveAttribute('data-label', 'Copy code')
   })
 
-  it('reports clipboard failures without showing copied feedback', () => {
-    copyMock.mockReturnValue(false)
+  it('reports clipboard failures without showing copied feedback', async () => {
+    copyMock.mockResolvedValue(false)
     render(<MarkdownInlineCode>npm test</MarkdownInlineCode>)
 
     const button = screen.getByTestId('markdown-inline-code-copy-button')
-    fireEvent.click(button)
+    await act(async () => {
+      fireEvent.click(button)
+    })
 
     expect(toast.error).toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
     expect(button).toHaveAttribute('aria-label', 'Copy code')
   })
 
-  it('does not trigger surrounding click handlers', () => {
+  it('does not trigger surrounding click handlers', async () => {
     const onParentClick = vi.fn()
     render(
       <a href="/target" onClick={onParentClick}>
@@ -110,7 +124,9 @@ describe('MarkdownInlineCode', () => {
     )
 
     const button = screen.getByTestId('markdown-inline-code-copy-button')
-    expect(fireEvent.click(button)).toBe(false)
+    await act(async () => {
+      expect(fireEvent.click(button)).toBe(false)
+    })
     expect(onParentClick).not.toHaveBeenCalled()
     expect(copyMock).toHaveBeenCalledWith('npm test')
   })

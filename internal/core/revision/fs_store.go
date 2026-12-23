@@ -4,16 +4,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/perber/wiki/internal/core/shared"
 )
 
 type FSStore struct {
@@ -44,81 +44,71 @@ func (s *FSStore) SaveContentBlob(pageID string, content []byte) (string, error)
 		return "", fmt.Errorf(errInvalidPageID, err)
 	}
 	hash := sha256HexBytes(content)
-	dst := s.contentBlobPath(pageID, hash)
-
-	if fileExists(dst) {
-		return hash, nil
-	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return "", fmt.Errorf("ensure content blob dir: %w", err)
-	}
-	if err := shared.WriteFileAtomic(dst, content, 0o644); err != nil {
-		if fileExists(dst) {
-			return hash, nil
-		}
+	if err := s.writeFile(s.contentBlobPath(pageID, hash), content, true); err != nil {
 		return "", fmt.Errorf("write content blob: %w", err)
 	}
-
 	return hash, nil
 }
 
 func (s *FSStore) SaveAssetBlobFromPath(srcPath string) (string, int64, error) {
-	src, err := os.Open(srcPath)
+	root, err := os.OpenRoot(filepath.Dir(srcPath))
+	if err != nil {
+		return "", 0, fmt.Errorf("open live asset directory: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	src, err := openRegular(root, filepath.Base(srcPath))
 	if err != nil {
 		return "", 0, fmt.Errorf("open live asset %s: %w", srcPath, err)
 	}
 	defer func() { _ = src.Close() }()
+	return s.saveAssetBlob(src)
+}
 
-	tmpDir := filepath.Join(s.baseDir(), "tmp")
-	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
-		return "", 0, fmt.Errorf("ensure tmp dir: %w", err)
+func (s *FSStore) saveAssetBlob(src io.Reader) (string, int64, error) {
+	base, err := openConfinedDir(s.storageDir, s.baseDir(), true)
+	if err != nil {
+		return "", 0, fmt.Errorf("open revision store: %w", err)
 	}
-
-	tmp, err := os.CreateTemp(tmpDir, "asset-blob-*")
+	defer func() { _ = base.Close() }()
+	tmpDir, err := openConfinedChildDir(base, "tmp", true)
+	if err != nil {
+		return "", 0, fmt.Errorf("ensure revision temp directory: %w", err)
+	}
+	defer func() { _ = tmpDir.Close() }()
+	tmp, tmpName, err := createConfinedTemp(tmpDir)
 	if err != nil {
 		return "", 0, fmt.Errorf("create temp asset blob: %w", err)
 	}
-
-	cleanupTmp := func() {
+	defer func() {
 		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}
+		_ = tmpDir.Remove(tmpName)
+	}()
 
 	hasher := sha256.New()
 	written, err := io.Copy(io.MultiWriter(tmp, hasher), src)
 	if err != nil {
-		cleanupTmp()
 		return "", 0, fmt.Errorf("copy asset to temp blob: %w", err)
 	}
-
-	hash := hex.EncodeToString(hasher.Sum(nil))
-	dst := s.AssetBlobPath(hash)
-
-	if err := tmp.Chmod(0o644); err != nil {
-		cleanupTmp()
-		return "", 0, fmt.Errorf("chmod temp asset blob: %w", err)
-	}
 	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmp.Name())
 		return "", 0, fmt.Errorf("close temp asset blob: %w", err)
 	}
 
-	if fileExists(dst) {
-		_ = os.Remove(tmp.Name())
+	hash := hex.EncodeToString(hasher.Sum(nil))
+	dst := assetBlobRelativePath(hash)
+	blobs, err := openConfinedDir(s.storageDir, filepath.Join(s.baseDir(), filepath.Dir(dst)), true)
+	if err != nil {
+		return "", 0, fmt.Errorf("ensure asset blob directory: %w", err)
+	}
+	defer func() { _ = blobs.Close() }()
+	if _, err := statRegular(blobs, hash); err == nil {
 		return hash, written, nil
+	} else if !os.IsNotExist(err) {
+		return "", 0, err
 	}
-
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		_ = os.Remove(tmp.Name())
-		return "", 0, fmt.Errorf("ensure asset blob dir: %w", err)
-	}
-
-	if err := os.Rename(tmp.Name(), dst); err != nil {
-		if fileExists(dst) {
-			_ = os.Remove(tmp.Name())
+	if err := base.Rename(filepath.Join("tmp", tmpName), dst); err != nil {
+		if _, statErr := statRegular(blobs, hash); statErr == nil {
 			return hash, written, nil
 		}
-		_ = os.Remove(tmp.Name())
 		return "", 0, fmt.Errorf("move asset blob into place: %w", err)
 	}
 
@@ -126,6 +116,9 @@ func (s *FSStore) SaveAssetBlobFromPath(srcPath string) (string, int64, error) {
 }
 
 func (s *FSStore) SaveAssetManifest(items []AssetRef) (string, error) {
+	if err := validateAssetRefs(items); err != nil {
+		return "", err
+	}
 	canonical := cloneAndSortAssetRefs(items)
 
 	raw, err := json.Marshal(assetManifest{Items: canonical})
@@ -134,18 +127,7 @@ func (s *FSStore) SaveAssetManifest(items []AssetRef) (string, error) {
 	}
 
 	hash := sha256HexBytes(raw)
-	dst := s.assetManifestPath(hash)
-
-	if fileExists(dst) {
-		return hash, nil
-	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return "", fmt.Errorf("ensure manifest dir: %w", err)
-	}
-	if err := shared.WriteFileAtomic(dst, raw, 0o644); err != nil {
-		if fileExists(dst) {
-			return hash, nil
-		}
+	if err := s.writeFile(s.assetManifestPath(hash), raw, true); err != nil {
 		return "", fmt.Errorf("write asset manifest: %w", err)
 	}
 
@@ -153,34 +135,19 @@ func (s *FSStore) SaveAssetManifest(items []AssetRef) (string, error) {
 }
 
 func (s *FSStore) SaveRevision(rev *Revision) error {
-	if rev == nil {
-		return fmt.Errorf("revision is required")
-	}
-	if strings.TrimSpace(rev.ID) == "" {
-		return fmt.Errorf("revision id is required")
-	}
-	if err := validateStorageID(rev.PageID); err != nil {
-		return fmt.Errorf("page id is required")
-	}
-	if rev.CreatedAt.IsZero() {
-		return fmt.Errorf("created_at is required")
-	}
-	if err := validateStorageID(rev.ID); err != nil {
-		return fmt.Errorf("invalid revision id: %s", rev.ID)
+	if err := validateRevision(rev); err != nil {
+		return err
 	}
 
-	dst := s.revisionFilePath(rev.PageID, rev.ID, rev.CreatedAt)
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return fmt.Errorf("ensure revision dir: %w", err)
-	}
-	if err := writeJSONAtomic(dst, rev); err != nil {
-		return fmt.Errorf("write revision: %w", err)
-	}
 	index, err := s.loadRevisionIndex(rev.PageID)
 	if err != nil {
 		return err
 	}
-	index[strings.TrimSpace(rev.ID)] = filepath.Base(dst)
+	dst := s.revisionFilePath(rev.PageID, rev.ID, rev.CreatedAt)
+	if err := s.writeJSONAtomic(dst, rev); err != nil {
+		return fmt.Errorf("write revision: %w", err)
+	}
+	index[rev.ID] = filepath.Base(dst)
 	if err := s.saveRevisionIndex(rev.PageID, index); err != nil {
 		return err
 	}
@@ -223,18 +190,17 @@ func (s *FSStore) ListRevisionsPage(pageID, cursor string, limit int) ([]*Revisi
 	}
 
 	end := len(names)
-	if limit > 0 && start+limit < end {
+	if limit > 0 && limit < end-start {
 		end = start + limit
 	}
 
-	dir := s.revisionsPageDir(pageID)
 	revisions := make([]*Revision, 0, end-start)
 	for _, name := range names[start:end] {
-		var rev Revision
-		if err := readJSON(filepath.Join(dir, name), &rev); err != nil {
+		rev, err := s.readRevision(pageID, name)
+		if err != nil {
 			return nil, "", fmt.Errorf(errReadRevisionFailed, name, err)
 		}
-		revisions = append(revisions, &rev)
+		revisions = append(revisions, rev)
 	}
 
 	nextCursor := ""
@@ -255,85 +221,67 @@ func (s *FSStore) GetLatestRevision(pageID string) (*Revision, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}
-	var rev Revision
-	if err := readJSON(filepath.Join(s.revisionsPageDir(pageID), names[0]), &rev); err != nil {
+	rev, err := s.readRevision(pageID, names[0])
+	if err != nil {
 		return nil, fmt.Errorf("read latest revision %s: %w", names[0], err)
 	}
-	return &rev, nil
+	return rev, nil
 }
 
 func (s *FSStore) GetRevision(pageID, revisionID string) (*Revision, error) {
+	rev, _, err := s.findRevision(pageID, revisionID)
+	return rev, err
+}
+
+func (s *FSStore) findRevision(pageID, revisionID string) (*Revision, string, error) {
 	if err := validateStorageID(pageID); err != nil {
-		return nil, fmt.Errorf(errInvalidPageID, err)
+		return nil, "", fmt.Errorf(errInvalidPageID, err)
 	}
-	revisionID = strings.TrimSpace(revisionID)
-	if revisionID == "" {
-		return nil, os.ErrNotExist
+	if err := validateStorageID(revisionID); err != nil {
+		return nil, "", os.ErrNotExist
 	}
 
 	index, err := s.loadRevisionIndex(pageID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if name := strings.TrimSpace(index[revisionID]); name != "" {
-		var rev Revision
-		if err := readJSON(filepath.Join(s.revisionsPageDir(pageID), name), &rev); err != nil {
-			return nil, fmt.Errorf(errReadRevisionFailed, name, err)
+	if name := index[revisionID]; name != "" {
+		if rev, err := s.readRevision(pageID, name); err == nil {
+			return rev, name, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, "", fmt.Errorf(errReadRevisionFailed, name, err)
 		}
-		return &rev, nil
 	}
 
 	names, err := s.revisionFileNames(pageID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	for _, name := range names {
-		if strings.HasSuffix(name, "_"+revisionID+".json") {
-			var rev Revision
-			if err := readJSON(filepath.Join(s.revisionsPageDir(pageID), name), &rev); err != nil {
-				return nil, fmt.Errorf(errReadRevisionFailed, name, err)
+		if id, ok := revisionFileID(name); ok && id == revisionID {
+			rev, err := s.readRevision(pageID, name)
+			if err != nil {
+				return nil, "", fmt.Errorf(errReadRevisionFailed, name, err)
 			}
 			index[revisionID] = name
 			_ = s.saveRevisionIndex(pageID, index)
-			return &rev, nil
+			return rev, name, nil
 		}
 	}
-	return nil, os.ErrNotExist
+	return nil, "", os.ErrNotExist
 }
 
 // UpdateRevision overwrites an existing revision file in-place (used for coalescing).
 // The revision ID and filename are unchanged; only the JSON content is replaced.
 func (s *FSStore) UpdateRevision(rev *Revision) error {
-	if err := validateStorageID(rev.PageID); err != nil {
-		return fmt.Errorf(errInvalidPageID, err)
+	if err := validateRevision(rev); err != nil {
+		return err
 	}
-	index, err := s.loadRevisionIndex(rev.PageID)
+	_, name, err := s.findRevision(rev.PageID, rev.ID)
 	if err != nil {
 		return err
 	}
-	id := strings.TrimSpace(rev.ID)
-	filename := filepath.Base(strings.TrimSpace(index[id]))
-	if filename == "" || filename == "." {
-		// Index missing entry (e.g. crash between SaveRevision write and index flush).
-		// Fall back to directory scan, same as GetRevision.
-		names, err := s.revisionFileNames(rev.PageID)
-		if err != nil {
-			return err
-		}
-		for _, name := range names {
-			if strings.HasSuffix(name, "_"+id+".json") {
-				filename = name
-				index[id] = name
-				_ = s.saveRevisionIndex(rev.PageID, index)
-				break
-			}
-		}
-	}
-	if filename == "" || filename == "." {
-		return fmt.Errorf("revision %s not found for page %s", rev.ID, rev.PageID)
-	}
-	dst := filepath.Join(s.revisionsPageDir(rev.PageID), filename)
-	return writeJSONAtomic(dst, rev)
+	return s.writeJSONAtomic(filepath.Join(s.revisionsPageDir(rev.PageID), name), rev)
 }
 
 // PruneRevisions removes the oldest revision files beyond keepCount for the given page.
@@ -364,11 +312,15 @@ func (s *FSStore) PruneRevisions(pageID string, keepCount int) error {
 	}
 
 	toDelete := names[keepCount:]
-	dir := s.revisionsPageDir(pageID)
+	dir, err := openConfinedDir(s.storageDir, s.revisionsPageDir(pageID), false)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
 	indexChanged := false
 
 	for _, name := range toDelete {
-		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+		if err := dir.Remove(name); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("delete revision file %s: %w", name, err)
 		}
 		if id, ok := filenameToID[name]; ok {
@@ -384,18 +336,22 @@ func (s *FSStore) PruneRevisions(pageID string, keepCount int) error {
 }
 
 func (s *FSStore) revisionFileNames(pageID string) ([]string, error) {
-	dir := s.revisionsPageDir(pageID)
-	entries, err := os.ReadDir(dir)
+	dir, err := openConfinedDir(s.storageDir, s.revisionsPageDir(pageID), false)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []string{}, nil
 		}
 		return nil, fmt.Errorf("read revisions dir: %w", err)
 	}
+	defer func() { _ = dir.Close() }()
+	entries, err := fs.ReadDir(dir.FS(), ".")
+	if err != nil {
+		return nil, err
+	}
 
 	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".json") || entry.Name() == revisionIndexFileName {
+		if _, ok := revisionFileID(entry.Name()); !ok || !entry.Type().IsRegular() {
 			continue
 		}
 		names = append(names, entry.Name())
@@ -404,26 +360,31 @@ func (s *FSStore) revisionFileNames(pageID string) ([]string, error) {
 	return names, nil
 }
 
+func (s *FSStore) readRevision(pageID, name string) (*Revision, error) {
+	id, ok := revisionFileID(name)
+	if !ok {
+		return nil, fmt.Errorf("invalid revision filename")
+	}
+	var rev Revision
+	if err := s.readJSON(filepath.Join(s.revisionsPageDir(pageID), name), &rev); err != nil {
+		return nil, err
+	}
+	if rev.PageID != pageID || rev.ID != id {
+		return nil, fmt.Errorf("revision metadata does not match its storage location")
+	}
+	if err := validateRevision(&rev); err != nil {
+		return nil, err
+	}
+	return &rev, nil
+}
+
 func (s *FSStore) ReadContentBlob(pageID, hash string) ([]byte, error) {
-	if err := validateStorageID(pageID); err != nil {
-		return nil, fmt.Errorf(errInvalidPageID, err)
-	}
-	hash = strings.TrimSpace(hash)
-	if hash == "" {
-		return []byte{}, nil
-	}
-	scopedPath := s.contentBlobPath(pageID, hash)
-	if raw, err := os.ReadFile(scopedPath); err == nil {
-		return raw, nil
-	} else if !os.IsNotExist(err) {
-		return nil, fmt.Errorf("read content blob: %w", err)
-	}
-	s.log.Debug("content blob not found at scoped path, falling back to legacy", "pageID", pageID, "hash", hash, "path", scopedPath)
-	raw, err := os.ReadFile(s.contentBlobPathLegacy(hash))
+	file, err := s.OpenContentBlob(pageID, hash)
 	if err != nil {
-		return nil, fmt.Errorf("read content blob: %w", err)
+		return nil, err
 	}
-	return raw, nil
+	defer func() { _ = file.Close() }()
+	return io.ReadAll(file)
 }
 
 // OpenContentBlob returns a streaming reader for the content blob.
@@ -433,18 +394,20 @@ func (s *FSStore) OpenContentBlob(pageID, hash string) (io.ReadCloser, error) {
 	if err := validateStorageID(pageID); err != nil {
 		return nil, fmt.Errorf(errInvalidPageID, err)
 	}
-	hash = strings.TrimSpace(hash)
 	if hash == "" {
 		return io.NopCloser(strings.NewReader("")), nil
 	}
+	if !isCanonicalSHA256(hash) {
+		return nil, errInvalidSHA256
+	}
 	scopedPath := s.contentBlobPath(pageID, hash)
-	if f, err := os.Open(scopedPath); err == nil {
+	if f, err := s.openFile(scopedPath); err == nil {
 		return f, nil
 	} else if !os.IsNotExist(err) {
 		return nil, fmt.Errorf("open content blob: %w", err)
 	}
 	s.log.Debug("content blob not found at scoped path, falling back to legacy", "pageID", pageID, "hash", hash, "path", scopedPath)
-	f, err := os.Open(s.contentBlobPathLegacy(hash))
+	f, err := s.openFile(s.contentBlobPathLegacy(hash))
 	if err != nil {
 		return nil, fmt.Errorf("open content blob: %w", err)
 	}
@@ -457,14 +420,16 @@ func (s *FSStore) DeleteContentBlobIfUnreferenced(pageID, hash string) error {
 	if err := validateStorageID(pageID); err != nil {
 		return fmt.Errorf(errInvalidPageID, err)
 	}
+	if !isCanonicalSHA256(hash) {
+		return errInvalidSHA256
+	}
 	names, err := s.revisionFileNames(pageID)
 	if err != nil {
 		return err
 	}
-	dir := s.revisionsPageDir(pageID)
 	for _, name := range names {
-		var rev Revision
-		if err := readJSON(filepath.Join(dir, name), &rev); err != nil {
+		rev, err := s.readRevision(pageID, name)
+		if err != nil {
 			return err
 		}
 		if rev.ContentHash == hash {
@@ -472,7 +437,15 @@ func (s *FSStore) DeleteContentBlobIfUnreferenced(pageID, hash string) error {
 		}
 	}
 	p := s.contentBlobPath(pageID, hash)
-	if err := os.Remove(p); err == nil {
+	dir, err := openConfinedDir(s.storageDir, filepath.Dir(p), false)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	if err := dir.Remove(filepath.Base(p)); err == nil {
 		s.log.Debug("deleted orphaned content blob", "pageID", pageID, "hash", hash, "path", p)
 		return nil
 	} else if !os.IsNotExist(err) {
@@ -482,39 +455,39 @@ func (s *FSStore) DeleteContentBlobIfUnreferenced(pageID, hash string) error {
 }
 
 func (s *FSStore) LoadAssetManifest(hash string) ([]AssetRef, error) {
-	hash = strings.TrimSpace(hash)
 	if hash == "" {
 		return []AssetRef{}, nil
 	}
+	if !isCanonicalSHA256(hash) {
+		return nil, errInvalidSHA256
+	}
 
 	var manifest assetManifest
-	if err := readJSON(s.assetManifestPath(hash), &manifest); err != nil {
+	if err := s.readJSON(s.assetManifestPath(hash), &manifest); err != nil {
 		return nil, fmt.Errorf("read asset manifest: %w", err)
+	}
+	if err := validateAssetRefs(manifest.Items); err != nil {
+		return nil, err
 	}
 	return cloneAndSortAssetRefs(manifest.Items), nil
 }
 
 func (s *FSStore) ReadAssetBlob(hash string) ([]byte, error) {
-	hash = strings.TrimSpace(hash)
-	if hash == "" {
-		return nil, fmt.Errorf("asset hash is required")
-	}
-
-	raw, err := os.ReadFile(s.AssetBlobPath(hash))
+	file, err := s.OpenAssetBlob(hash)
 	if err != nil {
-		return nil, fmt.Errorf("read asset blob: %w", err)
+		return nil, err
 	}
-	return raw, nil
+	defer func() { _ = file.Close() }()
+	return io.ReadAll(file)
 }
 
 // OpenAssetBlob returns an open file handle for the given asset blob.
 // The caller is responsible for closing the returned file.
 func (s *FSStore) OpenAssetBlob(hash string) (*os.File, error) {
-	hash = strings.TrimSpace(hash)
-	if hash == "" {
-		return nil, fmt.Errorf("asset hash is required")
+	if !isCanonicalSHA256(hash) {
+		return nil, errInvalidSHA256
 	}
-	f, err := os.Open(s.AssetBlobPath(hash))
+	f, err := s.openFile(s.AssetBlobPath(hash))
 	if err != nil {
 		return nil, fmt.Errorf("open asset blob: %w", err)
 	}
@@ -524,57 +497,54 @@ func (s *FSStore) OpenAssetBlob(hash string) (*os.File, error) {
 // CopyAssetBlobToPath streams the asset blob identified by hash to dstPath,
 // verifying hash and size during the copy. The write is atomic (temp + rename).
 func (s *FSStore) CopyAssetBlobToPath(hash string, expectedSize int64, dstPath string) error {
-	hash = strings.ToLower(strings.TrimSpace(hash))
+	if !isCanonicalSHA256(hash) {
+		return errInvalidSHA256
+	}
+	root, err := os.OpenRoot(filepath.Dir(dstPath))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	return s.copyAssetBlob(hash, expectedSize, root, filepath.Base(dstPath))
+}
+
+func (s *FSStore) copyAssetBlob(hash string, expectedSize int64, dst *os.Root, name string) error {
 	src, err := s.OpenAssetBlob(hash)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = src.Close() }()
 
-	tmpDir := filepath.Dir(dstPath)
-	tmp, err := os.CreateTemp(tmpDir, "asset-restore-*")
-	if err != nil {
-		return fmt.Errorf("create temp restore file: %w", err)
-	}
-	tmpName := tmp.Name()
-	cleanup := func() { _ = tmp.Close(); _ = os.Remove(tmpName) }
-
-	hasher := sha256.New()
-	written, err := io.Copy(io.MultiWriter(tmp, hasher), src)
-	if err != nil {
-		cleanup()
-		return fmt.Errorf("stream asset blob to %s: %w", dstPath, err)
-	}
-	if err := tmp.Chmod(0o644); err != nil {
-		cleanup()
-		return fmt.Errorf("chmod restored asset: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("close temp restore file: %w", err)
-	}
-	if computedHash := hex.EncodeToString(hasher.Sum(nil)); computedHash != hash {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("asset blob hash mismatch: computed %s, want %s", computedHash, hash)
-	}
-	if written != expectedSize {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("asset blob size mismatch: got %d, want %d", written, expectedSize)
-	}
-	if err := os.Rename(tmpName, dstPath); err != nil {
-		_ = os.Remove(tmpName)
-		return fmt.Errorf("move restored asset into place: %w", err)
-	}
-	return nil
+	return writeConfinedFile(dst, name, func(file io.Writer) error {
+		hasher := sha256.New()
+		written, err := io.Copy(io.MultiWriter(file, hasher), src)
+		if err != nil {
+			return fmt.Errorf("stream asset blob: %w", err)
+		}
+		if computedHash := hex.EncodeToString(hasher.Sum(nil)); computedHash != hash {
+			return fmt.Errorf("asset blob hash mismatch: computed %s, want %s", computedHash, hash)
+		}
+		if written != expectedSize {
+			return fmt.Errorf("asset blob size mismatch: got %d, want %d", written, expectedSize)
+		}
+		return nil
+	})
 }
 
 func (s *FSStore) DeletePageRevisions(pageID string) error {
-	pageID = strings.TrimSpace(pageID)
 	if err := validateStorageID(pageID); err != nil {
 		return nil
 	}
 
-	if err := os.RemoveAll(s.revisionsPageDir(pageID)); err != nil {
+	dir, err := openConfinedDir(s.storageDir, s.revisionsDir(), false)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	if err := dir.RemoveAll(pageID); err != nil {
 		return fmt.Errorf("delete page revisions: %w", err)
 	}
 	return nil
@@ -606,35 +576,32 @@ func (s *FSStore) contentBlobPathLegacy(hash string) string {
 }
 
 func (s *FSStore) AssetBlobPath(hash string) string {
-	return filepath.Join(s.baseDir(), "blobs", "assets", "sha256", shardHash(hash), hash)
+	if !isCanonicalSHA256(hash) {
+		return ""
+	}
+	return filepath.Join(s.baseDir(), assetBlobRelativePath(hash))
+}
+
+func assetBlobRelativePath(hash string) string {
+	return filepath.Join("blobs", "assets", "sha256", shardHash(hash), hash)
 }
 
 func (s *FSStore) AssetManifestExists(hash string) bool {
-	if hash == "" {
+	if !isCanonicalSHA256(hash) {
 		return false
 	}
-	_, err := os.Stat(s.assetManifestPath(hash))
-	return err == nil
+	f, err := s.openFile(s.assetManifestPath(hash))
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
 }
 
 func (s *FSStore) assetManifestPath(hash string) string {
 	return filepath.Join(s.baseDir(), "manifests", "assets", "sha256", shardHash(hash), hash+".json")
 }
 
-// validateStorageID checks that an ID is safe to use as a single file path component.
-// Rejects empty strings, path separators, and dot-only segments like "." or "..".
-func validateStorageID(id string) error {
-	if strings.TrimSpace(id) == "" {
-		return fmt.Errorf("id must not be empty")
-	}
-	if strings.ContainsAny(id, "/\\") {
-		return fmt.Errorf("id must not contain path separators")
-	}
-	if id == "." || id == ".." {
-		return fmt.Errorf("id must not be a dot component")
-	}
-	return nil
-}
 func shardHash(hash string) string {
 	if len(hash) < 2 {
 		return "00"
@@ -643,20 +610,25 @@ func shardHash(hash string) string {
 }
 
 func revisionFileTimestamp(ts time.Time) string {
-	return ts.UTC().Format("20060102T150405.000000000Z0700")
+	return ts.UTC().Format(revisionTimeLayout)
 }
 
-func writeJSONAtomic(dst string, value any) error {
+func (s *FSStore) writeJSONAtomic(dst string, value any) error {
 	raw, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
 	raw = append(raw, byte('\n'))
-	return shared.WriteFileAtomic(dst, raw, 0o644)
+	return s.writeFile(dst, raw, false)
 }
 
-func readJSON(path string, out any) error {
-	raw, err := os.ReadFile(path)
+func (s *FSStore) readJSON(path string, out any) error {
+	f, err := s.openFile(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(f)
 	if err != nil {
 		return err
 	}
@@ -685,11 +657,6 @@ func cloneAndSortAssetRefs(items []AssetRef) []AssetRef {
 	return cloned
 }
 
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}
-
 func (s *FSStore) revisionIndexPath(pageID string) string {
 	return filepath.Join(s.revisionsPageDir(pageID), revisionIndexFileName)
 }
@@ -697,7 +664,7 @@ func (s *FSStore) revisionIndexPath(pageID string) string {
 func (s *FSStore) loadRevisionIndex(pageID string) (revisionIndex, error) {
 	path := s.revisionIndexPath(pageID)
 	var index revisionIndex
-	if err := readJSON(path, &index); err != nil {
+	if err := s.readJSON(path, &index); err != nil {
 		if os.IsNotExist(err) {
 			return revisionIndex{}, nil
 		}
@@ -705,6 +672,13 @@ func (s *FSStore) loadRevisionIndex(pageID string) (revisionIndex, error) {
 	}
 	if index == nil {
 		return revisionIndex{}, nil
+	}
+	for id, name := range index {
+		// The index is derived. An invalid entry can be recovered by scanning
+		// the canonical records without using the untrusted filename.
+		if actual, ok := revisionFileID(name); !ok || actual != id {
+			delete(index, id)
+		}
 	}
 	return index, nil
 }
@@ -714,10 +688,7 @@ func (s *FSStore) saveRevisionIndex(pageID string, index revisionIndex) error {
 		index = revisionIndex{}
 	}
 	path := s.revisionIndexPath(pageID)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("ensure revision dir: %w", err)
-	}
-	if err := writeJSONAtomic(path, index); err != nil {
+	if err := s.writeJSONAtomic(path, index); err != nil {
 		return fmt.Errorf("write revision index: %w", err)
 	}
 	return nil

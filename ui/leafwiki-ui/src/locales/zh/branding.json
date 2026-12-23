@@ -20,6 +20,7 @@
     "currentLabel": "当前站点标志：",
     "noLogo": "未上传站点标志",
     "uploadLabel": "上传站点标志",
+    "deleteButton": "删除站点标志",
     "uploadButton": "上传图片",
     "hint": "支持 {{exts}}，最大 {{size}} MB"
   },
@@ -29,6 +30,7 @@
     "currentLabel": "当前站点图标：",
     "noFavicon": "使用默认站点图标",
     "uploadLabel": "上传站点图标",
+    "deleteButton": "删除站点图标",
     "uploadButton": "上传图标",
     "hint": "支持 {{exts}}，最大 {{size}} MB"
   },
@@ -44,5 +46,7 @@
     "logoUploadFailed": "上传站点标志失败",
     "faviconUploaded": "站点图标上传成功",
     "faviconUploadFailed": "上传站点图标失败"
-  }
+  },
+  "preview": "站点名称预览",
+  "instant": "图片操作立即生效，站点名称需单独保存。"
 }

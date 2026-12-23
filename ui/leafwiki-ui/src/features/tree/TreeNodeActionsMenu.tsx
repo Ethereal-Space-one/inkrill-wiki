@@ -33,7 +33,11 @@ import { useConfigStore } from '@/stores/config'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useSessionStore } from '@/stores/session'
-import { useViewerStore } from '@/features/viewer/viewer'
+import {
+  preparePageVersion,
+  refreshPageMetadata,
+} from '../viewer/preparePageVersion'
+import { canApplyPageUpdate, useViewerStore } from '@/features/viewer/viewer'
 import { useTreeStore } from '@/stores/tree'
 import {
   Copy,
@@ -68,6 +72,8 @@ export default function TreeNodeActionsMenu({
   const { t } = useTranslation('viewer')
   const { id: nodeId, kind: nodeKind, children, version: nodeVersion } = node
   const currentEditorPageId = usePageEditorStore((state) => state.page?.id)
+  const pinned = useTreeStore((s) => s.byId[nodeId]?.pinned ?? node.pinned)
+  const inline = useConfigStore((s) => s.enableInlineEditing)
   const enableLinkRefactor = useConfigStore((s) => s.enableLinkRefactor)
   const openDialog = useDialogsStore((state) => state.openDialog)
   const reloadTree = useTreeStore((state) => state.reloadTree)
@@ -91,13 +97,16 @@ export default function TreeNodeActionsMenu({
       ? i18next.t('common.pageCapitalized', { ns: 'page' })
       : i18next.t('common.sectionCapitalized', { ns: 'page' })
 
-  const handleConvertPage = useCallback(() => {
+  const handleConvertPage = useCallback(async () => {
+    const version = await preparePageVersion(nodeId, nodeVersion)
+    if (version === undefined) return
     convertPage(
       nodeId,
       nodeKind === NODE_KIND_PAGE ? NODE_KIND_SECTION : NODE_KIND_PAGE,
-      nodeVersion,
+      version,
     )
       .then(() => {
+        refreshPageMetadata(nodeId)
         toast.success(t('treeActions.convertedToast'))
         reloadTree()
       })
@@ -109,7 +118,7 @@ export default function TreeNodeActionsMenu({
           if (viewerPage?.id === nodeId && viewerPage.path) {
             useViewerStore
               .getState()
-              .loadPageData(viewerPage.path)
+              .loadPageData({ pageId: nodeId })
               .catch(console.error)
           }
           toast.error(t('treeActions.conflictRetryMessage'))
@@ -129,17 +138,20 @@ export default function TreeNodeActionsMenu({
     return window.location.pathname
   }, [])
 
-  const handleTogglePin = useCallback(() => {
-    const newPinned = !node.pinned
-    pinPage(nodeId, nodeVersion, newPinned)
+  const handleTogglePin = useCallback(async () => {
+    const version = await preparePageVersion(nodeId, nodeVersion)
+    if (version === undefined) return
+    const newPinned = !pinned
+    pinPage(nodeId, version, newPinned)
       .then((updated) => {
+        refreshPageMetadata(nodeId)
         setPinnedLocally(nodeId, newPinned, updated.version)
         toast.success(
-          node.pinned ? t('pinned.unpinSuccess') : t('pinned.pinSuccess'),
+          pinned ? t('pinned.unpinSuccess') : t('pinned.pinSuccess'),
         )
       })
       .catch(() => toast.error(t('pinned.pinError')))
-  }, [nodeId, nodeVersion, node.pinned, setPinnedLocally, t])
+  }, [nodeId, nodeVersion, pinned, setPinnedLocally, t])
 
   const handleToggleFavorite = useCallback(async () => {
     try {
@@ -165,7 +177,14 @@ export default function TreeNodeActionsMenu({
       }
 
       try {
+        const prepare = useViewerStore.getState().beforePageAction
+        if (prepare && !(await prepare(nodeId))) return
         const page = await getPageByPath(node.path)
+        if (page.id !== nodeId) {
+          await reloadTree()
+          toast.error(t('treeActions.conflictRetryMessage'))
+          return
+        }
         const titleChanged = page.title !== title
         const slugChanged = page.slug !== slug
 
@@ -204,15 +223,14 @@ export default function TreeNodeActionsMenu({
             title,
             slug,
             page.content,
-            page.tags ?? [],
-            page.properties ?? {},
           )
         }
 
         await reloadTree()
 
         const viewerPage = useViewerStore.getState().page
-        if (viewerPage?.id === nodeId && updatedPage) {
+        if (updatedPage && canApplyPageUpdate(viewerPage, page, updatedPage)) {
+          refreshPageMetadata(nodeId)
           useViewerStore.setState({
             page: {
               ...viewerPage,
@@ -223,13 +241,6 @@ export default function TreeNodeActionsMenu({
             notFound: false,
             error: null,
           })
-        }
-
-        const currentRoutePath = getCurrentRoutePath()
-        const currentRouterPath =
-          stripBasePath(currentRoutePath) ?? currentRoutePath
-        if (currentRouterPath === `/${node.path}` && updatedPage?.path) {
-          navigate(`/${updatedPage.path}`)
         }
 
         toast.success(
@@ -250,8 +261,6 @@ export default function TreeNodeActionsMenu({
     [
       currentEditorPageId,
       enableLinkRefactor,
-      getCurrentRoutePath,
-      navigate,
       node.path,
       nodeId,
       reloadTree,
@@ -301,15 +310,17 @@ export default function TreeNodeActionsMenu({
               {t('treeActions.menuAddSection')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="cursor-pointer"
-              onClick={() => {
-                navigate(`/e/${node.path}`)
-              }}
-            >
-              <Pencil size={18} className="tree-node__action-icon" />{' '}
-              {t('treeActions.menuEdit', { item: itemLabelCapitalized })}
-            </DropdownMenuItem>
+            {!inline && (
+              <DropdownMenuItem
+                className="cursor-pointer"
+                onClick={() => {
+                  navigate(`/e/${node.path}`)
+                }}
+              >
+                <Pencil size={18} className="tree-node__action-icon" />{' '}
+                {t('treeActions.menuEdit', { item: itemLabelCapitalized })}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               className="cursor-pointer"
               data-testid="tree-view-action-button-rename"
@@ -401,7 +412,7 @@ export default function TreeNodeActionsMenu({
             data-testid="tree-view-action-button-pin"
             onClick={handleTogglePin}
           >
-            {node.pinned ? (
+            {pinned ? (
               <>
                 <PinOff size={18} className="tree-node__action-icon" />{' '}
                 {t('pinned.unpinPage')}

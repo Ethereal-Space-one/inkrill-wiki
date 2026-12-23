@@ -13,7 +13,7 @@
   "page404": {
     "heading": "页面不存在",
     "body": "你要找的页面不存在。",
-    "createPrompt": "点击下方按钮创建该页面。",
+    "home": "返回首页",
     "createButton": "创建页面"
   },
   "unsavedChangesDialog": {

@@ -87,7 +87,11 @@ export default class SearchView {
 
   async clickTagFilter(tag: string) {
     await this.ensureTagListVisible();
-    await this.getTagFilter(tag).click();
+    const button = this.getTagFilter(tag);
+    const wasSelected = (await button.getAttribute('aria-pressed')) === 'true';
+    await button.click();
+    // The router can still be rendering the previous query when click resolves.
+    await expect(button).toHaveAttribute('aria-pressed', String(!wasSelected));
     await this.page
       .locator('.search__result-summary, [data-testid="search-results-list"]')
       .first()

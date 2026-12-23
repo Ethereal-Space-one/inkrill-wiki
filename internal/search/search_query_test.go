@@ -165,7 +165,7 @@ func TestParseSearchQuery_SplitsLiteralWordsByLength(t *testing.T) {
 		{name: "column filter contributes no terms", input: "content:search page", wantSubstring: []string{"page"}},
 		{name: "NEAR call contributes no terms", input: "NEAR(foo bar, 5)"},
 		{name: "whitespace only", input: " \t\n "},
-		{name: "two-rune CJK word is a short term", input: "日本 日本語", wantSubstring: []string{"日本語"}, wantShort: []string{"日本"}},
+		{name: "two adjacent Han characters form a trigram", input: "日本 日本語", wantSubstring: []string{"日本", "日本語"}},
 		{name: "combining mark splits the word", input: "e\u0301clair", wantSubstring: []string{"clair"}, wantShort: []string{"e"}},
 		{name: "token punctuation counts as word characters", input: "c++ ... #", wantSubstring: []string{"c++", "..."}, wantShort: []string{"#"}},
 		{name: "emoji is dropped", input: "🙂 abc", wantSubstring: []string{"abc"}},

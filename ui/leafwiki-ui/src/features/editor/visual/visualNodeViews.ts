@@ -72,7 +72,7 @@ function widgetView(dom: HTMLElement, destroy: () => void): NodeView {
   }
 }
 
-function taskItem(
+export function taskItem(
   node: ProseMirrorNode,
   view: EditorView,
   getPos: () => number | undefined,

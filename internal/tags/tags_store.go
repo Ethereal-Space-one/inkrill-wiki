@@ -2,6 +2,7 @@ package tags
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -445,17 +446,17 @@ func (s *TagsStore) GetTagsForPages(pageIDs []string) (map[string][]string, erro
 		return map[string][]string{}, nil
 	}
 
-	placeholders := strings.TrimRight(strings.Repeat("?,", len(pageIDs)), ",")
-	args := make([]any, len(pageIDs))
-	for i, id := range pageIDs {
-		args[i] = id
+	// Facet counts cover the whole filtered subtree even when it exceeds
+	// SQLite's bound-variable limit.
+	ids, err := json.Marshal(pageIDs)
+	if err != nil {
+		return nil, err
 	}
-
-	rows, err := s.db.Query(fmt.Sprintf(`
+	rows, err := s.db.Query(`
 		SELECT page_id, tag FROM page_tags
-		WHERE page_id IN (%s)
+		WHERE page_id IN (SELECT value FROM json_each(?))
 		ORDER BY page_id, tag ASC
-	`, placeholders), args...)
+	`, string(ids))
 	if err != nil {
 		return nil, err
 	}

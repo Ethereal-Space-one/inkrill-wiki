@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/perber/wiki/internal/core/auth"
+	"github.com/perber/wiki/internal/core/markdown"
 	"github.com/perber/wiki/internal/core/tree"
 )
 
@@ -30,7 +31,7 @@ type Node struct {
 	Path     string        `json:"path"`
 	Version  string        `json:"version"`
 	Position int           `json:"position"`
-	Kind     tree.NodeKind `json:"kind"`
+	Kind     tree.NodeKind `json:"kind" swaggertype:"string" enums:"page,section"`
 	Children []*Node       `json:"children"`
 	Metadata NodeMetadata  `json:"metadata"`
 	Pinned   bool          `json:"pinned,omitempty"`
@@ -39,32 +40,62 @@ type Node struct {
 // Page is the HTTP representation of a full page (node + content).
 type Page struct {
 	*Node
-	Content    string            `json:"content"`
-	Path       string            `json:"path"`
-	Tags       []string          `json:"tags"`
-	Properties map[string]string `json:"properties"`
+	Content           string             `json:"content"`
+	Tags              []string           `json:"tags"`
+	Properties        map[string]string  `json:"properties"`
+	FrontmatterFields []FrontmatterField `json:"frontmatterFields"`
 }
 
 // ToAPIPage converts a tree.Page to its HTTP representation.
 func ToAPIPage(p *tree.Page, userResolver *auth.UserResolver) *Page {
+	node := ToAPINode(p.PageNode, "", userResolver)
+	node.Path = BuildPathFromNode(p.PageNode)
 	return &Page{
-		Node:       ToAPINode(p.PageNode, "", userResolver),
-		Content:    p.Content,
-		Path:       BuildPathFromNode(p.PageNode),
-		Tags:       []string{},
-		Properties: map[string]string{},
+		Node:              node,
+		Content:           p.Content,
+		Tags:              []string{},
+		Properties:        map[string]string{},
+		FrontmatterFields: []FrontmatterField{},
 	}
 }
 
 // ToAPIPageWithDepth converts a tree.Page with a depth-limited node tree.
 func ToAPIPageWithDepth(p *tree.Page, userResolver *auth.UserResolver, depth int) *Page {
+	node := ToAPINodeWithDepth(p.PageNode, "", userResolver, depth)
+	node.Path = BuildPathFromNode(p.PageNode)
 	return &Page{
-		Node:       ToAPINodeWithDepth(p.PageNode, "", userResolver, depth),
-		Content:    p.Content,
-		Path:       BuildPathFromNode(p.PageNode),
-		Tags:       []string{},
-		Properties: map[string]string{},
+		Node:              node,
+		Content:           p.Content,
+		Tags:              []string{},
+		Properties:        map[string]string{},
+		FrontmatterFields: []FrontmatterField{},
 	}
+}
+
+// FrontmatterField describes a literal key path in a page's YAML frontmatter.
+// Value is text. Editable is false for values the editor cannot safely change.
+type FrontmatterField struct {
+	Path     []string `json:"path"`
+	Type     string   `json:"type" enums:"text,number,boolean,list,object,null,other"`
+	Value    string   `json:"value"`
+	Editable bool     `json:"editable"`
+}
+
+// FrontmatterChange sets or deletes one property. Type and value are required
+// for set, and omitted for delete. Value is text even for numbers.
+type FrontmatterChange struct {
+	Op    string   `json:"op" enums:"set,delete"`
+	Path  []string `json:"path"`
+	Type  string   `json:"type,omitempty" enums:"text,number,boolean"`
+	Value *string  `json:"value,omitempty"`
+}
+
+func ToAPIFrontmatterFields(fields []markdown.FrontmatterField) []FrontmatterField {
+	out := make([]FrontmatterField, len(fields))
+	for i, field := range fields {
+		out[i] = FrontmatterField(field)
+	}
+	return out
 }
 
 // BuildPathFromNode builds the slash-separated path string from a node.

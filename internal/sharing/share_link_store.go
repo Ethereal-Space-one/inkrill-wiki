@@ -25,10 +25,14 @@ type ShareLinkStore struct {
 	log       *slog.Logger
 }
 
+func shareLinkDBPath(storageDir string) string {
+	normalized := filepath.FromSlash(strings.ReplaceAll(storageDir, `\`, `/`))
+	return filepath.Join(normalized, "share_links.db")
+}
+
 // NewShareLinkStore opens (or creates) storageDir/share_links.db.
 func NewShareLinkStore(storageDir string, log *slog.Logger) (*ShareLinkStore, error) {
-	normalized := filepath.FromSlash(strings.ReplaceAll(storageDir, `\`, `/`))
-	dbPath := filepath.Join(normalized, "share_links.db")
+	dbPath := shareLinkDBPath(storageDir)
 
 	s := &ShareLinkStore{log: log}
 	err := sqliteutil.OpenWithPolicy(dbPath, sqliteutil.QuarantineOnCorruption, func() error {

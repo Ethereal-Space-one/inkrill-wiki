@@ -36,6 +36,24 @@ beforeEach(() => {
 })
 
 describe('useBootstrapAuth', () => {
+  it('blocks redirects from the first enabled render until identity is resolved', async () => {
+    let finish!: () => void
+    vi.mocked(ensureRefresh).mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve
+      }),
+    )
+    const { result, rerender } = renderHook(
+      (enabled: boolean) => useBootstrapAuth(enabled),
+      { initialProps: false },
+    )
+    expect(result.current).toBe(true)
+    rerender(true)
+    expect(result.current).toBe(false)
+    finish()
+    await waitFor(() => expect(result.current).toBe(true))
+  })
+
   it('calls fetchMe (not ensureRefresh) when config failed to load', async () => {
     useConfigStore.setState({
       configLoadSucceeded: false,
@@ -70,6 +88,61 @@ describe('useBootstrapAuth', () => {
     renderHook(() => useBootstrapAuth(true))
 
     await waitFor(() => expect(ensureRefresh).toHaveBeenCalled())
+    expect(fetchMe).not.toHaveBeenCalled()
+  })
+
+  it('revalidates a fresh session on navigation without rotating it', async () => {
+    useSessionStore.setState({
+      user: { ...testUser, username: 'cached' },
+      accessTokenExpiresAt: Math.floor(Date.now() / 1000) + 600,
+    })
+    ;(fetchMe as Mock).mockResolvedValue(testUser)
+    renderHook(() => useBootstrapAuth(true))
+    await waitFor(() =>
+      expect(useSessionStore.getState().user).toEqual(testUser),
+    )
+    expect(fetchMe).toHaveBeenCalledTimes(1)
+    expect(ensureRefresh).not.toHaveBeenCalled()
+  })
+
+  it('never accepts a cached identity if the server no longer recognizes it', async () => {
+    useSessionStore.setState({
+      user: testUser,
+      accessTokenExpiresAt: Math.floor(Date.now() / 1000) + 600,
+    })
+    ;(ensureRefresh as Mock).mockRejectedValue(
+      new ApiError('invalid refresh', 422),
+    )
+    renderHook(() => useBootstrapAuth(true))
+    await waitFor(() => expect(useSessionStore.getState().user).toBeNull())
+    expect(fetchMe).toHaveBeenCalledTimes(1)
+    expect(ensureRefresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not keep a cached identity after the server returns anonymous and refresh fails temporarily', async () => {
+    useSessionStore.setState({
+      user: testUser,
+      accessTokenExpiresAt: Math.floor(Date.now() / 1000) + 600,
+    })
+    ;(fetchMe as Mock).mockResolvedValue(null)
+    ;(ensureRefresh as Mock).mockRejectedValue(
+      new ApiError('temporarily unavailable', 503),
+    )
+    renderHook(() => useBootstrapAuth(true))
+    await waitFor(() => {
+      expect(ensureRefresh).toHaveBeenCalledTimes(1)
+      expect(useSessionStore.getState().isRefreshing).toBe(false)
+    })
+    expect(useSessionStore.getState().user).toBeNull()
+  })
+
+  it('keeps the existing refresh path for a nearly expired access token', async () => {
+    useSessionStore.setState({
+      user: testUser,
+      accessTokenExpiresAt: Math.floor(Date.now() / 1000) + 10,
+    })
+    renderHook(() => useBootstrapAuth(true))
+    await waitFor(() => expect(ensureRefresh).toHaveBeenCalledTimes(1))
     expect(fetchMe).not.toHaveBeenCalled()
   })
 

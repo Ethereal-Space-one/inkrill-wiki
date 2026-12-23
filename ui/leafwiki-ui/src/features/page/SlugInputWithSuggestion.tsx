@@ -53,7 +53,12 @@ export function SlugInputWithSuggestion({
   const initialSlugRef = useRef(slug)
 
   useEffect(() => {
-    if (!enableSlugSuggestion || slugTouched || debouncedTitle.trim() === '') {
+    if (
+      !enableSlugSuggestion ||
+      slugTouched ||
+      title !== debouncedTitle ||
+      debouncedTitle.trim() === ''
+    ) {
       return
     }
 
@@ -72,12 +77,18 @@ export function SlugInputWithSuggestion({
     }
     initialHandledRef.current = true
 
+    let pending = true
+    const finish = () => {
+      if (pending) onSlugLoadingChange?.(false)
+      pending = false
+    }
     const generateSlug = async () => {
       try {
         onSlugLoadingChange?.(true)
         if (customSlugCheckRef.current && initialTitle !== undefined) {
-          customSlugCheckRef.current = false
           const derived = await suggestSlug(parentId, initialTitle, currentId)
+          if (!pending) return
+          customSlugCheckRef.current = false
           if (derived !== initialSlugRef.current) {
             setSlugTouched(true)
             onSlugTouchedChange?.(true)
@@ -89,21 +100,27 @@ export function SlugInputWithSuggestion({
           debouncedTitle,
           currentId,
         )
+        if (!pending) return
         onSlugChange(suggestion)
         onLastSlugTitleChange?.(debouncedTitle)
       } catch (err) {
+        if (!pending) return
         const mapped = mapApiError(
           err,
           i18next.t('slugInput.generateErrorFallback', { ns: 'editor' }),
         )
         toast.error(mapped.message)
       } finally {
-        onSlugLoadingChange?.(false)
+        finish()
       }
     }
 
     generateSlug()
+    // Invalidate both possible responses as soon as the user types again,
+    // including the debounce window before the next suggestion starts.
+    return finish
   }, [
+    title,
     debouncedTitle,
     slugTouched,
     parentId,

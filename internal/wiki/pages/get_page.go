@@ -79,6 +79,9 @@ func NewSortPagesUseCase(t *tree.TreeService) *SortPagesUseCase {
 
 // Execute applies the new child order to the parent node.
 func (uc *SortPagesUseCase) Execute(_ context.Context, in SortPagesInput) error {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	return uc.tree.SortPages(in.ParentID, in.OrderedIDs)
 }
 

@@ -1,6 +1,7 @@
 {
   "pageTitle": "Copia de seguridad completa",
-  "pageDescription": "Crea copias de seguridad completas descargables, incluida la base de datos (usuarios y secretos TOTP), junto con el contenido de las páginas, los recursos y la configuración de marca. Es independiente de la copia de seguridad del contenido en Git, que solo incluye el contenido de las páginas.",
+  "pageDescription": "La copia completa incluye cuentas y secretos TOTP, páginas, adjuntos actuales y anteriores, historial de versiones, papelera y ajustes del sitio. La copia de contenido en Git guarda las páginas y los adjuntos por separado.",
+  "restoreImpact": "La restauración sustituye los datos actuales, incluidos el historial y la papelera. Las copias antiguas no incluyen el historial ni la papelera. Al restaurar en la misma ubicación se conservan los datos omitidos. Las sesiones abiertas se cierran. Vuelve a iniciar sesión con una cuenta de la copia restaurada.",
   "sectionTitle": "Copia de seguridad completa",
   "sectionDescription": "Crea automáticamente una copia de seguridad completa según el intervalo configurado. Solo se conservan las copias más recientes — configura la programación y el número de copias conservadas en los ajustes del entorno del servidor.",
   "statusLabel": "Estado",
@@ -9,7 +10,7 @@
   "retentionLabel": "Retención",
   "retentionValue": "Se conservarán las {{count}} copias de seguridad más recientes",
   "retentionUnlimited": "Se conservarán todas las copias de seguridad (no se ha configurado ningún límite)",
-  "lastBackupLabel": "Última copia de seguridad",
+  "lastBackupLabel": "Última copia realizada con éxito",
   "never": "Nunca",
   "loading": "Cargando…",
   "running": "Copia de seguridad en curso…",
@@ -21,8 +22,20 @@
   "manualSectionDescription": "Inicia una copia de seguridad completa inmediata sin esperar a la próxima ejecución programada.",
   "createNow": "Crear copia de seguridad ahora",
   "creating": "Creando…",
-  "listSectionTitle": "Copias de seguridad disponibles",
-  "listSectionDescription": "Descarga una copia de seguridad para restaurarla manualmente: detén el servidor, extrae el ZIP en el directorio de datos y reinícialo. Consulta el README para ver el procedimiento completo de restauración.",
+  "listSectionTitle": "Registros de copias",
+  "checkScope": "Se comprueban el archivo y su tamaño, no la integridad del ZIP. Los registros marcados se excluyen de la retención automática. Revísalos en el servidor.",
+  "refreshList": "Actualizar lista",
+  "listError": "Lista no disponible. Actualiza para volver a intentarlo.",
+  "issue": {
+    "missing": "Falta el archivo ZIP",
+    "size_mismatch": "El tamaño del ZIP no coincide con el registro",
+    "unavailable": "No se puede abrir el ZIP",
+    "metadata": "Metadatos inválidos o ilegibles"
+  },
+  "listSectionDescription": "Para restaurar una copia guardada en este servidor, selecciona «{{restoreButton}}» junto a ella. Si ya tienes un ZIP de una copia completa, usa la sección «{{uploadSectionTitle}}» que aparece más abajo.",
+  "offlineRestoreTitle": "Restauración con el servidor detenido",
+  "offlineRestoreDescription": "Si no puedes acceder a los ajustes de administración, detén el servicio y conserva una copia del directorio de datos actual. A continuación, ejecuta este comando en el servidor:",
+  "offlineRestoreHint": "En Windows, usa <executable>{{windowsExecutable}}</executable> en lugar de ./inkrill. Indica el directorio de datos de tu instalación y la ruta del ZIP de la copia de seguridad. Si el directorio de datos aún no existe, créalo antes de restaurar. Reinicia el servicio cuando el comando se complete correctamente.",
   "listEmpty": "Todavía no hay copias de seguridad.",
   "columnDate": "Creada",
   "columnSize": "Tamaño",
@@ -38,5 +51,9 @@
     "backupTriggerFailed": "No se pudo iniciar la copia de seguridad",
     "deleteSuccess": "Copia de seguridad eliminada",
     "deleteFailed": "No se pudo eliminar la copia de seguridad"
-  }
+  },
+  "refreshStatus": "Volver a consultar el estado",
+  "invalidFile": "Elige un ZIP que no esté vacío.",
+  "clearFile": "Quitar selección",
+  "unconfirmed": "No se pudo confirmar la copia. Actualiza la lista para comprobarlo."
 }

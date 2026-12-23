@@ -2,7 +2,14 @@
   "exit": "Exit settings",
   "nav": {
     "title": "Settings",
-    "account": "Account"
+    "account": "Account",
+    "personal": "Personal",
+    "site": "Site management",
+    "denied": "Only administrators can open that section. Your account settings are shown below.",
+    "disabled": "This feature is not enabled on this site.",
+    "external": "Accounts are managed externally. Open Users in the settings menu to continue.",
+    "newTab": "Opens in a new tab",
+    "noAuth": "Sign-in is disabled. Visitors can edit documents. Account and admin settings are unavailable. Public reading alone only lets visitors read."
   },
   "account": {
     "pageTitle": "Account",
@@ -11,12 +18,14 @@
       "sectionDescription": "Upload a picture to personalize your account.",
       "currentLabel": "Current picture:",
       "uploadButton": "Upload picture",
-      "deleteButton": "Remove picture",
+      "deleteButton": "Remove profile picture",
+      "retryCheck": "Could not check profile picture. Retry",
       "hint": "Allowed formats: {{exts}}. Max size: {{size}}.",
       "uploadSuccess": "Profile picture uploaded",
       "uploadFailed": "Could not upload profile picture",
       "deleteSuccess": "Profile picture removed",
-      "deleteFailed": "Could not remove profile picture"
+      "deleteFailed": "Could not remove profile picture",
+      "removePrompt": "Remove your profile picture? Your initials will be shown instead."
     },
     "passwordSectionTitle": "Password",
     "passwordSectionDescription": "Change your password. Make sure to remember it!",
@@ -26,7 +35,7 @@
       "sectionTitle": "Preferences",
       "sectionDescription": "Editing preferences, synced across your devices.",
       "autoSaveLabel": "Enable auto-save",
-      "autoSaveDescription": "Automatically save your changes while editing a page.",
+      "autoSaveDescription": "When off, edits stay in a local draft. Use Save or Ctrl / ⌘ + S to share changes with collaborators.",
       "savedToast": "Preference saved",
       "autoSaveToggleError": "Could not update auto-save setting",
       "languageLabel": "Language",
@@ -47,6 +56,12 @@
         "h24": "24-hour (14:30)",
         "h12": "12-hour (2:30 PM)"
       }
-    }
+    },
+    "enabled": "Enabled",
+    "disabled": "Off",
+    "externalLogin": "This site uses an external sign-in provider. Manage your sign-in credentials there.",
+    "recoveryOnce": "Save these codes now. You cannot view them again after closing.",
+    "recoveryDone": "I saved the codes",
+    "copyFailed": "Copy failed. Select and copy the codes manually."
   }
 }

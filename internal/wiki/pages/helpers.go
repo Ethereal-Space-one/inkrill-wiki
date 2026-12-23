@@ -3,7 +3,6 @@ package pages
 import (
 	"errors"
 
-	"github.com/perber/wiki/internal/core/revision"
 	sharederrors "github.com/perber/wiki/internal/core/shared/errors"
 	"github.com/perber/wiki/internal/core/tree"
 )
@@ -80,17 +79,4 @@ func collectSubtreeIDs(node *tree.PageNode) []string {
 	}
 	walk(node)
 	return ids
-}
-
-// deleteRevisionData removes all revision data for a list of page IDs.
-func deleteRevisionData(svc *revision.Service, pageIDs []string) error {
-	if svc == nil {
-		return nil
-	}
-	for _, id := range pageIDs {
-		if err := svc.DeletePageData(id); err != nil {
-			return err
-		}
-	}
-	return nil
 }

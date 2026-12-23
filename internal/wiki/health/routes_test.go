@@ -50,6 +50,7 @@ func TestHealthRoutes_GetHealth_PreservesWireShape(t *testing.T) {
 		{"ready", func(s *search.IndexingStatus) { s.Finish() }, false, http.StatusOK, "ok", "ok", "ok"},
 		{"indexing", func(s *search.IndexingStatus) { s.Start() }, false, http.StatusOK, "ok", "indexing", "ok"},
 		{"failed", func(s *search.IndexingStatus) { s.Start(); s.Fail(); s.Finish() }, false, http.StatusServiceUnavailable, "degraded", "failed", "ok"},
+		{"aborted", func(s *search.IndexingStatus) { s.Start(); s.AbortIfActive() }, false, http.StatusServiceUnavailable, "degraded", "failed", "ok"},
 		{"missing", func(s *search.IndexingStatus) { s.Finish() }, true, http.StatusServiceUnavailable, "degraded", "ok", "failed"},
 	}
 

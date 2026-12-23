@@ -12,6 +12,64 @@
     },
     "basePath": "/api",
     "paths": {
+        "/auth/email-link/preview": {
+            "post": {
+                "description": "Validates the emailed token for the requested purpose without consuming it. An active invite returns the username and role. A reset returns an empty object. Always submit the original link token when setting a password.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Check a password reset or invitation link",
+                "parameters": [
+                    {
+                        "description": "Email link",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/auth.PreviewEmailLinkRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/auth.PreviewEmailLinkResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Email is disabled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid or expired link",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "description": "Public liveness and readiness probe; no authentication is required and session cookies are never validated. Global middleware can still reject a request before the handler runs: 401 for an invalid, revoked or expired API key (only when API-key management is enabled) or for an identity asserted by a trusted reverse proxy that LeafWiki rejects (only when reverse-proxy authentication is enabled), and 429 when API-key attempts are throttled.",
@@ -100,6 +158,332 @@
                         "description": "API-key store unavailable during a live restore (when API-key management is enabled)",
                         "schema": {
                             "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/by-path": {
+            "get": {
+                "description": "Returns legacy string properties. Editors and administrators also receive structured YAML property descriptors.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Get a page by path",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Wiki path",
+                        "name": "path",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/copy/{id}": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "For a draft, supply the reviewed source version, the local body, and optional tags and typed property changes. Only the new page is written. Omitting draft keeps the ordinary copy behavior.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Copy a page or save a draft as a new page",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Source page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Destination and optional local edits",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.CopyPageRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request or field validation errors",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Source changed since review",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/{id}": {
+            "get": {
+                "description": "Returns legacy string properties. Editors and administrators also receive structured YAML property descriptors.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Get a page by ID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Page"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "An editor or administrator may submit sparse scalar changes using segmented YAML keys, or use the legacy string property map. Supply the page's current version. Changes, body, and tags can be submitted together. Complex YAML nodes are read-only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Save a page",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Versioned page update",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.UpdatePageRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request or field validation errors",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Page version conflict",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Use the page version and the token from GET /pages/{id}/delete-preview that the user reviewed. A page with children requires recursive=true and a subtreeToken. A token supplied for a single page is also checked. After a conflict, reload the page and deletion preview and ask again before retrying.\nRequires an editor or administrator. Public access does not open it. Cookie sessions require a matching X-CSRF-Token header.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Move a page or subtree to the trash",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Current page version",
+                        "name": "version",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Include descendants",
+                        "name": "recursive",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Preview token, required for recursive deletion",
+                        "name": "subtreeToken",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.DeletePageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid scope, nonrecursive deletion with children, or missing version or required token",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient role or missing or invalid CSRF token",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown page",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "The page version or subtree token has changed (page_version_conflict)",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Deletion failed (PageErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Writes blocked during a live restore (ErrorResponse) or API-key store unavailable (LegacyError)",
+                        "schema": {
+                            "type": "object"
                         }
                     }
                 }
@@ -431,6 +815,241 @@
                         "description": "Writes are blocked while a live restore runs (an ErrorResponse), or the API-key store is unavailable during one (a LegacyError, when API-key management is enabled). Swagger 2.0 cannot express this alternative, so the schema is a broad object.",
                         "schema": {
                             "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/{id}/collaboration": {
+            "get": {
+                "description": "Requires local browser login and enabled collaboration. Returns the signed-in user's current permissions.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Read a Markdown collaboration snapshot",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "503": {
+                        "description": "Site restore in progress",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Local browser editors only. The expected user ID guards against account switches. The version binds the site generation and expires across restores. Empty content clears the body.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Save a Markdown collaboration snapshot",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF cookie value",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Versioned page body",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationWrite"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    },
+                    "503": {
+                        "description": "Site restore in progress",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/{id}/collaboration/live": {
+            "get": {
+                "description": "Same-origin WebSocket for authenticated browser sessions. Editors may submit cursor offsets only. Use PUT for writes. Save events include the authenticated username. A site restore closes existing connections with 4401.",
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Subscribe to live page snapshots and presence",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Per-tab UUID",
+                        "name": "clientId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "101": {
+                        "description": "WebSocket upgrade"
+                    },
+                    "503": {
+                        "description": "Site restore in progress",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/{id}/delete-preview": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the number of affected pages (including the selected page), attachment count and an opaque token covering the page tree, stored documents and attachments. Backlinks list each referring page outside the selection once, with one matching target ID. Show the counts and references when asking for confirmation. Use the token as subtreeToken in DELETE /pages/{id}. This response is never cached.\nRequires an editor or administrator with a session cookie, API key or trusted proxy identity. Public access does not open it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Preview a page or subtree deletion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.DeletePreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid deletion scope",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Editor or administrator role required",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown page or root page",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Preview failed (PageErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "API-key store unavailable during a live restore",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
                         }
                     }
                 }
@@ -894,6 +1513,107 @@
                 }
             }
         },
+        "/pages/{id}/revisions/{revisionId}/restore": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Submit the live page version and the latest revision ID and asset manifest hash captured when reviewing the changes. All three fields are required, including explicit empty strings for a legacy version or manifest. The path identifies the historical revision to restore. On conflict, reload the page and compare again before requesting fresh confirmation.\nRequires --enable-revision and an editor or administrator. Public access does not open it. Cookie sessions require a matching X-CSRF-Token header.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "revisions"
+                ],
+                "summary": "Restore a historical page and its attachments",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Historical revision ID",
+                        "name": "revisionId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Current state observed during review",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/revisions.RestoreRevisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Restored page and its new version",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or revision ID, or invalid or missing preconditions (revision_restore_invalid_baseline)",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient role or missing or invalid CSRF token",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown page or revision",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Page or attachments changed (revision_restore_conflict)",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Restore failed (ErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Writes blocked during a live restore (ErrorResponse) or API-key store unavailable (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
         "/properties": {
             "get": {
                 "security": [
@@ -901,7 +1621,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists the frontmatter property keys with the number of pages carrying each, ordered by count (descending), then by key. Nested properties use dot-joined keys such as `a.b`.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
+                "description": "Lists the frontmatter property keys with the number of pages carrying each, ordered by count (descending), then by key. Nested properties use dot-joined keys such as `a.b`. Escape literal dots and backslashes within each segment as `a\\.b` and `\\\\`.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -974,7 +1694,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists the pages whose property `key` has exactly the value `value`. Key and value are matched as given (not trimmed or lowercased); each must contain a non-space character.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
+                "description": "Lists the pages whose property `key` has exactly the scalar value `value` or contains it as a list item. Use the escaped key returned by GET /properties. List values are JSON strings containing an array of typed scalar entries. Key and value are matched as given (not trimmed or lowercased); each must contain a non-space character.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -1048,7 +1768,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Full-text search over page titles and content, or a tag-only listing when `tags` is given without `q`. With both, the text hits are filtered to pages carrying every given tag. Each hit carries a rank and an excerpt; the result also lists the tags of the matching pages as facets. A `limit` below 1 means 20 and a `limit` above 100 means 100; a negative `offset` means 0 and an `offset` above 10000 means 10000, for text and tag-only searches alike. The result echoes the values that were applied; a tag-only search also lowers an `offset` beyond the hit count to that count.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
+                "description": "Search titles and content, optionally restricted to a section and its descendants, all given tags and exact frontmatter values. Adjacent Han pairs also match within words in literal searches. Without text, list pages matching every filter. Each hit carries a rank and an excerpt; the result also lists the tags of the matching pages as facets. A `limit` below 1 means 20 and a `limit` above 100 means 100; a negative `offset` means 0 and an `offset` above 10000 means 10000, for text and filter-only searches alike. The result echoes the values that were applied; a filter-only search also lowers an `offset` beyond the hit count to that count.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -1059,7 +1779,7 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Search text; required unless `tags` is given. At most 256 characters (after trimming surrounding whitespace) and 12 search terms; AND, OR and NOT don't count as terms",
+                        "description": "Search text; required unless a filter is given. At most 256 characters (after trimming surrounding whitespace) and 12 search terms; AND, OR and NOT don't count as terms",
                         "name": "q",
                         "in": "query"
                     },
@@ -1071,6 +1791,30 @@
                         "collectionFormat": "multi",
                         "description": "Tags a page must all carry; repeat the parameter or separate tags with commas",
                         "name": "tags",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Section ID, including the section itself and descendants",
+                        "name": "section",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact owner property or list member",
+                        "name": "owner",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact status property",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact review_date property (YYYY-MM-DD)",
+                        "name": "review_date",
                         "in": "query"
                     },
                     {
@@ -1096,7 +1840,7 @@
                         }
                     },
                     "400": {
-                        "description": "Neither `q` nor a tag given, a `q` of only whitespace counts as not given (code search_missing_query), `q` longer than 256 characters or 12 terms (code search_query_too_long), or `offset` or `limit` is not an integer (codes search_invalid_offset, search_invalid_limit)",
+                        "description": "Neither `q` nor a filter given, a `q` of only whitespace counts as not given (code search_missing_query), `q` longer than 256 characters or 12 terms (code search_query_too_long), or `offset` or `limit` is not an integer (codes search_invalid_offset, search_invalid_limit)",
                         "schema": {
                             "$ref": "#/definitions/dto.ErrorResponse"
                         }
@@ -1135,7 +1879,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reports whether the search index is being (re)built, how many pages were indexed and how many failed in the current or last run, and when the last run finished. `finished_at` is `0001-01-01T00:00:00Z` until the first run has finished.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
+                "description": "Reports the current or last rebuild. During a run, `active` is true and `finished_at` is `0001-01-01T00:00:00Z`. `indexed` and `failed` count documents, with each failed document counted once across indexes. A nonzero `failed` count means results may be incomplete. `aborted` is present and true if rebuilding stopped early, even when `failed` is zero.\nAccess: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.",
                 "produces": [
                     "application/json"
                 ],
@@ -1563,6 +2307,222 @@
                     }
                 }
             }
+        },
+        "/trash": {
+            "get": {
+                "description": "Returns deleted subtrees newest first, including page and attachment counts and the configured retention period. Requires an administrator session with authentication enabled. API keys cannot access the trash.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "trash"
+                ],
+                "summary": "List trash",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.TrashListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator session required",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Listing failed (PageErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "API-key store unavailable during a live restore",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    }
+                }
+            }
+        },
+        "/trash/{id}": {
+            "delete": {
+                "description": "Removes the entry and its subtree. Supply the trash entry ID in both the URL and the confirmId field. A successful deletion cannot be undone from trash.\nRequires an administrator session with authentication enabled. API keys cannot access the trash. Cookie sessions require a matching X-CSRF-Token header.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "trash"
+                ],
+                "summary": "Permanently delete one trash entry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trash entry ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Confirm the same trash entry ID",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.TrashPurgeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Deleted"
+                    },
+                    "400": {
+                        "description": "Missing or mismatched confirmation",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator session required or invalid CSRF token",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Trash entry not found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Removal failed (PageErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Writes blocked during a live restore (ErrorResponse) or API-key store unavailable (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/trash/{id}/restore": {
+            "post": {
+                "description": "Restore the entry in its original location or provide a new parent and slug. Existing pages are never replaced. This revokes old links issued directly for the restored pages. Links on ancestor pages can still include descendants.\nRequires an administrator session with authentication enabled. API keys cannot access the trash. Cookie sessions require a matching X-CSRF-Token header.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "trash"
+                ],
+                "summary": "Restore a deleted subtree",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Trash entry ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Optional destination parent ID (root for top level) and slug. Empty object uses original location.",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.TrashRestoreRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.TrashRestoreResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid destination or request body",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication failed",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator session required or invalid CSRF token",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "404": {
+                        "description": "Trash entry not found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Destination or page ID in use, or missing parent",
+                        "schema": {
+                            "$ref": "#/definitions/pages.PageErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "API-key attempts throttled",
+                        "schema": {
+                            "$ref": "#/definitions/dto.LegacyError"
+                        }
+                    },
+                    "500": {
+                        "description": "Restore failed (PageErrorResponse) or authentication middleware failed (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Writes blocked during a live restore (ErrorResponse) or API-key store unavailable (LegacyError)",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -1630,6 +2590,36 @@
             "properties": {
                 "file": {
                     "description": "File is the URL of the stored asset.",
+                    "type": "string"
+                }
+            }
+        },
+        "auth.PreviewEmailLinkRequest": {
+            "type": "object",
+            "required": [
+                "purpose",
+                "token"
+            ],
+            "properties": {
+                "purpose": {
+                    "type": "string",
+                    "enum": [
+                        "invite",
+                        "password_reset"
+                    ]
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "auth.PreviewEmailLinkResponse": {
+            "type": "object",
+            "properties": {
+                "role": {
+                    "type": "string"
+                },
+                "username": {
                     "type": "string"
                 }
             }
@@ -1743,6 +2733,74 @@
                 }
             }
         },
+        "dto.FrontmatterChange": {
+            "type": "object",
+            "required": [
+                "op",
+                "path"
+            ],
+            "properties": {
+                "op": {
+                    "type": "string",
+                    "enum": [
+                        "set",
+                        "delete"
+                    ]
+                },
+                "path": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "text",
+                        "number",
+                        "boolean"
+                    ]
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.FrontmatterField": {
+            "type": "object",
+            "required": [
+                "editable",
+                "path",
+                "type",
+                "value"
+            ],
+            "properties": {
+                "editable": {
+                    "type": "boolean"
+                },
+                "path": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "text",
+                        "number",
+                        "boolean",
+                        "list",
+                        "object",
+                        "null",
+                        "other"
+                    ]
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.IndexingStatus": {
             "type": "object",
             "required": [
@@ -1752,6 +2810,9 @@
                 "indexed"
             ],
             "properties": {
+                "aborted": {
+                    "type": "boolean"
+                },
                 "active": {
                     "type": "boolean"
                 },
@@ -1840,6 +2901,88 @@
                 }
             }
         },
+        "dto.Node": {
+            "type": "object",
+            "required": [
+                "children",
+                "id",
+                "kind",
+                "metadata",
+                "path",
+                "position",
+                "slug",
+                "title",
+                "version"
+            ],
+            "properties": {
+                "children": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.Node"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "page",
+                        "section"
+                    ]
+                },
+                "metadata": {
+                    "$ref": "#/definitions/dto.NodeMetadata"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "pinned": {
+                    "type": "boolean"
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.NodeMetadata": {
+            "type": "object",
+            "required": [
+                "createdAt",
+                "creatorId",
+                "lastAuthorId",
+                "updatedAt"
+            ],
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "creator": {
+                    "$ref": "#/definitions/dto.UserLabel"
+                },
+                "creatorId": {
+                    "type": "string"
+                },
+                "lastAuthor": {
+                    "$ref": "#/definitions/dto.UserLabel"
+                },
+                "lastAuthorId": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.OutgoingLink": {
             "type": "object",
             "required": [
@@ -1867,6 +3010,84 @@
                 }
             }
         },
+        "dto.Page": {
+            "type": "object",
+            "required": [
+                "children",
+                "content",
+                "frontmatterFields",
+                "id",
+                "kind",
+                "metadata",
+                "path",
+                "position",
+                "properties",
+                "slug",
+                "tags",
+                "title",
+                "version"
+            ],
+            "properties": {
+                "children": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.Node"
+                    }
+                },
+                "content": {
+                    "type": "string"
+                },
+                "frontmatterFields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.FrontmatterField"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "page",
+                        "section"
+                    ]
+                },
+                "metadata": {
+                    "$ref": "#/definitions/dto.NodeMetadata"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "pinned": {
+                    "type": "boolean"
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "properties": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
         "dto.PropertyEntry": {
             "type": "object",
             "required": [
@@ -1875,7 +3096,7 @@
             ],
             "properties": {
                 "type": {
-                    "description": "currently always \"text\"",
+                    "description": "text, number, boolean, date or list (value holds a JSON array of scalar entries)",
                     "type": "string"
                 },
                 "value": {
@@ -2118,6 +3339,454 @@
                 }
             }
         },
+        "pages.CollaborationFailure": {
+            "type": "object",
+            "required": [
+                "message"
+            ],
+            "properties": {
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CollaborationPage": {
+            "type": "object",
+            "required": [
+                "content",
+                "generation",
+                "id",
+                "pageVersion",
+                "path",
+                "slug",
+                "title",
+                "version"
+            ],
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "generation": {
+                    "description": "Generation scopes drafts to this site's current data. A site restore\ninvalidates it even when the restored file is identical.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "pageVersion": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "revisionFailed": {
+                    "type": "boolean"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CollaborationResponse": {
+            "type": "object",
+            "required": [
+                "canEdit",
+                "page",
+                "userId",
+                "username"
+            ],
+            "properties": {
+                "canEdit": {
+                    "type": "boolean"
+                },
+                "page": {
+                    "$ref": "#/definitions/pages.CollaborationPage"
+                },
+                "userId": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CollaborationWrite": {
+            "type": "object",
+            "required": [
+                "clientId",
+                "content",
+                "userId",
+                "version"
+            ],
+            "properties": {
+                "clientId": {
+                    "type": "string"
+                },
+                "content": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CopyDraftRequest": {
+            "type": "object",
+            "required": [
+                "content",
+                "version"
+            ],
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "frontmatterChanges": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.FrontmatterChange"
+                    }
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CopyPageRequest": {
+            "type": "object",
+            "required": [
+                "slug",
+                "targetParentId",
+                "title"
+            ],
+            "properties": {
+                "draft": {
+                    "$ref": "#/definitions/pages.CopyDraftRequest"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "targetParentId": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.DeletePageResponse": {
+            "type": "object",
+            "required": [
+                "message"
+            ],
+            "properties": {
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.DeletePreviewResponse": {
+            "type": "object",
+            "required": [
+                "assets",
+                "backlinks",
+                "pages",
+                "token"
+            ],
+            "properties": {
+                "assets": {
+                    "type": "integer"
+                },
+                "backlinks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.Backlink"
+                    }
+                },
+                "pages": {
+                    "type": "integer"
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.PageErrorDetail": {
+            "type": "object",
+            "required": [
+                "code",
+                "message",
+                "template"
+            ],
+            "properties": {
+                "args": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "code": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "template": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.PageErrorResponse": {
+            "type": "object",
+            "required": [
+                "error"
+            ],
+            "properties": {
+                "error": {
+                    "$ref": "#/definitions/pages.PageErrorDetail"
+                }
+            }
+        },
+        "pages.TrashItem": {
+            "type": "object",
+            "required": [
+                "assets",
+                "deletedAt",
+                "deletedBy",
+                "id",
+                "pageId",
+                "pages",
+                "parentId",
+                "path",
+                "slug",
+                "title"
+            ],
+            "properties": {
+                "assets": {
+                    "type": "integer"
+                },
+                "deletedAt": {
+                    "type": "string"
+                },
+                "deletedBy": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "pageId": {
+                    "type": "string"
+                },
+                "pages": {
+                    "type": "integer"
+                },
+                "parentId": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.TrashListResponse": {
+            "type": "object",
+            "required": [
+                "items",
+                "retentionDays"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pages.TrashItem"
+                    }
+                },
+                "retentionDays": {
+                    "type": "integer"
+                }
+            }
+        },
+        "pages.TrashPurgeRequest": {
+            "type": "object",
+            "required": [
+                "confirmId"
+            ],
+            "properties": {
+                "confirmId": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.TrashRestoreRequest": {
+            "type": "object",
+            "properties": {
+                "parentId": {
+                    "type": "string"
+                },
+                "slug": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.TrashRestoreResponse": {
+            "type": "object",
+            "required": [
+                "id",
+                "path"
+            ],
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.UpdatePageRequest": {
+            "type": "object",
+            "required": [
+                "slug",
+                "title",
+                "version"
+            ],
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "frontmatterChanges": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.FrontmatterChange"
+                    }
+                },
+                "properties": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "revisions.FrontmatterChange": {
+            "type": "object",
+            "required": [
+                "after",
+                "before",
+                "path"
+            ],
+            "properties": {
+                "after": {
+                    "$ref": "#/definitions/revisions.FrontmatterValue"
+                },
+                "before": {
+                    "$ref": "#/definitions/revisions.FrontmatterValue"
+                },
+                "path": {
+                    "description": "RFC 6901 JSON Pointer into the captured frontmatter.",
+                    "type": "string"
+                }
+            }
+        },
+        "revisions.FrontmatterDiff": {
+            "type": "object",
+            "required": [
+                "changes",
+                "truncated"
+            ],
+            "properties": {
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/revisions.FrontmatterChange"
+                    }
+                },
+                "truncated": {
+                    "description": "Only an empty, non-truncated diff confirms equality. The whole diff is\nomitted if either snapshot predates metadata capture.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "revisions.FrontmatterValue": {
+            "type": "object",
+            "required": [
+                "type",
+                "value"
+            ],
+            "properties": {
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "missing",
+                        "null",
+                        "boolean",
+                        "string",
+                        "integer",
+                        "number",
+                        "array",
+                        "object"
+                    ]
+                },
+                "value": {
+                    "description": "JSON literal as display text (empty for missing). Do not parse it as\na JavaScript number or send it back as a restore payload.",
+                    "type": "string"
+                }
+            }
+        },
+        "revisions.RestoreRevisionRequest": {
+            "type": "object",
+            "required": [
+                "assetManifestHash",
+                "latestRevisionId",
+                "version"
+            ],
+            "properties": {
+                "assetManifestHash": {
+                    "type": "string"
+                },
+                "latestRevisionId": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
         "revisions.RevisionAssetDeltaResponse": {
             "type": "object",
             "required": [
@@ -2175,6 +3844,9 @@
                 },
                 "contentChanged": {
                     "type": "boolean"
+                },
+                "frontmatterDiff": {
+                    "$ref": "#/definitions/revisions.FrontmatterDiff"
                 },
                 "target": {
                     "$ref": "#/definitions/revisions.RevisionSnapshotResponse"
@@ -2288,6 +3960,10 @@
                 },
                 "content": {
                     "type": "string"
+                },
+                "frontmatter": {
+                    "type": "object",
+                    "additionalProperties": true
                 },
                 "revision": {
                     "$ref": "#/definitions/revisions.RevisionResponse"

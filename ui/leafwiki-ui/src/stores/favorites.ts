@@ -12,6 +12,7 @@ import {
   removeFavorite as removeFavoriteAPI,
 } from '@/lib/api/favorites'
 import { create } from 'zustand'
+import { useSessionStore } from './session'
 
 type FavoritesStore = {
   favoritePageIds: Set<string>
@@ -22,40 +23,58 @@ type FavoritesStore = {
   clearFavorites: () => void
 }
 
-export const useFavoritesStore = create<FavoritesStore>()((set, get) => ({
+let generation = 0
+const writes = new Map<string, symbol>()
+
+// Roll back only the affected page. A later toggle on this page or an
+// account change invalidates the write without reverting other favorites.
+async function toggle(pageId: string, add: boolean) {
+  const ticket = Symbol()
+  writes.set(pageId, ticket)
+  const update = (include: boolean) =>
+    useFavoritesStore.setState((state) => {
+      const favoritePageIds = new Set(state.favoritePageIds)
+      if (include) favoritePageIds.add(pageId)
+      else favoritePageIds.delete(pageId)
+      return { favoritePageIds }
+    })
+  const previous = useFavoritesStore.getState().favoritePageIds.has(pageId)
+  update(add)
+  try {
+    await (add ? addFavoriteAPI : removeFavoriteAPI)(pageId)
+  } catch (error) {
+    if (writes.get(pageId) === ticket) update(previous)
+    throw error
+  } finally {
+    if (writes.get(pageId) === ticket) writes.delete(pageId)
+  }
+}
+
+export const useFavoritesStore = create<FavoritesStore>()((set) => ({
   favoritePageIds: new Set(),
   loaded: false,
   loadFavorites: async () => {
+    const request = ++generation
     try {
       const pages = await getFavorites()
+      if (request !== generation) return
       set({ favoritePageIds: new Set(pages.map((p) => p.id)), loaded: true })
     } catch (err) {
       console.warn('Failed to load favorites:', err)
     }
   },
-  addFavorite: async (pageId: string) => {
-    const previous = get().favoritePageIds
-    const optimistic = new Set(previous)
-    optimistic.add(pageId)
-    set({ favoritePageIds: optimistic })
-    try {
-      await addFavoriteAPI(pageId)
-    } catch (err) {
-      set({ favoritePageIds: previous })
-      throw err
-    }
+  addFavorite: (pageId) => toggle(pageId, true),
+  removeFavorite: (pageId) => toggle(pageId, false),
+  clearFavorites: () => {
+    generation++
+    writes.clear()
+    set({ favoritePageIds: new Set(), loaded: false })
   },
-  removeFavorite: async (pageId: string) => {
-    const previous = get().favoritePageIds
-    const optimistic = new Set(previous)
-    optimistic.delete(pageId)
-    set({ favoritePageIds: optimistic })
-    try {
-      await removeFavoriteAPI(pageId)
-    } catch (err) {
-      set({ favoritePageIds: previous })
-      throw err
-    }
-  },
-  clearFavorites: () => set({ favoritePageIds: new Set(), loaded: false }),
 }))
+
+// A direct account switch can precede the effect in App that loads the new
+// favorites. Hide the old IDs immediately and invalidate outstanding reads.
+useSessionStore.subscribe((current, previous) => {
+  if (current.user?.id !== previous.user?.id)
+    useFavoritesStore.getState().clearFavorites()
+})

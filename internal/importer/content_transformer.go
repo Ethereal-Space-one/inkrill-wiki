@@ -24,6 +24,8 @@ type contentTransformer struct {
 	assetMaxBytes   int64
 	slugger         *tree.SlugService
 	pagesBySource   map[string]importTarget
+	exactSource     map[string]importTarget
+	renamedTargets  map[string]bool
 	pagesByBasename map[string][]string
 	pagesBySuffix   map[string][]string
 	assetUploads    map[string]string
@@ -33,15 +35,29 @@ type contentTransformer struct {
 // We resolve links against planned imports so we only rewrite destinations we can actually create.
 func newContentTransformer(plan *PlanResult, sourceBasePath string, assetMaxBytes int64, slugger *tree.SlugService) *contentTransformer {
 	pagesBySource := make(map[string]importTarget, len(plan.Items))
+	exactSource := make(map[string]importTarget, len(plan.Items))
+	renamedTargets := make(map[string]bool)
 	pagesByBasename := make(map[string][]string, len(plan.Items))
 	pagesBySuffix := make(map[string][]string, len(plan.Items))
 	for _, item := range plan.Items {
 		normalizedSource := normalizePlanSourcePath(item.SourcePath)
-		pagesBySource[normalizedSource] = importTarget{
-			targetPath: item.TargetPath,
-			kind:       item.Kind,
+		target := importTarget{targetPath: item.TargetPath, kind: item.Kind}
+		if item.Omitted {
+			target = importTarget{}
+		}
+		exactSource[path.Clean(filepath.ToSlash(item.SourcePath))] = target
+		if _, ambiguous := pagesBySource[normalizedSource]; ambiguous {
+			pagesBySource[normalizedSource] = importTarget{}
+		} else {
+			pagesBySource[normalizedSource] = target
+		}
+		if item.Omitted {
+			continue
 		}
 
+		if item.Renamed {
+			renamedTargets["/"+item.TargetPath] = true
+		}
 		if basenameKey := normalizePageBasenameForLookup(path.Base(normalizedSource)); basenameKey != "" {
 			pagesByBasename[basenameKey] = append(pagesByBasename[basenameKey], item.TargetPath)
 		}
@@ -56,6 +72,8 @@ func newContentTransformer(plan *PlanResult, sourceBasePath string, assetMaxByte
 		assetMaxBytes:   assetMaxBytes,
 		slugger:         slugger,
 		pagesBySource:   pagesBySource,
+		exactSource:     exactSource,
+		renamedTargets:  renamedTargets,
 		pagesByBasename: pagesByBasename,
 		pagesBySuffix:   pagesBySuffix,
 		assetUploads:    map[string]string{},
@@ -206,8 +224,9 @@ func (t *contentTransformer) rewriteWikiLinks(
 			continue
 		}
 
-		// Native WikiLinks don't support anchors — convert anchor links to Markdown.
-		if anchorSuffix != "" {
+		// Native WikiLinks use the original title for bare names. A renamed
+		// destination must point to the exact file picked during review.
+		if anchorSuffix != "" || t.renamedTargets[href] {
 			if href == "" {
 				fallbackHref, ok := t.fallbackWikiPageHref(sourcePath, targetPart)
 				if !ok {
@@ -325,8 +344,11 @@ func (t *contentTransformer) resolvePagePath(sourcePath string, href string) (st
 		candidates = append(candidates, buildSourceCandidates(sourcePath, "/"+href)...)
 	}
 	for _, candidate := range candidates {
+		if target, ok := t.exactSource[candidate]; ok {
+			return target.targetPath, target.targetPath != ""
+		}
 		if target, ok := t.pagesBySource[normalizePlanSourcePath(candidate)]; ok {
-			return target.targetPath, true
+			return target.targetPath, target.targetPath != ""
 		}
 	}
 

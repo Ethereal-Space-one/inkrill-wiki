@@ -14,6 +14,7 @@ import {
   Importer,
   PublicAccessSettings,
   SnapshotSettings,
+  TrashSettings,
   UserManagement,
   BrokenLinks,
 } from '@/features/router/lazy-routes'
@@ -26,6 +27,7 @@ import {
   KeyRound,
   Monitor,
   Palette,
+  Trash2,
   Upload,
   User,
   Users,
@@ -69,13 +71,8 @@ export function isSectionVisible(
   section: SettingsSection,
   ctx: SettingsSectionContext,
 ): boolean {
-  // With auth disabled there are no accounts/roles at all (the "public
-  // editor" deployment mode) — the old flat routes never gated on role in
-  // that mode either, and it's the only way an auth-disabled instance can
-  // reach e.g. branding settings, so role checks are skipped rather than
-  // locking every section out.
-  const roleOk = ctx.authDisabled || hasRole(ctx.role, section.roles)
-  if (!roleOk) return false
+  // Public editors have no account. Admin mutations also require auth.
+  if (ctx.authDisabled || !hasRole(ctx.role, section.roles)) return false
   return section.isEnabled ? section.isEnabled(ctx) : true
 }
 
@@ -175,6 +172,16 @@ export const settingsSections: SettingsSection[] = [
     roles: ['admin'],
     isEnabled: (ctx) => !ctx.authDisabled,
     Component: Importer,
+  },
+  {
+    id: 'trash',
+    path: 'trash',
+    labelKey: 'title',
+    ns: 'trash',
+    icon: Trash2,
+    roles: ['admin'],
+    isEnabled: (ctx) => !ctx.authDisabled,
+    Component: TrashSettings,
   },
   {
     id: 'brokenLinks',

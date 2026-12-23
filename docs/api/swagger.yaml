@@ -48,6 +48,26 @@ definitions:
     required:
     - file
     type: object
+  auth.PreviewEmailLinkRequest:
+    properties:
+      purpose:
+        enum:
+        - invite
+        - password_reset
+        type: string
+      token:
+        type: string
+    required:
+    - purpose
+    - token
+    type: object
+  auth.PreviewEmailLinkResponse:
+    properties:
+      role:
+        type: string
+      username:
+        type: string
+    type: object
   dto.Backlink:
     properties:
       broken:
@@ -124,8 +144,59 @@ definitions:
     required:
     - error
     type: object
+  dto.FrontmatterChange:
+    properties:
+      op:
+        enum:
+        - set
+        - delete
+        type: string
+      path:
+        items:
+          type: string
+        type: array
+      type:
+        enum:
+        - text
+        - number
+        - boolean
+        type: string
+      value:
+        type: string
+    required:
+    - op
+    - path
+    type: object
+  dto.FrontmatterField:
+    properties:
+      editable:
+        type: boolean
+      path:
+        items:
+          type: string
+        type: array
+      type:
+        enum:
+        - text
+        - number
+        - boolean
+        - list
+        - object
+        - "null"
+        - other
+        type: string
+      value:
+        type: string
+    required:
+    - editable
+    - path
+    - type
+    - value
+    type: object
   dto.IndexingStatus:
     properties:
+      aborted:
+        type: boolean
       active:
         type: boolean
       failed:
@@ -191,6 +262,64 @@ definitions:
     - broken_outgoings
     - outgoings
     type: object
+  dto.Node:
+    properties:
+      children:
+        items:
+          $ref: '#/definitions/dto.Node'
+        type: array
+      id:
+        type: string
+      kind:
+        enum:
+        - page
+        - section
+        type: string
+      metadata:
+        $ref: '#/definitions/dto.NodeMetadata'
+      path:
+        type: string
+      pinned:
+        type: boolean
+      position:
+        type: integer
+      slug:
+        type: string
+      title:
+        type: string
+      version:
+        type: string
+    required:
+    - children
+    - id
+    - kind
+    - metadata
+    - path
+    - position
+    - slug
+    - title
+    - version
+    type: object
+  dto.NodeMetadata:
+    properties:
+      createdAt:
+        type: string
+      creator:
+        $ref: '#/definitions/dto.UserLabel'
+      creatorId:
+        type: string
+      lastAuthor:
+        $ref: '#/definitions/dto.UserLabel'
+      lastAuthorId:
+        type: string
+      updatedAt:
+        type: string
+    required:
+    - createdAt
+    - creatorId
+    - lastAuthorId
+    - updatedAt
+    type: object
   dto.OutgoingLink:
     properties:
       broken:
@@ -210,10 +339,67 @@ definitions:
     - to_page_title
     - to_path
     type: object
+  dto.Page:
+    properties:
+      children:
+        items:
+          $ref: '#/definitions/dto.Node'
+        type: array
+      content:
+        type: string
+      frontmatterFields:
+        items:
+          $ref: '#/definitions/dto.FrontmatterField'
+        type: array
+      id:
+        type: string
+      kind:
+        enum:
+        - page
+        - section
+        type: string
+      metadata:
+        $ref: '#/definitions/dto.NodeMetadata'
+      path:
+        type: string
+      pinned:
+        type: boolean
+      position:
+        type: integer
+      properties:
+        additionalProperties:
+          type: string
+        type: object
+      slug:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      version:
+        type: string
+    required:
+    - children
+    - content
+    - frontmatterFields
+    - id
+    - kind
+    - metadata
+    - path
+    - position
+    - properties
+    - slug
+    - tags
+    - title
+    - version
+    type: object
   dto.PropertyEntry:
     properties:
       type:
-        description: currently always "text"
+        description: text, number, boolean, date or list (value holds a JSON array
+          of scalar entries)
         type: string
       value:
         type: string
@@ -384,6 +570,321 @@ definitions:
     - checks
     - status
     type: object
+  pages.CollaborationFailure:
+    properties:
+      message:
+        type: string
+    required:
+    - message
+    type: object
+  pages.CollaborationPage:
+    properties:
+      content:
+        type: string
+      generation:
+        description: |-
+          Generation scopes drafts to this site's current data. A site restore
+          invalidates it even when the restored file is identical.
+        type: string
+      id:
+        type: string
+      pageVersion:
+        type: string
+      path:
+        type: string
+      revisionFailed:
+        type: boolean
+      slug:
+        type: string
+      title:
+        type: string
+      version:
+        type: string
+    required:
+    - content
+    - generation
+    - id
+    - pageVersion
+    - path
+    - slug
+    - title
+    - version
+    type: object
+  pages.CollaborationResponse:
+    properties:
+      canEdit:
+        type: boolean
+      page:
+        $ref: '#/definitions/pages.CollaborationPage'
+      userId:
+        type: string
+      username:
+        type: string
+    required:
+    - canEdit
+    - page
+    - userId
+    - username
+    type: object
+  pages.CollaborationWrite:
+    properties:
+      clientId:
+        type: string
+      content:
+        type: string
+      userId:
+        type: string
+      version:
+        type: string
+    required:
+    - clientId
+    - content
+    - userId
+    - version
+    type: object
+  pages.CopyDraftRequest:
+    properties:
+      content:
+        type: string
+      frontmatterChanges:
+        items:
+          $ref: '#/definitions/dto.FrontmatterChange'
+        type: array
+      tags:
+        items:
+          type: string
+        type: array
+      version:
+        type: string
+    required:
+    - content
+    - version
+    type: object
+  pages.CopyPageRequest:
+    properties:
+      draft:
+        $ref: '#/definitions/pages.CopyDraftRequest'
+      slug:
+        type: string
+      targetParentId:
+        type: string
+      title:
+        type: string
+    required:
+    - slug
+    - targetParentId
+    - title
+    type: object
+  pages.DeletePageResponse:
+    properties:
+      message:
+        type: string
+    required:
+    - message
+    type: object
+  pages.DeletePreviewResponse:
+    properties:
+      assets:
+        type: integer
+      backlinks:
+        items:
+          $ref: '#/definitions/dto.Backlink'
+        type: array
+      pages:
+        type: integer
+      token:
+        type: string
+    required:
+    - assets
+    - backlinks
+    - pages
+    - token
+    type: object
+  pages.PageErrorDetail:
+    properties:
+      args:
+        items:
+          type: string
+        type: array
+      code:
+        type: string
+      message:
+        type: string
+      template:
+        type: string
+    required:
+    - code
+    - message
+    - template
+    type: object
+  pages.PageErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/pages.PageErrorDetail'
+    required:
+    - error
+    type: object
+  pages.TrashItem:
+    properties:
+      assets:
+        type: integer
+      deletedAt:
+        type: string
+      deletedBy:
+        type: string
+      id:
+        type: string
+      pageId:
+        type: string
+      pages:
+        type: integer
+      parentId:
+        type: string
+      path:
+        type: string
+      slug:
+        type: string
+      title:
+        type: string
+    required:
+    - assets
+    - deletedAt
+    - deletedBy
+    - id
+    - pageId
+    - pages
+    - parentId
+    - path
+    - slug
+    - title
+    type: object
+  pages.TrashListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/pages.TrashItem'
+        type: array
+      retentionDays:
+        type: integer
+    required:
+    - items
+    - retentionDays
+    type: object
+  pages.TrashPurgeRequest:
+    properties:
+      confirmId:
+        type: string
+    required:
+    - confirmId
+    type: object
+  pages.TrashRestoreRequest:
+    properties:
+      parentId:
+        type: string
+      slug:
+        type: string
+    type: object
+  pages.TrashRestoreResponse:
+    properties:
+      id:
+        type: string
+      path:
+        type: string
+    required:
+    - id
+    - path
+    type: object
+  pages.UpdatePageRequest:
+    properties:
+      content:
+        type: string
+      frontmatterChanges:
+        items:
+          $ref: '#/definitions/dto.FrontmatterChange'
+        type: array
+      properties:
+        additionalProperties:
+          type: string
+        type: object
+      slug:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      version:
+        type: string
+    required:
+    - slug
+    - title
+    - version
+    type: object
+  revisions.FrontmatterChange:
+    properties:
+      after:
+        $ref: '#/definitions/revisions.FrontmatterValue'
+      before:
+        $ref: '#/definitions/revisions.FrontmatterValue'
+      path:
+        description: RFC 6901 JSON Pointer into the captured frontmatter.
+        type: string
+    required:
+    - after
+    - before
+    - path
+    type: object
+  revisions.FrontmatterDiff:
+    properties:
+      changes:
+        items:
+          $ref: '#/definitions/revisions.FrontmatterChange'
+        type: array
+      truncated:
+        description: |-
+          Only an empty, non-truncated diff confirms equality. The whole diff is
+          omitted if either snapshot predates metadata capture.
+        type: boolean
+    required:
+    - changes
+    - truncated
+    type: object
+  revisions.FrontmatterValue:
+    properties:
+      type:
+        enum:
+        - missing
+        - "null"
+        - boolean
+        - string
+        - integer
+        - number
+        - array
+        - object
+        type: string
+      value:
+        description: |-
+          JSON literal as display text (empty for missing). Do not parse it as
+          a JavaScript number or send it back as a restore payload.
+        type: string
+    required:
+    - type
+    - value
+    type: object
+  revisions.RestoreRevisionRequest:
+    properties:
+      assetManifestHash:
+        type: string
+      latestRevisionId:
+        type: string
+      version:
+        type: string
+    required:
+    - assetManifestHash
+    - latestRevisionId
+    - version
+    type: object
   revisions.RevisionAssetDeltaResponse:
     properties:
       name:
@@ -419,6 +920,8 @@ definitions:
         $ref: '#/definitions/revisions.RevisionSnapshotResponse'
       contentChanged:
         type: boolean
+      frontmatterDiff:
+        $ref: '#/definitions/revisions.FrontmatterDiff'
       target:
         $ref: '#/definitions/revisions.RevisionSnapshotResponse'
     required:
@@ -500,6 +1003,9 @@ definitions:
         type: array
       content:
         type: string
+      frontmatter:
+        additionalProperties: true
+        type: object
       revision:
         $ref: '#/definitions/revisions.RevisionResponse'
     required:
@@ -589,6 +1095,46 @@ info:
   title: InkRill API
   version: 0.x
 paths:
+  /auth/email-link/preview:
+    post:
+      consumes:
+      - application/json
+      description: Validates the emailed token for the requested purpose without consuming
+        it. An active invite returns the username and role. A reset returns an empty
+        object. Always submit the original link token when setting a password.
+      parameters:
+      - description: Email link
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.PreviewEmailLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.PreviewEmailLinkResponse'
+        "400":
+          description: Invalid request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "403":
+          description: Email is disabled
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "422":
+          description: Invalid or expired link
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "429":
+          description: Too many attempts
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+      summary: Check a password reset or invitation link
+      tags:
+      - auth
   /health:
     get:
       description: 'Public liveness and readiness probe; no authentication is required
@@ -667,6 +1213,152 @@ paths:
       summary: List broken links
       tags:
       - links
+  /pages/{id}:
+    delete:
+      description: |-
+        Use the page version and the token from GET /pages/{id}/delete-preview that the user reviewed. A page with children requires recursive=true and a subtreeToken. A token supplied for a single page is also checked. After a conflict, reload the page and deletion preview and ask again before retrying.
+        Requires an editor or administrator. Public access does not open it. Cookie sessions require a matching X-CSRF-Token header.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Current page version
+        in: query
+        name: version
+        required: true
+        type: string
+      - default: false
+        description: Include descendants
+        in: query
+        name: recursive
+        type: boolean
+      - description: Preview token, required for recursive deletion
+        in: query
+        name: subtreeToken
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pages.DeletePageResponse'
+        "400":
+          description: Invalid scope, nonrecursive deletion with children, or missing
+            version or required token
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Insufficient role or missing or invalid CSRF token
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Unknown page
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "409":
+          description: The page version or subtree token has changed (page_version_conflict)
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Deletion failed (PageErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: Writes blocked during a live restore (ErrorResponse) or API-key
+            store unavailable (LegacyError)
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Move a page or subtree to the trash
+      tags:
+      - pages
+    get:
+      description: Returns legacy string properties. Editors and administrators also
+        receive structured YAML property descriptors.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.Page'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+      summary: Get a page by ID
+      tags:
+      - pages
+    put:
+      consumes:
+      - application/json
+      description: An editor or administrator may submit sparse scalar changes using
+        segmented YAML keys, or use the legacy string property map. Supply the page's
+        current version. Changes, body, and tags can be submitted together. Complex
+        YAML nodes are read-only.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Versioned page update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/pages.UpdatePageRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.Page'
+        "400":
+          description: Invalid request or field validation errors
+          schema:
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "409":
+          description: Page version conflict
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Save a page
+      tags:
+      - pages
   /pages/{id}/assets:
     get:
       description: |-
@@ -933,6 +1625,169 @@ paths:
       summary: Rename an asset of a page
       tags:
       - assets
+  /pages/{id}/collaboration:
+    get:
+      description: Requires local browser login and enabled collaboration. Returns
+        the signed-in user's current permissions.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pages.CollaborationResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.CollaborationFailure'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/pages.CollaborationFailure'
+        "503":
+          description: Site restore in progress
+          schema:
+            $ref: '#/definitions/pages.CollaborationFailure'
+      summary: Read a Markdown collaboration snapshot
+      tags:
+      - pages
+    put:
+      consumes:
+      - application/json
+      description: Local browser editors only. The expected user ID guards against
+        account switches. The version binds the site generation and expires across
+        restores. Empty content clears the body.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF cookie value
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Versioned page body
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/pages.CollaborationWrite'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pages.CollaborationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pages.CollaborationFailure'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.CollaborationFailure'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/pages.CollaborationFailure'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/pages.CollaborationFailure'
+        "503":
+          description: Site restore in progress
+          schema:
+            type: object
+      summary: Save a Markdown collaboration snapshot
+      tags:
+      - pages
+  /pages/{id}/collaboration/live:
+    get:
+      description: Same-origin WebSocket for authenticated browser sessions. Editors
+        may submit cursor offsets only. Use PUT for writes. Save events include the
+        authenticated username. A site restore closes existing connections with 4401.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Per-tab UUID
+        in: query
+        name: clientId
+        required: true
+        type: string
+      responses:
+        "101":
+          description: WebSocket upgrade
+        "503":
+          description: Site restore in progress
+          schema:
+            $ref: '#/definitions/pages.CollaborationFailure'
+      summary: Subscribe to live page snapshots and presence
+      tags:
+      - pages
+  /pages/{id}/delete-preview:
+    get:
+      description: |-
+        Returns the number of affected pages (including the selected page), attachment count and an opaque token covering the page tree, stored documents and attachments. Backlinks list each referring page outside the selection once, with one matching target ID. Show the counts and references when asking for confirmation. Use the token as subtreeToken in DELETE /pages/{id}. This response is never cached.
+        Requires an editor or administrator with a session cookie, API key or trusted proxy identity. Public access does not open it.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pages.DeletePreviewResponse'
+        "400":
+          description: Invalid deletion scope
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Editor or administrator role required
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Unknown page or root page
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Preview failed (PageErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: API-key store unavailable during a live restore
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+      security:
+      - BearerAuth: []
+      summary: Preview a page or subtree deletion
+      tags:
+      - pages
   /pages/{id}/links:
     get:
       description: |-
@@ -1173,6 +2028,77 @@ paths:
       summary: Read an asset of a revision
       tags:
       - revisions
+  /pages/{id}/revisions/{revisionId}/restore:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Submit the live page version and the latest revision ID and asset manifest hash captured when reviewing the changes. All three fields are required, including explicit empty strings for a legacy version or manifest. The path identifies the historical revision to restore. On conflict, reload the page and compare again before requesting fresh confirmation.
+        Requires --enable-revision and an editor or administrator. Public access does not open it. Cookie sessions require a matching X-CSRF-Token header.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Historical revision ID
+        in: path
+        name: revisionId
+        required: true
+        type: string
+      - description: Current state observed during review
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/revisions.RestoreRevisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Restored page and its new version
+          schema:
+            $ref: '#/definitions/dto.Page'
+        "400":
+          description: Invalid page or revision ID, or invalid or missing preconditions
+            (revision_restore_invalid_baseline)
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Insufficient role or missing or invalid CSRF token
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Unknown page or revision
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "409":
+          description: Page or attachments changed (revision_restore_conflict)
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Restore failed (ErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: Writes blocked during a live restore (ErrorResponse) or API-key
+            store unavailable (LegacyError)
+          schema:
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Restore a historical page and its attachments
+      tags:
+      - revisions
   /pages/{id}/revisions/compare:
     get:
       description: |-
@@ -1293,10 +2219,89 @@ paths:
       summary: Get the latest revision of a page
       tags:
       - revisions
+  /pages/by-path:
+    get:
+      description: Returns legacy string properties. Editors and administrators also
+        receive structured YAML property descriptors.
+      parameters:
+      - description: Wiki path
+        in: query
+        name: path
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.Page'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+      summary: Get a page by path
+      tags:
+      - pages
+  /pages/copy/{id}:
+    post:
+      consumes:
+      - application/json
+      description: For a draft, supply the reviewed source version, the local body,
+        and optional tags and typed property changes. Only the new page is written.
+        Omitting draft keeps the ordinary copy behavior.
+      parameters:
+      - description: Source page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Destination and optional local edits
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/pages.CopyPageRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.Page'
+        "400":
+          description: Invalid request or field validation errors
+          schema:
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "409":
+          description: Source changed since review
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Copy a page or save a draft as a new page
+      tags:
+      - pages
   /properties:
     get:
       description: |-
-        Lists the frontmatter property keys with the number of pages carrying each, ordered by count (descending), then by key. Nested properties use dot-joined keys such as `a.b`.
+        Lists the frontmatter property keys with the number of pages carrying each, ordered by count (descending), then by key. Nested properties use dot-joined keys such as `a.b`. Escape literal dots and backslashes within each segment as `a\.b` and `\\`.
         Access: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.
       parameters:
       - description: Prefix filter on the key; trimmed and lowercased before matching
@@ -1351,7 +2356,7 @@ paths:
   /properties/pages:
     get:
       description: |-
-        Lists the pages whose property `key` has exactly the value `value`. Key and value are matched as given (not trimmed or lowercased); each must contain a non-space character.
+        Lists the pages whose property `key` has exactly the scalar value `value` or contains it as a list item. Use the escaped key returned by GET /properties. List values are JSON strings containing an array of typed scalar entries. Key and value are matched as given (not trimmed or lowercased); each must contain a non-space character.
         Access: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.
       parameters:
       - description: Property key, for example `status` or a dot-joined nested key
@@ -1408,10 +2413,10 @@ paths:
   /search:
     get:
       description: |-
-        Full-text search over page titles and content, or a tag-only listing when `tags` is given without `q`. With both, the text hits are filtered to pages carrying every given tag. Each hit carries a rank and an excerpt; the result also lists the tags of the matching pages as facets. A `limit` below 1 means 20 and a `limit` above 100 means 100; a negative `offset` means 0 and an `offset` above 10000 means 10000, for text and tag-only searches alike. The result echoes the values that were applied; a tag-only search also lowers an `offset` beyond the hit count to that count.
+        Search titles and content, optionally restricted to a section and its descendants, all given tags and exact frontmatter values. Adjacent Han pairs also match within words in literal searches. Without text, list pages matching every filter. Each hit carries a rank and an excerpt; the result also lists the tags of the matching pages as facets. A `limit` below 1 means 20 and a `limit` above 100 means 100; a negative `offset` means 0 and an `offset` above 10000 means 10000, for text and filter-only searches alike. The result echoes the values that were applied; a filter-only search also lowers an `offset` beyond the hit count to that count.
         Access: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.
       parameters:
-      - description: Search text; required unless `tags` is given. At most 256 characters
+      - description: Search text; required unless a filter is given. At most 256 characters
           (after trimming surrounding whitespace) and 12 search terms; AND, OR and
           NOT don't count as terms
         in: query
@@ -1425,6 +2430,22 @@ paths:
           type: string
         name: tags
         type: array
+      - description: Section ID, including the section itself and descendants
+        in: query
+        name: section
+        type: string
+      - description: Exact owner property or list member
+        in: query
+        name: owner
+        type: string
+      - description: Exact status property
+        in: query
+        name: status
+        type: string
+      - description: Exact review_date property (YYYY-MM-DD)
+        in: query
+        name: review_date
+        type: string
       - default: 0
         description: Number of hits to skip; negative values mean 0, values above
           10000 mean 10000
@@ -1445,7 +2466,7 @@ paths:
           schema:
             $ref: '#/definitions/dto.SearchResult'
         "400":
-          description: Neither `q` nor a tag given, a `q` of only whitespace counts
+          description: Neither `q` nor a filter given, a `q` of only whitespace counts
             as not given (code search_missing_query), `q` longer than 256 characters
             or 12 terms (code search_query_too_long), or `offset` or `limit` is not
             an integer (codes search_invalid_offset, search_invalid_limit)
@@ -1483,7 +2504,7 @@ paths:
   /search/status:
     get:
       description: |-
-        Reports whether the search index is being (re)built, how many pages were indexed and how many failed in the current or last run, and when the last run finished. `finished_at` is `0001-01-01T00:00:00Z` until the first run has finished.
+        Reports the current or last rebuild. During a run, `active` is true and `finished_at` is `0001-01-01T00:00:00Z`. `indexed` and `failed` count documents, with each failed document counted once across indexes. A nonzero `failed` count means results may be incomplete. `aborted` is present and true if rebuilding stopped early, even when `failed` is zero.
         Access: a signed-in user (session cookie, API key or reverse-proxy identity); anonymous callers only when public access is on. With public access on, a missing or invalid session cookie is treated as anonymous instead of 401.
       produces:
       - application/json
@@ -1802,6 +2823,161 @@ paths:
       summary: List pages by tags
       tags:
       - tags
+  /trash:
+    get:
+      description: Returns deleted subtrees newest first, including page and attachment
+        counts and the configured retention period. Requires an administrator session
+        with authentication enabled. API keys cannot access the trash.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pages.TrashListResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Administrator session required
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Listing failed (PageErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: API-key store unavailable during a live restore
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+      summary: List trash
+      tags:
+      - trash
+  /trash/{id}:
+    delete:
+      consumes:
+      - application/json
+      description: |-
+        Removes the entry and its subtree. Supply the trash entry ID in both the URL and the confirmId field. A successful deletion cannot be undone from trash.
+        Requires an administrator session with authentication enabled. API keys cannot access the trash. Cookie sessions require a matching X-CSRF-Token header.
+      parameters:
+      - description: Trash entry ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Confirm the same trash entry ID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/pages.TrashPurgeRequest'
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: Missing or mismatched confirmation
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Administrator session required or invalid CSRF token
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Trash entry not found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Removal failed (PageErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: Writes blocked during a live restore (ErrorResponse) or API-key
+            store unavailable (LegacyError)
+          schema:
+            type: object
+      summary: Permanently delete one trash entry
+      tags:
+      - trash
+  /trash/{id}/restore:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Restore the entry in its original location or provide a new parent and slug. Existing pages are never replaced. This revokes old links issued directly for the restored pages. Links on ancestor pages can still include descendants.
+        Requires an administrator session with authentication enabled. API keys cannot access the trash. Cookie sessions require a matching X-CSRF-Token header.
+      parameters:
+      - description: Trash entry ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Optional destination parent ID (root for top level) and slug.
+          Empty object uses original location.
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/pages.TrashRestoreRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pages.TrashRestoreResponse'
+        "400":
+          description: Invalid destination or request body
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "401":
+          description: Authentication failed
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "403":
+          description: Administrator session required or invalid CSRF token
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "404":
+          description: Trash entry not found
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "409":
+          description: Destination or page ID in use, or missing parent
+          schema:
+            $ref: '#/definitions/pages.PageErrorResponse'
+        "429":
+          description: API-key attempts throttled
+          schema:
+            $ref: '#/definitions/dto.LegacyError'
+        "500":
+          description: Restore failed (PageErrorResponse) or authentication middleware
+            failed (LegacyError)
+          schema:
+            type: object
+        "503":
+          description: Writes blocked during a live restore (ErrorResponse) or API-key
+            store unavailable (LegacyError)
+          schema:
+            type: object
+      summary: Restore a deleted subtree
+      tags:
+      - trash
 securityDefinitions:
   BearerAuth:
     description: API key sent as the entire header value `Bearer lw_<prefix>_<secret>`,

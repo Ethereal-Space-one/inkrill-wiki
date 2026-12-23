@@ -1,9 +1,11 @@
+import { format } from 'date-fns'
 import { NODE_KIND_PAGE, type Page } from '@/lib/api/pages'
 import BaseDialog from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
 import { Button } from '@/components/ui/button'
 import i18next from '@/lib/i18n'
 import { DIALOG_EDIT_PAGE_METADATA } from '@/lib/registries'
+import { useConfigStore } from '@/stores/config'
 import { useTreeStore } from '@/stores/tree'
 import { CalendarDays } from 'lucide-react'
 import { useCallback, useState } from 'react'
@@ -28,6 +30,7 @@ export function EditPageMetadataDialog({
   slug: propSlug,
   onChange,
 }: EditPageMetadataDialogProps) {
+  const enableLinkRefactor = useConfigStore((s) => s.enableLinkRefactor)
   const parentPath = useTreeStore((s) => s.getPathById(parentId) || '')
   const itemLabel =
     itemKind === NODE_KIND_PAGE
@@ -49,8 +52,8 @@ export function EditPageMetadataDialog({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const isSaveDisabled =
-    !title ||
-    !slug ||
+    !title.trim() ||
+    !slug.trim() ||
     (!slugTouched && (slugLoading || title !== lastSlugTitle))
 
   const handleTitleChange = (val: string) => {
@@ -138,9 +141,7 @@ export function EditPageMetadataDialog({
             title={i18next.t('editPageMetadataDialog.dateTitleTooltip', {
               ns: 'editor',
             })}
-            onClick={() =>
-              handleTitleChange(new Date().toISOString().slice(0, 10))
-            }
+            onClick={() => handleTitleChange(format(new Date(), 'yyyy-MM-dd'))}
           >
             <CalendarDays size={15} />
           </Button>
@@ -163,14 +164,27 @@ export function EditPageMetadataDialog({
         />
       </div>
 
+      {currentId && slug !== propSlug && (
+        <span className="dialog__path break-all">
+          {i18next.t('refactorDialog.oldPath', { ns: 'page' })}{' '}
+          {parentPath && `${parentPath}/`}
+          {propSlug}
+        </span>
+      )}
       <span
-        className="dialog__path"
+        className="dialog__path break-all"
         data-testid="edit-page-metadata-dialog-path-display"
       >
         {i18next.t('editPageMetadataDialog.pathPrefix', { ns: 'editor' })}{' '}
         {parentPath !== '' && `${parentPath}/`}
         {slug && `${slug}`}
       </span>
+      {currentId && slug !== propSlug && !enableLinkRefactor && (
+        <p className="text-muted text-sm">
+          {i18next.t('moveDialog.keepAssets', { ns: 'page' })}{' '}
+          {i18next.t('moveDialog.noRewrite', { ns: 'page' })}
+        </p>
+      )}
     </BaseDialog>
   )
 }

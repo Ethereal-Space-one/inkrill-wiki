@@ -16,6 +16,7 @@ import { mapApiError } from '@/lib/api/errors'
 import i18next from '@/lib/i18n'
 
 const DEFAULT_INTERVAL_MINUTES = 60
+let statusRequest: symbol | undefined
 
 interface BackupState {
   enabled: boolean
@@ -73,11 +74,19 @@ export const useBackupStore = create<BackupState>((set, get) => ({
   configError: '',
 
   loadStatus: async () => {
+    // Do not overlap slow polls or apply a response from before the push.
+    if (get().isPolling && statusRequest) return
+    const request = Symbol()
+    statusRequest = request
     if (!get().isPolling) {
       set({ isLoading: true })
     }
     try {
       const data: BackupStatusResponse = await fetchBackupStatus()
+      if (statusRequest !== request) return
+      // The server keeps its last result while a retry is queued or running.
+      // Compare neither the timestamp nor the error until that retry ends.
+      if (get().isPolling && data.enabled && data.status?.manualPending) return
       set({
         enabled: data.enabled,
         envManaged: data.envManaged ?? get().envManaged,
@@ -91,10 +100,13 @@ export const useBackupStore = create<BackupState>((set, get) => ({
         statusError: '',
       })
     } catch {
+      if (statusRequest !== request) return
       set({
         isLoading: false,
         statusError: i18next.t('loadStatusErrorFallback', { ns: 'backup' }),
       })
+    } finally {
+      if (statusRequest === request) statusRequest = undefined
     }
   },
 
@@ -109,7 +121,16 @@ export const useBackupStore = create<BackupState>((set, get) => ({
   },
 
   startPolling: () => {
-    set({ isPolling: true, pollingFromAt: get().lastBackupAt })
+    // A retry must observe a fresh status instead of immediately failing
+    // on the previous attempt's error before its first poll.
+    statusRequest = undefined
+    set({
+      isPolling: true,
+      isLoading: false,
+      pollingFromAt: get().lastBackupAt,
+      lastError: '',
+      statusError: '',
+    })
   },
 
   stopPolling: () => {

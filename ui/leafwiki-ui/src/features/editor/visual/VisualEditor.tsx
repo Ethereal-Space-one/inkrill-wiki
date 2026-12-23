@@ -5,8 +5,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ChevronDown, Type } from 'lucide-react'
-import type { EditorView } from 'prosemirror-view'
+import { Check, ChevronDown, Type, Unlink } from 'lucide-react'
+import { TextSelection } from 'prosemirror-state'
+import { FormatMenu } from './VisualFormatMenu'
 import { isInTable } from 'prosemirror-tables'
 import {
   useId,
@@ -14,7 +15,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
   type Ref,
 } from 'react'
@@ -33,10 +33,11 @@ import { usePageEditorStore } from '../pageEditorStore'
 import { getProtectedBlockPreview } from './model'
 import {
   formatIcons,
-  formatMarks,
   isVisualActionAvailable,
   type VisualAction,
 } from './visualCommands'
+import { visualFormatState } from './visualFormatState'
+import { VisualSelectionTools } from './VisualSelectionTools'
 import { safeVisualUrl } from './visualInput'
 import type { VisualWidget } from './visualNodeViews'
 import { openVisualSession, type VisualSessionState } from './visualSession'
@@ -44,6 +45,7 @@ import { VisualLineHandle } from './VisualLineHandle'
 import {
   VisualTableConfirmation,
   VisualTableHandles,
+  VisualTableQuickActions,
   VisualTableSizePicker,
 } from './VisualTableControls'
 import type { VisualTablePasteError } from './visualTablePaste'
@@ -64,7 +66,6 @@ type PreviewRenderers = {
 type Props = DocumentEditorProps &
   PreviewRenderers & { ref?: Ref<DocumentEditorHandle | null> }
 type Session = ReturnType<typeof openVisualSession>
-type Menu = NonNullable<VisualSessionState['menu']>
 
 const inlineActions = ['bold', 'italic', 'strikethrough', 'inlineCode'] as const
 const blockActions = [
@@ -72,6 +73,9 @@ const blockActions = [
   'heading1',
   'heading2',
   'heading3',
+  'heading4',
+  'heading5',
+  'heading6',
   'bulletList',
   'orderedList',
   'taskList',
@@ -260,7 +264,7 @@ function FormattingToolbar({
     (action === 'undo' || action === 'redo'
       ? session.canMoveHistory(action)
       : isVisualActionAvailable(ui.editor, action))
-  const button = (action: VisualAction, pressed?: boolean) => {
+  const button = (action: VisualAction, pressed?: boolean | 'mixed') => {
     const Icon = formatIcons[action]
     const label = t(`visual.command.${action}`)
     return (
@@ -280,7 +284,23 @@ function FormattingToolbar({
       </Button>
     )
   }
-  const { from, to, empty, $from } = ui.editor.selection
+  const { block, pressed, hasSelection } = visualFormatState(ui.editor)
+  const currentBlock = block && block !== 'mixed' ? block : null
+  const BlockIcon = currentBlock ? formatIcons[currentBlock] : Type
+  const blockLabel = currentBlock
+    ? t(`visual.command.${currentBlock}`)
+    : t(block === 'mixed' ? 'visual.mixedFormats' : 'visual.blockFormats')
+  const selectionTools =
+    hasSelection &&
+    ui.editor.selection instanceof TextSelection &&
+    !ui.composing &&
+    !ui.failed &&
+    !ui.menu &&
+    !ui.tablePickerOpen &&
+    inlineActions.some(available)
+  const inlineButtons = inlineActions.map((action) =>
+    button(action, pressed[action]),
+  )
   return (
     <div
       className="visual-editor__toolbar"
@@ -303,10 +323,13 @@ function FormattingToolbar({
             variant="ghost"
             size="sm"
             aria-label={t('visual.blockFormats')}
-            title={t('visual.blockFormats')}
+            title={blockLabel}
+            aria-description={blockLabel}
+            className="visual-editor__block-trigger"
             disabled={ui.composing}
           >
-            <Type aria-hidden="true" size={17} />
+            <BlockIcon aria-hidden="true" size={17} />
+            <span>{blockLabel}</span>
             <ChevronDown aria-hidden="true" size={14} />
           </Button>
         </DropdownMenuTrigger>
@@ -334,126 +357,53 @@ function FormattingToolbar({
             return (
               <DropdownMenuItem
                 key={action}
+                aria-current={action === currentBlock || undefined}
                 disabled={!available(action)}
                 onSelect={() => session.run(action)}
               >
                 <Icon aria-hidden="true" />
                 {t(`visual.command.${action}`)}
+                {currentBlock === action && (
+                  <Check className="ml-auto" aria-hidden="true" />
+                )}
               </DropdownMenuItem>
             )
           })}
         </DropdownMenuContent>
       </DropdownMenu>
-      {inlineActions.map((action) =>
-        button(
-          action,
-          empty
-            ? !!formatMarks[action].isInSet(
-                ui.editor.storedMarks ?? $from.marks(),
-              )
-            : ui.editor.doc.rangeHasMark(from, to, formatMarks[action]),
-        ),
+      <VisualTableQuickActions
+        session={session}
+        editor={ui.editor}
+        composing={ui.composing}
+      />
+      {inlineButtons}
+      {selectionTools && (
+        <VisualSelectionTools session={session} selection={ui.editor.selection}>
+          {inlineButtons}
+          {available('link') && (
+            <>
+              <span className="visual-editor__divider" />
+              {button('link', pressed.link)}
+              {pressed.link && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  title={t('visual.unlink')}
+                  aria-label={t('visual.unlink')}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={session.unlink}
+                >
+                  <Unlink aria-hidden="true" />
+                </Button>
+              )}
+            </>
+          )}
+        </VisualSelectionTools>
       )}
       <VisualTextColor session={session} composing={ui.composing} />
     </div>
   )
-}
-
-function FormatMenu({
-  id,
-  menu,
-  view,
-  pick,
-}: {
-  id: string
-  menu: Menu
-  view: EditorView
-  pick(action: VisualAction): void
-}) {
-  const { t } = useTranslation('editor')
-  const selected = useRef<HTMLButtonElement>(null)
-  const [position, setPosition] = useState<CSSProperties>()
-  const anchor = menu.from
-
-  useLayoutEffect(() => {
-    function move() {
-      setPosition(menuPosition(view, anchor))
-    }
-    move()
-    window.addEventListener('scroll', move, true)
-    window.addEventListener('resize', move)
-    window.visualViewport?.addEventListener('resize', move)
-    window.visualViewport?.addEventListener('scroll', move)
-    return () => {
-      window.removeEventListener('scroll', move, true)
-      window.removeEventListener('resize', move)
-      window.visualViewport?.removeEventListener('resize', move)
-      window.visualViewport?.removeEventListener('scroll', move)
-    }
-  }, [anchor, view])
-
-  useLayoutEffect(() => {
-    selected.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [menu.active, menu.query])
-
-  return createPortal(
-    <div
-      id={id}
-      className="visual-editor__menu"
-      role="listbox"
-      aria-label={t('visual.formatMenu')}
-      style={position}
-    >
-      {menu.items.length === 0 && <p role="status">{t('visual.noFormats')}</p>}
-      {menu.items.map((action, index) => {
-        const Icon = formatIcons[action]
-        const active = menu.active === index
-        return (
-          <Button
-            type="button"
-            variant="ghost"
-            role="option"
-            tabIndex={-1}
-            id={`${id}-${action}`}
-            key={action}
-            aria-selected={active}
-            ref={active ? selected : undefined}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => pick(action)}
-          >
-            <Icon aria-hidden="true" size={17} />
-            {t(`visual.command.${action}`)}
-          </Button>
-        )
-      })}
-    </div>,
-    view.dom.ownerDocument.body,
-  )
-}
-
-function menuPosition(view: EditorView, anchor: number): CSSProperties {
-  const caret = view.coordsAtPos(anchor)
-  const { visualViewport, innerWidth, innerHeight } = window
-  const viewportTop = visualViewport?.offsetTop ?? 0
-  const viewportLeft = visualViewport?.offsetLeft ?? 0
-  const width = Math.min(256, (visualViewport?.width ?? innerWidth) - 16)
-  const bottom = viewportTop + (visualViewport?.height ?? innerHeight)
-  const after = bottom - caret.bottom - 10
-  const before = caret.top - viewportTop - 10
-  const above = after < 210 && before > after
-  return {
-    width,
-    left: Math.max(
-      viewportLeft + 8,
-      Math.min(
-        caret.left,
-        viewportLeft + (visualViewport?.width ?? innerWidth) - width - 8,
-      ),
-    ),
-    top: above ? caret.top - 4 : caret.bottom + 4,
-    transform: above ? 'translateY(-100%)' : undefined,
-    maxHeight: Math.min(288, Math.max(64, above ? before : after)),
-  }
 }
 
 function DocumentWidget({

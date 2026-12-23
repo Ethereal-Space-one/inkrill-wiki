@@ -80,7 +80,7 @@ func (a *WikiImportAdapter) orchestrator() *pagesave.PageSaveOrchestrator {
 func (a *WikiImportAdapter) EnsurePath(userID, targetPath, title string, kind *tree.NodeKind) (*tree.Page, error) {
 	out, err := wikipages.NewEnsurePathUseCase(a.tree, a.slug, a.orchestrator(), a.log).Execute(
 		context.Background(),
-		wikipages.EnsurePathInput{UserID: userID, TargetPath: targetPath, TargetTitle: title, Kind: kind},
+		wikipages.EnsurePathInput{UserID: userID, TargetPath: targetPath, TargetTitle: title, Kind: kind, CreateOnly: true},
 	)
 	if err != nil {
 		return nil, err
@@ -88,14 +88,14 @@ func (a *WikiImportAdapter) EnsurePath(userID, targetPath, title string, kind *t
 	return out.Page, nil
 }
 
-func (a *WikiImportAdapter) UpdatePage(userID, id, title, slug string, content *string, kind *tree.NodeKind) (*tree.Page, error) {
-	current, err := a.tree.GetPage(id)
-	if err != nil {
-		return nil, err
-	}
+func (a *WikiImportAdapter) UpdatePage(userID string, created *tree.Page, content *string) (*tree.Page, error) {
 	out, err := wikipages.NewUpdatePageUseCase(a.tree, a.slug, a.orchestrator(), a.log, nil).Execute(
 		context.Background(),
-		wikipages.UpdatePageInput{UserID: userID, ID: id, Version: current.Version(), Title: title, Slug: slug, Content: content, Kind: kind, PreserveFrontmatter: true},
+		wikipages.UpdatePageInput{
+			UserID: userID, ID: created.ID, Version: created.Version(),
+			Title: created.Title, Slug: created.Slug, Content: content,
+			Kind: &created.Kind, PreserveFrontmatter: true,
+		},
 	)
 	if err != nil {
 		return nil, err

@@ -127,6 +127,14 @@ func TestRestoreOfflineRevokesSessionsAcrossRestartForTheSameAccount(t *testing.
 		return auth.NewAuthService(auth.NewUserService(users), manager, nil)
 	}
 	before := openAuth()
+	initial := collaborationGeneration(t, before)
+	if err := before.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before = openAuth()
+	if initial != collaborationGeneration(t, before) {
+		t.Fatal("normal restart changed collaboration generation")
+	}
 	issued, err := before.IssueSessionForUser(userID)
 	if closeErr := before.Close(); closeErr != nil {
 		t.Fatal(closeErr)
@@ -138,7 +146,10 @@ func TestRestoreOfflineRevokesSessionsAcrossRestartForTheSameAccount(t *testing.
 		t.Fatal(err)
 	}
 	after := openAuth()
-	defer after.Close()
+	defer func() { _ = after.Close() }()
+	if initial == collaborationGeneration(t, after) {
+		t.Fatal("offline restore reused the collaboration generation")
+	}
 	if _, err := after.ValidateToken(issued.Token); !errors.Is(err, auth.ErrInvalidToken) {
 		t.Fatalf("old access session returned %v", err)
 	}

@@ -118,6 +118,9 @@ func TestHandleTriggerPull_ErrorHasEmptyTemplate(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("failed to unmarshal response body: %v", err)
 	}
+	if body.Error.Code != ErrCodeBackupInternalError {
+		t.Errorf("preflight conflict misclassified as %q", body.Error.Code)
+	}
 	if body.Error.Template != "" {
 		t.Errorf("expected empty template so the frontend surfaces the real message, got %q", body.Error.Template)
 	}
@@ -131,6 +134,54 @@ func TestHandleTriggerPull_ErrorHasEmptyTemplate(t *testing.T) {
 // differently on local disk: the next pull conflicts and local HEAD is behind
 // the remote tip.
 func newFileConflictRoutes(t *testing.T) *Routes {
+	t.Helper()
+	routes, rootDir := newPendingPull(t)
+	if err := os.WriteFile(filepath.Join(rootDir, "page.md"), []byte("version C local\n"), 0644); err != nil {
+		t.Fatalf("WriteFile local change: %v", err)
+	}
+	return routes
+}
+
+// A directory occupying the second target lets the first write succeed and
+// makes the second fail, including when tests run as root.
+func TestHandleTriggerPull_PartialWrite(t *testing.T) {
+	routes, rootDir := newPendingPull(t)
+	blocked := filepath.Join(rootDir, "z.md")
+	if err := os.Mkdir(blocked, 0755); err != nil {
+		t.Fatal(err)
+	}
+	c, rec := newTestGinContext()
+	routes.handleTriggerPull(c)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected partial write to fail, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body BackupErrorResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Error.Code != ErrCodeBackupPullIncomplete || body.Error.Template != "git pull incomplete" ||
+		body.Error.Message != backupSvc.ErrPullIncomplete.Error() {
+		t.Fatalf("expected safe rescan advice, got %+v", body.Error)
+	}
+	got, err := os.ReadFile(filepath.Join(rootDir, "page.md"))
+	if err != nil || string(got) != "version B from remote\n" {
+		t.Fatalf("expected first write to have landed, got %q (%v)", got, err)
+	}
+	if err := os.Remove(blocked); err != nil {
+		t.Fatal(err)
+	}
+	c, rec = newTestGinContext()
+	routes.handleTriggerPull(c)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("retry failed: %s", rec.Body.String())
+	}
+	got, err = os.ReadFile(blocked)
+	if err != nil || string(got) != "second change\n" {
+		t.Fatalf("expected retry to finish the second write, got %q (%v)", got, err)
+	}
+}
+
+func newPendingPull(t *testing.T) (*Routes, string) {
 	t.Helper()
 	bareDir := t.TempDir()
 	if _, err := gogit.PlainInit(bareDir, true); err != nil {
@@ -177,11 +228,13 @@ func newFileConflictRoutes(t *testing.T) *Routes {
 	if err != nil {
 		t.Fatalf("Worktree: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(cloneDir, "root", "page.md"), []byte("version B from remote\n"), 0644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-	if _, err := wt.Add("root/page.md"); err != nil {
-		t.Fatalf("Add: %v", err)
+	for name, content := range map[string]string{"page.md": "version B from remote\n", "z.md": "second change\n"} {
+		if err := os.WriteFile(filepath.Join(cloneDir, "root", name), []byte(content), 0644); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		if _, err := wt.Add("root/" + name); err != nil {
+			t.Fatalf("Add: %v", err)
+		}
 	}
 	if _, err := wt.Commit("external commit", &gogit.CommitOptions{
 		Author: &object.Signature{Name: "External", Email: "ext@example.com", When: time.Now()},
@@ -198,10 +251,7 @@ func newFileConflictRoutes(t *testing.T) *Routes {
 		t.Fatalf("Push: %v", err)
 	}
 
-	if err := os.WriteFile(filepath.Join(rootDir, "page.md"), []byte("version C local\n"), 0644); err != nil {
-		t.Fatalf("WriteFile local change: %v", err)
-	}
-	return &Routes{mgr: backupSvc.NewEnvManager(repo, nil)}
+	return &Routes{mgr: backupSvc.NewEnvManager(repo, nil)}, rootDir
 }
 
 // TestHandleForcePush_RemoteAhead_Returns409 verifies that a force push the

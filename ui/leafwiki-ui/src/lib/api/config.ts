@@ -34,6 +34,8 @@ export type Config = {
   enableRevision: boolean
   enableLinkRefactor: boolean
   enableVisualEditor?: boolean
+  enableCollaboration?: boolean
+  enableInlineEditing?: boolean
   enableApiKeyManagement: boolean
   gitBackupEnabled: boolean
   gitBackupEnvManaged: boolean

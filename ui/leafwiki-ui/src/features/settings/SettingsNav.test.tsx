@@ -36,7 +36,11 @@ describe('SettingsNav', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByTestId('settings-nav-item-account')).toBeInTheDocument()
+    expect(screen.getAllByRole('group')).toHaveLength(1)
+    expect(screen.getByTestId('settings-nav-item-account')).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
     expect(
       screen.queryByTestId('settings-nav-item-branding'),
     ).not.toBeInTheDocument()
@@ -62,6 +66,7 @@ describe('SettingsNav', () => {
       </MemoryRouter>,
     )
 
+    expect(screen.getAllByRole('group')).toHaveLength(2)
     expect(screen.getByTestId('settings-nav-item-branding')).toBeInTheDocument()
     expect(screen.getByTestId('settings-nav-item-backup')).toBeInTheDocument()
     expect(
@@ -96,6 +101,13 @@ describe('SettingsNav', () => {
     )
 
     await user.click(screen.getByTestId('settings-nav-item-branding'))
+    expect(screen.getByTestId('settings-nav-item-account')).not.toHaveAttribute(
+      'aria-current',
+    )
+    expect(screen.getByTestId('settings-nav-item-branding')).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
 
     expect(screen.getByTestId('settings-nav-item-branding')).toHaveClass(
       'list-view__item--active',

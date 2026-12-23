@@ -1,12 +1,25 @@
 import { type Page, expect, test } from '@playwright/test';
 import { createPageViaApi, loggedIn } from '../helpers/apiContext';
+import { placeCaret } from '../helpers/visualEditor';
 import EditPage from '../pages/EditPage';
 import LoginPage from '../pages/LoginPage';
 import ViewPage from '../pages/ViewPage';
+import SearchView from '../pages/SearchView';
 import { toAppPath } from '../pages/appPath';
 
 const user = process.env.E2E_ADMIN_USER || 'admin';
 const password = process.env.E2E_ADMIN_PASSWORD || 'admin';
+
+const inline = process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_EDITING === '1';
+
+async function followDocumentLink(page: Page, label: string) {
+  if (inline) {
+    await page.locator('article .live-editor [data-inline-link]', { hasText: label }).click();
+    await page.getByTestId('live-link-tools').getByRole('link').click();
+  } else {
+    await page.locator('article').getByRole('link', { name: label }).click();
+  }
+}
 
 // The match is painted with the CSS Custom Highlight API, not a DOM element.
 function searchHighlightTexts(page: Page) {
@@ -66,7 +79,7 @@ test('opening a page with ?q= scrolls to and highlights the first match', async 
   await new ViewPage(page).expectUserLoggedIn();
 
   await page.goto(toAppPath(`/${slug}?q=${needle}`));
-  await expect(page.locator('article>h1')).toHaveText('Long Page');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText('Long Page');
 
   await expect.poll(() => searchHighlightTexts(page)).toEqual([needle]);
   await expect(page.locator('article p', { hasText: needle })).toBeInViewport();
@@ -106,22 +119,26 @@ test('switching pages after a ?q= highlight keeps the preview rendering', async 
   const errors = collectRenderErrors(page);
 
   await page.goto(toAppPath(`/${fromSlug}?q=${needle}`));
-  await expect(page.locator('article>h1')).toHaveText('Switch From');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText(
+    'Switch From',
+  );
   await expect.poll(() => searchHighlightTexts(page)).toEqual([needle]);
 
-  await page.locator('article').getByRole('link', { name: 'Go to target' }).click();
-  await expect(page.locator('article>h1')).toHaveText('Switch To');
+  await followDocumentLink(page, 'Go to target');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText('Switch To');
   await expect(page.locator('article')).toContainText('the target body here');
   await expect(page.locator('article')).toContainText('Second paragraph of the target.');
 
   await page.goBack();
-  await expect(page.locator('article>h1')).toHaveText('Switch From');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText(
+    'Switch From',
+  );
   await expect(page.locator('article')).toContainText(
     `The ${needle} sits between two inline nodes.`,
   );
 
   await page.goForward();
-  await expect(page.locator('article>h1')).toHaveText('Switch To');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText('Switch To');
   await expect(page.locator('article')).toContainText('Second paragraph of the target.');
 
   expect(errors).toEqual([]);
@@ -153,7 +170,7 @@ test('rapid in-app navigation between ?q= pages highlights only the last match',
   for (const n of [2, 3, 1, 3]) {
     await navigateInApp(page, toAppPath(`/${slugs[n - 1]}?q=match${n}x${stamp}`));
   }
-  await expect(page.locator('article>h1')).toHaveText('Rapid 3');
+  await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText('Rapid 3');
   await expect.poll(() => searchHighlightTexts(page)).toEqual([`match3x${stamp}`]);
   await page.waitForTimeout(1500);
   expect(await searchHighlightTexts(page)).toEqual([`match3x${stamp}`]);
@@ -200,17 +217,29 @@ test('editing the page under an active ?q= highlight re-renders without errors',
   await page.goto(toAppPath(`/${slug}?q=${needle}`));
   await expect.poll(() => searchHighlightTexts(page)).toEqual([needle]);
 
-  await new ViewPage(page).clickEditPageButton();
-  const editPage = new EditPage(page);
-  await page.locator('.cm-editor').click();
-  await page.keyboard.press('ControlOrMeta+Home');
-  await editPage.writeContent('Prefix line.\n\n');
-  await editPage.savePage();
-  await editPage.closeEditor();
+  if (inline) {
+    const editor = page.locator('article .live-editor');
+    await expect(editor).toHaveAttribute('contenteditable', 'true');
+    await placeCaret(editor.locator('p').filter({ hasText: needle }), 0);
+    await page.keyboard.insertText('Prefix line. ');
+    await expect(editor).toContainText('Prefix line.');
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved', {
+      timeout: 12000,
+    });
+    await navigateInApp(page, toAppPath('/' + slug));
+  } else {
+    await new ViewPage(page).clickEditPageButton();
+    const editPage = new EditPage(page);
+    await page.locator('.cm-editor').click();
+    await page.keyboard.press('ControlOrMeta+Home');
+    await editPage.writeContent('Prefix line.\n\n');
+    await editPage.savePage();
+    await editPage.closeEditor();
+  }
 
   await expect(page.locator('article')).toContainText('Prefix line.');
   await expect(page.locator('article')).toContainText(`Before ${needle} after bold.`);
-  // Closing the editor returns to the page without ?q=, so the old highlight is gone.
+  // Leaving the query clears the old highlight in either editor.
   await expect(page).not.toHaveURL(/[?&]q=/);
   await expect.poll(() => searchHighlightTexts(page)).toEqual([]);
 
@@ -245,9 +274,101 @@ test('a ?q= match inside a ==marker== keeps the highlights panel working', async
   const labels = page.locator('[data-testid^="toc-highlight-"]');
   await expect(labels).toHaveText([`the ${needle} text`, 'second']);
 
-  await page.locator('article a', { hasText: 'next' }).click();
+  await followDocumentLink(page, 'next');
   await expect(labels).toHaveText(['other mark']);
   await page.goBack();
   await expect(labels).toHaveText([`the ${needle} text`, 'second']);
   expect(errors).toEqual([]);
+});
+
+// Enter the same way a reader does: search from another page, then open
+// the specific result, not a hand-assembled viewer URL.
+test('search opens the right same-title page and reveals a two-character body hit', async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const title = `Shared manual ${stamp}`;
+  const firstSlug = `search-same-first-${stamp}`;
+  const secondSlug = `search-same-second-${stamp}`;
+  const filler = Array.from({ length: 180 }, (_, i) => `Unrelated paragraph ${i}.`).join('\n\n');
+  const needle = '墨舟';
+  const bodyHit = `Second manual has **${needle}** after the filler.`;
+  const api = await loggedIn();
+  try {
+    await createPageViaApi(api, {
+      title,
+      slug: firstSlug,
+      content: `# ${title}
+
+First manual has ${needle} near the top.`,
+    });
+    await createPageViaApi(api, {
+      title,
+      slug: secondSlug,
+      content: `# ${title}
+
+${filler}
+
+${bodyHit}`,
+    });
+  } finally {
+    await api.dispose();
+  }
+
+  await login(page);
+  const view = new ViewPage(page);
+  await view.goto('/');
+  await view.switchToSearchTab();
+  const search = new SearchView(page);
+  await search.enterSearchQuery(needle);
+  const first = search
+    .getResultCards()
+    .and(page.locator(`a[href^="/${firstSlug}?"], a[href*="/${firstSlug}?"]`));
+  const second = search
+    .getResultCards()
+    .and(page.locator(`a[href^="/${secondSlug}?"], a[href*="/${secondSlug}?"]`));
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+  await second.click();
+
+  const paragraph = page.locator('article p', { hasText: 'Second manual has' });
+  await expect(paragraph).toBeInViewport();
+  await expect.poll(() => searchHighlightTexts(page)).toEqual([needle]);
+  await expect(first).not.toHaveAttribute('aria-current', 'page');
+  await expect(second).toHaveAttribute('aria-current', 'page');
+
+  await page.evaluate(() => document.getElementById('scroll-container')?.scrollTo(0, 0));
+  await expect(paragraph).not.toBeInViewport();
+  await second.focus();
+  await second.press('Enter');
+  await expect(paragraph).toBeInViewport();
+  await expect.poll(() => searchHighlightTexts(page)).toEqual([needle]);
+});
+
+test('a result with no matching displayed body explains the fallback', async ({ page }) => {
+  const stamp = Date.now();
+  const title = `titleonly${stamp}`;
+  const slug = `search-title-only-${stamp}`;
+  const api = await loggedIn();
+  try {
+    await createPageViaApi(api, {
+      title,
+      slug,
+      content: 'This body contains only unrelated text.',
+    });
+  } finally {
+    await api.dispose();
+  }
+
+  await login(page);
+  const view = new ViewPage(page);
+  await view.goto('/');
+  await view.switchToSearchTab();
+  const search = new SearchView(page);
+  await search.enterSearchQuery(title);
+  await search.getResultCards().filter({ hasText: title }).click();
+
+  await expect(page.locator('article')).toContainText('This body contains only unrelated text.');
+  await expect(page.getByTestId('search-location-status')).toBeVisible();
+  await expect.poll(() => searchHighlightTexts(page)).toEqual([]);
 });

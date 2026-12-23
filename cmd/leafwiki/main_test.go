@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/perber/wiki/internal/core/auth"
 	httpmetrics "github.com/perber/wiki/internal/http/metrics"
 )
 
@@ -68,6 +70,8 @@ func TestRootCommandHelp_DocumentsFlagsAndEnvVars(t *testing.T) {
 		"--data-dir",
 		"--unix-socket",
 		"--log-format",
+		"--trash-retention-days",
+		"LEAFWIKI_TRASH_RETENTION_DAYS",
 		"LEAFWIKI_UNIX_SOCKET",
 		"LEAFWIKI_LOG_FORMAT",
 		"LEAFWIKI_ADMIN_USERNAME",
@@ -626,10 +630,36 @@ func TestRootCommand_BoolEnvVarSpellings(t *testing.T) {
 	}
 }
 
+func TestRootCommand_TrashRetentionDays(t *testing.T) {
+	for _, tc := range []struct {
+		name, env string
+		args      []string
+		want      int
+	}{
+		{"default", "", nil, 0},
+		{"one day", "1", nil, 1},
+		{"decimal", "030", nil, 30},
+		{"upper bound", "", []string{"--trash-retention-days=36500"}, 36500},
+		{"disable via flag", "30", []string{"--trash-retention-days=0"}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("LEAFWIKI_TRASH_RETENTION_DAYS", tc.env)
+			runRootCommand(t, tc.args, func(cfg *serverConfig) {
+				if got := cfg.frontend.trashRetentionDays; got != tc.want {
+					t.Fatalf("trash retention = %d, want %d days", got, tc.want)
+				}
+			})
+		})
+	}
+}
+
 func TestRootCommand_InvalidEnvVarValueFailsFast(t *testing.T) {
 	for _, tc := range []struct{ envVar, value string }{
 		{"LEAFWIKI_PUBLIC_ACCESS", "maybe"},
 		{"LEAFWIKI_SNAPSHOT_RETENTION", "many"},
+		{"LEAFWIKI_TRASH_RETENTION_DAYS", "-1"},
+		{"LEAFWIKI_TRASH_RETENTION_DAYS", "36501"},
+		{"LEAFWIKI_TRASH_RETENTION_DAYS", "30d"},
 		{"LEAFWIKI_SNAPSHOT_INTERVAL", "sometimes"},
 		{"LEAFWIKI_LOG_FORMAT", "yaml"},
 		{"LEAFWIKI_MAX_ASSET_UPLOAD_SIZE", "50 bananas"},
@@ -663,10 +693,12 @@ func TestRootCommand_InvalidEnvVarValueFailsFast(t *testing.T) {
 	}
 }
 
-// The port flags are checked when the command line is parsed, so a bad value
-// stops startup with the flag named instead of a listen error later on.
-func TestRootCommand_InvalidPortFlagFailsFast(t *testing.T) {
-	for _, arg := range []string{"--port=abc", "--port=99999", "--metrics-port=http", "--smtp-port=0"} {
+// Reject invalid numeric settings before starting the server.
+func TestRootCommand_InvalidNumericFlagFailsFast(t *testing.T) {
+	for _, arg := range []string{
+		"--port=abc", "--port=99999", "--metrics-port=http", "--smtp-port=0",
+		"--trash-retention-days=-1", "--trash-retention-days=36501", "--trash-retention-days=1.5",
+	} {
 		t.Run(arg, func(t *testing.T) {
 			cmd := newRootCommand()
 			cmd.Writer = io.Discard
@@ -1584,4 +1616,35 @@ func TestViteConfig_ResolvesVersionViaSharedScript(t *testing.T) {
 	if !strings.Contains(string(content), "scripts/resolve-version.sh") {
 		t.Fatalf("expected vite.config.ts to resolve its version via scripts/resolve-version.sh, got:\n%s", content)
 	}
+}
+
+func TestRootCommandUsage_AdminPasswordIsOptional(t *testing.T) {
+	var buf bytes.Buffer
+
+	cmd := newRootCommand()
+	cmd.Writer = &buf
+	cmd.ErrWriter = &buf
+	if err := cmd.Run(context.Background(), []string{"leafwiki", "--help"}); err != nil {
+		t.Fatalf("cmd.Run(--help) error = %v", err)
+	}
+
+	if !strings.Contains(buf.String(), "[--admin-password <PASSWORD>]") {
+		t.Fatalf("expected usage to mark --admin-password as optional, got:\n%s", buf.String())
+	}
+}
+
+func TestAdminPasswordRequiredMessage(t *testing.T) {
+	t.Run("maps a wrapped ErrAdminPasswordRequired to the startup message", func(t *testing.T) {
+		err := fmt.Errorf("init auth: %w", auth.ErrAdminPasswordRequired)
+		msg, ok := adminPasswordRequiredMessage(err)
+		if !ok || !strings.Contains(msg, "LEAFWIKI_ADMIN_PASSWORD") {
+			t.Fatalf("adminPasswordRequiredMessage() = %q, %v, want the admin password message", msg, ok)
+		}
+	})
+
+	t.Run("ignores other errors", func(t *testing.T) {
+		if msg, ok := adminPasswordRequiredMessage(auth.ErrPasswordTooShort); ok {
+			t.Fatalf("adminPasswordRequiredMessage(ErrPasswordTooShort) = %q, true, want false", msg)
+		}
+	})
 }

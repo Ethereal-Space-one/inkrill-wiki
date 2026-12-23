@@ -138,6 +138,11 @@ func (r *Routes) handleTriggerPull(c *gin.Context) {
 			r.respondNotEnabled(c)
 			return
 		}
+		if errors.Is(err, backupSvc.ErrPullIncomplete) {
+			respondWithBackupStatusError(c, http.StatusInternalServerError, ErrCodeBackupPullIncomplete,
+				backupSvc.ErrPullIncomplete.Error(), "git pull incomplete")
+			return
+		}
 		// Empty template so mapApiError surfaces the real (often actionable,
 		// e.g. conflict) message rather than a literal unregistered key.
 		respondWithBackupStatusError(c, http.StatusInternalServerError, ErrCodeBackupInternalError, err.Error(), "")

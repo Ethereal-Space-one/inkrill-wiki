@@ -262,3 +262,59 @@ func TestGetSharedAssetUseCase_Execute_MapsErrors(t *testing.T) {
 		})
 	}
 }
+
+// revokedDuringRead simulates a reader unblocking on the restored tree after
+// its already-resolved token has been revoked by the restore transaction.
+type revokedDuringRead struct {
+	links *fakeResolver
+	file  *closeRecorder
+}
+
+func (r *revokedDuringRead) revoke() {
+	r.links.grant = nil
+	r.links.err = errShareLinkNotFound()
+}
+
+func (r *revokedDuringRead) Page(context.Context, scopedread.ReadScope, string) (*scopedread.PageView, error) {
+	r.revoke()
+	return &scopedread.PageView{ID: "restored"}, nil
+}
+
+func (r *revokedDuringRead) Tree(context.Context, scopedread.ReadScope) (*scopedread.TreeNodeView, error) {
+	r.revoke()
+	return &scopedread.TreeNodeView{ID: "restored"}, nil
+}
+
+func (r *revokedDuringRead) Asset(context.Context, scopedread.ReadScope, string, string) (*scopedread.AssetFile, error) {
+	r.revoke()
+	r.file = &closeRecorder{Reader: strings.NewReader("restored")}
+	return &scopedread.AssetFile{Name: "restored.txt", Content: r.file}, nil
+}
+
+func TestSharedReads_RevokedDuringTrashRestore(t *testing.T) {
+	setup := func() (*fakeResolver, *revokedDuringRead) {
+		links := &fakeResolver{grant: &sharing.Grant{ShareID: "old", PageID: "restored"}}
+		return links, &revokedDuringRead{links: links}
+	}
+	t.Run("page", func(t *testing.T) {
+		links, reader := setup()
+		out, err := NewGetSharedPageUseCase(links, reader).Execute(t.Context(), GetSharedPageInput{Token: "old"})
+		if out != nil || !errors.Is(err, sharing.ErrShareLinkNotFound) {
+			t.Fatalf("old link returned restored page: %+v, %v", out, err)
+		}
+	})
+	t.Run("tree", func(t *testing.T) {
+		links, reader := setup()
+		out, err := NewGetSharedTreeUseCase(links, reader).Execute(t.Context(), GetSharedTreeInput{Token: "old"})
+		if out != nil || !errors.Is(err, sharing.ErrShareLinkNotFound) {
+			t.Fatalf("old link returned restored tree: %+v, %v", out, err)
+		}
+	})
+	t.Run("asset", func(t *testing.T) {
+		links, reader := setup()
+		out, err := NewGetSharedAssetUseCase(links, reader).Execute(t.Context(), GetSharedAssetInput{Token: "old"})
+		if out != nil || !errors.Is(err, sharing.ErrShareLinkNotFound) || !reader.file.closed {
+			t.Fatalf("old link retained restored asset: %+v, %v", out, err)
+		}
+	})
+}

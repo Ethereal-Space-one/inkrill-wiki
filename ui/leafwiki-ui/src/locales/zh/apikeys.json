@@ -1,9 +1,13 @@
 {
-  "menu": { "title": "API 密钥" },
+  "menu": {
+    "title": "API 密钥"
+  },
   "page": {
     "title": "API 密钥",
     "heading": "API 密钥",
-    "loadErrorFallback": "加载 API 密钥出错"
+    "loadErrorFallback": "加载 API 密钥出错",
+    "loadFailed": "部分密钥或所属账号信息未能刷新。",
+    "retry": "重新加载"
   },
   "table": {
     "name": "名称",
@@ -14,7 +18,10 @@
     "actions": "操作",
     "loading": "正在加载 API 密钥…",
     "empty": "未找到 API 密钥。",
-    "revoked": "已撤销"
+    "revoked": "已撤销",
+    "unlimited": "长期有效",
+    "unused": "暂无使用记录",
+    "expired": "已过期"
   },
   "role": {
     "admin": "管理员",
@@ -29,11 +36,13 @@
     "namePlaceholder": "如 research-agent",
     "userPlaceholder": "选择所属用户",
     "expiresLabel": "过期时间（可选）",
-    "roleHelper": "新密钥目前默认为查看者（只读）。",
+    "roleHelper": "仅可读取。留空表示长期有效，选择日期后将在当地时间当天结束时失效。",
     "cancel": "取消",
     "submit": "创建",
     "successToast": "API 密钥创建成功",
-    "errorFallback": "创建 API 密钥出错"
+    "errorFallback": "创建 API 密钥出错",
+    "past": "请选择今天或之后的日期。",
+    "pending": "正在创建密钥，请等待完成后复制。"
   },
   "secret": {
     "title": "API 密钥已创建",

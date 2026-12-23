@@ -2,12 +2,14 @@ package markdown
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 
 	"github.com/perber/wiki/internal/core/shared"
+	yaml "gopkg.in/yaml.v3"
 )
 
 // MarkdownFile is the path-aware abstraction for markdown files that may need
@@ -16,6 +18,10 @@ type MarkdownFile struct {
 	path    string
 	content string
 	fm      Frontmatter
+	mapping *yaml.Node
+	// Keep the original body for metadata-only writes and history restores.
+	// GetContent continues to expose the parser's normalized view.
+	originalBody string
 }
 
 // LoadMarkdownFile reads a markdown file from disk and returns a MarkdownFile.
@@ -46,11 +52,13 @@ func NewMarkdownFileFromRaw(filePath string, raw string) (*MarkdownFile, error) 
 		fm = Frontmatter{}
 	}
 
-	return &MarkdownFile{
+	file := &MarkdownFile{
 		path:    filePath,
-		content: content,
 		fm:      fm,
-	}, nil
+		mapping: parseFrontmatterMapping(raw),
+	}
+	file.setParsedContent(raw, content)
+	return file, nil
 }
 
 // NewMarkdownFile constructs a MarkdownFile from explicit content and parsed
@@ -66,17 +74,35 @@ func NewMarkdownFile(filePath string, content string, fm Frontmatter) *MarkdownF
 // WriteToFile serializes frontmatter and body and writes them back atomically
 // to the MarkdownFile path.
 func (mf *MarkdownFile) WriteToFile() error {
-	fmContent, err := BuildMarkdownWithFrontmatter(mf.fm, mf.content)
+	return mf.WriteToPath(mf.path)
+}
+
+// WriteToPath serializes to a destination when a page has just been renamed.
+func (mf *MarkdownFile) WriteToPath(filePath string) error {
+	fmContent, err := mf.Render()
 	if err != nil {
 		return err
 	}
 
 	mode := os.FileMode(0o644)
-	if st, err := os.Stat(mf.path); err == nil {
+	if st, err := os.Stat(filePath); err == nil {
 		mode = st.Mode()
 	}
 
-	return shared.WriteFileAtomic(mf.path, []byte(fmContent), mode)
+	return shared.WriteFileAtomic(filePath, []byte(fmContent), mode)
+}
+
+// Render serializes the same YAML and body as WriteToPath, without touching disk.
+func (mf *MarkdownFile) Render() (string, error) {
+	body := mf.content
+	if mf.originalBody != "" {
+		body = mf.originalBody
+	}
+	if mf.mapping == nil {
+		return BuildMarkdownWithFrontmatter(mf.fm, body)
+	}
+	mf.syncManagedMapping()
+	return buildMarkdownFromMapping(mf.mapping, body)
 }
 
 // GetTitle resolves the effective title from leafwiki_title first, then from
@@ -113,10 +139,70 @@ func (mf *MarkdownFile) GetContent() string {
 
 func (mf *MarkdownFile) SetContent(content string) {
 	mf.content = content
+	mf.originalBody = ""
+}
+
+func (mf *MarkdownFile) setParsedContent(raw, body string) {
+	mf.SetContent(body)
+	if strings.Contains(raw, "\r") {
+		mf.originalBody = OriginalBody(raw)
+	}
 }
 
 func (mf *MarkdownFile) SetExtraFields(fields map[string]interface{}) {
 	mf.fm.ExtraFields = fields
+	mf.mapping = nil
+}
+
+// UpdateFrontmatter changes tags or custom scalar properties on the authored
+// YAML mapping. Nothing is written until the complete update has validated.
+func (mf *MarkdownFile) UpdateFrontmatter(tags []string, changes []FrontmatterChange) error {
+	if mf.fm.WasRepaired() && len(changes) > 0 {
+		return fmt.Errorf("%w: the existing YAML requires repair", ErrInvalidFrontmatterChange)
+	}
+	if mf.mapping == nil {
+		var err error
+		mf.mapping, err = buildExtraFieldsMapping(mf.fm.ExtraFields)
+		if err != nil {
+			return err
+		}
+	}
+	if err := applyFrontmatterChanges(mf.mapping, changes); err != nil {
+		return err
+	}
+	if tags != nil {
+		value, err := toYAMLNode(tags)
+		if err != nil {
+			return err
+		}
+		setPropertyNode(mf.mapping, "tags", value)
+	}
+	return nil
+}
+
+// syncManagedMapping updates the actual server fields and leaves the existing
+// custom YAML nodes, styles, anchors and ordering in place.
+func (mf *MarkdownFile) syncManagedMapping() {
+	nodes := managedFrontmatterNodes(mf.fm)
+	desired := make(map[string]*yaml.Node, len(nodes)/2)
+	for i := 0; i < len(nodes); i += 2 {
+		desired[nodes[i].Value] = nodes[i+1]
+	}
+	// Removing a direct key can reveal a value from a YAML merge. Override
+	// inherited managed values only when they would change the page state.
+	inherited := mergedFrontmatterValues(mf.mapping)
+	for _, key := range knownLeafWikiStringFrontmatterKeys {
+		value := desired[key]
+		if value == nil && mf.fm.stripSingleAndDoubleQuotes(strings.TrimSpace(valueToString(inherited[key]))) != "" {
+			value = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: ""}
+		}
+		setPropertyNode(mf.mapping, key, value)
+	}
+	pinned := desired["leafwiki_pinned"]
+	if inheritedPin, _ := inherited["leafwiki_pinned"].(bool); pinned == nil && inheritedPin {
+		pinned = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "false"}
+	}
+	setPropertyNode(mf.mapping, "leafwiki_pinned", pinned)
 }
 
 func (mf *MarkdownFile) SetRawContentPreservingManagedFrontmatter(raw string) error {
@@ -126,12 +212,13 @@ func (mf *MarkdownFile) SetRawContentPreservingManagedFrontmatter(raw string) er
 	}
 
 	if !has {
-		mf.content = raw
+		mf.SetContent(raw)
 		return nil
 	}
 
-	mf.content = body
+	mf.setParsedContent(raw, body)
 	mf.fm.ExtraFields = incomingFM.ExtraFields
+	mf.mapping = parseFrontmatterMapping(raw)
 	return nil
 }
 

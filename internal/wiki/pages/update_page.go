@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/perber/wiki/internal/core/markdown"
 	sharederrors "github.com/perber/wiki/internal/core/shared/errors"
 	"github.com/perber/wiki/internal/core/tree"
 	httpmetrics "github.com/perber/wiki/internal/http/metrics"
@@ -22,6 +23,7 @@ type UpdatePageInput struct {
 	Kind                *tree.NodeKind
 	Tags                []string
 	Properties          map[string]string
+	FrontmatterChanges  []markdown.FrontmatterChange
 	PreserveFrontmatter bool
 }
 
@@ -52,6 +54,18 @@ func NewUpdatePageUseCase(
 
 // Execute validates, updates the node, and fires post-save side effects.
 func (uc *UpdatePageUseCase) Execute(_ context.Context, in UpdatePageInput) (out *UpdatePageOutput, err error) {
+	lock := uc.tree.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
+	return uc.executeLocked(in)
+}
+
+func (uc *UpdatePageUseCase) executeLocked(in UpdatePageInput) (*UpdatePageOutput, error) {
+	return uc.updateLocked(in, nil, nil)
+}
+
+// A non-nil baseline is the exact, already checked page for a body-only save.
+func (uc *UpdatePageUseCase) updateLocked(in UpdatePageInput, before *tree.Page, onRevisionFailure func()) (out *UpdatePageOutput, err error) {
 	started := time.Now()
 	defer func() {
 		uc.metrics.ObservePageSaveWorkflow(string(pagesave.PageOperationUpdate), err, started)
@@ -70,9 +84,14 @@ func (uc *UpdatePageUseCase) Execute(_ context.Context, in UpdatePageInput) (out
 
 	in.Version = sanitizeClientVersion(in.Version)
 
-	before, err := uc.tree.GetPage(in.ID)
-	if err != nil {
-		return nil, err
+	var expectedRaw *string
+	if before != nil {
+		expectedRaw = &before.RawContent
+	} else {
+		before, err = uc.tree.GetPage(in.ID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := checkSlugChange(uc.slug, "slug", before.Parent, before.PageNode, in.Slug); err != nil {
 		return nil, err
@@ -83,7 +102,10 @@ func (uc *UpdatePageUseCase) Execute(_ context.Context, in UpdatePageInput) (out
 	// Snapshot mutable fields before UpdateNode mutates the live tree node.
 	oldTitle := before.Title
 	oldContent := before.Content
-	frontmatterSubmitted := in.Tags != nil || in.Properties != nil || in.PreserveFrontmatter && in.Content != nil
+	if before.RawContent != "" {
+		oldContent = markdown.OriginalBody(before.RawContent)
+	}
+	frontmatterSubmitted := in.Tags != nil || in.Properties != nil || len(in.FrontmatterChanges) > 0 || in.PreserveFrontmatter && in.Content != nil
 	if in.Content == nil && (in.Tags != nil || in.Properties != nil) {
 		in.Content = &oldContent
 	}
@@ -103,8 +125,10 @@ func (uc *UpdatePageUseCase) Execute(_ context.Context, in UpdatePageInput) (out
 		Slug:                in.Slug,
 		Content:             in.Content,
 		ExpectedVersion:     in.Version,
+		ExpectedRawContent:  expectedRaw,
 		Tags:                in.Tags,
 		Properties:          in.Properties,
+		FrontmatterChanges:  in.FrontmatterChanges,
 		PreserveFrontmatter: in.PreserveFrontmatter,
 	}); err != nil {
 		return nil, err
@@ -115,19 +139,24 @@ func (uc *UpdatePageUseCase) Execute(_ context.Context, in UpdatePageInput) (out
 		return nil, err
 	}
 
-	contentChanged := oldContent != after.Content
+	newContent := after.Content
+	if after.RawContent != "" {
+		newContent = markdown.OriginalBody(after.RawContent)
+	}
+	contentChanged := oldContent != newContent
 	titleChanged := oldTitle != after.Title
 
 	event := pagesave.PageSaveEvent{
-		Operation:            pagesave.PageOperationUpdate,
-		UserID:               in.UserID,
-		After:                after,
-		OldPath:              oldPath,
-		OldTitle:             oldTitle,
-		ContentChanged:       contentChanged,
-		FrontmatterSubmitted: frontmatterSubmitted,
-		SlugChanged:          slugChanged,
-		TitleChanged:         titleChanged,
+		Operation:                pagesave.PageOperationUpdate,
+		UserID:                   in.UserID,
+		After:                    after,
+		OldPath:                  oldPath,
+		OldTitle:                 oldTitle,
+		ContentChanged:           contentChanged,
+		FrontmatterSubmitted:     frontmatterSubmitted,
+		SlugChanged:              slugChanged,
+		TitleChanged:             titleChanged,
+		OnContentRevisionFailure: onRevisionFailure,
 	}
 
 	if slugChanged {

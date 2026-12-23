@@ -19,12 +19,21 @@ type Session = ReturnType<typeof openVisualSession>
 export function VisualTextColor({
   session,
   composing,
+  onClose,
 }: {
-  session: Session
+  session: Pick<
+    Session,
+    'getTextColor' | 'canSetTextColor' | 'setTextColor'
+  > & {
+    handle: Pick<Session['handle'], 'focus'>
+  }
   composing: boolean
+  onClose?: () => void
 }) {
   const { t } = useTranslation('editor')
-  const [draft, setDraft] = useState<string | null>(null)
+  const [draft, setDraft] = useState<string | null>(() =>
+    onClose ? (session.getTextColor() ?? '') : null,
+  )
   const hexInput = useRef<HTMLInputElement>(null)
   const hexId = useId()
   const errorId = useId()
@@ -45,27 +54,29 @@ export function VisualTextColor({
         setDraft(open ? (session.getTextColor() ?? '') : null)
       }
     >
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="relative"
-          title={label}
-          aria-label={label}
-          disabled={composing || !session.canSetTextColor()}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          <Baseline aria-hidden="true" size={17} />
-          {current && (
-            <span
-              aria-hidden="true"
-              className="border-surface-border absolute inset-x-2 bottom-1 h-1 rounded-full border"
-              style={{ backgroundColor: current }}
-            />
-          )}
-        </Button>
-      </DialogTrigger>
+      {!onClose && (
+        <DialogTrigger asChild>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="relative"
+            title={label}
+            aria-label={label}
+            disabled={composing || !session.canSetTextColor()}
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            <Baseline aria-hidden="true" size={17} />
+            {current && (
+              <span
+                aria-hidden="true"
+                className="border-surface-border absolute inset-x-2 bottom-1 h-1 rounded-full border"
+                style={{ backgroundColor: current }}
+              />
+            )}
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent
         className="w-[calc(100%-2rem)] max-w-sm rounded-lg"
         onOpenAutoFocus={(event) => {
@@ -75,6 +86,7 @@ export function VisualTextColor({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
+          onClose?.()
           session.handle.focus()
         }}
       >

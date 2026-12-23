@@ -13,6 +13,7 @@ import {
 } from 'prosemirror-tables'
 import { normalizeClipboardTextColor } from '../htmlToMarkdown'
 import { visualSchema } from './model'
+import { clipboardHighlightCode } from './model/highlightMarkers'
 
 export type VisualTablePasteError =
   | 'mergedCells'
@@ -49,13 +50,29 @@ const cellParser = new ProseMirrorDOMParser(visualSchema, [
     }),
   },
   { tag: 'strike', mark: 'strike' },
-  { tag: 'mark', mark: 'highlight' },
+  {
+    tag: 'mark',
+    mark: 'highlight',
+    getAttrs: (element) => ({
+      code: clipboardHighlightCode(element.classList),
+    }),
+  },
   {
     style: 'font-weight',
     mark: 'strong',
     getAttrs: (value) => /^(?:bold(?:er)?|[6-9]00)$/i.test(value) && null,
   },
+  {
+    style: 'font-weight',
+    clearMark: (mark) => mark.type === visualSchema.marks.strong,
+    getAttrs: (value) => /^(?:normal|[1-5]00)$/i.test(value) && null,
+  },
   { style: 'font-style=italic', mark: 'em' },
+  {
+    style: 'font-style=normal',
+    clearMark: (mark) => mark.type === visualSchema.marks.em,
+  },
+  { style: 'text-decoration-line=line-through', mark: 'strike' },
   {
     style: 'text-decoration',
     mark: 'strike',
@@ -73,7 +90,16 @@ const cellParser = new ProseMirrorDOMParser(visualSchema, [
 ])
 
 function literalCell(value: string): Fragment {
-  return value.length ? Fragment.from(visualSchema.text(value)) : Fragment.empty
+  if (!value) return Fragment.empty
+  if (!value.includes('\n')) return Fragment.from(visualSchema.text(value))
+  // Excel quotes a newline that belongs to a single field. A Markdown row
+  // must stay on one source line, so use the same node as Shift+Enter.
+  const content: Node[] = []
+  for (const [i, line] of value.split('\n').entries()) {
+    if (i) content.push(nodes.hard_break.create())
+    if (line) content.push(visualSchema.text(line))
+  }
+  return Fragment.fromArray(content)
 }
 
 function valuesTable(rows: string[][]): ClipboardTable {
@@ -121,6 +147,36 @@ function contentRoot(cell: HTMLTableCellElement): HTMLElement {
       return root
     root = child
   }
+}
+
+// ProseMirror parses the children of the supplied root. Spreadsheet cells
+// and their paragraph wrappers may carry the inline styles themselves.
+function inlineCellRoot(cell: HTMLTableCellElement, root: HTMLElement) {
+  let span: HTMLSpanElement | undefined
+  for (
+    let block: HTMLElement | null = root;
+    block;
+    block = block.parentElement
+  ) {
+    for (const key of [
+      'font-weight',
+      'font-style',
+      'text-decoration',
+      'text-decoration-line',
+      'color',
+    ]) {
+      const value = block.style.getPropertyValue(key)
+      if (!value) continue
+      span ??= cell.ownerDocument.createElement('span')
+      if (!span.style.getPropertyValue(key)) span.style.setProperty(key, value)
+    }
+    if (block === cell) break
+  }
+  if (span) {
+    while (root.firstChild) span.append(root.firstChild)
+    root.append(span)
+  }
+  return root
 }
 
 function cellValue(cell: HTMLTableCellElement) {
@@ -217,18 +273,26 @@ export function readHTMLTableClipboard(
         continue
       }
       if (
-        root.querySelector(cellBlocks) ||
+        root.querySelector('p,div') ||
         /[\r\n\t]/.test(root.textContent ?? '')
       )
         return { error: 'multilineCell', values: valuesFromHTML(rows) }
 
-      const paragraph = cellParser.parse(root, {
+      const paragraph = cellParser.parse(inlineCellRoot(cell, root), {
         topNode: nodes.paragraph.create(),
         preserveWhitespace: 'full',
       })
       if (unsupportedBoundaryWhitespace(paragraph))
         return { error: 'unsupportedContent' }
-      contentRow.push(paragraph.content)
+      // Close inline styles at the break and reopen them on the next line.
+      // A bare <br> is the only supported HTML break syntax in a GFM cell.
+      contentRow.push(
+        Fragment.fromArray(
+          paragraph.children.map((child) =>
+            child.type === nodes.hard_break ? child.mark([]) : child,
+          ),
+        ),
+      )
     }
     content.push(contentRow)
   }
@@ -250,6 +314,28 @@ function unsupportedBoundaryWhitespace(paragraph: Node) {
       !lastChild.marks.some((mark) => mark.type === visualSchema.marks.code) &&
       /[ \t]$/.test(lastChild.text!))
   )
+}
+
+// A partial CellSelection contains rows directly. A full one includes the table.
+// ProseMirror's default plain text joins cells with blank lines and drops <br>.
+export function serializeTableTSV(content: Fragment): string {
+  const first = content.firstChild
+  const rows = first?.type === nodes.table ? first.children : content.content
+  return rows
+    .map((row) =>
+      row.children
+        .map((cell) => {
+          const value = cell.textBetween(0, cell.content.size, '\n', (child) =>
+            child.type === nodes.hard_break ? '\n' : (child.attrs.alt ?? ''),
+          )
+          if (value === '' && row.childCount === 1) return '""'
+          return /["\t\r\n]/.test(value)
+            ? '"' + value.replaceAll('"', '""') + '"'
+            : value
+        })
+        .join('\t'),
+    )
+    .join('\n')
 }
 
 function parseTSV(source: string): string[][] | null {
@@ -316,7 +402,7 @@ export function readTextTableClipboard(
   if (rows.length * width > maximumCells) return { error: 'unsupportedSize' }
   if (rows.some((row) => row.length !== width)) return invalid
   const cells = rows.flat()
-  if (cells.some((value) => /[\n\t]/.test(value)))
+  if (cells.some((value) => value.includes('\t')))
     return {
       error: 'multilineCell',
       values: valuesTable(

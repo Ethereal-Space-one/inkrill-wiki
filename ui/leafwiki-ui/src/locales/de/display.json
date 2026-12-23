@@ -28,5 +28,7 @@
   "pagePanelHighlightsCheckboxLabel": "Hervorhebungen",
   "pagePanelAttachmentsCheckboxLabel": "Angehängte Medien",
   "pagePanelSavedToast": "Einstellung der Seitenleiste gespeichert",
-  "pagePanelUpdateError": "Einstellung der Seitenleiste konnte nicht gespeichert werden"
+  "pagePanelUpdateError": "Einstellung der Seitenleiste konnte nicht gespeichert werden",
+  "preview": "Website-Vorschau",
+  "scope": "Änderungen gelten sofort für alle. Persönliche Einstellungen bleiben erhalten."
 }

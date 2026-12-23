@@ -5,6 +5,7 @@ import {
   getHotkeyComboFromEvent,
   isHotkeyAllowedOnElement,
 } from '@/lib/hotkeys'
+import { getShortcutDefinition } from '@/lib/shortcuts/shortcutCatalog'
 import { useAppMode } from '@/lib/useAppMode'
 import { useDialogsStore } from '@/stores/dialogs'
 import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
@@ -22,6 +23,7 @@ export function HotKeyHandler() {
 
   const onKeyDown = useCallback(
     (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return
       // Skip events already handled by CodeMirror (e.g. search panel closing),
       // but not in dialog mode: BaseDialog deliberately calls e.preventDefault()
       // in onEscapeKeyDown to prevent Radix from self-closing the dialog, while
@@ -30,12 +32,63 @@ export function HotKeyHandler() {
         return
       }
 
+      const comboString = getHotkeyComboFromEvent(e)
+      const switchPage =
+        comboString ===
+        getShortcutDefinition('page.quickSwitcher.open').keyCombo
       const target = e.target instanceof HTMLElement ? e.target : null
-      if (target?.closest('.cm-search')) {
+      // Radix Select renders its options in a portal. Let the listbox
+      // select or dismiss before capture can submit or cancel its dialog.
+      // During focus transfer the expanded trigger may still own the key.
+      if (
+        currentMode === 'dialog' &&
+        (comboString === 'Enter' || comboString === 'Escape') &&
+        (target ?? document.activeElement)?.closest(
+          '[role="listbox"][data-state="open"], button[role="combobox"][aria-expanded="true"]',
+        )
+      ) {
         return
       }
 
-      const comboString = getHotkeyComboFromEvent(e)
+      // Standalone Radix confirmations and menus do not register with
+      // the app dialog store. Dismiss them before the underlying page
+      // or sidebar can consume Escape.
+      if (
+        currentMode !== 'dialog' &&
+        comboString === 'Escape' &&
+        document.querySelector(
+          '[role="alertdialog"][data-state="open"], [role="dialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"], [role="combobox"][aria-expanded="true"]',
+        )
+      )
+        return
+
+      // Let the focused control cancel its own draft or restore the
+      // document selection before another panel can take Escape.
+      if (
+        comboString === 'Escape' &&
+        target?.closest('.inline-find, [data-local-escape]')
+      )
+        return
+
+      const inlineNavigation =
+        currentMode === 'view' &&
+        (comboString ===
+          getShortcutDefinition('viewer.page.history').keyCombo ||
+          comboString ===
+            getShortcutDefinition('sidebar.explorer.open').keyCombo ||
+          comboString ===
+            getShortcutDefinition('sidebar.search.open').keyCombo) &&
+        !!target?.closest(
+          '.inline-document, .page-viewer__subheader[data-inline]',
+        )
+      // The reading route also hosts a live editor. Its input, IME and
+      // formatting shortcuts must never trigger viewer actions such as E.
+      if (
+        target?.closest('.cm-search, [data-testid="live-selection-tools"]') ||
+        (!switchPage && !inlineNavigation && target?.closest('.live-editor'))
+      ) {
+        return
+      }
 
       // Escape bypasses the button/textarea guard below so it always reaches
       // the registered hotkey (e.g. closing a dialog or the editor).
@@ -50,7 +103,13 @@ export function HotKeyHandler() {
             activeElement.tagName === 'SELECT' ||
             activeElement.tagName === 'TEXTAREA')
         ) {
-          if (!isHotkeyAllowedOnElement(activeElement, comboString)) {
+          if (
+            !(
+              (switchPage || inlineNavigation) &&
+              activeElement.tagName === 'BUTTON'
+            ) &&
+            !isHotkeyAllowedOnElement(activeElement, comboString)
+          ) {
             return
           }
         }

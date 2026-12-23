@@ -6,14 +6,20 @@ import {
   DIALOG_DELETE_PAGE_CONFIRMATION,
 } from '@/lib/registries'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
-import { useIsMobile } from '@/lib/useIsMobile'
 import { useIsReadOnly } from '@/lib/useIsReadOnly'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useSessionStore } from '@/stores/session'
 import { useTreeStore } from '@/stores/tree'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import clsx from 'clsx'
-import { ChevronUp, FilePlus, FolderPlus } from 'lucide-react'
+import {
+  ChevronUp,
+  FilePlus,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+} from 'lucide-react'
 import React, { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -23,6 +29,7 @@ import TreeNodeActionsMenu from './TreeNodeActionsMenu'
 
 type Props = {
   node: PageNode
+  touchActions?: boolean
   // True when an ancestor section is collapsed. Such rows are hidden, so
   // they must not register as drag/drop targets: dnd-kit measures every
   // registered droppable when a drag starts.
@@ -31,22 +38,25 @@ type Props = {
 
 export const TreeNode = React.memo(function TreeNode({
   node,
+  touchActions = false,
   inClosedBranch = false,
 }: Props) {
   const { t } = useTranslation('viewer')
   const open = useTreeStore((s) => !!s.openNodeIdSet?.[node.id])
-  const isStoreActive = useTreeStore((s) => s.activeNodeId === node.id)
+  const isActive = useTreeStore((s) => s.activeNodeId === node.id)
   const toggleNode = useTreeStore((s) => s.toggleNode)
   const hasChildren = node.children && node.children.length > 0
   const openDialog = useDialogsStore((state) => state.openDialog)
-  const isMobile = useIsMobile()
   const readOnlyMode = useIsReadOnly()
   const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
   const isActionsMenuOpen = useTreeNodeActionsMenusStore(
     (s) => s.openMenuNodeId === node.id,
   )
   const isLoggedIn = useSessionStore((s) => s.user !== null)
-  const isActive = isStoreActive
+  const isSection = node.kind === NODE_KIND_SECTION
+  const title = node.title || t('treeActions.untitledPage')
+  const Icon = isSection ? (open ? FolderOpen : Folder) : FileText
   // Keeps this row visually distinct while the delete confirmation dialog
   // it opened is still on screen -- the "..." menu that triggered it closes
   // immediately, which otherwise left the target row indistinguishable
@@ -99,27 +109,31 @@ export const TreeNode = React.memo(function TreeNode({
     setDropRef(el)
   }
 
-  const indent = 4
-  const markerOffset = 8 // Distance from left for the vertical line
-
   const linkText = (
     <div className={clsx('flex', 'tree-node__tooltip-parent')}>
       <Link
         to={`/${node.path}`}
         state={createNavigationVisitState()}
         className="tree-node__link"
+        title={title}
         data-testid={`tree-node-link-${node.id}`}
         aria-current={isActive ? 'page' : undefined}
         draggable={false}
         onClick={handleLinkClick}
       >
+        <Icon
+          className="tree-node__kind"
+          size={16}
+          strokeWidth={1.75}
+          aria-hidden="true"
+        />
         <span
           className={clsx('tree-node__title', {
             'tree-node__title--active': isActive,
             'tree-node__title--delete-target': isDeleteTarget,
           })}
         >
-          {node.title || t('treeActions.untitledPage')}
+          {title}
         </span>
         {node.kind === NODE_KIND_SECTION && (
           <SubpageCount
@@ -131,7 +145,10 @@ export const TreeNode = React.memo(function TreeNode({
     </div>
   )
 
-  const treeActionButtonStyle = isMobile ? '' : 'tree-node__actions--compact'
+  const showActions =
+    !inClosedBranch &&
+    (!readOnlyMode || isLoggedIn) &&
+    (touchActions || hovered || focused || isActionsMenuOpen)
 
   return (
     <>
@@ -147,9 +164,15 @@ export const TreeNode = React.memo(function TreeNode({
         })}
         data-testid={`tree-node-${node.id}`}
         data-delete-target={isDeleteTarget ? 'true' : undefined}
-        style={{ paddingLeft: indent }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
+        onFocus={(event) => {
+          if (event.target.matches(':focus-visible')) setFocused(true)
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            setFocused(false)
+        }}
       >
         {dropZone === 'before' && (
           <div className="tree-node__drop-line tree-node__drop-line--top" />
@@ -161,48 +184,37 @@ export const TreeNode = React.memo(function TreeNode({
           // Nesting into a page converts it into a section on drop
           <FolderPlus size={14} className="tree-node__nest-hint" />
         )}
-        <div
-          className={clsx('tree-node__marker', {
-            'tree-node__marker--active': isActive,
-            'tree-node__marker--delete-target': isDeleteTarget,
-          })}
-          style={{ left: markerOffset }}
-        />
-
         <div className="tree-node__main">
-          {node.kind === NODE_KIND_SECTION && (
-            <ChevronUp
-              data-testid={`tree-node-toggle-icon-${node.id}`}
-              size={16}
-              className={clsx('tree-node__toggle', {
-                'tree-node__toggle--open': open,
-                'tree-node__toggle--closed': !open,
-              })}
-              onClick={() =>
-                node.kind === NODE_KIND_SECTION && toggleNode(node.id)
-              }
-            />
+          {isSection ? (
+            <button
+              type="button"
+              className="tree-node__disclosure"
+              aria-expanded={open}
+              aria-label={t('section.subpagesAriaLabel', { title })}
+              onClick={() => toggleNode(node.id)}
+            >
+              <ChevronUp
+                aria-hidden="true"
+                data-testid={`tree-node-toggle-icon-${node.id}`}
+                size={14}
+                className={clsx('tree-node__toggle', {
+                  'tree-node__toggle--open': open,
+                  'tree-node__toggle--closed': !open,
+                })}
+              />
+            </button>
+          ) : (
+            <div className="tree-node__toggle-spacer" aria-hidden="true" />
           )}
-          {
-            // add empty space to align with nodes that have children
-            node.kind !== NODE_KIND_SECTION && (
-              <div className="tree-node__toggle-spacer" />
-            )
-          }
           {linkText}
-          {(isMobile || hovered || isActionsMenuOpen) && (
-            <div className={clsx('tree-node__actions', treeActionButtonStyle)}>
-              {!readOnlyMode && (
+          {showActions && (
+            <div className="tree-node__actions">
+              {/* On touch screens the same action lives in the row menu. */}
+              {!readOnlyMode && !touchActions && (
                 <TreeViewActionButton
                   actionName="add"
                   icon={
-                    <FilePlus
-                      size={18}
-                      className={clsx(
-                        'tree-node__action-icon',
-                        isMobile && 'text-brand/70!',
-                      )}
-                    />
+                    <FilePlus size={16} className="tree-node__action-icon" />
                   }
                   tooltip={t('treeActions.createNewPageTooltip')}
                   onClick={() =>
@@ -210,9 +222,7 @@ export const TreeNode = React.memo(function TreeNode({
                   }
                 />
               )}
-              {(!readOnlyMode || isLoggedIn) && (
-                <TreeNodeActionsMenu node={node} />
-              )}
+              <TreeNodeActionsMenu node={node} />
             </div>
           )}
         </div>
@@ -229,6 +239,7 @@ export const TreeNode = React.memo(function TreeNode({
             <TreeNode
               key={child.id}
               node={child}
+              touchActions={touchActions}
               inClosedBranch={inClosedBranch || !open}
             />
           ))}

@@ -13,7 +13,8 @@
     "canceledBeforeCompletion": "La importación terminó antes de que se completara la cancelación",
     "planClearedSuccess": "Plan de importación borrado",
     "cancelOrClearErrorFallback": "No se pudo cancelar ni borrar el plan de importación",
-    "unexpectedCancelResponse": "Respuesta inesperada al cancelar la importación"
+    "unexpectedCancelResponse": "Respuesta inesperada al cancelar la importación",
+    "planChanged": "El plan de importación ha cambiado. Comprueba su estado actual antes de continuar."
   },
   "planActions": {
     "create": "Crear página",
@@ -46,11 +47,13 @@
     }
   },
   "nextAction": {
+    "reviewOmissions": "Algunos archivos quedaron fuera del plan. Solo se procesan los archivos incluidos. Revisa las exclusiones.",
     "chooseZip": "Elige un archivo ZIP y crea un plan de importación.",
     "reviewThenStart": "Revisa los elementos generados y, después, inicia la importación.",
     "cancellationRequested": "Se solicitó la cancelación. El importador se detendrá cuando termine el elemento actual.",
     "running": "La importación está en curso. Puedes permanecer en esta página y observar cómo se actualiza el progreso.",
     "completed": "La importación ha terminado correctamente. Revisa el resultado siguiente o inicia una nueva importación con otro paquete Zip.",
+    "reviewFailures": "Algunos archivos no se importaron. Revisa los errores antes de reintentar.",
     "failed": "La importación se detuvo debido a un error. Comprueba el mensaje y los elementos del resultado siguientes.",
     "canceled": "La importación se canceló. El trabajo completado se conservó y se muestra a continuación.",
     "selectZipToBegin": "Selecciona un archivo Zip para comenzar."
@@ -79,9 +82,18 @@
     "selectZipFile": "Seleccionar Archivo Zip",
     "supportedInputHint": "Entrada compatible: un único archivo `.zip` que contenga tu base de conocimiento en Markdown.",
     "importFromZip": "Importar desde Zip",
-    "planOnlyHint": "Esto solo crea el plan de revisión. No se importarán páginas hasta que hagas clic en `Ejecutar Plan de Importación`."
+    "planOnlyHint": "Esto solo crea el plan de revisión. No se importarán páginas hasta que hagas clic en `Ejecutar Plan de Importación`.",
+    "invalidZip": "Elige un archivo ZIP que no esté vacío."
   },
   "plan": {
+    "excludedTitle": "Archivos excluidos del plan ({{total}})",
+    "invalidPath": "Ruta de página no válida. Cambia el nombre del archivo o la carpeta en el ZIP.",
+    "unavailable": "No se pudo leer el archivo o comprobar el destino. Revisa el archivo y la carpeta de destino antes de reintentar.",
+    "legacyIssues": "Este plan anterior no incluye los nombres de archivo. Vuelve a subir el ZIP para revisar las exclusiones.",
+    "targetConflict": "Conflicto de ruta",
+    "resolveConflicts": "Conserva como máximo un archivo por ruta. Cambia el slug de la página u omite archivos. Para cambiar el nombre de una sección, modifica el ZIP y vuelve a importar.",
+    "slugFor": "Slug de {{source}}",
+    "skipFor": "Omitir {{source}}",
     "title": "Plan de Importación",
     "description": "Revisa lo que InkRill está a punto de crear, actualizar u omitir antes de iniciar la importación.",
     "currentStatus": "Estado actual",
@@ -101,7 +113,9 @@
     "startedAtLabel": "Iniciada el:",
     "finishedAtLabel": "Finalizada el:",
     "startNewImport": "Iniciar Nueva Importación",
-    "closeAndClear": "Cerrar y Borrar"
+    "closeAndClear": "Cerrar y Borrar",
+    "slugHint": "Usa letras de la a a la z, cifras y guiones bajos. Separa las palabras con un solo guion. Los nombres assets e index están reservados.",
+    "details": "Detalles del plan"
   },
   "plannedItems": {
     "title": "Elementos Planificados ({{count}})",
@@ -123,9 +137,11 @@
     "executeImportPlan": "Ejecutar Plan de Importación",
     "cancelRequested": "Cancelación Solicitada",
     "cancelImport": "Cancelar Importación",
-    "clearImportPlan": "Borrar Plan de Importación"
+    "clearImportPlan": "Borrar Plan de Importación",
+    "checkStatus": "Consultar el estado de la importación"
   },
   "result": {
+    "writeFailures": "Errores de escritura",
     "title": "Resultado de la Importación",
     "description": "Este es el resultado final de la importación. Los elementos omitidos normalmente requieren una revisión manual, mientras que los fallidos necesitan atención antes de volver a intentarlo.",
     "wantAnotherTitle": "¿Quieres importar otro paquete?",
@@ -148,17 +164,21 @@
     "resultingPage": "Página Resultante",
     "outcome": "Resultado",
     "details": "Detalles",
-    "detailImported": "Importado correctamente",
-    "detailUpdated": "La página existente se actualizó",
-    "detailSkipped": "Omitido sin errores",
-    "detailNone": "No hay detalles adicionales",
+    "openPage": "Abrir página",
+    "skipByChoice": "Se omitió durante la revisión. Para importarlo, asigna al archivo una ruta única en el ZIP e inicia una nueva importación.",
+    "skipExisting": "La página ya existe. Para importar otra copia, cambia el nombre del archivo en el ZIP.",
+    "detailSkipped": "Revisa la ruta de destino y el archivo en el ZIP e inicia una nueva importación.",
+    "retryFailed": "Comprueba si se importó parte del contenido. Corrige el archivo o la ruta en el ZIP antes de reintentar.",
+    "findPage": "Busca la página en el árbol de navegación.",
     "noItemsMatch": "Ningún elemento coincide con el filtro actual.",
     "filter": {
       "all": "Todos",
       "created": "Creados",
+      "updated": "Actualizada",
       "skipped": "Omitidos",
       "failed": "Fallidos"
-    }
+    },
+    "reset": "Borrar filtros"
   },
   "status": {
     "running": "En curso",

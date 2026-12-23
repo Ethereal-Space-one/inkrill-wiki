@@ -1,4 +1,5 @@
 import { APIRequestContext, expect, request } from '@playwright/test';
+import { toAppPath } from '../pages/appPath';
 
 const baseURL = process.env.E2E_BASE_URL || 'http://localhost:8080';
 export const adminUser = process.env.E2E_ADMIN_USER || 'admin';
@@ -13,7 +14,7 @@ export async function csrfHeader(ctx: APIRequestContext) {
 // loggedIn returns a standalone API context with its own session cookies.
 export async function loggedIn(identifier = adminUser, password = adminPassword) {
   const ctx = await request.newContext({ baseURL });
-  const resp = await ctx.post('/api/auth/login', { data: { identifier, password } });
+  const resp = await ctx.post(toAppPath('/api/auth/login'), { data: { identifier, password } });
   expect(resp.status(), `login as ${identifier}`).toBe(200);
   return ctx;
 }
@@ -24,13 +25,13 @@ export async function createPageViaApi(
   input: { title: string; slug: string; content: string },
 ) {
   const headers = await csrfHeader(ctx);
-  const created = await ctx.post('/api/pages', {
+  const created = await ctx.post(toAppPath('/api/pages'), {
     headers,
     data: { parentId: null, title: input.title, slug: input.slug, kind: 'page' },
   });
   expect(created.status(), `create page ${input.slug}`).toBe(201);
   const { id, version } = await created.json();
-  const updated = await ctx.put(`/api/pages/${id}`, {
+  const updated = await ctx.put(toAppPath(`/api/pages/${id}`), {
     headers,
     data: {
       version,
@@ -51,7 +52,7 @@ export async function uploadAttachmentViaApi(
   pageId: string,
   fileName: string,
 ) {
-  const resp = await ctx.post(`/api/pages/${pageId}/assets`, {
+  const resp = await ctx.post(toAppPath(`/api/pages/${pageId}/assets`), {
     headers: await csrfHeader(ctx),
     multipart: {
       file: { name: fileName, mimeType: 'text/plain', buffer: Buffer.from('hello') },
@@ -63,7 +64,7 @@ export async function uploadAttachmentViaApi(
 // setAlwaysShowToc sets the instance-wide "always show TOC" setting as admin.
 export async function setAlwaysShowToc(alwaysShow: boolean) {
   const api = await loggedIn();
-  const resp = await api.put('/api/admin/settings/toc-display', {
+  const resp = await api.put(toAppPath('/api/admin/settings/toc-display'), {
     headers: await csrfHeader(api),
     data: { alwaysShow },
   });
@@ -74,7 +75,7 @@ export async function setAlwaysShowToc(alwaysShow: boolean) {
 // setContentWidth sets the instance-wide page content width as admin.
 export async function setContentWidth(contentWidth: string) {
   const api = await loggedIn();
-  const resp = await api.put('/api/admin/settings/content-width', {
+  const resp = await api.put(toAppPath('/api/admin/settings/content-width'), {
     headers: await csrfHeader(api),
     data: { contentWidth },
   });
@@ -86,7 +87,7 @@ export async function setContentWidth(contentWidth: string) {
 // setting as admin.
 export async function setShowSubpageCount(showSubpageCount: boolean) {
   const api = await loggedIn();
-  const resp = await api.put('/api/admin/settings/display', {
+  const resp = await api.put(toAppPath('/api/admin/settings/display'), {
     headers: await csrfHeader(api),
     data: { showSubpageCount },
   });
@@ -101,7 +102,7 @@ export async function setPanelSections(sections: {
   showPanelAttachments?: boolean;
 }) {
   const api = await loggedIn();
-  const resp = await api.put('/api/admin/settings/display', {
+  const resp = await api.put(toAppPath('/api/admin/settings/display'), {
     headers: await csrfHeader(api),
     data: sections,
   });
@@ -112,7 +113,7 @@ export async function setPanelSections(sections: {
 // setPublicAccess turns instance-wide anonymous read access on or off as admin.
 export async function setPublicAccess(enabled: boolean) {
   const api = await loggedIn();
-  const resp = await api.put('/api/admin/settings/public-access', {
+  const resp = await api.put(toAppPath('/api/admin/settings/public-access'), {
     headers: await csrfHeader(api),
     data: { enabled },
   });
@@ -126,7 +127,7 @@ export async function createNodeViaApi(
   ctx: APIRequestContext,
   input: { title: string; slug: string; kind: 'page' | 'section'; parentId: string | null },
 ) {
-  const created = await ctx.post('/api/pages', {
+  const created = await ctx.post(toAppPath('/api/pages'), {
     headers: await csrfHeader(ctx),
     data: input,
   });

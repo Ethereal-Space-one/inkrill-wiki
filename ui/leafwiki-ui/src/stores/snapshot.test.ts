@@ -18,6 +18,31 @@ describe('useSnapshotStore', () => {
     vi.clearAllMocks()
   })
 
+  it('does not replace a fresh result with status from before a manual backup', async () => {
+    const response = (lastSnapshotAt: string) => ({
+      enabled: true,
+      status: { isRunning: false, lastSnapshotAt, lastError: '' },
+    })
+    let finish!: (value: snapshotAPI.SnapshotStatusResponse) => void
+    vi.mocked(snapshotAPI.fetchSnapshotStatus)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      .mockResolvedValueOnce(response('2026-08-09T13:00:00Z'))
+    vi.mocked(snapshotAPI.triggerSnapshot).mockResolvedValueOnce(undefined)
+    vi.mocked(snapshotAPI.fetchSnapshots).mockResolvedValueOnce([])
+    const stale = useSnapshotStore.getState().loadStatus()
+    await useSnapshotStore.getState().triggerNow()
+    finish(response('2026-08-09T12:00:00Z'))
+    await stale
+    expect(useSnapshotStore.getState().lastSnapshotAt).toBe(
+      '2026-08-09T13:00:00Z',
+    )
+  })
+
   it('triggerNow polls status until the job finishes before reloading the list', async () => {
     ;(
       snapshotAPI.triggerSnapshot as ReturnType<typeof vi.fn>
@@ -142,5 +167,38 @@ describe('useSnapshotStore', () => {
     expect(snapshotAPI.fetchSnapshots).toHaveBeenCalledTimes(1)
     // isRunning is left at whatever the last successful read reported (still true).
     expect(useSnapshotStore.getState().isRunning).toBe(true)
+    expect(useSnapshotStore.getState().statusError).toBeTruthy()
   }, 10000)
+})
+
+it('does not revive stale actions when an older list finishes after a failed refresh', async () => {
+  useSnapshotStore.setState(initialState, true)
+  const records = [
+    { id: 'snapshot-old', createdAt: '2026-12-10T12:00:00Z', sizeBytes: 120 },
+  ]
+  let finish: (value: typeof records) => void = () => {}
+  const fetchList = vi.mocked(snapshotAPI.fetchSnapshots)
+  fetchList
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    .mockRejectedValueOnce(new Error('list unavailable'))
+    .mockResolvedValueOnce([])
+  const stale = useSnapshotStore.getState().loadList()
+  await useSnapshotStore.getState().loadList()
+  finish(records)
+  await stale
+  expect(useSnapshotStore.getState()).toMatchObject({
+    snapshots: [],
+    listFailed: true,
+    isListLoading: false,
+  })
+  await useSnapshotStore.getState().loadList()
+  expect(useSnapshotStore.getState()).toMatchObject({
+    snapshots: [],
+    listFailed: false,
+  })
 })

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,21 +15,14 @@ import (
 	"time"
 
 	"github.com/perber/wiki/internal/core/shared"
+	"github.com/perber/wiki/internal/snapshot"
 	_ "modernc.org/sqlite" // Import SQLite driver
 )
 
-// backupMeta mirrors internal/snapshot's unexported backupMeta struct — the
-// shape written to backup-meta.json inside every snapshot ZIP.
-type backupMeta struct {
-	ID        string    `json:"id"`
-	CreatedAt time.Time `json:"createdAt"`
-	Version   string    `json:"version"`
-}
+type backupMeta = snapshot.ArchiveMeta
 
-// requiredZipEntries are the only entries createSnapshot always writes
-// unconditionally (root/, assets/, branding/, avatars/, branding.json, and
-// schema.json are all skipped by the writer when the corresponding source is
-// empty or missing, so their absence in a given ZIP isn't itself invalid).
+// Legacy archives may omit empty directories. New archives also carry a
+// checksum inventory with explicit directory entries.
 var requiredZipEntries = []string{"backup-meta.json", "users.db"}
 
 // extractAndValidate opens zipPath, verifies the required entries exist,
@@ -53,6 +48,10 @@ func extractAndValidateWithLimits(zipPath, dataDir string, limits shared.Extract
 
 	present := map[string]bool{}
 	for _, f := range r.File {
+		name := strings.TrimSuffix(f.Name, "/")
+		if present[f.Name] || name == "." || !fs.ValidPath(name) || strings.Contains(name, `\`) || !filepath.IsLocal(name) {
+			return "", backupMeta{}, fmt.Errorf("duplicate or invalid snapshot entry %q", f.Name)
+		}
 		present[f.Name] = true
 	}
 	for _, want := range requiredZipEntries {
@@ -66,9 +65,10 @@ func extractAndValidateWithLimits(zipPath, dataDir string, limits shared.Extract
 		return "", backupMeta{}, fmt.Errorf("failed to create staging directory: %w", err)
 	}
 
+	members := make(map[string]string, len(r.File))
 	budget := shared.NewSizeBudget(limits.MaxTotalBytes)
 	for _, f := range r.File {
-		if err := extractZipEntry(f, stagingDir, limits, budget); err != nil {
+		if err := extractZipEntry(f, stagingDir, limits, budget, members); err != nil {
 			_ = os.RemoveAll(stagingDir)
 			return "", backupMeta{}, fmt.Errorf("failed to extract %s: %w", f.Name, err)
 		}
@@ -84,6 +84,15 @@ func extractAndValidateWithLimits(zipPath, dataDir string, limits shared.Extract
 		return "", backupMeta{}, fmt.Errorf("failed to parse backup-meta.json: %w", err)
 	}
 
+	delete(members, "backup-meta.json")
+	if err := meta.Validate(members); err != nil {
+		_ = os.RemoveAll(stagingDir)
+		return "", backupMeta{}, err
+	}
+	if err := validateHistory(stagingDir, dataDir, meta.Format); err != nil {
+		_ = os.RemoveAll(stagingDir)
+		return "", backupMeta{}, err
+	}
 	if err := sanityCheckSQLiteDB(filepath.Join(stagingDir, "users.db"), "users", usersRequiredColumns); err != nil {
 		_ = os.RemoveAll(stagingDir)
 		return "", backupMeta{}, fmt.Errorf("staged users.db failed sanity check: %w", err)
@@ -107,9 +116,39 @@ func extractAndValidateWithLimits(zipPath, dataDir string, limits shared.Extract
 	return stagingDir, meta, nil
 }
 
+// Verify references as well as file hashes: an incomplete source store must
+// not silently replace a healthy one. Never follow a symlink at the shared
+// live parent of the history subdirectories.
+func validateHistory(stage, live string, format int) error {
+	if format == 0 {
+		if _, err := os.Lstat(filepath.Join(stage, ".leafwiki")); !os.IsNotExist(err) {
+			return errors.New("legacy snapshot cannot replace history")
+		}
+		return nil
+	}
+	if err := snapshot.CheckHistory(stage); err != nil {
+		return fmt.Errorf("staged history: %w", err)
+	}
+	return checkHistoryParent(filepath.Join(live, ".leafwiki"))
+}
+
+func checkHistoryParent(dir string) error {
+	info, err := os.Lstat(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("invalid live history directory %s", dir)
+	}
+	return nil
+}
+
 // extractZipEntry writes a single zip entry under destDir, rejecting any
 // entry whose path would escape destDir (zip slip).
-func extractZipEntry(f *zip.File, destDir string, limits shared.ExtractionLimits, budget *shared.SizeBudget) error {
+func extractZipEntry(f *zip.File, destDir string, limits shared.ExtractionLimits, budget *shared.SizeBudget, members map[string]string) error {
 	cleanName := filepath.Clean(f.Name)
 	if cleanName == "." || strings.HasPrefix(cleanName, "..") || filepath.IsAbs(cleanName) {
 		return fmt.Errorf("unsafe entry path %q", f.Name)
@@ -121,7 +160,14 @@ func extractZipEntry(f *zip.File, destDir string, limits shared.ExtractionLimits
 	}
 
 	if f.FileInfo().IsDir() {
+		if !strings.HasSuffix(f.Name, "/") || f.UncompressedSize64 != 0 {
+			return fmt.Errorf("invalid directory entry %q", f.Name)
+		}
+		members[f.Name] = ""
 		return os.MkdirAll(destPath, 0o755)
+	}
+	if !f.Mode().IsRegular() {
+		return fmt.Errorf("invalid file type %q", f.Name)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
@@ -134,16 +180,14 @@ func extractZipEntry(f *zip.File, destDir string, limits shared.ExtractionLimits
 	}
 	defer func() { _ = rc.Close() }()
 
-	out, err := os.OpenFile(destPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	out, err := os.OpenFile(destPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = out.Close() }()
-
-	if err := shared.CopyWithBudget(out, rc, f.CompressedSize64, limits, budget); err != nil {
-		return err
-	}
-	return nil
+	copyErr := snapshot.CopyMember(members, f.Name, out, func(dst io.Writer) error {
+		return shared.CopyWithBudget(dst, rc, f.CompressedSize64, limits, budget)
+	})
+	return errors.Join(copyErr, out.Close())
 }
 
 // stateDB is a SQLite database holding real state (ADR-0013), other than
@@ -256,7 +300,7 @@ func sanityCheckSQLiteDB(path, table string, columns []string) error {
 // offline swaps. "avatars" is a plain per-user-avatar asset directory
 // (like "assets"/"branding") — no hot-swappable service owns it, so it
 // carries no reload/rollback step of its own.
-var swapNames = append([]string{"root", "assets", "branding", "avatars", "branding.json", "public-access.json", "toc-display.json", "schema.json", "users.db"}, StateDBFiles()...)
+var swapNames = append(append([]string{"root", "assets", "branding", "avatars", "branding.json", "public-access.json", "toc-display.json", "schema.json", "users.db"}, StateDBFiles()...), snapshot.HistoryPaths()...)
 
 // walSidecarDBNames lists every WAL-mode database whose stale -wal/-shm
 // sidecars may need cleaning up before a swap — derived from swapNames
@@ -333,7 +377,7 @@ type swapper struct {
 }
 
 // newSwapper prepares the live<->staged path pairs. Items not present in
-// stagingDir (e.g. an empty assets/ dir at snapshot time, or an older
+// stagingDir (e.g. an empty assets/ dir in a legacy backup, or an older
 // snapshot taken before branding.json was captured) are left untouched by
 // SwapAll rather than cleared — restore only ever brings back what the
 // snapshot actually captured, it never deletes live content the snapshot
@@ -360,14 +404,27 @@ func newSwapper(dataDir, stagingDir string) *swapper {
 // failures from later phases (auth reopen, branding reload).
 func (sw *swapper) SwapAll() error {
 	for _, item := range sw.items {
-		if _, err := os.Stat(item.stagedPath); err != nil {
+		if _, err := os.Stat(item.stagedPath); os.IsNotExist(err) {
 			continue // not captured by this snapshot; leave the live item alone
+		} else if err != nil {
+			return err
+		}
+		if strings.HasPrefix(item.name, ".leafwiki/") {
+			dir := filepath.Dir(item.livePath)
+			if err := os.Mkdir(dir, 0o755); err != nil && !os.IsExist(err) {
+				return err
+			}
+			if err := checkHistoryParent(dir); err != nil {
+				return err
+			}
 		}
 
-		if _, err := os.Stat(item.livePath); err == nil {
+		if _, err := os.Lstat(item.livePath); err == nil {
 			if err := os.Rename(item.livePath, item.preRestore); err != nil {
 				return fmt.Errorf("failed to move aside %s: %w", item.name, err)
 			}
+		} else if !os.IsNotExist(err) {
+			return err
 		}
 		item.movedAside = true
 
@@ -401,7 +458,7 @@ func (sw *swapper) RollbackAll() error {
 			errs = append(errs, fmt.Errorf("%s: failed to remove restored content: %w", item.name, err))
 			continue
 		}
-		if _, statErr := os.Stat(item.preRestore); statErr != nil {
+		if _, statErr := os.Lstat(item.preRestore); os.IsNotExist(statErr) {
 			// Nothing was renamed aside (the live item didn't exist before
 			// the swap) — nothing to restore, the item is now correctly absent.
 			item.movedAside = false

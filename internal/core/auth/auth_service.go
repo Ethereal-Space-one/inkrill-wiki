@@ -714,6 +714,26 @@ func (a *AuthService) RefreshToken(refreshToken string) (*AuthToken, error) {
 	return a.sessions.RefreshToken(refreshToken)
 }
 
+// RevokeAccessSession signs out the device identified by its signed access
+// token even if the browser lost its refresh cookie. A different device's
+// refresh cookie must never change which row is revoked.
+func (a *AuthService) RevokeAccessSession(access string) error {
+	done, err := a.beginSessionAccess()
+	if err != nil {
+		return err
+	}
+	defer done()
+	claims, err := a.sessions.parseClaims(access)
+	if err != nil || claims["typ"] != "access" {
+		return ErrInvalidToken
+	}
+	id, _ := claims["sid"].(string)
+	if id == "" {
+		return ErrInvalidToken
+	}
+	return a.sessions.sessionStore.RevokeSession(id)
+}
+
 func (a *AuthService) RevokeRefreshToken(tokenString string) error {
 	return a.sessions.RevokeRefreshToken(tokenString)
 }

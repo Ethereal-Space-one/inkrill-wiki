@@ -423,8 +423,66 @@ func TestManager_Restore_InvalidatesSessions(t *testing.T) {
 	}
 }
 
+func collaborationGeneration(t *testing.T, service *auth.AuthService) string {
+	t.Helper()
+	generation, err := service.CollaborationGeneration()
+	if err != nil || len(generation) != 32 {
+		t.Fatalf("collaboration generation: %v", err)
+	}
+	return generation
+}
+
+func TestManager_Restore_SameArchiveAlwaysRotatesCollaborationGeneration(t *testing.T) {
+	f := newManagerFixture(t, "v1.0.0")
+	before := collaborationGeneration(t, f.authService)
+	for range 2 {
+		if err := f.manager.TriggerRestore(f.snapshotID); err != nil {
+			t.Fatal(err)
+		}
+		if status := waitForRestoreDone(t, f.manager); status.Error != "" {
+			t.Fatalf("restore: %+v", status)
+		}
+		after := collaborationGeneration(t, f.authService)
+		if after == before {
+			t.Fatal("restore reused a collaboration generation")
+		}
+		before = after
+	}
+}
+
+func TestManager_Restore_WithAuthDisabledRevokesStoredSessions(t *testing.T) {
+	dir := t.TempDir()
+	store, err := auth.NewSessionStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateSession("old", "editor", "refresh", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	snapshots, id := fixtureSnapshot(t, "v1.0.0")
+	manager := NewManager(Config{SnapshotManager: snapshots, DataDir: dir, WriteGate: NewWriteGate()})
+	if err := manager.TriggerRestore(id); err != nil {
+		t.Fatal(err)
+	}
+	if status := waitForRestoreDone(t, manager); status.Error != "" {
+		t.Fatalf("restore without a live auth service: %+v", status)
+	}
+	reopened, err := auth.NewSessionStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reopened.Close() })
+	if valid, err := reopened.IsActive("old", "editor", "refresh", time.Now()); err != nil || valid {
+		t.Fatalf("stored session survived restore while auth disabled: %v, %v", valid, err)
+	}
+}
+
 func TestManager_Restore_RotationFailureLeavesLiveDataAndSession(t *testing.T) {
 	f := newManagerFixture(t, "v1.0.0")
+	before := collaborationGeneration(t, f.authService)
 	issued, err := f.authService.Login("live-admin", "live-password-123", "")
 	if err != nil {
 		t.Fatal(err)
@@ -433,7 +491,7 @@ func TestManager_Restore_RotationFailureLeavesLiveDataAndSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	if _, err := db.Exec(`CREATE TRIGGER fail_rotation BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'session update failed'); END;`); err != nil {
 		t.Fatal(err)
 	}
@@ -449,6 +507,9 @@ func TestManager_Restore_RotationFailureLeavesLiveDataAndSession(t *testing.T) {
 	}
 	if _, err := f.authService.ValidateToken(issued.Token); err != nil {
 		t.Fatalf("rotation failure changed the existing session: %v", err)
+	}
+	if before != collaborationGeneration(t, f.authService) {
+		t.Fatal("aborted session rotation changed collaboration generation")
 	}
 }
 
@@ -557,6 +618,7 @@ func TestManager_Restore_RollsBackOnBrandingReloadFailure(t *testing.T) {
 	// auth reopen" path (refinement over the original plan doc, which only
 	// kept pre-restore copies until the rename step, not the whole sequence).
 	f := newManagerFixtureWithBranding(t, "v1.0.0", `not valid json {{{`)
+	before := collaborationGeneration(t, f.authService)
 
 	if err := f.manager.TriggerRestore(f.snapshotID); err != nil {
 		t.Fatalf("TriggerRestore failed: %v", err)
@@ -565,6 +627,9 @@ func TestManager_Restore_RollsBackOnBrandingReloadFailure(t *testing.T) {
 
 	if status.Error == "" {
 		t.Fatal("expected the restore to fail when branding reload fails")
+	}
+	if !status.RequiresLogin || before == collaborationGeneration(t, f.authService) {
+		t.Fatal("rollback resurrected the previous session generation")
 	}
 	if status.NeedsIntervention {
 		t.Fatal("rollback should have succeeded here, so this should be a plain failure, not NeedsIntervention")

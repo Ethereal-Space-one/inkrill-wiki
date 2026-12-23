@@ -1,4 +1,90 @@
 {
+  "library": {
+    "empty": "Noch keine Dokumente",
+    "create": "Erstes Dokument erstellen",
+    "reader": "Aktualisiere die Liste, sobald dein Team ein Dokument erstellt hat.",
+    "loadError": "Der Seitenbaum konnte nicht geladen werden"
+  },
+  "document": {
+    "info": "Dokumentinformationen",
+    "focus": "Fokusansicht",
+    "exitFocus": "Fokusansicht verlassen"
+  },
+  "collaboration": {
+    "toolDraft": "Die Eingabe bleibt nur auf dieser Seite. Kopiere sie vor dem Verlassen oder fahre fort, wenn du wieder bearbeiten kannst.",
+    "toolDraftChanged": "Das Dokument wurde geändert. Kopiere und prüfe die Eingabe. Eine direkte Wiederherstellung ist nicht möglich.",
+    "toolDraftPending": "Prüfe zuerst die ungespeicherte Eingabe oben im Dokument.",
+    "find": "Suchen und ersetzen",
+    "downloadStarted": "Download von {{name}} gestartet",
+    "exportMarkdown": "Markdown herunterladen",
+    "sectionPlaceholder": "Abschnitt einleiten…",
+    "confirmReplace": "Alle {{count}} Treffer im Dokument ersetzen?",
+    "updatedSearch": "Dokument aktualisiert. Bitte die neuen Treffer prüfen.",
+    "pasted": "Eingefügt",
+    "renamedOnly": "Pfad aktualisiert. Tags oder Eigenschaften sind noch nicht gespeichert.",
+    "pagePreview": "Vorschau",
+    "closePreview": "Vorschau schließen",
+    "details": "Seiteneigenschaften",
+    "source": "Markdown-Quelltext",
+    "applySource": "Auf Dokument anwenden",
+    "sourceUnavailable": "Dokument oder Verbindung geändert. Kopiere deine Änderungen und öffne den Quelltext erneut.",
+    "sourceProtected": "Geschützte Blöcke werden verändert. Änderungen übernehmen?",
+    "members": "Online ({{count}})",
+    "you": "Sie",
+    "locate": "Zum Cursor",
+    "returnToPosition": "Zurück zur Position",
+    "write": "Direkt bearbeiten",
+    "read": "Lesen",
+    "placeholder": "Hier schreiben…",
+    "finishInput": "Bitte schließen Sie die Eingabe ab.",
+    "localOnly": "Nicht auf dem Server gespeichert",
+    "saveFirst": "Speichere zuerst das Dokument.",
+    "waitSave": "Bitte warten Sie, bis gespeichert wurde, oder lösen Sie den Konflikt.",
+    "historyFailed": "Inhalt gespeichert, Version fehlt. Bitte den Administrator kontaktieren.",
+    "rejected": "Änderung nicht konvertiert. Das Original wurde beibehalten.",
+    "open": "Zusammenarbeiten",
+    "body": "Gemeinsames Dokument",
+    "connecting": "Verbinde…",
+    "offline": "Offline · Änderungen bleiben lokal",
+    "pending": "Lokaler Entwurf · ausstehend",
+    "saving": "Speichern…",
+    "saved": "Gespeichert",
+    "viewer": "Nur lesen · live",
+    "conflict": "Konflikt · Speichern pausiert",
+    "unavailable": "Dokument entfernt oder nicht verfügbar",
+    "invalid": "Bearbeitung pausiert. Dieses Format kann nicht sicher synchronisiert werden.",
+    "denied": "Sitzung oder Rechte geändert. Seite erneut öffnen.",
+    "failed": "Speichern fehlgeschlagen. Entwurf herunterladen und erneut versuchen.",
+    "noStorage": "Lokaler Speicher fehlt. Entwurf herunterladen.",
+    "readOnly": "Nur lesen",
+    "draft": "Lokaler Entwurf",
+    "resume": "Fortsetzen",
+    "download": "Entwurf herunterladen",
+    "discardConfirm": "Lokalen Entwurf verwerfen?",
+    "discard": "Verwerfen",
+    "compare": "Unabhängige Änderungen bleiben erhalten. Wähle pro Unterschied eine Version und prüfe die Vorschau oder lade den Entwurf herunter.",
+    "restored": "Website wiederhergestellt. Erneut anmelden und Seite öffnen.",
+    "author": "Bearbeitet von {{name}}",
+    "block": "Block {{number}}",
+    "cell": "Zeile {{row}}, Spalte {{column}}",
+    "original": "Original",
+    "local": "Meine Änderung",
+    "remote": "Serveränderung",
+    "empty": "Leer oder gelöscht",
+    "preview": "Vorschau",
+    "manual": "Zusammenführen nicht sicher möglich. Entwurf herunterladen und mit dem Server vergleichen.",
+    "remoteSource": "Markdown auf dem Server anzeigen",
+    "apply": "Zusammenführen",
+    "adopt": "Serverversion nutzen",
+    "retry": "Erneut versuchen",
+    "close": "Zurück zum Lesen",
+    "leave": "Ungesicherte Änderungen. Lade eine Kopie herunter. Jetzt verlassen?",
+    "draftManual": "Lokaler Entwurf · manuell",
+    "draftNewer": "Das Dokument wurde geändert. Prüfe zuerst beide Versionen.",
+    "draftCurrent": "Aktuell gespeicherter Text",
+    "draftPreview": "Entwurf anzeigen"
+  },
+  "searchLocationUnavailable": "Die Seite wurde geöffnet, aber der Treffer konnte im angezeigten Text nicht gefunden werden.",
   "layout": {
     "toggleSidebar": "Seitenleiste umschalten",
     "resizeSidebar": "Seitenleiste anpassen",
@@ -49,7 +135,7 @@
     "brokenIncomingTitle": "Seiten, die auf einen alten Pfad verweisen"
   },
   "pinned": {
-    "sectionTitle": "Angeheftet",
+    "sectionTitle": "Für alle angeheftet",
     "pagesSectionTitle": "Seiten",
     "pinPage": "Anheften",
     "unpinPage": "Lösen",
@@ -61,7 +147,7 @@
     "unpinPageAriaLabel": "Seite lösen"
   },
   "favorites": {
-    "sectionTitle": "Favoriten",
+    "sectionTitle": "Meine Favoriten",
     "addFavorite": "Zu Favoriten hinzufügen",
     "removeFavorite": "Aus Favoriten entfernen",
     "addSuccess": "Zu Favoriten hinzugefügt",
@@ -83,7 +169,11 @@
     "expandAll": "Alle ausklappen",
     "collapseAll": "Alle einklappen",
     "sortPages": "Seiten sortieren",
-    "refresh": "Explorer aktualisieren",
+    "refresh": "Liste aktualisieren",
+    "retryIndex": "Dateien neu einlesen und Index neu erstellen",
+    "pullAndRescan": "Aus Git abrufen und Index neu erstellen",
+    "indexSuccess": "Index neu erstellt",
+    "indexPartial": "Index unvollständig. {{indexed}} Seiten indiziert, {{failed}} fehlgeschlagen. Serverprotokolle prüfen, Fehler beheben und erneut versuchen.",
     "refreshSuccess": "Explorer aktualisiert",
     "refreshError": "Aktualisierung fehlgeschlagen",
     "refreshAlreadyRunning": "Aktualisierung läuft bereits",
@@ -147,20 +237,33 @@
     "playbackFailed": "Das Video kann im Browser nicht abgespielt werden. Laden Sie es herunter, um es zu öffnen."
   },
   "imagePreview": {
-    "openInNewTab": "In neuem Tab öffnen"
+    "openInNewTab": "In neuem Tab öffnen",
+    "failed": "Bild nicht verfügbar. Erneut versuchen oder Originaldatei öffnen."
   },
   "pdfEmbed": {
     "defaultTitle": "PDF"
   },
   "pageSwitcher": {
-    "trigger": "Zu Seite wechseln",
-    "triggerWithHotkey": "Zu Seite wechseln ({{hotkey}})",
-    "dialogTitle": "Zu Seite wechseln",
-    "dialogDescription": "Durchsuchen Sie vorhandene Seiten nach Titel, Pfad oder Breadcrumb.",
-    "searchPlaceholder": "Seitentitel eingeben…",
-    "searchAriaLabel": "Seiten durchsuchen",
+    "trigger": "Wissensdatenbank durchsuchen",
+    "triggerWithHotkey": "Wissensdatenbank durchsuchen ({{hotkey}})",
+    "dialogTitle": "Wissensdatenbank durchsuchen",
+    "dialogDescription": "Seiten nach Titel, Pfad oder Inhalt suchen.",
+    "searchPlaceholder": "Titel, Pfad oder Inhalt eingeben",
+    "searchAriaLabel": "Wissensdatenbank durchsuchen",
     "noMatch": "Keine passende Seite gefunden.",
-    "matchingPagesAriaLabel": "Passende Seiten"
+    "matchingPagesAriaLabel": "Passende Seiten",
+    "short": "Suche",
+    "recent": "Zuletzt besucht",
+    "favorites": "Favoriten",
+    "pages": "Seiten",
+    "titles": "Titel und Pfade",
+    "content": "Inhalte",
+    "clear": "Suche löschen",
+    "failed": "Inhaltssuche nicht verfügbar.",
+    "retry": "Erneut suchen",
+    "loading": "Inhalte werden durchsucht…",
+    "advanced": "Alle Ergebnisse und Filter",
+    "keys": "↑ ↓ Auswählen   Enter Öffnen   Esc Schließen"
   },
   "metadata": {
     "propertiesToggle": "Eigenschaften ({{count}})"
@@ -187,7 +290,7 @@
     },
     "items": {
       "goToPage": {
-        "action": "Zu Seite wechseln"
+        "action": "Wissensdatenbank durchsuchen"
       },
       "openShortcutsHelp": {
         "action": "Tastaturkürzel öffnen"

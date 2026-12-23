@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TocDropdownButton } from './TocDropdownButton'
 import { downloadsSection } from './pagePanelSectionFixtures'
@@ -88,7 +89,7 @@ describe('TocDropdownButton — rendering', () => {
     ).toBeInTheDocument()
   })
 
-  it('offers version history without an empty dropdown on small screens', async () => {
+  it('offers version history without an empty dropdown at any width', async () => {
     const user = userEvent.setup()
     const onOpenHistory = vi.fn()
     render(
@@ -101,6 +102,28 @@ describe('TocDropdownButton — rendering', () => {
 
     await user.click(screen.getByRole('button', { name: 'Version history' }))
     expect(onOpenHistory).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a focus target when attachments arrive and the history action moves into the menu', async () => {
+    const user = userEvent.setup()
+    const historyTriggerRef = createRef<HTMLButtonElement>()
+    const props = { historyTriggerRef, onOpenHistory: vi.fn() }
+    const { rerender } = render(<TocDropdownButton sections={[]} {...props} />)
+    expect(historyTriggerRef.current).toBe(
+      screen.getByRole('button', { name: 'Version history' }),
+    )
+
+    const files = [{ name: 'notes.pdf', url: '/assets/p1/notes.pdf' }]
+    rerender(
+      <TocDropdownButton sections={[downloadsSection(files)]} {...props} />,
+    )
+    const trigger = screen.getByRole('button', { name: 'Attached Media' })
+    expect(historyTriggerRef.current).toBe(trigger)
+    await user.click(trigger)
+    await screen.findByRole('menu')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(trigger).toHaveFocus())
+    expect(props.onOpenHistory).not.toHaveBeenCalled()
   })
 
   it('shows all entries after opening', async () => {

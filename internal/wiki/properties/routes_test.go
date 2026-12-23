@@ -3,6 +3,7 @@ package properties
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -251,5 +252,44 @@ func TestPropertiesRoutes_InvalidQuery_ReturnsExactErrorBody(t *testing.T) {
 				t.Errorf("%s body = %s, want %s", tt.url, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPropertiesRoutes_ListMembershipAndEscapedKeys(t *testing.T) {
+	props := coreprop.ExtractPropertiesFromContent(`---
+owner: [Alice, Alice, Bob]
+stage.level: sales
+stage:
+  level: warehouse
+approved: true
+review_date: 2026-12-14
+score: 1.12345678901234567890
+---
+`)
+	router := newPropertiesRouter(t, signedIn, propertiesPage{"Warehouse", "warehouse", props})
+	for _, tc := range []struct {
+		query string
+		want  int
+	}{
+		{"key=owner&value=Alice", 1},
+		{"key=owner&value=Ali", 0},
+		{"key=stage%5C.level&value=sales", 1},
+		{"key=stage.level&value=sales", 0},
+		{"key=stage.level&value=warehouse", 1},
+		{"key=approved&value=true", 1},
+		{"key=review_date&value=2026-12-14", 1},
+		{"key=score&value=1.12345678901234567890", 1},
+	} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/properties/pages?"+tc.query, nil))
+		var pages []struct {
+			Properties map[string]coreprop.PropertyEntry `json:"properties"`
+		}
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &pages) != nil || pages == nil || len(pages) != tc.want {
+			t.Fatalf("%s: status %d, body %s", tc.query, rec.Code, rec.Body)
+		}
+		if tc.want != 0 && !maps.Equal(pages[0].Properties, props) {
+			t.Fatalf("lost property types or escaped keys: %#v", pages)
+		}
 	}
 }

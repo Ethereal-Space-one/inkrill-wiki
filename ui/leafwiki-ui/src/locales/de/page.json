@@ -28,25 +28,28 @@
     "moveErrorFallback": "Fehler beim Verschieben von {{item}}",
     "title": "{{item}} verschieben",
     "description": "Wählen Sie einen neuen übergeordneten Bereich für {{item}}",
-    "move": "Verschieben"
+    "move": "Verschieben",
+    "keepAssets": "Anhänge bleiben bei ihren Seiten.",
+    "noRewrite": "Links zum alten Pfad können ungültig werden. Die automatische Aktualisierung ist deaktiviert."
   },
   "deleteDialog": {
-    "loadReferencesErrorFallback": "Seitenverweise konnten nicht geladen werden",
-    "deletedToast": "{{item}} erfolgreich gelöscht",
-    "deleteErrorFallback": "Fehler beim Löschen von {{item}}",
-    "title": "{{item}} löschen?",
-    "description": "Möchten Sie {{item}} \"{{name}}\" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
-    "deleting": "Wird gelöscht...",
-    "delete": "Löschen",
+    "deletedToast": "{{item}} in den Papierkorb verschoben",
+    "deleteErrorFallback": "{{item}} konnte nicht in den Papierkorb verschoben werden",
+    "title": "{{item}} in den Papierkorb verschieben?",
+    "description": "{{item}} „{{name}}“ in den Papierkorb verschieben? Ein Administrator kann den Eintrag in den Einstellungen wiederherstellen.",
+    "authRequired": "Ein Administrator kann den Papierkorb erst verwalten, wenn die Authentifizierung aktiviert ist.",
+    "deleting": "Wird verschoben…",
+    "delete": "In den Papierkorb",
     "modifiedWarningTitle": "Diese Seite wurde von einem anderen Benutzer geändert.",
-    "modifiedWarningBody": "Die Seite wurde aktualisiert. Möchten Sie sie trotzdem löschen?",
-    "backlinksLoading": "Es wird geprüft, welche Seiten auf diese Seite verweisen...",
-    "backlinksError": "Seitenverweise konnten nicht geladen werden. Das Löschen funktioniert weiterhin, die Auswirkung auf Links konnte jedoch nicht angezeigt werden.",
-    "backlinksWarning_one": "Auf diese Seite verweist {{count}} Seite.",
-    "backlinksWarning_other": "Auf diese Seite verweisen {{count}} Seiten.",
-    "backlinksWarningBody": "Das Löschen dieser Seite hinterlässt dort defekte Links.",
-    "noBacklinks": "Derzeit verweist keine Seite auf diese Seite.",
-    "deleteSubpages": "Auch alle Unterseiten löschen"
+    "modifiedWarningBody": "Seiten oder Anhänge wurden geändert. Bitte erneut prüfen.",
+    "backlinksWarning_one": "{{count}} andere Seite verweist auf die Auswahl.",
+    "backlinksWarning_other": "{{count}} andere Seiten verweisen auf die Auswahl.",
+    "backlinksWarningBody": "Beim Verschieben in den Papierkorb können Links auf den folgenden Seiten ungültig werden.",
+    "noBacklinks": "Keine anderen Seiten verweisen auf die Auswahl.",
+    "deleteSubpages": "Alle Unterseiten ebenfalls in den Papierkorb verschieben",
+    "scope": "Betroffene Seiten oder Bereiche: {{pages}}. Anhänge: {{assets}}.",
+    "retryPreview": "Prüfung fehlgeschlagen. Erneut versuchen",
+    "checking": "Seiten und Anhänge werden geprüft…"
   },
   "sortDialog": {
     "dragToReorder": "Zum Neuanordnen ziehen",
@@ -60,7 +63,10 @@
     "descending": "Z → A",
     "sortSections": "Bereiche gruppieren:",
     "sectionsFirst": "Bereiche zuerst",
-    "sectionsLast": "Bereiche zuletzt"
+    "sectionsLast": "Bereiche zuletzt",
+    "up": "{{title}} nach oben",
+    "down": "{{title}} nach unten",
+    "position": "{{title}}, Position {{index}} von {{total}}"
   },
   "copyDialog": {
     "slugNotGenerated": "Der Slug konnte nicht generiert werden. Bitte geben Sie ihn manuell ein.",
@@ -77,7 +83,7 @@
     "pathPrefix": "Pfad:"
   },
   "permalinkDialog": {
-    "copyErrorToast": "Permalink konnte nicht kopiert werden",
+    "copyErrorToast": "Kopieren fehlgeschlagen. Bitte den Link auswählen und manuell kopieren.",
     "copiedToast": "Permalink kopiert",
     "title": "Seite teilen",
     "description": "Permanenter Link zu {{title}}",
@@ -85,8 +91,13 @@
     "urlLabel": "Permanenter Link",
     "copyLink": "Link kopieren",
     "openLink": "Link öffnen",
-    "purposeNote": "Dies ist ein permanenter interner Link. Er funktioniert auch nach dem Umbenennen oder Verschieben der Seite weiter und eignet sich daher für Lesezeichen oder Verweise von anderen Seiten.",
-    "accessNote": "Es ist kein öffentlicher Link. Wer ihn erhält, muss sich weiterhin in diesem Wiki anmelden, um ihn zu öffnen – es sei denn, das gesamte Wiki ist auf öffentlichen Zugriff gestellt. InkRill kann keine einzelne Seite öffentlich machen, während der Rest privat bleibt."
+    "purposeNote": "Dieser Link bleibt nach dem Umbenennen oder Verschieben gültig. Das Kopieren ändert keine Zugriffsrechte.",
+    "checkingAccess": "Zugriffsrechte werden geprüft…",
+    "openEditing": "Alle, die diese Website erreichen, können ohne Anmeldung lesen und bearbeiten.",
+    "publicReading": "Diese Website erlaubt das Lesen ohne Anmeldung.",
+    "externalAccess": "Diese Website nutzt einen externen Anmeldedienst. Empfänger benötigen Zugriff über diesen Dienst.",
+    "accessNote": "Empfänger müssen sich auf dieser Website anmelden, um die Seite zu lesen.",
+    "unknownAccess": "Zugriff konnte nicht geprüft werden. Prüfen Sie vor dem Senden des Links, wer die Seite lesen kann."
   },
   "createByPathDialog": {
     "createdToast": "Seite erfolgreich erstellt",
@@ -103,7 +114,10 @@
     "titleLabel": "Titel",
     "titlePlaceholder": "Seitentitel",
     "pathLabel": "Pfad",
-    "pathPlaceholder": "Seitenpfad"
+    "pathPlaceholder": "Seitenpfad",
+    "checking": "Pfad wird geprüft…",
+    "invalidPath": "Unter diesem Pfad kann keine Seite erstellt werden.",
+    "retry": "Pfadprüfung fehlgeschlagen. Erneut versuchen"
   },
   "select": {
     "topLevel": "Oberste Ebene",

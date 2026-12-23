@@ -2,12 +2,15 @@
   "pageTitle": "Gestión de Usuarios",
   "loading": "Cargando usuarios...",
   "loadErrorFallback": "Error al cargar los usuarios",
+  "listRefreshFailed": "No se pudo actualizar la lista de usuarios. Algunos datos podrían estar desactualizados.",
+  "retryList": "Volver a cargar",
   "noUsersFound": "No se encontraron usuarios.",
   "columns": {
     "username": "Nombre de usuario",
     "email": "Correo electrónico",
     "role": "Rol",
-    "actions": "Acciones"
+    "actions": "Acciones",
+    "status": "Estado"
   },
   "actions": {
     "edit": "Editar",
@@ -21,7 +24,10 @@
     "resending": "Reenviando...",
     "resendSuccessToast": "Correo de invitación reenviado",
     "resendErrorFallback": "Error al reenviar la invitación",
-    "emailNotSentWarning": "Usuario creado, pero no se pudo enviar el correo de invitación. Usa \"Reenviar invitación\" para intentarlo de nuevo."
+    "emailNotSentWarning": "Usuario creado, pero no se pudo enviar el correo de invitación. Usa \"Reenviar invitación\" para intentarlo de nuevo.",
+    "active": "Activa",
+    "disabled": "Las invitaciones locales no están disponibles.",
+    "retry": "Error de envío. Vuelve a intentarlo."
   },
   "validation": {
     "passwordTooShort": "La contraseña debe tener al menos 8 caracteres",
@@ -29,14 +35,15 @@
   },
   "changePasswordDialog": {
     "title": "Cambiar contraseña de {{username}}",
-    "description": "Establece una nueva contraseña para el usuario.",
+    "description": "La contraseña anterior dejará de funcionar y se cerrarán todas las sesiones de la cuenta.",
     "cancel": "Cancelar",
     "update": "Actualizar Contraseña",
     "updating": "Actualizando...",
     "newPasswordLabel": "Nueva Contraseña",
     "confirmPasswordLabel": "Confirmar Contraseña",
     "successToast": "Contraseña cambiada correctamente",
-    "errorFallback": "Error al actualizar la contraseña"
+    "errorFallback": "Error al actualizar la contraseña",
+    "acceptInvite": "Al establecer la contraseña se activará la cuenta sin esperar a que se acepte la invitación."
   },
   "userForm": {
     "editTitle": "Editar Usuario",
@@ -59,11 +66,14 @@
     "roleAdmin": "Administrador",
     "modeSetPassword": "Establecer la contraseña ahora",
     "modeInvite": "Enviar correo de invitación",
-    "inviteSuccessToast": "Invitación enviada correctamente"
+    "inviteSuccessToast": "Invitación enviada correctamente",
+    "inviteAction": "Invitar usuario",
+    "inviteHint": "El destinatario crea una contraseña con el enlace del correo.",
+    "send": "Enviar invitación"
   },
   "deleteUser": {
     "title": "¿Eliminar usuario?",
-    "description": "¿Seguro que quieres eliminar este usuario? Esta acción no se puede deshacer.",
+    "description": "La cuenta perderá el acceso y se conservarán sus documentos. La eliminación no se puede deshacer.",
     "cancel": "Cancelar",
     "deleting": "Eliminando...",
     "delete": "Eliminar",
@@ -72,6 +82,8 @@
     "body": "El usuario <strong>{{username}}</strong> se eliminará permanentemente del sistema."
   },
   "changeOwnPassword": {
+    "signInAgain": "Contraseña cambiada. Vuelve a iniciar sesión con la nueva contraseña.",
+    "sessionUnverified": "Contraseña cambiada. No se pudo verificar la sesión. Vuelve a cargar la página más tarde.",
     "title": "Cambiar tu contraseña",
     "description": "Cambia tu contraseña. ¡Asegúrate de recordarla!",
     "cancel": "Cancelar",

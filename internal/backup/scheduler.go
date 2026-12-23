@@ -47,7 +47,7 @@ func NewScheduler(repo *Repository) *Scheduler {
 		s.ticker = time.NewTicker(interval)
 	}
 
-	s.manual <- struct{}{} // pre-seed: fires an immediate run on startup
+	s.TriggerNow() // pre-seed: fires an immediate run on startup
 
 	s.wg.Add(1)
 	go s.run()
@@ -64,11 +64,18 @@ func (s *Scheduler) run() {
 	}
 
 	for {
-		var done bool
+		var done, manual bool
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
+					s.repo.status.SetError("backup interrupted unexpectedly")
 					slog.Error("backup scheduler recovered from panic, will retry on next tick", "panic", r)
+				}
+				if manual {
+					status := s.repo.status
+					status.mu.Lock()
+					status.manualPending--
+					status.mu.Unlock()
 				}
 			}()
 			select {
@@ -77,6 +84,7 @@ func (s *Scheduler) run() {
 					slog.Error("backup failed", "error", err)
 				}
 			case <-s.manual:
+				manual = true
 				if err := s.repo.RunBackup(); err != nil {
 					slog.Error("backup failed", "error", err)
 				}
@@ -93,10 +101,27 @@ func (s *Scheduler) run() {
 // TriggerNow signals the scheduler to run a backup immediately,
 // regardless of the interval. Non-blocking.
 func (s *Scheduler) TriggerNow() {
+	s.tryTriggerNow()
+}
+
+func (s *Scheduler) tryTriggerNow() bool {
+	// Publish the pending state under the same lock used by Snapshot, before
+	// acknowledging a request. The previous error remains valid history until
+	// this attempt finishes, even when the next failure has identical text.
+	status := s.repo.status
+	status.mu.Lock()
+	defer status.mu.Unlock()
 	select {
-	case s.manual <- struct{}{}:
+	case <-s.done:
+		return false
 	default:
 	}
+	select {
+	case s.manual <- struct{}{}:
+		status.manualPending++
+	default:
+	}
+	return true
 }
 
 // Stop shuts down the goroutine cleanly.
@@ -105,7 +130,16 @@ func (s *Scheduler) Stop() {
 		s.ticker.Stop()
 	}
 	s.closeOnce.Do(func() {
+		status := s.repo.status
+		status.mu.Lock()
+		defer status.mu.Unlock()
 		close(s.done)
+		// A job already picked up by run() owns its own completion.
+		select {
+		case <-s.manual:
+			status.manualPending--
+		default:
+		}
 	})
 	s.wg.Wait()
 }

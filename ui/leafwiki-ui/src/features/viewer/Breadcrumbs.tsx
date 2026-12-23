@@ -1,12 +1,28 @@
 import { useAppMode } from '@/lib/useAppMode'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { useTreeStore } from '@/stores/tree'
-import { FolderTree } from 'lucide-react'
+import {
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
+import { type ReactNode, useState } from 'react'
+import { PageMetadata } from './PageMetadata'
+import { ChevronDown, FolderTree } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useViewerStore } from './viewer'
 
-export default function Breadcrumbs() {
+export default function Breadcrumbs({
+  compact,
+  updated,
+}: {
+  compact?: boolean
+  updated?: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
   const { t } = useTranslation('viewer')
   const tree = useTreeStore((s) => s.tree)
   const page = useViewerStore((s) => s.page)
@@ -39,7 +55,7 @@ export default function Breadcrumbs() {
 
   const breadcrumbs = buildBreadcrumbs()
 
-  return (
+  const path = (
     <nav className="breadcrumbs-nav" aria-label={t('breadcrumbs.navAriaLabel')}>
       <span className="breadcrumbs-nav__icon" aria-hidden="true">
         <FolderTree size={14} strokeWidth={1.8} />
@@ -52,6 +68,7 @@ export default function Breadcrumbs() {
               <span className="breadcrumbs-nav__current">{crumb.title}</span>
             ) : (
               <Link
+                onClick={() => setOpen(false)}
                 to={crumb.path}
                 state={createNavigationVisitState()}
                 className="breadcrumbs-nav__link"
@@ -63,5 +80,44 @@ export default function Breadcrumbs() {
         ))}
       </ol>
     </nav>
+  )
+  if (!compact) return path
+  const parent = breadcrumbs.at(-2)
+  return (
+    <div className="document-title">
+      {parent && (
+        <div className="document-parent">
+          <Link
+            to={parent.path}
+            title={parent.title}
+            state={createNavigationVisitState()}
+            className="breadcrumbs-nav__link truncate"
+          >
+            {parent.title}
+          </Link>
+          <span aria-hidden>/</span>
+        </div>
+      )}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <button
+            className="document-title-button"
+            type="button"
+            aria-label={t('document.info') + ' · ' + page.title}
+            title={page.title}
+            data-testid="document-info"
+          >
+            <span className="truncate">{page.title}</span>
+            <ChevronDown size={13} aria-hidden />
+          </button>
+        </DialogTrigger>
+        <DialogContent className="document-info-panel">
+          <DialogTitle className="pr-7">{page.title}</DialogTitle>
+          <DialogDescription>{updated || t('document.info')}</DialogDescription>
+          {path}
+          <PageMetadata page={page} onTagClick={() => setOpen(false)} />
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }

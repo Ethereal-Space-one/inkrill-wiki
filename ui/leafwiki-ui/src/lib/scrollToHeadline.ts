@@ -1,3 +1,5 @@
+import { headlineTarget } from './headlineTarget'
+
 type ScrollToHeadlineOptions = {
   behavior?: ScrollBehavior
   waitForStableLayout?: boolean
@@ -15,70 +17,45 @@ export function scrollToHeadlineHash(
   ) as HTMLElement | null
   if (!contentContainer) return () => {}
 
-  let cancelled = false
-
-  function waitUntilHeightStabilizes(
-    element: HTMLElement,
-    callback: () => void,
-    interval = 250,
-    maxTotalTime = 3000,
-    stableTime = 500,
-  ) {
-    let lastHeight = element.scrollHeight
-    let stableFor = 0
-    let elapsedTime = 0
-
-    const checkHeight = () => {
-      const currentHeight = element.scrollHeight
-      if (currentHeight === lastHeight) {
-        stableFor += interval
-        if (stableFor >= stableTime) {
-          callback()
-          return
-        }
-      } else {
-        lastHeight = currentHeight
-        stableFor = 0
-      }
-      elapsedTime += interval
-      if (elapsedTime < maxTotalTime) {
-        setTimeout(checkHeight, interval)
-      } else {
-        callback()
-      }
-    }
-
-    setTimeout(checkHeight, interval)
+  const raw = hash.substring(1)
+  let id = raw
+  try {
+    id = decodeURIComponent(raw)
+  } catch {
+    // A malformed fragment can still match an unencoded HTML ID.
   }
 
-  const scrollToTarget = () => {
-    if (cancelled) return
+  function scroll() {
+    const target = headlineTarget(id)
+    if (!target) return false
+    history.replaceState(history.state, '', hash)
+    target.scrollIntoView({ behavior, block: 'start' })
+    return true
+  }
 
-    const rawHeadlineId = hash.substring(1)
-    let headlineId = rawHeadlineId
+  if (!waitForStableLayout) {
+    scroll()
+    return () => {}
+  }
 
-    try {
-      headlineId = decodeURIComponent(rawHeadlineId)
-    } catch {
-      headlineId = rawHeadlineId
-    }
-
-    const headlineElement = document.getElementById(headlineId)
-    if (!headlineElement) {
-      console.warn(`Headline with id "${headlineId}" not found.`)
+  // The live editor can mount after the page data arrives. Wait for both
+  // its heading and a stable layout, but never undo a newer TOC selection.
+  const initialUrl = window.location.href
+  let lastHeight = contentContainer.scrollHeight
+  let stableFor = 0
+  let elapsed = 0
+  const timer = window.setInterval(() => {
+    if (window.location.href !== initialUrl) {
+      window.clearInterval(timer)
       return
     }
-    history.replaceState(null, '', hash)
-    headlineElement.scrollIntoView({ behavior, block: 'start' })
-  }
-
-  if (waitForStableLayout) {
-    waitUntilHeightStabilizes(contentContainer, scrollToTarget)
-  } else {
-    scrollToTarget()
-  }
-
-  return () => {
-    cancelled = true
-  }
+    const height = contentContainer.scrollHeight
+    stableFor = height === lastHeight ? stableFor + 250 : 0
+    lastHeight = height
+    elapsed += 250
+    const expired = elapsed >= 3000
+    if (stableFor < 500 && !expired) return
+    if (scroll() || expired) window.clearInterval(timer)
+  }, 250)
+  return () => window.clearInterval(timer)
 }

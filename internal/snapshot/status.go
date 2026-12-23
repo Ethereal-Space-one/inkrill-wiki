@@ -8,6 +8,7 @@ import (
 type Status struct {
 	mu             sync.RWMutex
 	IsRunning      bool
+	manualPending  int // accepted manual jobs, including the one being processed
 	LastSnapshotAt time.Time
 	LastError      string
 	LastPruneError string
@@ -23,6 +24,16 @@ func (s *Status) TryStart() bool {
 	}
 	s.IsRunning = true
 	return true
+}
+
+// seedLastSnapshotAt restores the last known backup time on restart. Reading
+// persisted metadata is not a successful run: leave running and error state alone.
+func (s *Status) seedLastSnapshotAt(t time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.LastSnapshotAt.IsZero() {
+		s.LastSnapshotAt = t
+	}
 }
 
 // SetSuccess marks the run as finished successfully. pruneErr is the error
@@ -54,7 +65,7 @@ func (s *Status) Snapshot() StatusSnapshot {
 		lastSnapshotAt = &t
 	}
 	return StatusSnapshot{
-		IsRunning:      s.IsRunning,
+		IsRunning:      s.IsRunning || s.manualPending > 0,
 		LastSnapshotAt: lastSnapshotAt,
 		LastError:      s.LastError,
 		LastPruneError: s.LastPruneError,

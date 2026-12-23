@@ -1,3 +1,4 @@
+import type { Backlink } from './links'
 import { fetchWithAuth } from './auth'
 
 export const NODE_KIND_PAGE = 'page'
@@ -31,6 +32,19 @@ export type PageNode = {
   metadata?: PageMetadata // optional metadata, because older API responses may not have it
 }
 
+export type FrontmatterScalarType = 'text' | 'number' | 'boolean'
+
+export type FrontmatterField = {
+  path: string[]
+  type: FrontmatterScalarType | 'list' | 'object' | 'null' | 'other'
+  value: string
+  editable: boolean
+}
+
+export type FrontmatterChange =
+  | { op: 'set'; path: string[]; type: FrontmatterScalarType; value: string }
+  | { op: 'delete'; path: string[] }
+
 export interface Page {
   id: string
   slug: string
@@ -39,6 +53,7 @@ export interface Page {
   content: string
   tags?: string[]
   properties?: Record<string, string>
+  frontmatterFields?: FrontmatterField[]
   version: string
   kind: 'page' | 'section'
   metadata?: PageMetadata // optional metadata, because older API responses may not have it
@@ -90,6 +105,10 @@ export async function suggestSlug(
   return data.slug
 }
 
+export function getPageById(id: string, signal?: AbortSignal) {
+  return fetchWithAuth<Page>(`/api/pages/${encodeURIComponent(id)}`, { signal })
+}
+
 export async function getPageByPath(
   path: string,
   signal?: AbortSignal,
@@ -119,7 +138,7 @@ export async function createPage({
 }) {
   if (parentId === '') parentId = null
 
-  return await fetchWithAuth(`/api/pages`, {
+  return await fetchWithAuth<Page>(`/api/pages`, {
     method: 'POST',
     body: JSON.stringify({ title, slug, parentId, kind }),
   })
@@ -130,14 +149,21 @@ export async function copyPage(
   targetParentId: string | null,
   targetTitle: string,
   targetSlug: string,
+  draft?: {
+    version: string
+    content: string
+    tags?: string[]
+    frontmatterChanges?: FrontmatterChange[]
+  },
 ) {
   if (targetParentId === '' || targetParentId === 'root') targetParentId = null
-  return await fetchWithAuth(`/api/pages/copy/${id}`, {
+  return await fetchWithAuth<Page>(`/api/pages/copy/${id}`, {
     method: 'POST',
     body: JSON.stringify({
       targetParentId,
       title: targetTitle,
       slug: targetSlug,
+      draft,
     }),
   })
 }
@@ -147,20 +173,35 @@ export async function updatePage(
   version: string,
   title: string,
   slug: string,
-  content: string,
+  content: string | undefined,
   tags?: string[],
-  properties?: Record<string, string>,
+  propertiesUpdate?: Record<string, string> | FrontmatterChange[],
 ): Promise<Page | null> {
+  const fields = Array.isArray(propertiesUpdate)
+    ? { frontmatterChanges: propertiesUpdate }
+    : { properties: propertiesUpdate }
   return await fetchWithAuth<Page | null>(`/api/pages/${id}`, {
     method: 'PUT',
-    body: JSON.stringify({ version, title, slug, content, tags, properties }),
+    body: JSON.stringify({ version, title, slug, content, tags, ...fields }),
   })
+}
+
+export type DeletePreview = {
+  token: string
+  pages: number
+  assets: number
+  backlinks: Backlink[]
+}
+
+export function previewDeletion(id: string) {
+  return fetchWithAuth<DeletePreview>(`/api/pages/${id}/delete-preview`)
 }
 
 export async function deletePage(
   id: string,
   recursive: boolean,
   version: string,
+  subtreeToken?: string,
 ) {
   if (recursive === undefined) recursive = false
 
@@ -168,6 +209,7 @@ export async function deletePage(
     recursive: recursive ? 'true' : 'false',
   })
   if (version) params.set('version', version)
+  if (subtreeToken) params.set('subtreeToken', subtreeToken)
 
   return await fetchWithAuth(`/api/pages/${id}?${params.toString()}`, {
     method: 'DELETE',
@@ -222,7 +264,7 @@ export async function applyPageRefactor(
         version: string
         title: string
         slug: string
-        content: string
+        content?: string
         rewriteLinks: boolean
       }
     | {
@@ -284,7 +326,7 @@ export async function lookupPath(path: string): Promise<PathLookupResult> {
 }
 
 export async function ensurePage(path: string, targetTitle: string) {
-  return await fetchWithAuth(`/api/pages/ensure`, {
+  return await fetchWithAuth<Page>(`/api/pages/ensure`, {
     method: 'POST',
     body: JSON.stringify({ path, title: targetTitle }),
   })

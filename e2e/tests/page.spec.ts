@@ -27,6 +27,15 @@ const welcomePage = {
 const currentDir = __dirname;
 const markdownItSamplePath = join(currentDir, '..', 'assets', 'markdown-it-sample.md');
 
+async function prepareTocLayoutTest(page: import('@playwright/test').Page) {
+  await page.route('**/api/config', async (route) => {
+    const response = await route.fetch();
+    const config = await response.json();
+    await route.fulfill({ response, json: { ...config, enableRevision: false } });
+  });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+}
+
 async function dispatchLayoutShortcut(
   page: import('@playwright/test').Page,
   eventInit: {
@@ -1012,6 +1021,9 @@ async function expectSearchAndReplaceWorks(page: import('@playwright/test').Page
   const editPage = new EditPage(page);
   await editPage.openReplacePanel();
   await editPage.replaceAll('Alpha', 'Beta');
+  const draft = page.locator('.cm-content');
+  await expect(draft).toContainText('Beta paragraph');
+  await expect(draft).not.toContainText('Alpha');
   await editPage.savePage();
   await editPage.closeEditor();
 
@@ -1184,6 +1196,34 @@ test.describe('Authenticated', () => {
     await tagsView.expectResultVisible(`Tags Match A ${stamp}`);
     await tagsView.expectResultVisible(`Tags Match B ${stamp}`);
     await tagsView.expectResultNotVisible(`Tags Other ${stamp}`);
+  });
+
+  test('permalink rechecks access when opened and does not change permissions', async ({
+    page,
+  }) => {
+    const view = new ViewPage(page);
+    await view.goto(welcomePage.path);
+    await expect(page.getByTestId('toolbar-overflow-button')).toBeVisible();
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'GET' && request.url().includes('public-access')) {
+        writes.push(request.method());
+      }
+    });
+    // Simulate a policy change in another tab without changing the actual site.
+    await page.route('**/api/config', (route) =>
+      route.fulfill({ json: { authDisabled: false, publicAccess: true } }),
+    );
+    await view.clickPermalinkButton();
+    const policy = page.getByTestId('permalink-dialog-access-note');
+    await expect(policy).toContainText('reading without signing in');
+    await expect(page.getByLabel('Permanent link', { exact: true })).toHaveValue(/\/p\//);
+    await page.keyboard.press('Escape');
+    await expect(policy).toBeHidden();
+    await page.route('**/api/config', (route) => route.fulfill({ status: 503 }));
+    await view.clickPermalinkButton();
+    await expect(policy).toContainText('Could not verify site access');
+    expect(writes).toEqual([]);
   });
 
   test('permalink-dialog-shows-shareable-url-and-resolves-after-move', async ({
@@ -1951,7 +1991,7 @@ Content.`;
     // width clears sidebar + max-w-5xl + the 16rem toc-reserved padding —
     // the default viewport sits right at the min-width: 1280px media query
     // boundary and isn't wide enough for the mx-auto slack to show it.
-    await page.setViewportSize({ width: 1920, height: 1080 });
+    await prepareTocLayoutTest(page);
 
     const timestamp = Date.now();
     const tocSlug = `toc-exit-desync-${timestamp}`;
@@ -2001,7 +2041,9 @@ Content.`;
       (window as unknown as { __desyncSamples: typeof samples }).__desyncSamples = samples;
       function tick() {
         const now = performance.now();
-        const breadcrumb = document.querySelector('.breadcrumbs-nav');
+        const breadcrumb = document.querySelector(
+          '.page-viewer__subheader :is(.breadcrumbs-nav, .document-title)',
+        );
         const heading = document.querySelector('article h1');
         if (breadcrumb && heading && breadcrumb.isConnected && heading.isConnected) {
           const b = breadcrumb.getBoundingClientRect();
@@ -2014,6 +2056,7 @@ Content.`;
     }, windowMs);
 
     await treeView.clickPageByTitle(plainTitle);
+    await expect(subheader).not.toHaveClass(/toc-reserved/);
 
     await page.waitForTimeout(windowMs + 100);
     const samples = await page.evaluate(
@@ -2036,7 +2079,7 @@ Content.`;
   test('subheader stays in lockstep with toc pane width when entering a toc page', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1920, height: 1080 });
+    await prepareTocLayoutTest(page);
 
     const timestamp = Date.now();
     const tocSlug = `toc-enter-sync-${timestamp}`;
@@ -2072,7 +2115,9 @@ Content.`;
       (window as unknown as { __desyncSamples: typeof samples }).__desyncSamples = samples;
       function tick() {
         const now = performance.now();
-        const breadcrumb = document.querySelector('.breadcrumbs-nav');
+        const breadcrumb = document.querySelector(
+          '.page-viewer__subheader :is(.breadcrumbs-nav, .document-title)',
+        );
         const heading = document.querySelector('article h1');
         if (breadcrumb && heading && breadcrumb.isConnected && heading.isConnected) {
           const b = breadcrumb.getBoundingClientRect();
@@ -2085,6 +2130,7 @@ Content.`;
     }, windowMs);
 
     await treeView.clickPageByTitle(tocTitle);
+    await expect(subheader).toHaveClass(/toc-reserved/);
 
     await page.waitForTimeout(windowMs + 100);
     const samples = await page.evaluate(
@@ -2357,6 +2403,8 @@ This paragraph creates a footnote reference.[^leafwiki]
 
     const viewPage = new ViewPage(page);
     await viewPage.goto(`/${sourceSlug}`);
+    // Keep browser scroll anchoring out of the saved-position assertion.
+    await page.addStyleTag({ content: '#scroll-container { overflow-anchor: none; }' });
 
     const scrollContainer = page.locator('#scroll-container');
     await scrollContainer.evaluate((element) => {
@@ -3144,6 +3192,9 @@ Paragraph outside the list.
 
     await notfoundPage.expectVisible();
     await notfoundPage.expectCreatePageButtonVisible();
+    await expect(page.getByTestId('edit-page-button')).toHaveCount(0);
+    await expect(page.getByTestId('page-permalink-button')).toHaveCount(0);
+    await expect(page.getByTestId('toolbar-overflow-button')).toHaveCount(0);
 
     await notfoundPage.clickCreatePageButton();
     const createPageByPathDialog = new CreatePageByPathDialog(page);
@@ -3169,6 +3220,8 @@ Paragraph outside the list.
 
     await notfoundPage.expectVisible();
     await notfoundPage.expectCreatePageButtonHidden();
+    await expect(page.getByTestId('save-page-button')).toHaveCount(0);
+    await expect(page.getByTestId('toolbar-overflow-button')).toHaveCount(0);
   });
 
   test('not-found-on-history-page-hides-create-page-cta', async ({ page }) => {
@@ -3192,6 +3245,27 @@ Paragraph outside the list.
 
     await notfoundPage.expectVisible();
     await notfoundPage.expectCreatePageButtonHidden();
+  });
+
+  test('missing permalink never exposes actions for the previous document', async ({ page }) => {
+    await new ViewPage(page).goto(welcomePage.path);
+    await expect(page.getByTestId('toolbar-overflow-button')).toBeVisible();
+    await navigateWithinApp(page, `/p/missing-${Date.now()}`);
+    await expect(page.getByTestId('page404')).toBeVisible();
+    for (const name of ['edit-page-button', 'page-permalink-button', 'toolbar-overflow-button']) {
+      await expect(page.getByTestId(name)).toHaveCount(0);
+    }
+    const userMenu = page.getByRole('button', { name: 'Account menu for ' + user });
+    await userMenu.click();
+    await page.getByRole('menuitem', { name: /Keyboard Shortcuts/ }).click();
+    const help = page.getByTestId('shortcuts-help-dialog');
+    await expect(help).toContainText('Search knowledge base');
+    await expect(help).not.toContainText(/Edit page|Delete page|Page history|Share page/);
+    await page.keyboard.press('Escape');
+    await expect(userMenu).toBeFocused();
+    await page.getByTestId('page404-home').click();
+    await expect(page.getByTestId('page404')).toBeHidden();
+    await expect(page.locator('article')).toBeVisible();
   });
 
   test('not-found-for-reserved-slug-hides-create-page-cta', async ({ page }) => {
@@ -3653,7 +3727,7 @@ Paragraph outside the list.
     const deletePageDialog = new DeletePageDialog(page);
     await deletePageDialog.waitForVisible();
     await deletePageDialog.confirmDeletion();
-    await page.getByText('Page deleted successfully').waitFor({ state: 'visible' });
+    await page.getByText('Page moved to the trash').waitFor({ state: 'visible' });
     // After a successful delete the app performs a SPA navigation to the parent page.
     // We verify the delete worked by checking we are no longer on the deleted page URL.
     // Avoid a full page.goto() here: that triggers auth bootstrap again and the
@@ -3726,14 +3800,8 @@ Paragraph outside the list.
 
     const deletePageDialog = new DeletePageDialog(page);
     await deletePageDialog.waitForVisible();
-    // Attempt delete without the recursive flag — the API rejects this because
-    // the page has children. Use tryConfirmDeletion() so we wait for the API
-    // response without blocking on the dialog button to detach (it won't,
-    // because the dialog stays open on failure).
-    await deletePageDialog.tryConfirmDeletion();
-
-    // The dialog stays open, because we need to confirm nested deletion
-    await deletePageDialog.waitForVisible();
+    await expect(page.getByTestId('delete-page-dialog-scope')).toContainText('2 pages or sections');
+    await expect(page.getByTestId('delete-page-dialog-button-confirm')).toBeDisabled();
 
     await deletePageDialog.confirmNestedDeletion();
     await treeView.expectNumberOfTreeNodes(curNodeCount);
@@ -3854,7 +3922,8 @@ Paragraph outside the list.
     await searchView.clickTagFilter(sharedTag);
 
     await expect(searchView.getResultsList()).toBeVisible();
-    await expect(await searchView.searchResultContainsPageTitle(matchingTitle)).toBeTruthy();
+    await expect(searchView.getResultCards()).toHaveCount(1);
+    await expect(searchView.getResultCards()).toContainText(matchingTitle);
     await searchView.expectSearchResultMissing(wrongTagTitle);
     await searchView.expectSearchResultMissing(wrongQueryTitle);
   });
@@ -4080,11 +4149,6 @@ Paragraph outside the list.
   });
 
   test('cannot-delete-current-page-while-editing-it', async ({ page }) => {
-    test.fixme(
-      true,
-      'Tree actions dropdown does not open reliably for the currently edited page in the E2E layout.',
-    );
-
     const title = 'Editing Delete Guard ' + Date.now();
     const warningText =
       'This page is currently being edited. Please close the editor before deleting it.';
@@ -4102,34 +4166,11 @@ Paragraph outside the list.
     await viewPage.clickEditPageButton();
     await viewPage.switchToExplorerTab();
 
-    const nodeRow = page
-      .locator('div[data-testid^="tree-node-"]')
-      .filter({ hasText: title })
-      .first();
+    await treeView.openDeleteDialogForPage(title);
 
-    await nodeRow.scrollIntoViewIfNeeded();
-    await nodeRow.hover();
-
-    const moreActionsButton = nodeRow.locator(
-      'button[data-testid="tree-view-action-button-open-more-actions"]',
-    );
-    await moreActionsButton.dispatchEvent('pointerdown', {
-      button: 0,
-      buttons: 1,
-    });
-    await moreActionsButton.dispatchEvent('pointerup', {
-      button: 0,
-      buttons: 0,
-    });
-
-    const deleteButton = page.locator('[data-testid="tree-view-action-button-delete"]').last();
-    await deleteButton.waitFor({ state: 'visible' });
-    await deleteButton.click({ force: true });
-
-    const deletePageDialog = new DeletePageDialog(page);
-    await page.getByText(warningText).waitFor({ state: 'visible' });
-    await deletePageDialog.waitForHidden();
-    test.expect(await page.locator('.cm-editor').isVisible()).toBeTruthy();
+    await expect(page.getByText(warningText)).toBeVisible();
+    await expect(page.getByTestId('delete-page-dialog-button-confirm')).toHaveCount(0);
+    await expect(page.locator('.cm-editor')).toBeVisible();
   });
 
   test('edit-metadata-on-nested-page-keeps-parent-path', async ({ page }) => {

@@ -1,3 +1,6 @@
+import { useDialogsStore } from '@/stores/dialogs'
+import { openCreatedPage } from './openCreatedPage'
+import { format } from 'date-fns'
 import BaseDialog, { BaseDialogConfirmButton } from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
 import { Button } from '@/components/ui/button'
@@ -5,8 +8,6 @@ import { createPage, NODE_KIND_PAGE } from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import i18next from '@/lib/i18n'
 import { DIALOG_ADD_PAGE } from '@/lib/registries'
-import { buildEditUrl } from '@/lib/routePath'
-import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
 import { CalendarDays } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
@@ -19,11 +20,13 @@ const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
 
 type AddPageDialogProps = {
   parentId: string
+  returnFocus?: HTMLButtonElement
   nodeKind?: 'page' | 'section'
 }
 
 export function AddPageDialog({
   parentId,
+  returnFocus,
   nodeKind = NODE_KIND_PAGE,
 }: AddPageDialogProps) {
   const { t } = useTranslation('page')
@@ -45,8 +48,8 @@ export function AddPageDialog({
       : t('common.sectionCapitalized')
 
   const isCreateButtonDisabled =
-    !title ||
-    !slug ||
+    !title.trim() ||
+    !slug.trim() ||
     loading ||
     (!slugTouched && (slugLoading || title !== lastSlugTitle))
 
@@ -75,9 +78,9 @@ export function AddPageDialog({
       nodeKind?: 'page' | 'section',
     ): Promise<boolean> => {
       if (!nodeKind) nodeKind = NODE_KIND_PAGE
-      if (!title) return false
+      if (loading || !title.trim()) return false
 
-      if (!slug) {
+      if (!slug.trim()) {
         toast.error(t('addDialog.slugNotGenerated'))
         return false
       }
@@ -87,23 +90,21 @@ export function AddPageDialog({
         return false
       }
 
+      const { instanceId } = useDialogsStore.getState()
       setLoading(true)
       setFieldErrors({})
       try {
-        await createPage({ title, slug, parentId, kind: nodeKind })
+        const created = await createPage({
+          title,
+          slug,
+          parentId,
+          kind: nodeKind,
+        })
         toast.success(
           t('addDialog.createdToast', { item: itemLabelCapitalized }),
         )
         await reloadTree()
-        if (redirect) {
-          const fullPath = parentPath !== '' ? `${parentPath}/${slug}` : slug
-          // Close before navigating: committing the route change first
-          // leaves a render race between the transition and this dialog's
-          // own close state, which can flash the dialog back open for a
-          // frame.
-          useDialogsStore.getState().closeDialog()
-          navigate(buildEditUrl(fullPath))
-        }
+        if (redirect) openCreatedPage(created, instanceId, navigate)
         return true
       } catch (err: unknown) {
         console.warn(err)
@@ -118,6 +119,7 @@ export function AddPageDialog({
       }
     },
     [
+      loading,
       title,
       slug,
       parentId,
@@ -125,7 +127,6 @@ export function AddPageDialog({
       slugLoading,
       lastSlugTitle,
       reloadTree,
-      parentPath,
       navigate,
       itemLabel,
       itemLabelCapitalized,
@@ -176,6 +177,15 @@ export function AddPageDialog({
       }
       dialogType={DIALOG_ADD_PAGE}
       onClose={handleCancel}
+      onCloseAutoFocus={(event) => {
+        if (
+          !returnFocus?.isConnected ||
+          useDialogsStore.getState().isAnyDialogOpen()
+        )
+          return
+        event.preventDefault()
+        returnFocus.focus({ preventScroll: true })
+      }}
       onConfirm={async (actionType: string): Promise<boolean> => {
         // Only "Create & Edit" ('confirm') opens the editor. The Enter key
         // always sends 'confirm', so a section, which has no such button,
@@ -217,9 +227,7 @@ export function AddPageDialog({
             title={i18next.t('addPageDialog.dateTitleTooltip', {
               ns: 'editor',
             })}
-            onClick={() =>
-              handleTitleChange(new Date().toISOString().slice(0, 10))
-            }
+            onClick={() => handleTitleChange(format(new Date(), 'yyyy-MM-dd'))}
           >
             <CalendarDays size={15} />
           </Button>
@@ -237,9 +245,12 @@ export function AddPageDialog({
           allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
         />
       </div>
-      <span className="dialog__path" data-testid="add-page-path-display">
-        {t('addDialog.pathPrefix')} {parentPath !== '' && `${parentPath}/`}
-        {slug && `${slug}`}
+      <span
+        className="dialog__path break-all"
+        data-testid="add-page-path-display"
+      >
+        {t('addDialog.pathPrefix')} /{parentPath && `${parentPath}/`}
+        {slug}
       </span>
     </BaseDialog>
   )

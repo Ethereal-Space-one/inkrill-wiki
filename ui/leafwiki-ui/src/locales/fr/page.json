@@ -28,25 +28,28 @@
     "moveErrorFallback": "Erreur lors du déplacement de {{item}}",
     "title": "Déplacer {{item}}",
     "description": "Sélectionnez un nouveau parent pour {{item}}",
-    "move": "Déplacer"
+    "move": "Déplacer",
+    "keepAssets": "Les pièces jointes restent associées aux pages.",
+    "noRewrite": "Les liens vers l’ancien chemin peuvent ne plus fonctionner. La mise à jour automatique est désactivée."
   },
   "deleteDialog": {
-    "loadReferencesErrorFallback": "Impossible de charger les références de la page",
-    "deletedToast": "{{item}} supprimé(e) avec succès",
-    "deleteErrorFallback": "Erreur lors de la suppression de {{item}}",
-    "title": "Supprimer {{item}} ?",
-    "description": "Voulez-vous vraiment supprimer {{item}} \"{{name}}\" ? Cette action est irréversible.",
-    "deleting": "Suppression…",
-    "delete": "Supprimer",
+    "deletedToast": "{{item}} dans la corbeille",
+    "deleteErrorFallback": "Impossible de placer la {{item}} dans la corbeille",
+    "title": "Mettre {{item}} à la corbeille ?",
+    "description": "Placer la {{item}} « {{name}} » dans la corbeille ? Un administrateur pourra la restaurer dans les paramètres.",
+    "authRequired": "L’authentification doit être activée pour qu’un administrateur puisse gérer la corbeille.",
+    "deleting": "Déplacement…",
+    "delete": "Mettre à la corbeille",
     "modifiedWarningTitle": "Cette page a été modifiée par un autre utilisateur.",
-    "modifiedWarningBody": "La page a été actualisée. Voulez-vous toujours la supprimer ?",
-    "backlinksLoading": "Vérification des pages qui référencent cette page…",
-    "backlinksError": "Impossible de charger les références de la page. La suppression fonctionnera quand même, mais l'impact sur les liens n'a pas pu être affiché.",
-    "backlinksWarning_one": "Cette page est référencée par {{count}} page.",
-    "backlinksWarning_other": "Cette page est référencée par {{count}} pages.",
-    "backlinksWarningBody": "Supprimer cette page laissera ces liens brisés.",
-    "noBacklinks": "Aucune page ne référence actuellement cette page.",
-    "deleteSubpages": "Supprimer également toutes les sous-pages"
+    "modifiedWarningBody": "Des pages ou pièces jointes ont changé. Vérifiez de nouveau la sélection.",
+    "backlinksWarning_one": "{{count}} autre page renvoie vers cette sélection.",
+    "backlinksWarning_other": "{{count}} autres pages renvoient vers cette sélection.",
+    "backlinksWarningBody": "La mise à la corbeille risque de rompre des liens sur les pages suivantes.",
+    "noBacklinks": "Aucune autre page ne renvoie vers cette sélection.",
+    "deleteSubpages": "Placer aussi toutes les sous-pages dans la corbeille",
+    "scope": "Pages ou sections concernées : {{pages}}. Pièces jointes : {{assets}}.",
+    "retryPreview": "Vérification impossible. Réessayer",
+    "checking": "Vérification des pages et des pièces jointes…"
   },
   "sortDialog": {
     "dragToReorder": "Glissez pour réordonner",
@@ -60,7 +63,10 @@
     "descending": "Z → A",
     "sortSections": "Grouper les sections :",
     "sectionsFirst": "Sections en premier",
-    "sectionsLast": "Sections en dernier"
+    "sectionsLast": "Sections en dernier",
+    "up": "Monter {{title}}",
+    "down": "Descendre {{title}}",
+    "position": "{{title}}, position {{index}} sur {{total}}"
   },
   "copyDialog": {
     "slugNotGenerated": "Le slug n'a pas pu être généré. Veuillez le saisir manuellement.",
@@ -77,7 +83,7 @@
     "pathPrefix": "Chemin :"
   },
   "permalinkDialog": {
-    "copyErrorToast": "Impossible de copier le lien permanent",
+    "copyErrorToast": "Échec de la copie. Sélectionnez le lien et copiez-le manuellement.",
     "copiedToast": "Lien permanent copié",
     "title": "Partager la page",
     "description": "Lien permanent vers {{title}}",
@@ -85,8 +91,13 @@
     "urlLabel": "Lien permanent",
     "copyLink": "Copier le lien",
     "openLink": "Ouvrir le lien",
-    "purposeNote": "Ceci est un lien interne permanent. Il continue de fonctionner même après le renommage ou le déplacement de la page, vous pouvez donc le mettre en favori ou le référencer depuis d'autres pages en toute sécurité.",
-    "accessNote": "Ce n'est pas un lien public. Toute personne à qui vous l'envoyez devra se connecter à ce wiki pour l'ouvrir, sauf si le wiki est configuré en accès public. InkRill ne peut pas rendre une seule page publique tandis que le reste reste privé."
+    "purposeNote": "Ce lien reste valide après un déplacement ou un changement de nom. Sa copie ne modifie pas les droits d’accès.",
+    "checkingAccess": "Vérification des droits d’accès…",
+    "openEditing": "Toute personne pouvant accéder au site peut lire et modifier les pages sans se connecter.",
+    "publicReading": "La lecture sans connexion est autorisée sur ce site.",
+    "externalAccess": "Ce site utilise une connexion externe. Les destinataires doivent disposer d’un accès via ce service.",
+    "accessNote": "Les destinataires doivent se connecter à ce site pour lire cette page.",
+    "unknownAccess": "Impossible de vérifier les droits d’accès. Vérifiez qui peut lire la page avant d’envoyer le lien."
   },
   "createByPathDialog": {
     "createdToast": "Page créée avec succès",
@@ -103,7 +114,10 @@
     "titleLabel": "Titre",
     "titlePlaceholder": "Titre de la page",
     "pathLabel": "Chemin",
-    "pathPlaceholder": "Chemin de la page"
+    "pathPlaceholder": "Chemin de la page",
+    "checking": "Vérification du chemin…",
+    "invalidPath": "Impossible de créer une page à cet emplacement.",
+    "retry": "Échec de la vérification du chemin. Réessayer"
   },
   "select": {
     "topLevel": "Niveau supérieur",

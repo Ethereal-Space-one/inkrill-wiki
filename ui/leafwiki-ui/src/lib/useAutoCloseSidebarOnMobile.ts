@@ -1,30 +1,54 @@
-import { useIsMobile } from '@/lib/useIsMobile'
 import { useSidebarStore } from '@/stores/sidebar'
-import { useLayoutEffect, useRef } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { useLocation } from 'react-router'
 
-export function useAutoCloseSidebarOnMobile() {
+export function useAutoCloseSidebarOnMobile(isMobile: boolean) {
   const location = useLocation()
-  const isMobile = useIsMobile()
+  const previous = useRef(location)
+  const printing = useRef(false)
+  const setMobileLayout = useSidebarStore((s) => s.setMobileLayout)
+  const restoreLayout = useEffectEvent(() => setMobileLayout(isMobile))
 
-  const sidebarVisible = useSidebarStore((s) => s.sidebarVisible)
-  const setSidebarVisible = useSidebarStore((s) => s.setSidebarVisible)
-
-  const prevPathRef = useRef(location.pathname)
+  // Print preview can briefly cross the mobile breakpoint. Keep the user's
+  // current drawer or pane until the normal viewport is restored.
+  useLayoutEffect(() => {
+    let frame: number | undefined
+    const beforePrint = () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      printing.current = true
+    }
+    const afterPrint = () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        printing.current = false
+        restoreLayout()
+      })
+    }
+    window.addEventListener('beforeprint', beforePrint)
+    window.addEventListener('afterprint', afterPrint)
+    return () => {
+      window.removeEventListener('beforeprint', beforePrint)
+      window.removeEventListener('afterprint', afterPrint)
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      // Layouts can remount on login or when changing route groups.
+      setMobileLayout(false)
+    }
+  }, [setMobileLayout])
 
   useLayoutEffect(() => {
-    if (!isMobile) {
-      prevPathRef.current = location.pathname
-      return
-    }
+    if (!printing.current) setMobileLayout(isMobile)
+  }, [isMobile, setMobileLayout])
 
-    const prevPath = prevPathRef.current
-    const nextPath = location.pathname
-    prevPathRef.current = nextPath
-
-    // close sidebar on mobile when path changes
-    if (prevPath !== nextPath && sidebarVisible) {
-      setSidebarVisible(false)
+  useLayoutEffect(() => {
+    const last = previous.current
+    previous.current = location
+    if (!isMobile || printing.current) return
+    // Search filters also update the URL. Close only for navigation, including
+    // a search result that jumps to a match inside the current article.
+    const openedResult =
+      location.state?.searchResult === true && location.key !== last.key
+    if (last.pathname !== location.pathname || openedResult) {
+      useSidebarStore.getState().setSidebarVisible(false)
     }
-  }, [location.pathname, isMobile, sidebarVisible, setSidebarVisible])
+  }, [location, isMobile])
 }

@@ -15,6 +15,7 @@ import { readVisualDraft, visualSchema, writeVisualDraft } from './model'
 import {
   readHTMLTableClipboard,
   readTextTableClipboard,
+  serializeTableTSV,
   tableFromClipboardSlice,
   tablePasteTransaction,
   type VisualTableClipboard,
@@ -35,10 +36,10 @@ type VisualInputOptions = {
 type UploadPosition = { token: object; at?: number; label?: string }
 
 const { nodes, marks } = visualSchema
-const clipboardFormat = 'application/x-leafwiki-markdown'
+export const clipboardFormat = 'application/x-leafwiki-markdown'
 const emptyDraft = readVisualDraft('')
 const html = DOMSerializer.fromSchema(visualSchema)
-const clipboardSerializer = new DOMSerializer(
+export const clipboardSerializer = new DOMSerializer(
   {
     ...html.nodes,
     table_cell: (cell) => tableCell('td', cell),
@@ -358,7 +359,10 @@ function tableCell(tag: 'td' | 'th', cell: Node): DOMOutputSpec {
   ]
 }
 
-function copySelection(view: EditorView, event: ClipboardEvent): boolean {
+export function copySelection(
+  view: EditorView,
+  event: ClipboardEvent,
+): boolean {
   const data = event.clipboardData
   const selection = view.state.selection
   if (!data || selection.empty) return false
@@ -367,7 +371,10 @@ function copySelection(view: EditorView, event: ClipboardEvent): boolean {
   const { dom, text } = view.serializeForClipboard(slice)
   data.clearData()
   data.setData('text/html', dom.innerHTML)
-  data.setData('text/plain', text)
+  const tsv =
+    selection instanceof CellSelection ? serializeTableTSV(slice.content) : null
+  data.setData('text/plain', tsv ?? text)
+  if (tsv !== null) data.setData('text/tab-separated-values', tsv)
   event.preventDefault()
 
   try {
@@ -418,7 +425,7 @@ function portableClipboardSlice(markdown: string) {
   }
 }
 
-function isPortable(content: Fragment) {
+export function isPortable(content: Fragment) {
   let portable = true
   content.descendants((node) => {
     const link = marks.link.isInSet(node.marks)

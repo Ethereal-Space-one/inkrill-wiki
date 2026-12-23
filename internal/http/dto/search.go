@@ -68,6 +68,7 @@ func ToSearchResult(in *coresearch.SearchResult) *SearchResult {
 
 // IndexingStatus is returned by the search status endpoint.
 type IndexingStatus struct {
+	Aborted    bool      `json:"aborted,omitempty"`
 	Active     bool      `json:"active"`
 	Indexed    int       `json:"indexed"`
 	Failed     int       `json:"failed"`
@@ -82,6 +83,7 @@ func ToIndexingStatus(in *coresearch.IndexingStatus) *IndexingStatus {
 		return nil
 	}
 	return &IndexingStatus{
+		Aborted:    in.Aborted,
 		Active:     in.Active,
 		Indexed:    in.Indexed,
 		Failed:     in.Failed,

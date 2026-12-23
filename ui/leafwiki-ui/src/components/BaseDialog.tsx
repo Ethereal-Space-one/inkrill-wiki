@@ -11,7 +11,7 @@ import { createHotkeyDefinition } from '@/lib/shortcuts/shortcutCatalog'
 import { useDialogsStore } from '@/stores/dialogs'
 import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
 import { Loader2 } from 'lucide-react'
-import { ReactNode, useEffect } from 'react'
+import { ReactNode, useCallback, useEffect, useRef } from 'react'
 import { Button } from './ui/button'
 
 // A generic dialog component that can be used as a base for other dialogs.
@@ -19,9 +19,11 @@ import { Button } from './ui/button'
 // It also registers hotkeys for dialog actions like confirm and cancel.
 
 export type BaseDialogProps = {
+  onCloseAutoFocus?: (event: Event) => void
   dialogTitle: string
   dialogDescription: string
   dialogType: string
+  preventDismiss?: boolean
   defaultAction?: 'confirm' | 'cancel'
   testidPrefix?: string
   onClose: () => boolean
@@ -59,10 +61,12 @@ export type BaseDialogConfirmButton = {
 
 export default function BaseDialog({
   dialogTitle,
+  onCloseAutoFocus,
   dialogDescription,
   dialogType,
   onClose,
   onConfirm,
+  preventDismiss = false,
   defaultAction = 'confirm',
   children,
   testidPrefix,
@@ -75,6 +79,30 @@ export default function BaseDialog({
   const registerHotkey = useHotKeysStore((s) => s.registerHotkey)
   const unregisterHotkey = useHotKeysStore((s) => s.unregisterHotkey)
 
+  const submitting = useRef(false)
+  const confirm = useCallback(
+    async (action: string) => {
+      const current = useDialogsStore.getState()
+      if (submitting.current || current.dialogType !== dialogType) return
+      submitting.current = true
+      try {
+        const done = await onConfirm(action)
+        // During a slow request the user can dismiss and reopen the same form.
+        const active = useDialogsStore.getState()
+        if (
+          done &&
+          active.dialogType === dialogType &&
+          active.instanceId === current.instanceId
+        ) {
+          closeDialog()
+        }
+      } finally {
+        submitting.current = false
+      }
+    },
+    [closeDialog, dialogType, onConfirm],
+  )
+
   useEffect(() => {
     // Only register hotkeys when the dialog is open
     if (!open) {
@@ -84,6 +112,7 @@ export default function BaseDialog({
     const confirmHotkey: HotKeyDefinition = createHotkeyDefinition(
       'dialog.confirm',
       async () => {
+        if (preventDismiss) return
         if (defaultAction === 'cancel') {
           onClose()
           closeDialog()
@@ -101,15 +130,13 @@ export default function BaseDialog({
           return
         }
 
-        const result = await onConfirm('confirm')
-        if (result) {
-          closeDialog()
-        }
+        await confirm('confirm')
       },
     )
     const cancelHotkey: HotKeyDefinition = createHotkeyDefinition(
       'dialog.close',
       () => {
+        if (preventDismiss) return
         onClose()
         closeDialog()
       },
@@ -124,11 +151,12 @@ export default function BaseDialog({
   }, [
     open,
     onClose,
-    onConfirm,
+    confirm,
     closeDialog,
     dialogType,
     registerHotkey,
     unregisterHotkey,
+    preventDismiss,
     defaultAction,
     buttons,
   ])
@@ -137,14 +165,16 @@ export default function BaseDialog({
     <Dialog
       open={open}
       onOpenChange={(isOpen) => {
-        if (!isOpen) {
+        if (!isOpen && !preventDismiss) {
           onClose()
           closeDialog()
         }
       }}
     >
       <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
         className={contentClassName}
+        aria-busy={preventDismiss || undefined}
         onEscapeKeyDown={(e: KeyboardEvent) => {
           // The dialog isn't responsible to handle key events!
           e.preventDefault()
@@ -165,7 +195,7 @@ export default function BaseDialog({
                   closeDialog()
                 }
               }}
-              disabled={cancelButton.disabled}
+              disabled={preventDismiss || cancelButton.disabled}
               data-testid={
                 testidPrefix ? `${testidPrefix}-button-cancel` : undefined
               }
@@ -185,12 +215,7 @@ export default function BaseDialog({
           {buttons?.map((button) => (
             <Button
               key={button.actionType}
-              onClick={async () => {
-                const result = await onConfirm(button.actionType)
-                if (result) {
-                  closeDialog()
-                }
-              }}
+              onClick={() => confirm(button.actionType)}
               disabled={button.loading || button.disabled}
               variant={
                 button.variant as

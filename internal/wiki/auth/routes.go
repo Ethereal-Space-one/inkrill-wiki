@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -44,6 +45,7 @@ type Routes struct {
 	getTOTPStatus     *GetTOTPStatusUseCase
 	authService       *coreauth.AuthService
 
+	previewEmailLink     *PreviewEmailLinkUseCase
 	requestPasswordReset *RequestPasswordResetUseCase
 	confirmPasswordReset *ConfirmPasswordResetUseCase
 	inviteUser           *InviteUserUseCase
@@ -69,6 +71,7 @@ type RoutesConfig struct {
 	GetTOTPStatus     *GetTOTPStatusUseCase
 	AuthService       *coreauth.AuthService
 
+	PreviewEmailLink     *PreviewEmailLinkUseCase
 	RequestPasswordReset *RequestPasswordResetUseCase
 	ConfirmPasswordReset *ConfirmPasswordResetUseCase
 	InviteUser           *InviteUserUseCase
@@ -95,6 +98,7 @@ func NewRoutes(cfg RoutesConfig) *Routes {
 		getTOTPStatus:     cfg.GetTOTPStatus,
 		authService:       cfg.AuthService,
 
+		previewEmailLink:     cfg.PreviewEmailLink,
 		requestPasswordReset: cfg.RequestPasswordReset,
 		confirmPasswordReset: cfg.ConfirmPasswordReset,
 		inviteUser:           cfg.InviteUser,
@@ -133,7 +137,20 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 		authmw.InjectPublicEditor(opts.AuthDisabled),
 		authmw.OptionalAuth(r.authService, ctx.AuthCookies),
 	)
-	meGroup.GET("/auth/me", r.handleMe)
+	meGroup.GET("/auth/me", func(c *gin.Context) {
+		// The client can reopen a document without rotating the cookie pair.
+		// Proxy identities and API keys never supply a browser session lifetime.
+		if !opts.AuthDisabled && !opts.HTTPRemoteUser.Enabled && !authmw.IsAPIKeyAuth(c) {
+			access, _ := ctx.AuthCookies.ReadAccess(c)
+			refresh, _ := ctx.AuthCookies.ReadRefresh(c)
+			if user := authmw.TryGetUser(c); user != nil && access != "" && refresh != "" {
+				if expires := r.authService.BrowserSessionExpiry(access, refresh, user.ID); expires > 0 {
+					c.Header("X-Access-Token-Expires-At", strconv.FormatInt(expires, 10))
+				}
+			}
+		}
+		r.handleMe(c)
+	})
 
 	authGroup := ctx.APIAuthGroup(r.authService)
 
@@ -177,6 +194,8 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 		// above: the threat forgot-password uniquely has is mail-bombing one
 		// victim from many IPs, which a per-IP limiter alone doesn't stop.
 		passwordResetIdentifierLimiter := security.NewKeyedLimiter(3, time.Hour, false)
+		// Opening a link must not spend the budget for submitting the form.
+		nonAuth.POST("/auth/email-link/preview", security.NewRateLimiter(10, 5*time.Minute, true), r.handlePreviewEmailLink)
 		nonAuth.POST("/auth/password/forgot", emailRateLimiter, r.handleRequestPasswordReset(passwordResetIdentifierLimiter))
 		nonAuth.POST("/auth/password/reset", emailRateLimiter, r.handleConfirmPasswordReset)
 		nonAuth.POST("/auth/invite/accept", emailRateLimiter, r.handleConfirmInvite(ctx))
@@ -220,6 +239,7 @@ func (r *Routes) handleConfig(ctx httpinternal.RouterContext) gin.HandlerFunc {
 // baseConfig returns the built-in /api/config fields, before the page
 // display settings are merged in.
 func baseConfig(opts httpinternal.RouterOptions) gin.H {
+	collaboration := opts.EnableCollaboration && !opts.AuthDisabled && !opts.HTTPRemoteUser.Enabled
 	return gin.H{
 		"publicAccess":            opts.PublicAccess.Enabled(),
 		"publicAccessEnvManaged":  opts.PublicAccess.EnvManaged(),
@@ -237,6 +257,8 @@ func baseConfig(opts httpinternal.RouterOptions) gin.H {
 		"enableRevision":           opts.EnableRevision,
 		"enableLinkRefactor":       opts.EnableLinkRefactor,
 		"enableVisualEditor":       opts.EnableVisualEditor,
+		"enableCollaboration":      collaboration,
+		"enableInlineEditing":      collaboration && opts.EnableInlineEditing,
 		"enableApiKeyManagement":   opts.EnableAPIKeyManagement,
 		"gitBackupEnabled":         opts.GitBackupEnabled,
 		"gitBackupEnvManaged":      opts.GitBackupEnvManaged,
@@ -377,13 +399,17 @@ func (r *Routes) handleLoginTOTP(rctx httpinternal.RouterContext) gin.HandlerFun
 
 func (r *Routes) handleLogout(rctx httpinternal.RouterContext) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		refreshToken, err := rctx.AuthCookies.ReadRefresh(c)
-		if err != nil {
-			slog.Default().Warn("could not read refresh token during logout; refresh token will not be revoked", "error", err)
-		}
-		if refreshToken != "" {
-			if err := r.logout.Execute(c.Request.Context(), LogoutInput{RefreshToken: refreshToken}); err != nil {
-				slog.Default().Warn("failed to revoke refresh token during logout", "error", err)
+		access, _ := rctx.AuthCookies.ReadAccess(c)
+		refresh, _ := rctx.AuthCookies.ReadRefresh(c)
+		if access != "" || refresh != "" {
+			if err := r.logout.Execute(c.Request.Context(), LogoutInput{AccessToken: access, RefreshToken: refresh}); err != nil {
+				// Keep local cookies for a retry if revocation could not be
+				// recorded. Proxy sessions are ended by the identity provider.
+				if !rctx.Opts.HTTPRemoteUser.Enabled && !rctx.Opts.AuthDisabled {
+					respondWithAuthError(c, err)
+					return
+				}
+				slog.Default().Warn("failed to revoke current session during logout", "error", err)
 			}
 		}
 		if err := rctx.AuthCookies.Clear(c); err != nil {
@@ -689,6 +715,45 @@ func (r *Routes) handleRequestPasswordReset(identifierLimiter *security.KeyedLim
 			"message": "If an account exists for that identifier, a password reset email has been sent.",
 		})
 	}
+}
+
+type PreviewEmailLinkRequest struct {
+	Token   string `json:"token" binding:"required"`
+	Purpose string `json:"purpose" binding:"required" enums:"invite,password_reset"`
+}
+
+type PreviewEmailLinkResponse struct {
+	Username string `json:"username,omitempty"`
+	Role     string `json:"role,omitempty"`
+}
+
+// handlePreviewEmailLink checks the link without issuing a session.
+//
+// @Summary Check a password reset or invitation link
+// @Description Validates the emailed token for the requested purpose without consuming it. An active invite returns the username and role. A reset returns an empty object. Always submit the original link token when setting a password.
+// @Tags auth
+// @Accept json
+// @Produce json
+// @Param request body PreviewEmailLinkRequest true "Email link"
+// @Success 200 {object} PreviewEmailLinkResponse
+// @Failure 400 {object} dto.ErrorResponse "Invalid request"
+// @Failure 403 {object} dto.ErrorResponse "Email is disabled"
+// @Failure 422 {object} dto.ErrorResponse "Invalid or expired link"
+// @Failure 429 {object} dto.LegacyError "Too many attempts"
+// @Router /auth/email-link/preview [post]
+func (r *Routes) handlePreviewEmailLink(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	var req PreviewEmailLinkRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondWithAuthStatusError(c, http.StatusBadRequest, ErrCodeAuthInvalidRequest, errInvalidRequestUserMsg, errInvalidRequestLogMsg)
+		return
+	}
+	out, err := r.previewEmailLink.Execute(c.Request.Context(), req.Token, req.Purpose)
+	if err != nil {
+		respondWithAuthError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, PreviewEmailLinkResponse{Username: out.Username, Role: out.Role})
 }
 
 func (r *Routes) handleConfirmPasswordReset(c *gin.Context) {

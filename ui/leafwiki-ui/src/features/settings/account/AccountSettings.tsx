@@ -9,14 +9,54 @@ import { TotpPanel } from './TotpPanel'
 
 export default function AccountSettings() {
   const { t } = useTranslation('settings')
+  const externalLogin = useConfigStore(
+    (s) => !!s.loginUrl || s.httpRemoteUserEnabled,
+  )
+  const userID = useSessionStore((s) => s.user?.id)
   const totpAvailable = useConfigStore((s) => s.totpAvailable)
   const totpEnabled = useSessionStore((s) => s.user?.totpEnabled ?? false)
 
   useSetTitle({ title: t('account.pageTitle') })
 
   return (
-    <div className="settings">
+    <div className="settings" key={userID}>
       <h1 className="settings__title">{t('account.pageTitle')}</h1>
+      {externalLogin ? (
+        <p role="status" className="settings__notice mb-6">
+          {t('account.externalLogin')}
+        </p>
+      ) : (
+        <>
+          <div className="settings__section">
+            <h2 className="settings__section-title">
+              {t('account.passwordSectionTitle')}
+            </h2>
+            <p className="settings__section-description">
+              {t('account.passwordSectionDescription')}
+            </p>
+            <ChangeOwnPasswordPanel />
+          </div>
+
+          {(totpAvailable || totpEnabled) && (
+            <div className="settings__section">
+              <h2 className="settings__section-title">
+                {t('account.twoFactorSectionTitle')}
+                <span
+                  className="text-muted ml-2 text-sm font-normal"
+                  data-testid="totp-status"
+                >
+                  {t(totpEnabled ? 'account.enabled' : 'account.disabled')}
+                </span>
+              </h2>
+              <p className="settings__section-description">
+                {t('account.twoFactorSectionDescription')}
+              </p>
+              <TotpPanel />
+            </div>
+          )}
+        </>
+      )}
+
       <div className="settings__section">
         <h2 className="settings__section-title">
           {t('account.avatar.sectionTitle')}
@@ -26,28 +66,6 @@ export default function AccountSettings() {
         </p>
         <AvatarPanel />
       </div>
-
-      <div className="settings__section">
-        <h2 className="settings__section-title">
-          {t('account.passwordSectionTitle')}
-        </h2>
-        <p className="settings__section-description">
-          {t('account.passwordSectionDescription')}
-        </p>
-        <ChangeOwnPasswordPanel />
-      </div>
-
-      {(totpAvailable || totpEnabled) && (
-        <div className="settings__section">
-          <h2 className="settings__section-title">
-            {t('account.twoFactorSectionTitle')}
-          </h2>
-          <p className="settings__section-description">
-            {t('account.twoFactorSectionDescription')}
-          </p>
-          <TotpPanel />
-        </div>
-      )}
 
       <div className="settings__section">
         <h2 className="settings__section-title">

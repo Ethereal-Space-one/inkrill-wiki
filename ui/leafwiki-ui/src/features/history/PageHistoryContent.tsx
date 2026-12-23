@@ -51,19 +51,22 @@ export type PageHistoryContentProps = {
 const DEFAULT_HISTORY_LIST_WIDTH = 345
 const MIN_HISTORY_LIST_WIDTH = 220
 const MAX_HISTORY_LIST_WIDTH = 800
+const HISTORY_LIST_WIDTH_KEY = 'leafwiki-history-list-width'
 
 function getInitialHistoryListWidth() {
   if (typeof window === 'undefined') return DEFAULT_HISTORY_LIST_WIDTH
 
-  const storedValue = window.localStorage.getItem('leafwiki-history-list-width')
-  const parsed = Number.parseInt(storedValue ?? '', 10)
-
-  if (Number.isNaN(parsed)) return DEFAULT_HISTORY_LIST_WIDTH
-
-  return Math.min(
-    MAX_HISTORY_LIST_WIDTH,
-    Math.max(MIN_HISTORY_LIST_WIDTH, parsed),
-  )
+  try {
+    const stored = window.localStorage.getItem(HISTORY_LIST_WIDTH_KEY)
+    const width = Number.parseInt(stored ?? '', 10)
+    if (Number.isNaN(width)) return DEFAULT_HISTORY_LIST_WIDTH
+    return Math.min(
+      MAX_HISTORY_LIST_WIDTH,
+      Math.max(MIN_HISTORY_LIST_WIDTH, width),
+    )
+  } catch {
+    return DEFAULT_HISTORY_LIST_WIDTH
+  }
 }
 
 // --- Revision list types and helpers ---
@@ -156,6 +159,8 @@ export function PageHistoryContent({
   const nextCursor = usePageHistoryStore((state) => state.nextCursor)
   const loadingMore = usePageHistoryStore((state) => state.loadingMore)
   const selectRevision = usePageHistoryStore((state) => state.selectRevision)
+  const restoreBaseline = usePageHistoryStore((state) => state.restoreBaseline)
+  const restoreConflict = usePageHistoryStore((state) => state.restoreConflict)
   const [restoreLoading, setRestoreLoading] = useState(false)
   const mounted = useRef(false)
   useEffect(() => {
@@ -168,7 +173,6 @@ export function PageHistoryContent({
   const [isResizingList, setIsResizingList] = useState(false)
   const [isListResizeHovered, setIsListResizeHovered] = useState(false)
   const [mobileListVisible, setMobileListVisible] = useState(true)
-  const liveListWidthRef = useRef(listWidth)
   const resizeHandlersRef = useRef<{
     onMouseMove: (event: MouseEvent) => void
     onMouseUp: () => void
@@ -306,18 +310,6 @@ export function PageHistoryContent({
     activeTab === 'changes' ? compareLoading : previewLoading
 
   useEffect(() => {
-    liveListWidthRef.current = listWidth
-  }, [listWidth])
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    window.localStorage.setItem(
-      'leafwiki-history-list-width',
-      String(listWidth),
-    )
-  }, [listWidth])
-
-  useEffect(() => {
     if (!isMobile) {
       setMobileListVisible(true)
       return
@@ -352,13 +344,19 @@ export function PageHistoryContent({
     [],
   )
 
+  const readyToRestore =
+    !restoreLoading &&
+    !listLoading &&
+    !detailLoading &&
+    !previewError &&
+    !isSelectedRevisionLatest &&
+    (!restoreConflict ||
+      (comparisonMode === 'current' &&
+        comparison?.base.revision.id === selectedRevisionId &&
+        comparison?.target.revision.id === latestRevisionId))
+
   const handleRestore = async () => {
-    if (
-      !canRestore ||
-      !selectedRevision ||
-      isSelectedRevisionLatest ||
-      restoreLoading
-    )
+    if (!canRestore || !selectedRevision || !restoreBaseline || !readyToRestore)
       return
 
     const isViewingPage = () =>
@@ -368,20 +366,34 @@ export function PageHistoryContent({
 
     setRestoreLoading(true)
     try {
+      // In a previous-version comparison the selected revision is the
+      // target, whereas in a current-version comparison it is the base.
+      const chosen = [snapshot, comparison?.base, comparison?.target].find(
+        (item) => item?.revision.id === selectedRevision.id,
+      )
       const confirmed = await confirmRestoreRevision(
         selectedRevision,
         pageSlug || '',
+        chosen?.assets.length,
       )
-      if (confirmed !== true || !isViewingPage()) return
+      const history = usePageHistoryStore.getState()
+      if (
+        confirmed !== true ||
+        !isViewingPage() ||
+        history.restoreBaseline !== restoreBaseline ||
+        history.selectedRevisionId !== selectedRevision.id
+      )
+        return
 
-      const restoredPage = (await restoreRevision(
+      const restoredPage = await restoreRevision(
         pageId,
         selectedRevision.id,
-      )) as Page
+        restoreBaseline,
+      )
 
       await useTreeStore.getState().reloadTree()
       if (isViewingPage()) {
-        await useViewerStore.getState().loadPageData(restoredPage.path)
+        await useViewerStore.getState().loadPageData({ pageId })
         if (isViewingPage()) {
           await useLinkStatusStore.getState().fetchLinkStatusForPage(pageId)
           await reloadPageHistory(pageId, defaultTab)
@@ -400,7 +412,26 @@ export function PageHistoryContent({
       toast.success(t('toasts.restoreSuccess'))
     } catch (err) {
       const mapped = mapApiError(err, t('toasts.restoreErrorFallback'))
-      toast.error(mapped.message)
+      if (mapped.code === 'revision_restore_conflict') {
+        const viewer = useViewerStore.getState()
+        if (!isViewingPage() || !viewer.page) return
+        await viewer.loadPageData({ pageId })
+        if (isViewingPage()) {
+          await reloadPageHistory(pageId, 'changes', selectedRevision.id)
+        }
+        return
+      }
+      if (
+        mapped.code === 'revision_restore_assets_missing' ||
+        mapped.code === 'revision_restore_content_missing' ||
+        mapped.code === 'revision_restore_revision_not_found'
+      ) {
+        toast.error(t('errors.restoreMissing'))
+      } else if (mapped.code === 'revision_restore_failed') {
+        toast.error(t('errors.restoreFailed'))
+      } else {
+        toast.error(mapped.message)
+      }
     } finally {
       setRestoreLoading(false)
     }
@@ -414,25 +445,30 @@ export function PageHistoryContent({
 
     const startX = event.clientX
     const startWidth = listWidth
+    let width = startWidth
 
     const onMouseMove = (moveEvent: MouseEvent) => {
       const delta = moveEvent.clientX - startX
       const viewportWidth = window.innerWidth
       const maxWidth = Math.min(viewportWidth - 320, MAX_HISTORY_LIST_WIDTH)
-      const nextWidth = Math.min(
+      width = Math.min(
         maxWidth,
         Math.max(MIN_HISTORY_LIST_WIDTH, startWidth + delta),
       )
 
-      liveListWidthRef.current = nextWidth
-      setListWidth(nextWidth)
+      setListWidth(width)
     }
 
     const onMouseUp = () => {
-      setListWidth(liveListWidthRef.current)
       setIsResizingList(false)
       setIsListResizeHovered(false)
       resizeHandlersRef.current = null
+      if (width === startWidth) return
+      try {
+        window.localStorage.setItem(HISTORY_LIST_WIDTH_KEY, String(width))
+      } catch {
+        // Keep the chosen width for this view if storage is full or blocked.
+      }
     }
 
     resizeHandlersRef.current = { onMouseMove, onMouseUp }
@@ -765,9 +801,7 @@ export function PageHistoryContent({
                 <Button
                   variant="default"
                   disabled={
-                    !selectedRevision ||
-                    isSelectedRevisionLatest ||
-                    restoreLoading
+                    !selectedRevision || !restoreBaseline || !readyToRestore
                   }
                   onClick={() => void handleRestore()}
                   data-testid={`${testidPrefix}-restore`}
@@ -782,6 +816,15 @@ export function PageHistoryContent({
             )}
           </div>
 
+          {restoreConflict && (
+            <div
+              role="alert"
+              className="page-history__error-notice"
+              data-testid={`${testidPrefix}-restore-conflict`}
+            >
+              {t('errors.restoreConflict')}
+            </div>
+          )}
           <div className="page-history__tabs" role="tablist">
             {tabs.map((tab) => (
               <button

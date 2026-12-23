@@ -496,6 +496,16 @@ func writeSidecarFixture(t *testing.T, backupsDir string, entry SnapshotEntry) {
 	}
 }
 
+// Write a matching file in tests that stand in for complete snapshots.
+// The presence check is deliberately independent of ZIP content validation.
+func writePairFixture(t *testing.T, dir string, entry SnapshotEntry) {
+	t.Helper()
+	writeSidecarFixture(t, dir, entry)
+	if err := os.WriteFile(filepath.Join(dir, entry.ID+".zip"), make([]byte, entry.SizeBytes), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestManager_Delete_NotFound(t *testing.T) {
 	backupsDir := t.TempDir()
 	m := NewManager(Config{BackupsDir: backupsDir})
@@ -549,7 +559,7 @@ func TestManager_PruneOldSnapshots_KeepsNewestOnly(t *testing.T) {
 		{ID: "snapshot-20260103-000000", CreatedAt: time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC), SizeBytes: 1},
 	}
 	for _, e := range entries {
-		writeSidecarFixture(t, backupsDir, e)
+		writePairFixture(t, backupsDir, e)
 	}
 
 	if err := m.pruneOldSnapshots(); err != nil {

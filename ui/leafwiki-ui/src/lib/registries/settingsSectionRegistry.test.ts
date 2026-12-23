@@ -74,14 +74,11 @@ describe('isSectionVisible', () => {
     ).toBe(true)
   })
 
-  it('bypasses role gating entirely when auth is disabled (no accounts exist in that mode)', () => {
+  it('offers no account or admin actions when authentication is disabled', () => {
+    const disabled = { ...baseCtx, authDisabled: true, role: undefined }
     expect(
-      isSectionVisible(section({ roles: ['admin'] }), {
-        ...baseCtx,
-        authDisabled: true,
-        role: undefined,
-      }),
-    ).toBe(true)
+      settingsSections.filter((s) => isSectionVisible(s, disabled)),
+    ).toEqual([])
   })
 
   it('still enforces isEnabled feature flags even when auth is disabled', () => {
@@ -188,6 +185,7 @@ describe('settingsSections gating (regression for the pre-registry backup/snapsh
       'backup',
       'snapshots',
       'importer',
+      'trash',
       'public-access',
       'display',
       'brokenLinks',
@@ -204,6 +202,15 @@ describe('settingsSections gating (regression for the pre-registry backup/snapsh
         }),
       ).toBe(false)
     }
+  })
+
+  it('only offers trash to authenticated administrators', () => {
+    const trash = settingsSections.find((section) => section.id === 'trash')!
+    expect(isSectionVisible(trash, baseCtx)).toBe(true)
+    expect(isSectionVisible(trash, { ...baseCtx, role: 'viewer' })).toBe(false)
+    expect(isSectionVisible(trash, { ...baseCtx, authDisabled: true })).toBe(
+      false,
+    )
   })
 
   it('offers ZIP import only to administrators with authentication enabled', () => {

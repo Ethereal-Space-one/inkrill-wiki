@@ -2,7 +2,14 @@
   "exit": "Einstellungen verlassen",
   "nav": {
     "title": "Einstellungen",
-    "account": "Konto"
+    "account": "Konto",
+    "personal": "Persönlich",
+    "site": "Websiteverwaltung",
+    "denied": "Nur Administratoren haben hier Zugriff. Unten findest du deine Kontoeinstellungen.",
+    "disabled": "Diese Funktion ist hier nicht aktiviert.",
+    "external": "Konten werden extern verwaltet. Öffne Benutzer im Einstellungsmenü.",
+    "newTab": "Öffnet in einem neuen Tab",
+    "noAuth": "Anmeldung ist deaktiviert. Gäste können bearbeiten. Konto- und Verwaltungsoptionen sind gesperrt. Öffentlicher Lesezugriff allein erlaubt nur Lesen."
   },
   "account": {
     "pageTitle": "Konto",
@@ -11,12 +18,14 @@
       "sectionDescription": "Laden Sie ein Bild hoch, um Ihr Konto zu personalisieren.",
       "currentLabel": "Aktuelles Bild:",
       "uploadButton": "Bild hochladen",
-      "deleteButton": "Bild entfernen",
+      "deleteButton": "Profilbild entfernen",
+      "retryCheck": "Profilbild konnte nicht geprüft werden. Erneut versuchen",
       "hint": "Erlaubte Formate: {{exts}}. Maximale Größe: {{size}}.",
       "uploadSuccess": "Profilbild hochgeladen",
       "uploadFailed": "Profilbild konnte nicht hochgeladen werden",
       "deleteSuccess": "Profilbild entfernt",
-      "deleteFailed": "Profilbild konnte nicht entfernt werden"
+      "deleteFailed": "Profilbild konnte nicht entfernt werden",
+      "removePrompt": "Profilbild entfernen und Initialen anzeigen?"
     },
     "passwordSectionTitle": "Passwort",
     "passwordSectionDescription": "Ändern Sie Ihr Passwort. Merken Sie es sich gut!",
@@ -26,7 +35,7 @@
       "sectionTitle": "Voreinstellungen",
       "sectionDescription": "Bearbeitungseinstellungen, geräteübergreifend synchronisiert.",
       "autoSaveLabel": "Automatisches Speichern aktivieren",
-      "autoSaveDescription": "Änderungen beim Bearbeiten einer Seite automatisch speichern.",
+      "autoSaveDescription": "Ist diese Option deaktiviert, bleiben Änderungen als lokaler Entwurf erhalten. Mit Speichern oder Strg / ⌘ + S teilst du sie mit anderen.",
       "savedToast": "Einstellung gespeichert",
       "autoSaveToggleError": "Einstellung für automatisches Speichern konnte nicht aktualisiert werden",
       "languageLabel": "Sprache",
@@ -47,6 +56,12 @@
         "h24": "24-Stunden (14:30)",
         "h12": "12-Stunden (2:30 PM)"
       }
-    }
+    },
+    "enabled": "Aktiv",
+    "disabled": "Aus",
+    "externalLogin": "Die Anmeldung wird extern verwaltet. Ändere dort deine Anmeldedaten.",
+    "recoveryOnce": "Speichere die Codes jetzt. Nach dem Schließen sind sie nicht mehr sichtbar.",
+    "recoveryDone": "Codes gespeichert",
+    "copyFailed": "Kopieren fehlgeschlagen. Kopiere die Codes manuell."
   }
 }

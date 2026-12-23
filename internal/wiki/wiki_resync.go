@@ -2,9 +2,11 @@ package wiki
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/perber/wiki/internal/search"
 	"github.com/perber/wiki/internal/wiki/pagesave"
 	wikiresync "github.com/perber/wiki/internal/wiki/resync"
 )
@@ -39,12 +41,15 @@ func (w *Wiki) reloadWithProgress(ctx context.Context) {
 	// Catch panics so a bug in any phase always releases the job and mutex.
 	defer func() {
 		if r := recover(); r != nil {
-			finishErr = fmt.Errorf("panic during reload: %v", r)
+			finishErr = errors.New("panic during reload")
 			w.log.Error("panic during filesystem reload", "panic", r)
 			job.Finish(finishErr)
 		}
 	}()
 
+	lock := w.ContentLock()
+	lock.Lock()
+	defer lock.Unlock()
 	w.reloadMu.Lock()
 	defer w.reloadMu.Unlock()
 
@@ -61,9 +66,15 @@ func (w *Wiki) reloadWithProgress(ctx context.Context) {
 // reporting each phase on job. A failed link re-index is logged and the
 // reload continues; tree and search failures and cancellation abort it.
 func (w *Wiki) runReloadPhases(ctx context.Context, job *wikiresync.ResyncJob) error {
+	w.status.Start()
+	defer w.status.AbortIfActive()
 	job.SetPhase(wikiresync.PhaseTree)
 	if err := w.tree.ReconstructTreeFromFSContext(ctx); err != nil {
-		return fmt.Errorf("tree reconstruction failed: %w", err)
+		if ctx.Err() != nil {
+			return fmt.Errorf("tree reconstruction failed: %w", ctx.Err())
+		}
+		w.log.Warn("tree reconstruction failed", "error", err)
+		return errors.New("tree reconstruction failed")
 	}
 
 	if err := ctx.Err(); err != nil {
@@ -83,19 +94,19 @@ func (w *Wiki) runReloadPhases(ctx context.Context, job *wikiresync.ResyncJob) e
 	}
 
 	job.SetPhase(wikiresync.PhaseTags)
-	w.bootstrapTagsAndProperties()
+	snapshot := w.bootstrapTagsAndProperties(ctx)
 
 	job.SetPhase(wikiresync.PhaseSearch)
-	w.status.Start()
 	searchEffect := pagesave.NewSearchIndexSideEffect(w.searchIndex, w.tree, w.log, w.metrics)
-	if err := searchEffect.IndexAllPagesContext(ctx); err != nil {
+	if err := searchEffect.Publish(ctx, w.status, snapshot); err != nil {
 		w.log.Warn("search re-index failed during reload", "error", err)
-		w.status.Fail()
-		w.status.Finish()
-		return fmt.Errorf("search re-index failed: %w", err)
+		// The admin endpoint must not return filesystem or database errors.
+		var partial *search.PartialIndexError
+		if errors.As(err, &partial) {
+			return partial
+		}
+		return errors.New("search re-index failed")
 	}
-	w.status.Success()
-	w.status.Finish()
 	return nil
 }
 
