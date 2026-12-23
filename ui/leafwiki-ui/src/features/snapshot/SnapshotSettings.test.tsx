@@ -165,7 +165,7 @@ it('blocks destructive actions for an issue from a newer server', () => {
   expect(screen.getAllByRole('button', { name: 'Restore' })[0]).toBeDisabled()
 })
 
-it('offers status retry rather than calling the feature disabled when status is unavailable', () => {
+it('offers status retry rather than calling the feature disabled when status is unavailable', async () => {
   vi.mocked(getRestoreStatus).mockResolvedValue({
     running: false,
     phase: null,
@@ -182,9 +182,31 @@ it('offers status retry rather than calling the feature disabled when status is 
   expect(screen.queryByText('Disabled')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Retry status check' }))
   expect(loadStatus).toHaveBeenCalledTimes(2)
+  await waitFor(() =>
+    expect(useSnapshotStore.getState().loadList).toHaveBeenCalledTimes(2),
+  )
 })
 
-it.each(['failed', 'unconfirmed'])(
+it('confirms a completed backup with a new timestamp', async () => {
+  vi.mocked(getRestoreStatus).mockResolvedValue({
+    running: false,
+    phase: null,
+    done: false,
+  })
+  useSnapshotStore.setState({
+    enabled: true,
+    lastSnapshotAt: '2026-08-09T12:00:00Z',
+    triggerNow: async () => {
+      useSnapshotStore.setState({ lastSnapshotAt: '2026-08-09T13:00:00Z' })
+    },
+  })
+  render(<SnapshotSettings />)
+  fireEvent.click(screen.getByRole('button', { name: 'Create backup now' }))
+  await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+  expect(toast.warning).not.toHaveBeenCalled()
+})
+
+it.each(['failed', 'unconfirmed', 'unchanged'])(
   'does not report success for an accepted job that ended %s',
   async (outcome) => {
     vi.mocked(getRestoreStatus).mockResolvedValue({
@@ -194,6 +216,7 @@ it.each(['failed', 'unconfirmed'])(
     })
     useSnapshotStore.setState({
       enabled: true,
+      lastSnapshotAt: '2026-08-09T12:00:00Z',
       triggerNow: async () => {
         useSnapshotStore.setState({
           isRunning: outcome === 'unconfirmed',

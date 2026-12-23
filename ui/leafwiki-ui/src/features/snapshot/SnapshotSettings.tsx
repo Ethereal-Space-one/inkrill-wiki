@@ -121,8 +121,10 @@ export default function SnapshotSettings() {
       const result = useSnapshotStore.getState()
       if (
         result.statusError ||
+        result.isLoading ||
         result.isRunning ||
-        (!result.lastSnapshotAt && !result.lastError)
+        (!result.lastError &&
+          (!result.lastSnapshotAt || result.lastSnapshotAt === lastSnapshotAt))
       ) {
         toast.warning(t('unconfirmed'))
       } else if (result.lastError) {
@@ -233,7 +235,7 @@ export default function SnapshotSettings() {
           <Button
             disabled={pending || isLoading}
             variant="outline"
-            onClick={() => void loadStatus()}
+            onClick={() => void loadStatus().then(loadList)}
           >
             {t('refreshStatus')}
           </Button>
