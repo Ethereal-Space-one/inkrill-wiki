@@ -200,6 +200,10 @@ test.describe('Search: short queries and syntax help', () => {
   test('in the editor, Escape closes the CodeMirror search panel and leaves the help open', async ({
     page,
   }) => {
+    test.skip(
+      process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_EDITING === '1',
+      'The CodeMirror replace panel is only available in the standalone editor.',
+    );
     const stamp = Date.now();
     const slug = `short-query-editor-${stamp}`;
     await createPage(slug, `Short Query Editor ${stamp}`, 'Editor content.');
