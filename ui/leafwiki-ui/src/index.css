@@ -5,6 +5,7 @@
 
 @plugin 'tailwindcss-animate';
 @plugin '@tailwindcss/typography';
+@config '../typography.js';
 
 /* Dark mode variant */
 @custom-variant dark (&:is(.dark *));
@@ -2461,6 +2462,17 @@
       margin-block: 1em;
     }
 
+    /* Plain HTML without Markdown source positions uses the previous
+       block's bottom margin for spacing, including after a heading. */
+    :is(
+        .page-viewer__content,
+        .markdown-editor__preview,
+        .page-history__preview-body
+      )
+      :where(p:not([data-line], .ProseMirror p, .markdown-collapsible p)) {
+      margin-block-start: 0;
+    }
+
     /* Collapsed paragraph margins must not separate a heading from its introduction. */
     :is(
         .page-viewer__content,
@@ -2468,7 +2480,7 @@
         .page-history__preview-body
       )
       :where(h1, h2, h3, h4, h5, h6)
-      + :where(p, ul, ol, blockquote) {
+      + :where(p, ul, ol, blockquote):where([data-line], [data-block-spacing]) {
       margin-block-start: 0;
     }
   }
@@ -2649,8 +2661,8 @@
     @apply my-0;
   }
 
-  .markdown-editor__preview .markdown-footnotes > ol > li > p + p,
-  .page-viewer__content .markdown-footnotes > ol > li > p + p {
+  .markdown-editor__preview .markdown-footnotes > ol > li > p + p[data-line],
+  .page-viewer__content .markdown-footnotes > ol > li > p + p[data-line] {
     @apply mt-3;
   }
 
@@ -2908,9 +2920,18 @@
     @apply rotate-45;
   }
 
-  .markdown-editor__preview .markdown-collapsible > summary + *,
-  .page-viewer__content .markdown-collapsible > summary + *,
-  .page-history__preview-body .markdown-collapsible > summary + * {
+  .markdown-editor__preview
+    .markdown-collapsible
+    > summary
+    + :is([data-line], .markdown-code-block, .table-wrapper),
+  .page-viewer__content
+    .markdown-collapsible
+    > summary
+    + :is([data-line], .markdown-code-block, .table-wrapper),
+  .page-history__preview-body
+    .markdown-collapsible
+    > summary
+    + :is([data-line], .markdown-code-block, .table-wrapper) {
     @apply mt-4;
   }
 

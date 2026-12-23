@@ -6,13 +6,26 @@ import { visualSchema } from './model'
 const { ordered_list: orderedList, bullet_list: bulletList } =
   visualSchema.nodes
 
-function listNumberDecorations(doc: Node) {
+function blockDecorations(doc: Node) {
   const decorations: Decoration[] = []
 
   function visit(node: Node, contentStart: number, prefix: string) {
     node.forEach((child, offset, index) => {
-      if (child.isLeaf || child.isTextblock) return
       const position = contentStart + offset
+      // Previews have source line attributes. Mark just the blocks that need
+      // the same spacing in the editor, without changing the document itself.
+      const previous = index > 0 ? node.child(index - 1) : null
+      if (
+        previous?.type === visualSchema.nodes.heading ||
+        previous?.type === visualSchema.nodes.horizontal_rule
+      ) {
+        decorations.push(
+          Decoration.node(position, position + child.nodeSize, {
+            'data-block-spacing': '',
+          }),
+        )
+      }
+      if (child.isLeaf || child.isTextblock) return
       let childPrefix = node.type === bulletList ? '' : prefix
 
       if (node.type === orderedList) {
@@ -33,11 +46,11 @@ function listNumberDecorations(doc: Node) {
   return DecorationSet.create(doc, decorations)
 }
 
-export const visualOrderedListNumbers = new Plugin<DecorationSet>({
+export const visualBlockDecorations = new Plugin<DecorationSet>({
   state: {
-    init: (_config, { doc }) => listNumberDecorations(doc),
+    init: (_config, { doc }) => blockDecorations(doc),
     apply: (tr, previous) =>
-      tr.docChanged ? listNumberDecorations(tr.doc) : previous,
+      tr.docChanged ? blockDecorations(tr.doc) : previous,
   },
   props: {
     decorations(state) {

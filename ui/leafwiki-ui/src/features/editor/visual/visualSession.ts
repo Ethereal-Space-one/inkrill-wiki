@@ -63,7 +63,7 @@ import {
 } from './visualLineCommands'
 import { visualNodeViews, type VisualWidget } from './visualNodeViews'
 import { mapEditorSelection } from './visualSourceSelection'
-import { visualOrderedListNumbers } from './visualOrderedListNumbers'
+import { visualBlockDecorations } from './visualBlockDecorations'
 import { insertVisualTable } from './visualTableCommands'
 import { createVisualTableResizing } from './visualTableResize'
 import {
@@ -573,7 +573,7 @@ export function openVisualSession(
         keymap(baseKeymap),
         tableResize.plugin,
         tableEditing(),
-        visualOrderedListNumbers,
+        visualBlockDecorations,
       ],
     }),
     domParser,

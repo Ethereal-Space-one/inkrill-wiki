@@ -15,7 +15,7 @@ import {
   type VisualDraft,
 } from '../editor/visual/model'
 import { retainEditedListOrigin } from '../editor/visual/visualCommands'
-import { visualOrderedListNumbers } from '../editor/visual/visualOrderedListNumbers'
+import { visualBlockDecorations } from '../editor/visual/visualBlockDecorations'
 import { createVisualTableResizing } from '../editor/visual/visualTableResize'
 import type { VisualTablePasteError } from '../editor/visual/visualTablePaste'
 import {
@@ -404,7 +404,7 @@ export function openLiveEditor(
         keymap(baseKeymap),
         ...(resizing ? [resizing.plugin] : []),
         tableEditing(),
-        visualOrderedListNumbers,
+        visualBlockDecorations,
       ],
     }),
     domParser,
