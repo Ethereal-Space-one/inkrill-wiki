@@ -1,5 +1,5 @@
 import {
-  Check,
+  CloudCheck,
   CloudOff,
   CloudUpload,
   Eye,
@@ -70,7 +70,7 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
   const Indicator = alert
     ? TriangleAlert
     : status === 'saved'
-      ? Check
+      ? CloudCheck
       : status === 'offline'
         ? CloudOff
         : status === 'viewer'

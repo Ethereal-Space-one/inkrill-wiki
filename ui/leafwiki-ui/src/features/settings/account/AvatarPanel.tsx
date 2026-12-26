@@ -47,17 +47,20 @@ function AvatarPreview({
 
   return (
     <>
-      <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-3">
-        <Avatar key={attempt} className="size-14">
+      <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-4">
+        <Avatar key={attempt} className="size-14 sm:size-16">
           <AvatarImage
             src={src}
             alt={user.username}
+            className="object-cover"
             onLoadingStatusChange={setPreview}
           />
-          <AvatarFallback>{user.username[0]?.toUpperCase()}</AvatarFallback>
+          <AvatarFallback className="bg-primary text-primary-foreground text-2xl font-medium">
+            {Array.from(user.username)[0]?.toUpperCase()}
+          </AvatarFallback>
         </Avatar>
         <div className="min-w-0 space-y-1">
-          <div className="text-interface-text text-lg font-semibold [overflow-wrap:anywhere]">
+          <div className="text-foreground text-xl font-semibold wrap-anywhere">
             {user.username}
           </div>
           <UserRoleBadge role={user.role} />
@@ -170,7 +173,7 @@ export function AvatarPanel() {
           onClick={() => fileInputRef.current?.click()}
           disabled={isLoading}
         >
-          <UploadIcon className="mr-2 h-4 w-4" />
+          <UploadIcon aria-hidden className="size-4" />
           {t('account.avatar.uploadButton')}
         </Button>
       </div>

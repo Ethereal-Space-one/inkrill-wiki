@@ -52,6 +52,9 @@ describe('PreferencesPanel', () => {
     expect(
       screen.getByTestId('preferences-autosave-checkbox'),
     ).not.toBeChecked()
+    expect(screen.getByRole('checkbox')).toHaveAccessibleDescription(
+      /local draft/i,
+    )
     act(() => useSessionStore.setState({ user: { ...user, role: 'viewer' } }))
     expect(screen.getByText(/read-only access/i)).toBeVisible()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()

@@ -59,6 +59,29 @@ async function execute(response: Partial<importAPI.ImportPlan>) {
   )
 }
 
+it('describes the selected ZIP and keeps preview separate from writing pages', async () => {
+  const user = userEvent.setup()
+  useImportStore.setState({ loadImportPlan: vi.fn() })
+  const { container } = render(
+    <MemoryRouter>
+      <Importer />
+    </MemoryRouter>,
+  )
+  const pick = screen.getByRole('button', { name: 'Select Zip File' })
+  const preview = screen.getByRole('button', { name: 'Preview import plan' })
+  const input = container.querySelector<HTMLInputElement>('input[type=file]')!
+  expect(pick).toHaveAccessibleDescription(/No zip file selected/)
+  expect(preview).toHaveAccessibleDescription(/until you confirm/)
+  expect(preview).toBeDisabled()
+  await user.upload(input, new File([], 'empty.zip'))
+  expect(pick).toHaveAccessibleDescription(/empty.zip.*non-empty ZIP/)
+  expect(preview).toBeDisabled()
+  await user.upload(input, new File(['content'], 'notes.zip'))
+  expect(pick).toHaveAccessibleDescription(/notes.zip/)
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(preview).toBeEnabled()
+})
+
 it('shows localized types and counts only new and updated pages in the confirmation', async () => {
   const language = i18next.language
   try {
@@ -268,7 +291,7 @@ it('resumes monitoring a running plan without submitting a second execution', as
   const load = vi.fn()
   const executePlan = vi.fn()
   useImportStore.setState({
-    importPlan: { ...plan, execution_status: 'running' },
+    importPlan: { ...plan, execution_status: 'running', processed_items: 1 },
     loadImportPlan: load,
     executeImportPlan: executePlan,
   })
@@ -278,6 +301,7 @@ it('resumes monitoring a running plan without submitting a second execution', as
     </MemoryRouter>,
   )
   expect(load).toHaveBeenCalledOnce()
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '33')
   expect(screen.queryByRole('button', { name: /^Confirm import/ })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Check import status' }))
   expect(load).toHaveBeenCalledTimes(2)

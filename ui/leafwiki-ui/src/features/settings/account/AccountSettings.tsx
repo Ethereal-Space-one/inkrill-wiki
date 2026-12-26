@@ -20,37 +20,35 @@ export default function AccountSettings() {
   useSetTitle({ title: t('account.pageTitle') })
 
   return (
-    <div className="settings" key={userID}>
+    <div className="settings settings--personal" key={userID}>
       <h1 className="settings__title">{t('account.pageTitle')}</h1>
-      <div className="settings__section">
-        <AvatarPanel />
-      </div>
-      <div className="settings__section @container">
+      <AvatarPanel />
+      <section className="border-surface-border @container my-6 border-t pt-6 sm:my-8 sm:pt-8">
         <h2 className="settings__section-title">
           {t('account.preferences.sectionTitle')}
         </h2>
         <PreferencesPanel />
-      </div>
+      </section>
 
       {externalLogin ? (
         <p role="status" className="settings__notice mb-6">
           {t('account.externalLogin')}
         </p>
       ) : (
-        <div className="border-surface-border bg-surface divide-surface-border divide-y rounded-lg border">
+        <div className="bg-surface divide-surface-border divide-y rounded-2xl">
           <details name="account-security" className="group">
             <summary
-              className="flex cursor-pointer items-center gap-3 rounded-lg p-4 font-medium sm:px-6 [&::-webkit-details-marker]:hidden"
+              className="hover:bg-hover flex cursor-pointer items-center gap-3 rounded-xl p-4 text-sm font-medium sm:px-5 [&::-webkit-details-marker]:hidden"
               data-testid="account-password-toggle"
             >
               <KeyRound aria-hidden className="text-muted size-4 shrink-0" />
               {t('account.passwordSectionTitle')}
               <ChevronDown
                 aria-hidden
-                className="text-muted ml-auto size-4 shrink-0 group-open:rotate-180"
+                className="text-muted ml-auto size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform"
               />
             </summary>
-            <div className="max-w-xl px-4 pb-4 sm:px-6 sm:pb-6">
+            <div className="max-w-xl px-4 pb-4 sm:px-5 sm:pb-5">
               <p className="settings__section-description">
                 {t('account.passwordSectionDescription')}
               </p>
@@ -60,7 +58,7 @@ export default function AccountSettings() {
           {(totpAvailable || totpEnabled) && (
             <details name="account-security" className="group">
               <summary
-                className="flex cursor-pointer items-center gap-3 rounded-lg p-4 font-medium sm:px-6 [&::-webkit-details-marker]:hidden"
+                className="hover:bg-hover flex cursor-pointer items-center gap-3 rounded-xl p-4 text-sm font-medium sm:px-5 [&::-webkit-details-marker]:hidden"
                 data-testid="account-totp-toggle"
               >
                 <ShieldCheck
@@ -76,10 +74,10 @@ export default function AccountSettings() {
                 </span>
                 <ChevronDown
                   aria-hidden
-                  className="text-muted size-4 shrink-0 group-open:rotate-180"
+                  className="text-muted size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform"
                 />
               </summary>
-              <div className="max-w-xl px-4 pb-4 sm:px-6 sm:pb-6">
+              <div className="max-w-xl px-4 pb-4 sm:px-5 sm:pb-5">
                 <p className="settings__section-description">
                   {t('account.twoFactorSectionDescription')}
                 </p>

@@ -23,7 +23,7 @@ import {
   ClipboardType,
   FolderOpen,
   Plus,
-  Type,
+  CaseSensitive,
   Unlink,
 } from 'lucide-react'
 import type { EditorState } from 'prosemirror-state'
@@ -294,8 +294,7 @@ export function InlineCommands({
             title={label}
             data-testid="live-commands"
           >
-            <Plus className="inline-command-plus" aria-hidden="true" />
-            <Type className="inline-command-type" aria-hidden="true" />
+            <CaseSensitive aria-hidden="true" />
             <span className="hidden sm:inline">{t('visual.inlineLabel')}</span>
           </Button>
         </DropdownMenuTrigger>

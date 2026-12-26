@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import UserMenu from '@/components/UserMenu'
 import { BackupWarningIndicator } from '@/features/backup/BackupWarningIndicator'
+import { useSiteLogo } from '@/features/branding/useSiteLogo'
 import DesignToggle from '@/features/designtoggle/DesignToggle'
 import { EditorTitleBar } from '@/features/editor/EditorTitleBar'
 import { PageQuickSwitcherTrigger } from '@/features/page-switcher/PageQuickSwitcherTrigger'
@@ -11,14 +12,12 @@ import Progressbar from '@/features/progressbar/Progressbar'
 import Sidebar from '@/features/sidebar/Sidebar'
 import SettingsNav from '@/features/settings/SettingsNav'
 import { Toolbar } from '@/features/toolbar/Toolbar'
-import { withBasePath } from '@/lib/routePath'
 import { SIDEBAR_OPEN_HOTKEYS } from '@/lib/shortcuts/shortcutCatalog'
 import { useAppMode } from '@/lib/useAppMode'
 import { useAutoCloseSidebarOnMobile } from '@/lib/useAutoCloseSidebarOnMobile'
 import { useIsMobile } from '@/lib/useIsMobile'
 import { useTrackLastWikiLocation } from '@/lib/useTrackLastWikiLocation'
 import { cn } from '@/lib/utils'
-import { useBrandingStore } from '@/stores/branding'
 import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { useSidebarStore } from '@/stores/sidebar'
 import { useTocPanelStore } from '@/stores/tocPanel'
@@ -48,7 +47,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const drawerOpen =
     !inSettings && isMobile && sidebarVisible && !documentFocused
 
-  const { siteName, logoFile, logoVersion } = useBrandingStore()
+  const { siteName, logo } = useSiteLogo()
 
   const sidebarToggleRef = useRef<HTMLButtonElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
@@ -143,19 +142,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="app-layout__logo-n-title">
               <h2>
                 <Link to="/" aria-label={siteName}>
-                  {logoFile ? (
-                    <img
-                      src={`${withBasePath(`/branding/${logoFile}`)}?v=${logoVersion}`}
-                      alt={siteName}
-                      className="app-layout__logo-image"
-                    />
-                  ) : (
-                    <img
-                      src={withBasePath('/favicon.svg')}
-                      alt=""
-                      className="app-layout__logo-image"
-                    />
-                  )}{' '}
+                  <img
+                    key={logo.src}
+                    {...logo}
+                    className="app-layout__logo-image"
+                  />{' '}
                   <span className="app-layout__site-name">{siteName}</span>
                 </Link>
               </h2>

@@ -1,9 +1,8 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useSiteLogo } from '@/features/branding/useSiteLogo'
 import { completeTOTPLogin, login } from '@/lib/api/auth'
 import { mapApiError } from '@/lib/api/errors'
-import { withBasePath } from '@/lib/routePath'
-import { useBrandingStore } from '@/stores/branding'
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
 import { useEffect, useRef, useState } from 'react'
@@ -19,8 +18,6 @@ import {
 export default function LoginForm() {
   const { t } = useTranslation('auth')
   const { t: tRestore } = useTranslation('restore')
-  const [loadedLogo, setLoadedLogo] = useState('')
-  const [failedLogo, setFailedLogo] = useState('')
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [loginChallengeToken, setLoginChallengeToken] = useState<string | null>(
@@ -40,7 +37,7 @@ export default function LoginForm() {
   const navigate = useNavigate()
   const user = useSessionStore((s) => s.user)
   const smtpEnabled = useConfigStore((s) => s.smtpEnabled)
-  const { siteName, logoFile, logoVersion } = useBrandingStore()
+  const { siteName, logo, custom, branded } = useSiteLogo()
   const redirectTo = loginTarget(location.state?.redirectTo)
 
   useEffect(() => {
@@ -108,28 +105,12 @@ export default function LoginForm() {
     }
   }
 
-  const brand = logoFile
-    ? withBasePath('/branding/' + logoFile) + '?v=' + logoVersion
-    : ''
-  const custom = !!brand && brand !== failedLogo
   const logoHeader = (
     <h1 className="login__title">
-      <img
-        key={brand}
-        src={custom ? brand : withBasePath('/favicon.svg')}
-        alt={custom ? siteName : ''}
-        className="login__logo-image"
-        onLoad={() => {
-          if (custom) setLoadedLogo(brand)
-        }}
-        onError={() => {
-          if (custom) setFailedLogo(brand)
-        }}
-      />
+      <img key={logo.src} {...logo} className="login__logo-image" />
       <span aria-hidden={custom || undefined}>{siteName}</span>
     </h1>
   )
-  const branded = custom && brand === loadedLogo
   const codeLabel = t(
     recovery ? 'login.totp.recoveryPlaceholder' : 'login.totp.codePlaceholder',
   )
@@ -137,7 +118,7 @@ export default function LoginForm() {
     return (
       <>
         <title>{t('login.pageTitle', { siteName })}</title>
-        <main className="login">
+        <main className={custom ? 'login' : 'login login--ink'}>
           <div className="login__panel" data-branded={branded || undefined}>
             {logoHeader}
             <form
@@ -234,7 +215,7 @@ export default function LoginForm() {
   return (
     <>
       <title>{t('login.pageTitle', { siteName })}</title>
-      <main className="login">
+      <main className={custom ? 'login' : 'login login--ink'}>
         <div className="login__panel" data-branded={branded || undefined}>
           {logoHeader}
           <form
@@ -251,7 +232,7 @@ export default function LoginForm() {
             {restoreNotice && (
               <div
                 role={restoreNotice.outcome === 'failed' ? 'alert' : 'status'}
-                className="text-muted-foreground grid gap-1 text-sm"
+                className={`grid gap-1 rounded-xl p-3 text-sm wrap-anywhere ${restoreNotice.outcome === 'failed' ? 'bg-error-bg text-error' : 'bg-surface text-muted-foreground'}`}
               >
                 <p>{tRestore(`signIn.${restoreNotice.outcome}`)}</p>
                 {restoreNotice.outcome === 'completed' &&

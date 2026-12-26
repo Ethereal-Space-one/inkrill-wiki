@@ -221,8 +221,7 @@ func (r *Routes) handleServeCurrentFavicon(c *gin.Context) {
 		}
 	}
 
-	disableClientCache(c)
-	c.Data(http.StatusOK, "image/svg+xml", []byte(httpinternal.DefaultFaviconSVG))
+	httpinternal.ServeDefaultFavicon(c)
 }
 
 func (r *Routes) resolveBrandingAssetPath(filename string, cfg *corebanding.BrandingConfigResponse) (string, int) {

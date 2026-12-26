@@ -50,18 +50,22 @@ export function PreferencesPanel() {
         )}
       </p>
       {canEdit && (
-        <div className="settings__field">
-          <label className="settings__checkbox-label">
+        <div className="mb-5">
+          <label className="flex min-h-9 cursor-pointer items-center justify-between gap-3 text-sm font-medium">
+            {t('account.preferences.autoSaveLabel')}
             <Checkbox
               data-testid="preferences-autosave-checkbox"
+              aria-describedby="preferences-autosave-help"
               checked={autoSave}
               onCheckedChange={(checked) => {
                 if (!!checked !== autoSave) toggleAutoSave()
               }}
             />
-            {t('account.preferences.autoSaveLabel')}
           </label>
-          <p className="settings__section-description">
+          <p
+            id="preferences-autosave-help"
+            className="text-muted pr-7 text-sm leading-relaxed"
+          >
             {t('account.preferences.autoSaveDescription')}
           </p>
         </div>

@@ -76,11 +76,8 @@
   overscroll-behavior: contain;
 }
 
-.inline-command-trigger .inline-command-type,
-html[data-inline-keyboard] .inline-command-trigger .inline-command-plus {
-  display: none;
-}
-
-html[data-inline-keyboard] .inline-command-trigger .inline-command-type {
-  display: block;
+.inline-status .inline-command-trigger svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 1.75;
 }

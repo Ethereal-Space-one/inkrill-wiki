@@ -80,6 +80,35 @@ test.describe('smart paste on a live document', () => {
     await loginEditor(page);
   });
 
+  test('ink themes and print keep typed and pasted Markdown intact', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    const { editor, source } = await documentForPaste(page);
+    await placeCaret(editor.locator('p'));
+    await page.keyboard.insertText('清晨');
+    await paste(editor, '## 湖畔\n\n**远山**');
+    await expect(editor.locator('strong')).toHaveText('远山');
+    await expect.poll(source).toContain('**远山**');
+    await saved(page);
+    const markdown = await source();
+    expect(markdown).toContain('清晨');
+    const sheet = page.locator('body');
+    await expect(sheet).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(sheet).toHaveCSS('background-color', 'rgb(21, 23, 22)');
+    const top = () => editor.evaluate((element) => element.getBoundingClientRect().top);
+    const before = await top();
+    await page.getByTestId('live-commands').click();
+    await expect(page.getByTestId('live-command-menu')).toBeVisible();
+    expect(Math.abs((await top()) - before)).toBeLessThan(1);
+    await page.keyboard.press('Escape');
+    await page.emulateMedia({ media: 'print' });
+    await expect(sheet).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await page.emulateMedia({ media: 'screen', colorScheme: 'light' });
+    await page.reload();
+    await saved(page);
+    expect(await source()).toBe(markdown);
+  });
+
   test('Markdown becomes editable blocks, with one undo and durable redo after saving', async ({
     page,
   }) => {

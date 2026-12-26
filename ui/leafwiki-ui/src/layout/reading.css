@@ -20,6 +20,19 @@
 }
 
 @media screen {
+  /* Keep the built-in Markdown palette consistent with the paper and its
+     previews. Inline user colors and syntax highlighting take precedence. */
+  .page-viewer__content,
+  .markdown-editor__preview,
+  .page-history__preview-body {
+    --tw-prose-headings: var(--color-foreground);
+    --tw-prose-bold: var(--color-foreground);
+    --tw-prose-quotes: var(--color-interface-text);
+    --tw-prose-links: var(--color-link);
+    --tw-prose-counters: var(--color-muted-foreground);
+    --tw-prose-bullets: var(--color-muted-foreground);
+  }
+
   /* Read-only Markdown renders directly under the article. Match its rhythm
      to the live document while retaining the original disabled inputs. */
   .page-viewer[data-inline]
@@ -64,8 +77,40 @@
     width: 1em;
     height: 1em;
     opacity: 1;
-    border-radius: 0.18em;
-    border: 1px solid var(--color-muted-foreground);
+    border-radius: 50%;
+    border: 1.5px solid var(--color-input);
+  }
+  article.page-viewer__content
+    .visual-editor__task
+    > input[type='checkbox']:enabled {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    article.page-viewer__content
+      .visual-editor__task
+      > input[type='checkbox']:enabled {
+      transition:
+        background-color 160ms,
+        border-color 160ms,
+        scale 140ms;
+    }
+    article.page-viewer__content
+      .visual-editor__task
+      > input[type='checkbox']:enabled:active {
+      scale: 0.86;
+    }
+  }
+  @media (forced-colors: active) {
+    article.page-viewer__content
+      :is(.task-list-item, .visual-editor__task)
+      > input[type='checkbox'] {
+      appearance: auto;
+    }
+    article.page-viewer__content
+      :is(.task-list-item, .visual-editor__task)
+      > input[type='checkbox']:checked::after {
+      display: none;
+    }
   }
   article.page-viewer__content
     :is(.task-list-item, .visual-editor__task)

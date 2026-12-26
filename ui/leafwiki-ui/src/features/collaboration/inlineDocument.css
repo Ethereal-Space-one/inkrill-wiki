@@ -90,8 +90,8 @@
   padding-inline: 0.45rem;
 }
 ::highlight(inline-search) {
-  color: #311f03;
-  background: #fed885;
+  color: var(--color-foreground);
+  background: var(--color-match);
 }
 .inline-participants {
   flex-shrink: 0;

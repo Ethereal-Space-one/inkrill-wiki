@@ -18,6 +18,33 @@
   .page-viewer[data-inline] .page-viewer__content {
     margin-block-start: 1rem;
   }
+  @media (min-width: 48rem) {
+    .page-viewer[data-inline] .document-identity,
+    .page-viewer[data-inline] .page-viewer__content:first-child {
+      margin-block-start: clamp(1.5rem, 2.5vw, 2.5rem);
+    }
+  }
+  .page-viewer[data-inline] .page-viewer__content {
+    line-height: 1.75;
+  }
+  /* The page name can be supplied by its first Markdown heading.
+     Keep both renderers aligned, without adding anything to the editor. */
+  .page-viewer[data-inline]
+    :is(.live-editor, .page-viewer__content)
+    > h1:first-child,
+  .document-identity__name:not([data-distinct-heading]) strong {
+    font-size: clamp(1.75rem, 2.75vw, 2.375rem);
+    line-height: 1.32;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--color-foreground);
+  }
+  .page-viewer[data-inline] :is(.live-editor, .page-viewer__content) > h2 {
+    font-size: 1.3em;
+    line-height: 1.45;
+    font-weight: 650;
+    color: var(--color-foreground);
+  }
   .inline-document .live-editor > :is(h1, h2, h3, h4, h5, h6) {
     margin-block: 1.25em 0.6em;
   }
@@ -30,6 +57,11 @@
   .page-viewer__subheader[data-inline] {
     min-height: 0;
     container-type: inline-size;
+    border-block-end-color: color-mix(
+      in srgb,
+      var(--color-border) 58%,
+      transparent
+    );
   }
   .page-viewer__subheader[data-inline] .page-viewer__subheader-inner {
     min-height: 2.625rem;
@@ -108,7 +140,7 @@ body:has(.inline-document) .dialog-overlay {
   font-weight: 600;
   padding: 0.25rem;
   min-height: 2rem;
-  border-radius: 0.375rem;
+  border-radius: 0.625rem;
   cursor: pointer;
 }
 .document-title-button svg {
@@ -157,7 +189,7 @@ body:has(.inline-document) .dialog-overlay {
   padding-inline: 0.45rem;
   margin: 0;
   border: 0;
-  border-radius: 0.4rem;
+  border-radius: 0.625rem;
   box-shadow: none;
   font-size: 0.8rem;
   background: transparent;
