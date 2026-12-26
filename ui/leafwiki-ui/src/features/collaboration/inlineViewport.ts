@@ -17,6 +17,30 @@ export function watchInlineViewport(view: EditorView, host: HTMLElement) {
   const article = host.closest('article')
   let frame = 0
   let inset = 0
+  const root = document.documentElement
+  let restingHeight = window.innerHeight
+  let restingWidth = window.innerWidth
+  let writing = false
+  const toolsHeight = 48
+
+  function writingMode(next: boolean) {
+    if (next !== writing) {
+      writing = next
+      root.toggleAttribute('data-inline-keyboard', next)
+      if (!next) {
+        root.style.removeProperty('--writing-top')
+        root.style.removeProperty('--writing-bottom')
+      }
+    }
+    if (next) {
+      const y = viewport?.offsetTop ?? 0
+      root.style.setProperty('--writing-top', y + 'px')
+      root.style.setProperty(
+        '--writing-bottom',
+        y + (viewport?.height ?? window.innerHeight) + 'px',
+      )
+    }
+  }
 
   function reserve(space: number) {
     if (space === inset) return
@@ -27,24 +51,51 @@ export function watchInlineViewport(view: EditorView, host: HTMLElement) {
 
   const reveal = () => {
     frame = 0
-    if (view.isDestroyed || host.hidden || !view.editable || !view.hasFocus()) {
+    // Retain the dock while a command owns focus. Moving its trigger
+    // during a touch would dismiss the menu before the click arrives.
+    const inTools =
+      writing &&
+      document.activeElement?.closest(
+        '.inline-command-menu, .inline-status, .visual-editor__selection, [data-testid="live-slash-query"]',
+      )
+    if (restingWidth !== window.innerWidth) {
+      restingWidth = window.innerWidth
+      restingHeight = window.innerHeight
+    }
+    if (
+      view.isDestroyed ||
+      host.hidden ||
+      !view.editable ||
+      (!view.hasFocus() && !inTools) ||
+      (viewport && viewport.scale > 1.01)
+    ) {
+      if (!view.isDestroyed && !view.hasFocus() && !inTools)
+        restingHeight = window.innerHeight
+      writingMode(false)
       reserve(0)
       return
     }
-    // A user inspecting a zoomed page must still be free to pan it.
-    if (viewport && viewport.scale > 1.01) return
+    const height = viewport?.height ?? window.innerHeight
+    // Allow for browser chrome collapsing, split screens and hardware
+    // keyboards. Only compact the live editor on short or occluded screens.
+    const compact =
+      height <= 380 ||
+      Math.max(restingHeight, window.innerHeight) - height >= 110
+    writingMode(
+      compact &&
+        !!document.querySelector('.inline-bar .inline-command-trigger'),
+    )
+    const dock = writing ? toolsHeight : 0
     const bounds = scroller.getBoundingClientRect()
     const y = viewport?.offsetTop ?? 0
     const top = Math.max(bounds.top, y)
-    const bottom = Math.min(
-      bounds.bottom,
-      y + (viewport?.height ?? window.innerHeight),
-    )
+    const bottom = Math.min(bounds.bottom, y + height - dock)
     if (bottom <= top) return
 
     // Reserve extra scroll travel only for an overlay keyboard. Changing
     // the host padding leaves the editable DOM, history and table width alone.
     reserve(Math.ceil(bounds.bottom - bottom))
+    if (!view.hasFocus()) return
     const selection = dom.ownerDocument.getSelection()
     if (
       !selection?.rangeCount ||
@@ -80,6 +131,11 @@ export function watchInlineViewport(view: EditorView, host: HTMLElement) {
   if (article) observer?.observe(article)
   const events = ['focus', 'blur', 'input', 'compositionend', 'keyup']
   for (const event of events) dom.addEventListener(event, schedule)
+  const trackTools = () => {
+    if (writing) schedule()
+  }
+  document.addEventListener('focusin', trackTools)
+  document.addEventListener('focusout', trackTools)
   window.addEventListener('resize', schedule)
   viewport?.addEventListener('resize', schedule)
   viewport?.addEventListener('scroll', schedule)
@@ -87,6 +143,9 @@ export function watchInlineViewport(view: EditorView, host: HTMLElement) {
     if (frame) cancelAnimationFrame(frame)
     observer?.disconnect()
     for (const event of events) dom.removeEventListener(event, schedule)
+    writingMode(false)
+    document.removeEventListener('focusin', trackTools)
+    document.removeEventListener('focusout', trackTools)
     window.removeEventListener('resize', schedule)
     viewport?.removeEventListener('resize', schedule)
     viewport?.removeEventListener('scroll', schedule)

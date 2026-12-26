@@ -234,6 +234,7 @@
       "label": "行格式",
       "insertBelow": "在下方添加行"
     },
+    "keepSlash": "保留原文",
     "formatMenu": "格式菜单",
     "noFormats": "没有匹配的格式",
     "uploading": "正在上传…",

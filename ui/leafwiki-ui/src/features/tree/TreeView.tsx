@@ -31,7 +31,7 @@ import {
   ScanSearch,
   List,
   Loader2,
-  MoreHorizontal,
+  ListTree,
   Pin,
   RefreshCw,
   Star,
@@ -274,10 +274,8 @@ export default function TreeView() {
         <DropdownMenuTrigger asChild>
           <TreeViewActionButton
             actionName="tree-overflow"
-            icon={
-              <MoreHorizontal className="tree-view__action-icon" size={18} />
-            }
-            tooltip={t('toolbar.moreActions')}
+            icon={<ListTree className="tree-view__action-icon" size={18} />}
+            tooltip={t('toolbar.organizeTree')}
           />
         </DropdownMenuTrigger>
         <DropdownMenuContent

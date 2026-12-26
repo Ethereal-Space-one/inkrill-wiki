@@ -17,9 +17,13 @@ import { useTranslation } from 'react-i18next'
 
 export function DeleteAssetButton({
   name,
+  references,
+  partial,
   onDelete,
 }: {
   name: string
+  references?: number
+  partial?: boolean
   onDelete: () => Promise<boolean>
 }) {
   const { t } = useTranslation('assets')
@@ -77,6 +81,16 @@ export function DeleteAssetButton({
         <AlertDialogHeader>
           <AlertDialogTitle>{t('item.deleteTitle', { name })}</AlertDialogTitle>
           <AlertDialogDescription>
+            {references !== undefined && references > 0 && (
+              <strong className="text-error block">
+                {t('item.references', { count: references })}
+              </strong>
+            )}
+            {partial && (
+              <strong className="text-error block">
+                {t('item.partialWarning')}
+              </strong>
+            )}
             {t('item.deleteImpact')}
           </AlertDialogDescription>
         </AlertDialogHeader>

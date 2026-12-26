@@ -37,7 +37,10 @@ export function matchingFormats(
       .normalize('NFD')
       .replace(/\p{Diacritic}/gu, '')
   const term = fold(query.trim())
-  return slashFormats.filter(
+  const formats: readonly VisualAction[] = term
+    ? [...slashFormats, 'heading4', 'heading5', 'heading6']
+    : slashFormats
+  return formats.filter(
     (action) =>
       (action === 'paragraph' || isVisualActionAvailable(state, action)) &&
       [label(action), action, action.replace(/^heading/, 'h')].some((text) =>

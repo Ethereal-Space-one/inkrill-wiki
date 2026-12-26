@@ -38,6 +38,8 @@
     "members": "在线成员（{{count}}）",
     "you": "我",
     "locate": "定位光标",
+    "dismissKeyboard": "收起键盘",
+    "dismissReturn": "关闭返回提示",
     "returnToPosition": "返回原位置",
     "write": "直接编辑",
     "read": "阅读模式",
@@ -173,6 +175,9 @@
     "expand": "展开目录"
   },
   "toolbar": {
+    "organizeTree": "整理目录",
+    "nodeActions": "“{{title}}”的操作",
+    "pageActions": "当前页面操作",
     "moreActions": "更多操作",
     "expandAll": "全部展开",
     "collapseAll": "全部折叠",

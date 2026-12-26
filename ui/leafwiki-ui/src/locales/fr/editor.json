@@ -234,6 +234,7 @@
       "label": "Format de la ligne",
       "insertBelow": "Ajouter une ligne en dessous"
     },
+    "keepSlash": "Garder le texte",
     "formatMenu": "Menu de mise en forme",
     "noFormats": "Aucun format correspondant",
     "uploading": "Envoi en cours…",

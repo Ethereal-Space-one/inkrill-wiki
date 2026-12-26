@@ -38,6 +38,8 @@
     "members": "Online ({{count}})",
     "you": "Sie",
     "locate": "Zum Cursor",
+    "dismissKeyboard": "Tastatur ausblenden",
+    "dismissReturn": "Rückkehrhinweis schließen",
     "returnToPosition": "Zurück zur Position",
     "write": "Direkt bearbeiten",
     "read": "Lesen",
@@ -173,6 +175,9 @@
     "expand": "Inhaltsverzeichnis ausklappen"
   },
   "toolbar": {
+    "organizeTree": "Baum organisieren",
+    "nodeActions": "Aktionen für „{{title}}“",
+    "pageActions": "Aktionen für diese Seite",
     "moreActions": "Weitere Aktionen",
     "expandAll": "Alle ausklappen",
     "collapseAll": "Alle einklappen",

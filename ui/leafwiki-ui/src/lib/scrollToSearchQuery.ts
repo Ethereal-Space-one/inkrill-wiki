@@ -105,9 +105,16 @@ export function revealTableHit(range: Range, rangeRect: DOMRect) {
   )
   if (table && table.scrollWidth > table.clientWidth) {
     const box = table.getBoundingClientRect()
-    if (rangeRect.left < box.left || rangeRect.right > box.right) {
+    const inset = parseFloat(table.style.getPropertyValue('--table-inset')) || 0
+    const inFirstColumn = range.startContainer.parentElement?.closest(
+      'td:first-child,th:first-child',
+    )
+    if (inset && inFirstColumn) return
+    if (rangeRect.left < box.left + inset || rangeRect.right > box.right) {
       table.scrollLeft +=
-        rangeRect.left - box.left - (table.clientWidth - rangeRect.width) / 2
+        rangeRect.left -
+        box.left -
+        (table.clientWidth + inset - rangeRect.width) / 2
     }
   }
 }

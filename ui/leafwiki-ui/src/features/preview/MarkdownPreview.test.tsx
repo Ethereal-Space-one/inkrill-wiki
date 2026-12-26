@@ -1345,6 +1345,26 @@ describe('MarkdownPreview table column widths', () => {
     expect(container.innerHTML).not.toContain('leafwiki:table-widths')
   })
 
+  it('sizes default Markdown tables by column count without trusting raw HTML', () => {
+    const { container, rerender } = render(preview(table))
+    const wrapper = () =>
+      container.querySelector<HTMLElement>('.table-wrapper')!
+    expect(wrapper().querySelector('table')).toHaveAttribute(
+      'data-markdown-columns',
+      '3',
+    )
+    expect(wrapper().style.getPropertyValue('--table-minimum')).toBe('240px')
+    rerender(
+      preview(
+        '<table data-markdown-columns="9"><tr><td>HTML</td></tr></table>',
+      ),
+    )
+    expect(wrapper().querySelector('table')).not.toHaveAttribute(
+      'data-markdown-columns',
+    )
+    expect(wrapper().style.getPropertyValue('--table-minimum')).toBe('')
+  })
+
   it('updates all-fixed widths in live preview and restores auto layout when removed', () => {
     const { container, rerender } = render(
       preview(`${table}\n<!-- leafwiki:table-widths=300,320,350 -->`),

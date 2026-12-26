@@ -214,9 +214,6 @@
   .inline-participants {
     padding-inline: 0;
   }
-  .inline-status [data-testid='live-back'] {
-    width: 1.75rem;
-  }
 }
 @media print {
   .inline-find,

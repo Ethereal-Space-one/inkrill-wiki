@@ -6,7 +6,10 @@ import {
   LoaderCircle,
   MapPin,
   TriangleAlert,
-  Undo2,
+  CornerUpLeft,
+  Users,
+  KeyboardOff,
+  X,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -120,6 +123,7 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
               className="inline-participants"
             >
               <span className="inline-participant-count" aria-hidden>
+                <Users size={16} />
                 {members.length}
               </span>
               {members.slice(0, 3).map((m) => (
@@ -177,23 +181,50 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
         </DropdownMenu>
       )}
       {origin !== null && canEdit && (
-        <Button
+        <div className="inline-return">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="gap-1.5 px-3 text-xs"
+            aria-label={t('returnToPosition')}
+            title={t('returnToPosition')}
+            data-testid="live-back"
+            onClick={() => {
+              document
+                .getElementById('scroll-container')
+                ?.scrollTo({ top: origin })
+              setOrigin(null)
+            }}
+          >
+            <CornerUpLeft aria-hidden />
+            {t('returnToPosition')}
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="size-8"
+            aria-label={t('dismissReturn')}
+            onClick={() => setOrigin(null)}
+          >
+            <X aria-hidden />
+          </Button>
+        </div>
+      )}
+      {canEdit && (
+        <button
           type="button"
-          size="icon"
-          variant="ghost"
-          className="size-8"
-          aria-label={t('returnToPosition')}
-          title={t('returnToPosition')}
-          data-testid="live-back"
+          className="inline-dismiss-keyboard"
+          aria-label={t('dismissKeyboard')}
           onClick={() => {
             document
-              .getElementById('scroll-container')
-              ?.scrollTo({ top: origin })
-            setOrigin(null)
+              .querySelector<HTMLElement>('.document-title-button')
+              ?.focus({ preventScroll: true })
           }}
         >
-          <Undo2 aria-hidden />
-        </Button>
+          <KeyboardOff size={18} aria-hidden />
+        </button>
       )}
       {children}
     </div>

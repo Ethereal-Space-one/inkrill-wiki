@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { type ReactNode, useState } from 'react'
 import { PageMetadata } from './PageMetadata'
-import { ChevronDown, FolderTree } from 'lucide-react'
+import { ChevronDown, FolderTree, Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useViewerStore } from './viewer'
@@ -79,7 +79,9 @@ export function DocumentIdentity({
 export default function Breadcrumbs({
   compact,
   updated,
+  onRename,
 }: {
+  onRename?: () => void
   compact?: boolean
   updated?: ReactNode
 }) {
@@ -157,6 +159,26 @@ export default function Breadcrumbs({
         <DialogContent className="document-info-panel">
           <DialogTitle className="pr-7">{page.title}</DialogTitle>
           <DialogDescription>{updated || t('document.info')}</DialogDescription>
+          {onRename && (
+            <button
+              type="button"
+              className="text-brand hover:bg-surface-alt inline-flex min-h-9 w-fit items-center gap-2 rounded-md px-2 text-sm"
+              data-testid="document-rename"
+              onClick={() => {
+                setOpen(false)
+                onRename()
+              }}
+            >
+              <Pencil size={15} aria-hidden />
+              {t('treeActions.menuRename', {
+                item: t(
+                  page.kind === 'page'
+                    ? 'pageToolbar.itemPage'
+                    : 'pageToolbar.itemSection',
+                ),
+              })}
+            </button>
+          )}
           {path}
           <PageMetadata page={page} onTagClick={() => setOpen(false)} />
         </DialogContent>

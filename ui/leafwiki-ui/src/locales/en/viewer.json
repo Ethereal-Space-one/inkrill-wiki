@@ -38,6 +38,8 @@
     "members": "Online ({{count}})",
     "you": "You",
     "locate": "Go to cursor",
+    "dismissKeyboard": "Dismiss keyboard",
+    "dismissReturn": "Dismiss return hint",
     "returnToPosition": "Back to your position",
     "write": "Edit inline",
     "read": "Read",
@@ -173,6 +175,9 @@
     "expand": "Expand table of contents"
   },
   "toolbar": {
+    "organizeTree": "Organize tree",
+    "nodeActions": "Actions for “{{title}}”",
+    "pageActions": "Current page actions",
     "moreActions": "More actions",
     "expandAll": "Expand all",
     "collapseAll": "Collapse all",

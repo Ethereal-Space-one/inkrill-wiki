@@ -72,6 +72,7 @@ describe('sidebar drawer', () => {
         sidebarVisible: desktop,
         sidebarMode: 'tree',
         sidebarWidth: 400,
+        sidebarWidthCustomized: true,
       })
       if (desktop) fireEvent.click(toggle())
       rerender(layout(false))

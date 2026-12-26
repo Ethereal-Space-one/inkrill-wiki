@@ -15,6 +15,8 @@ import {
   Eye,
   FileCode2,
   ListFilter,
+  Move,
+  List,
   TextSearch,
   History,
   Link2,
@@ -39,6 +41,9 @@ export interface ToolbarActionsOptions {
   showPermalink: () => void
   deletePage: () => void
   copyPage: () => void
+  rename?: () => void
+  move?: () => void
+  sort?: () => void
   isPinned: boolean
   onPinToggle: () => void
 }
@@ -52,6 +57,9 @@ export function useToolbarActions({
   showPermalink,
   deletePage,
   copyPage,
+  rename,
+  move,
+  sort,
   isPinned,
   onPinToggle,
 }: ToolbarActionsOptions) {
@@ -129,6 +137,34 @@ export function useToolbarActions({
         action: deletePage,
       },
     ]
+
+    const copyIndex = toolbarButtons.findIndex((b) => b.id === 'copy-page')
+    const extras: ToolbarButton[] = []
+    if (move)
+      extras.push({
+        id: 'move-page',
+        icon: <Move size={18} />,
+        hotkey: '',
+        label: t('treeActions.menuMove', { item: itemLabel }),
+        action: move,
+      })
+    if (sort)
+      extras.push({
+        id: 'sort-children',
+        icon: <List size={18} />,
+        hotkey: '',
+        label: t('treeActions.menuSortChildren', { item: itemLabel }),
+        action: sort,
+      })
+    toolbarButtons.splice(copyIndex + 1, 0, ...extras)
+    if (rename)
+      toolbarButtons.splice(copyIndex, 0, {
+        id: 'rename-page',
+        icon: <Pencil size={18} />,
+        hotkey: '',
+        label: t('treeActions.menuRename', { item: itemLabel }),
+        action: rename,
+      })
 
     if (enableRevision) {
       toolbarButtons.splice(2, 0, {
@@ -237,6 +273,9 @@ export function useToolbarActions({
     setButtons,
     deletePage,
     copyPage,
+    rename,
+    move,
+    sort,
     editPage,
     printPage,
     showHistory,

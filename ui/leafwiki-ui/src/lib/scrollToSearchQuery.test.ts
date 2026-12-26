@@ -9,6 +9,7 @@ import {
 } from 'vitest'
 import {
   findSearchQueryRange,
+  revealTableHit,
   scrollToSearchQuery,
   SEARCH_QUERY_HIGHLIGHT,
 } from './scrollToSearchQuery'
@@ -205,6 +206,26 @@ describe('scrollToSearchQuery', () => {
     expect(details[1].open).toBe(true)
     expect(table.scrollLeft).toBe(475)
     expect(document.documentElement.scrollLeft).toBe(0)
+  })
+
+  it('keeps table matches out from behind a pinned row label', () => {
+    content().innerHTML =
+      '<div class="tableWrapper" style="--table-inset:80px"><table><tbody><tr><td>row</td><td>target</td></tr></tbody></table></div>'
+    const wrapper = content().querySelector<HTMLElement>('.tableWrapper')!
+    wrapper.scrollLeft = 420
+    vi.spyOn(wrapper, 'scrollWidth', 'get').mockReturnValue(900)
+    vi.spyOn(wrapper, 'clientWidth', 'get').mockReturnValue(300)
+    vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(10, 100, 300, 80),
+    )
+    const range = document.createRange()
+    const cells = wrapper.querySelectorAll('td')
+    range.selectNodeContents(cells[0].firstChild!)
+    revealTableHit(range, new DOMRect(20, 105, 30, 20))
+    expect(wrapper.scrollLeft).toBe(420)
+    range.selectNodeContents(cells[1].firstChild!)
+    revealTableHit(range, new DOMRect(40, 105, 60, 20))
+    expect(wrapper.scrollLeft).toBe(290)
   })
 
   it('corrects late media displacement only while the reader has not taken over', () => {

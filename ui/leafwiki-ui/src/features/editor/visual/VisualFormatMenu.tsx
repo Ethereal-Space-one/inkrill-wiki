@@ -1,5 +1,11 @@
 import { Button } from '@/components/ui/button'
-import { useRef, useLayoutEffect, useState, type CSSProperties } from 'react'
+import {
+  useRef,
+  useLayoutEffect,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { EditorView } from 'prosemirror-view'
@@ -17,11 +23,13 @@ export function FormatMenu({
   menu,
   view,
   pick,
+  header,
 }: {
   id: string
   menu: Menu
   view: EditorView
   pick(action: VisualAction): void
+  header?: ReactNode
 }) {
   const { t } = useTranslation('editor')
   const selected = useRef<HTMLButtonElement>(null)
@@ -51,35 +59,34 @@ export function FormatMenu({
   }, [menu.active, menu.query])
 
   return createPortal(
-    <div
-      id={id}
-      className="visual-editor__menu"
-      role="listbox"
-      aria-label={t('visual.formatMenu')}
-      style={position}
-    >
-      {menu.items.length === 0 && <p role="status">{t('visual.noFormats')}</p>}
-      {menu.items.map((action, index) => {
-        const Icon = formatIcons[action]
-        const active = menu.active === index
-        return (
-          <Button
-            type="button"
-            variant="ghost"
-            role="option"
-            tabIndex={-1}
-            id={`${id}-${action}`}
-            key={action}
-            aria-selected={active}
-            ref={active ? selected : undefined}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => pick(action)}
-          >
-            <Icon aria-hidden="true" size={17} />
-            {t(`visual.command.${action}`)}
-          </Button>
-        )
-      })}
+    <div className="visual-editor__menu" style={position}>
+      {header}
+      <div id={id} role="listbox" aria-label={t('visual.formatMenu')}>
+        {menu.items.length === 0 && (
+          <p role="status">{t('visual.noFormats')}</p>
+        )}
+        {menu.items.map((action, index) => {
+          const Icon = formatIcons[action]
+          const active = menu.active === index
+          return (
+            <Button
+              type="button"
+              variant="ghost"
+              role="option"
+              tabIndex={-1}
+              id={`${id}-${action}`}
+              key={action}
+              aria-selected={active}
+              ref={active ? selected : undefined}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => pick(action)}
+            >
+              <Icon aria-hidden="true" size={17} />
+              {t(`visual.command.${action}`)}
+            </Button>
+          )
+        })}
+      </div>
     </div>,
     view.dom.ownerDocument.body,
   )
@@ -91,7 +98,10 @@ function menuPosition(view: EditorView, anchor: number): CSSProperties {
   const viewportTop = visualViewport?.offsetTop ?? 0
   const viewportLeft = visualViewport?.offsetLeft ?? 0
   const width = Math.min(256, (visualViewport?.width ?? innerWidth) - 16)
-  const bottom = viewportTop + (visualViewport?.height ?? innerHeight)
+  const dock = document.documentElement.hasAttribute('data-inline-keyboard')
+    ? 48
+    : 0
+  const bottom = viewportTop + (visualViewport?.height ?? innerHeight) - dock
   const after = bottom - caret.bottom - 10
   const before = caret.top - viewportTop - 10
   const above = after < 210 && before > after

@@ -161,6 +161,14 @@ function DropdownItem({ item }: { item: PagePanelItem }) {
       onSelect={item.onSelect}
       data-testid={`toc-dropdown-${item.testId}`}
     >
+      {item.thumbnail && (
+        <img
+          loading="lazy"
+          src={item.thumbnail}
+          alt=""
+          className="me-2 inline-block size-6 rounded object-cover"
+        />
+      )}
       {item.label}
     </DropdownMenuItem>
   )

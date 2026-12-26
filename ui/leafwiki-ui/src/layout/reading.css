@@ -1,0 +1,152 @@
+/* Spend less space on the outline at the breakpoint where it first opens.
+   The article and its header reserve the exact same amount. */
+@media screen and (min-width: 1280px) {
+  .app-layout__main-column {
+    --toc-width: clamp(12rem, 100vw - 68rem, 16rem);
+  }
+}
+@media screen and (768px <= width < 1360px) {
+  .app-layout__main-column {
+    --reading-gutter: clamp(0.75rem, 5vw - 1.875rem, 1.5rem);
+  }
+  .app-layout__main-column .page-viewer {
+    padding-inline: var(--reading-gutter);
+  }
+  .app-layout__main-column
+    :is(.page-viewer__subheader-inner, .page-viewer__metadata-bar-inner) {
+    inline-size: calc(100% - 2 * var(--reading-gutter));
+    padding-inline: 0;
+  }
+}
+
+@media screen {
+  /* Read-only Markdown renders directly under the article. Match its rhythm
+     to the live document while retaining the original disabled inputs. */
+  .page-viewer[data-inline]
+    article.page-viewer__content
+    > :is(h1, h2, h3, h4, h5, h6) {
+    margin-block: 1.25em 0.6em;
+  }
+  .page-viewer[data-inline] article.page-viewer__content > p {
+    margin-block: 0.85em;
+  }
+  .page-viewer[data-inline] article.page-viewer__content > :first-child {
+    margin-block-start: 0;
+  }
+  article.page-viewer__content blockquote {
+    margin-block: 1.15em;
+    padding-inline-start: 0.9em;
+    border-inline-start: 3px solid var(--color-surface-border);
+    font-style: normal;
+    font-weight: 400;
+  }
+  article.page-viewer__content blockquote > p:first-child {
+    margin-block-start: 0;
+  }
+  article.page-viewer__content blockquote > p:last-child {
+    margin-block-end: 0;
+  }
+  article.page-viewer__content blockquote > p:first-child::before,
+  article.page-viewer__content blockquote > p:last-child::after {
+    content: none;
+  }
+  article.page-viewer__content :is(.visual-editor__task, .task-list-item) {
+    position: relative;
+    margin-block: 0.375em;
+  }
+  article.page-viewer__content
+    :is(.task-list-item, .visual-editor__task)
+    > input[type='checkbox'] {
+    position: absolute;
+    inset-inline-start: -1.3em;
+    top: 0.35em;
+    appearance: none;
+    width: 1em;
+    height: 1em;
+    opacity: 1;
+    border-radius: 0.18em;
+    border: 1px solid var(--color-muted-foreground);
+  }
+  article.page-viewer__content
+    :is(.task-list-item, .visual-editor__task)
+    > input[type='checkbox']:checked {
+    border-color: var(--color-brand);
+    background-color: var(--color-brand);
+  }
+  article.page-viewer__content
+    :is(.task-list-item, .visual-editor__task)
+    > input[type='checkbox']:checked::after {
+    content: '';
+    position: absolute;
+    inset: 12% 33% 24% 33%;
+    border: solid var(--color-primary-foreground);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  article.page-viewer__content :is(.tableWrapper, .table-wrapper) {
+    margin-block: 1.1em;
+    scroll-padding-inline-start: var(--table-inset, 0px);
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--table-left, 0px),
+      black calc(100% - var(--table-right, 0px)),
+      transparent
+    );
+  }
+  article.page-viewer__content :is(.tableWrapper, .table-wrapper)::after {
+    content: '';
+    position: sticky;
+    left: 0;
+    display: var(--table-track, none);
+    height: 3px;
+    margin-block-start: 0.35rem;
+    border-radius: 1rem;
+    background: linear-gradient(var(--color-brand) 0 0) var(--table-position)
+      0 / var(--table-thumb) 100% no-repeat var(--color-surface-border);
+    pointer-events: none;
+  }
+  article.page-viewer__content .table-wrapper > table[data-markdown-columns] {
+    width: 100%;
+    min-width: var(--table-minimum);
+    max-width: none;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+  }
+  article.page-viewer__content :is(.tableWrapper, .table-wrapper) > table {
+    margin: 0;
+    /* ProseMirror's overflow:hidden would anchor sticky cells to the
+       non-scrolling table itself instead of the native scroll wrapper. */
+    overflow: visible;
+  }
+  article.page-viewer__content :is(.tableWrapper, .table-wrapper) :is(th, td) {
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--color-surface-border);
+    vertical-align: top;
+    background: var(--color-page-bg);
+  }
+  article.page-viewer__content :is(.tableWrapper, .table-wrapper) th {
+    background: var(--color-surface-alt);
+  }
+  article.page-viewer__content
+    :is(.tableWrapper, .table-wrapper)
+    tr
+    > :first-child {
+    position: var(--table-pin, relative);
+    left: 0;
+    z-index: var(--table-layer, auto);
+    box-shadow: var(--table-seam, none);
+  }
+}
+@media (forced-colors: active) {
+  article.page-viewer__content
+    :is(.task-list-item, .visual-editor__task)
+    > input[type='checkbox'] {
+    appearance: auto;
+  }
+  article.page-viewer__content
+    :is(.task-list-item, .visual-editor__task)
+    > input[type='checkbox']:checked::after {
+    content: none;
+  }
+}

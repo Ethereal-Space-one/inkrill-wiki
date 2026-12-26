@@ -14,8 +14,40 @@ type Props = {
   }
   selection: Selection
   children: ReactNode
+  avoidContext?: boolean
   testId?: string
   onOutsidePointerDown?: () => void
+}
+
+// Measure just the selected row and its immediate neighbours. Short lines
+// (especially adjacent tasks) usually have a clear strip on the right.
+// Avoid querying a whole list or measuring text across a large document.
+function blankBesideText(
+  view: EditorView,
+  selection: Selection,
+  rowTop: number,
+  height: number,
+) {
+  const { $from, $to } = selection
+  if (!$from.sameParent($to) || !$from.depth) return
+  const node = view.nodeDOM($from.before())
+  if (!(node instanceof HTMLElement) || node.closest('table')) return
+  const row = node.closest('li') ?? node
+  const range = node.ownerDocument.createRange()
+  let edge = 0
+  for (const el of [row.previousElementSibling, row, row.nextElementSibling]) {
+    if (!el) continue
+    const box = el.getBoundingClientRect()
+    if (box.bottom < rowTop || box.top > rowTop + height) continue
+    if (box.height > height * 3) return
+    const line = el.matches('li')
+      ? el.querySelector(':scope > div > p:only-child')
+      : el
+    if (!line?.matches('p,h1,h2,h3,h4,h5,h6')) return
+    range.selectNodeContents(line)
+    edge = Math.max(edge, range.getBoundingClientRect().right)
+  }
+  return edge || undefined
 }
 
 // Keep the tools outside contenteditable and outside the clipping scroll area.
@@ -25,6 +57,7 @@ export function VisualSelectionTools({
   selection,
   children,
   testId,
+  avoidContext = false,
   onOutsidePointerDown,
 }: Props) {
   const { t } = useTranslation('editor')
@@ -63,9 +96,14 @@ export function VisualSelectionTools({
       const top = Math.max(bounds.top, y) + 6
       const right =
         Math.min(bounds.right, x + (viewport?.width ?? window.innerWidth)) - 6
+      const dock = owner.documentElement.hasAttribute('data-inline-keyboard')
+        ? 48
+        : 0
       const bottom =
-        Math.min(bounds.bottom, y + (viewport?.height ?? window.innerHeight)) -
-        6
+        Math.min(
+          bounds.bottom,
+          y + (viewport?.height ?? window.innerHeight) - dock,
+        ) - 6
       if (end.bottom < top || start.top > bottom || right <= left) {
         panel.hidden = true
         return
@@ -73,6 +111,15 @@ export function VisualSelectionTools({
       // Let buttons wrap before measuring the height at narrow zoom levels.
       panel.style.maxWidth = right - left + 'px'
       panel.hidden = false
+      // Touch editing already reserves one row for commands. Reuse that
+      // same row instead of obscuring a second line of the document.
+      panel.toggleAttribute('data-docked', !!dock && avoidContext)
+      if (dock && avoidContext) {
+        panel.style.left = x + 4 + 'px'
+        panel.style.top =
+          y + (viewport?.height ?? window.innerHeight) - dock + 4 + 'px'
+        return
+      }
       const { width, height } = panel.getBoundingClientRect()
       // Leave room for native selection handles on touch screens. A very
       // short keyboard viewport may only have space for the normal gap.
@@ -83,14 +130,36 @@ export function VisualSelectionTools({
           : 8
       const above = start.top - height - gap
       const below = end.bottom + gap
-      const row = above >= top ? above : below
+      const center = (start.left + end.left) / 2
+      let column = Math.max(left, Math.min(center - width / 2, right - width))
+      let row = above >= top ? above : below
+      if (avoidContext) {
+        const beside = (start.top + end.bottom - height) / 2
+        const editor = view.dom.getBoundingClientRect()
+        const edge =
+          editor.width >= width + 180 &&
+          beside >= top &&
+          beside + height <= bottom
+            ? blankBesideText(view, selection, beside, height)
+            : undefined
+        if (
+          edge &&
+          edge + 20 >= left &&
+          edge + 20 + width <= Math.min(right, editor.right)
+        ) {
+          row = beside
+          column = edge + 20
+        } else if (above >= top || below + height <= bottom) {
+          // Dock on the farther side of the visible document. A keyboard
+          // can occupy the bottom of the layout without shrinking the page.
+          row = start.top - top > bottom - end.bottom ? top : bottom - height
+        }
+      }
       if (row + height > bottom || right - left < width) {
         panel.hidden = true
         return
       }
-      const center = (start.left + end.left) / 2
-      panel.style.left =
-        Math.max(left, Math.min(center - width / 2, right - width)) + 'px'
+      panel.style.left = column + 'px'
       panel.style.top = row + 'px'
     }
     function schedule() {
@@ -179,7 +248,14 @@ export function VisualSelectionTools({
       window.visualViewport?.removeEventListener('resize', schedule)
       window.visualViewport?.removeEventListener('scroll', schedule)
     }
-  }, [view, session, selection, selectionPointer, onOutsidePointerDown])
+  }, [
+    view,
+    session,
+    selection,
+    selectionPointer,
+    onOutsidePointerDown,
+    avoidContext,
+  ])
   return createPortal(
     <div
       ref={ref}

@@ -99,7 +99,7 @@ it('moves away from the selection and keeps the buttons inside the visible viewp
   )
   await waitFor(() =>
     expect(panel).toHaveStyle({
-      top: '159px',
+      top: '245px',
       left: '18px',
       maxWidth: '276px',
     }),
@@ -107,8 +107,49 @@ it('moves away from the selection and keeps the buttons inside the visible viewp
   viewport.offsetTop = 0
   viewport.height = 156
   viewport.dispatchEvent(new Event('resize'))
-  await waitFor(() => expect(panel).toHaveStyle({ top: '45px' }))
+  await waitFor(() => expect(panel).toHaveStyle({ top: '6px' }))
   viewport.offsetTop = 150
   viewport.dispatchEvent(new Event('scroll'))
   await waitFor(() => expect(panel).not.toBeVisible())
+})
+
+it('uses blank space beside the selection and shares one row with mobile commands', async () => {
+  vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 800, 500),
+  )
+  vi.spyOn(view.dom, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(10, 0, 760, 500),
+  )
+  vi.spyOn(
+    view.dom.firstElementChild!,
+    'getBoundingClientRect',
+  ).mockReturnValue(new DOMRect(10, 115, 760, 28))
+  const range = document.createRange()
+  vi.spyOn(document, 'createRange').mockReturnValue(range)
+  Object.defineProperty(range, 'getBoundingClientRect', {
+    value: () => new DOMRect(10, 119, 125, 20),
+  })
+  tools.update()
+  const panel = screen.getByTestId('live-selection-tools')
+  vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 240, 54),
+  )
+  await waitFor(() =>
+    expect(panel).toHaveStyle({ left: '155px', top: '102px' }),
+  )
+  vi.stubGlobal('innerHeight', 500)
+  document.documentElement.setAttribute('data-inline-keyboard', '')
+  try {
+    vi.spyOn(view.dom, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(10, 0, 280, 500),
+    )
+    fireEvent(window, new Event('resize'))
+    await waitFor(() => expect(panel).toHaveAttribute('data-docked'))
+    expect(panel).toHaveStyle({ left: '4px', top: '456px' })
+  } finally {
+    document.documentElement.removeAttribute('data-inline-keyboard')
+  }
+  fireEvent(window, new Event('resize'))
+  await waitFor(() => expect(panel).not.toHaveAttribute('data-docked'))
+  expect(panel).toHaveStyle({ top: '440px' })
 })

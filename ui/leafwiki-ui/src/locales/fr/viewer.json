@@ -38,6 +38,8 @@
     "members": "En ligne ({{count}})",
     "you": "Vous",
     "locate": "Aller au curseur",
+    "dismissKeyboard": "Masquer le clavier",
+    "dismissReturn": "Masquer le retour",
     "returnToPosition": "Revenir à ma position",
     "write": "Modifier sur place",
     "read": "Lire",
@@ -173,6 +175,9 @@
     "expand": "Développer la table des matières"
   },
   "toolbar": {
+    "organizeTree": "Organiser l’arborescence",
+    "nodeActions": "Actions pour « {{title}} »",
+    "pageActions": "Actions de la page",
     "moreActions": "Plus d'actions",
     "expandAll": "Tout développer",
     "collapseAll": "Tout réduire",

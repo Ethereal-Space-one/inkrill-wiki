@@ -7,6 +7,7 @@ vi.mock('./auth', () => ({
 
 import { restoreRevision } from './revisions'
 import {
+  getAssets,
   getPageAttachments,
   invalidatePageAttachments,
   listPageAttachments,
@@ -48,6 +49,17 @@ describe('getPageAttachments — caching', () => {
   beforeEach(() => {
     mockFetchWithAuth.mockReset()
     invalidatePageAttachments('p1')
+  })
+
+  it('orders screenshots by their numeric suffix for the panel and picker', async () => {
+    mockFetchWithAuth.mockResolvedValueOnce({
+      files: ['clipboard-10.png', 'clipboard-2.png', 'clipboard-1.png'],
+    })
+    expect(await getAssets('p1')).toEqual([
+      'clipboard-1.png',
+      'clipboard-2.png',
+      'clipboard-10.png',
+    ])
   })
 
   it('fetches once and serves later reads from the cache', async () => {

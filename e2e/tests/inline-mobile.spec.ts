@@ -192,6 +192,18 @@ test('double-tapping a word exposes its formatting controls and saves the select
       }),
     )
     .toBe(true);
+  await expect
+    .poll(() =>
+      panel.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const bounds = document.getElementById('scroll-container')!.getBoundingClientRect();
+        const trigger = document.querySelector('.inline-command-trigger')!.getBoundingClientRect();
+        return (
+          r.top >= bounds.bottom && r.right <= trigger.left && Math.abs(r.top - trigger.top) < 2
+        );
+      }),
+    )
+    .toBe(true);
   const bold = page.getByTestId('live-format-bold');
   await expect(bold).toBeInViewport({ ratio: 0.99 });
   await bold.tap();
@@ -236,6 +248,20 @@ for (const mode of ['layout', 'visual only']) {
           viewport.dispatchEvent(new Event('resize'));
         }, short.height);
       }
+      const insert = page.getByTestId('live-insert');
+      await expect(insert).toBeVisible();
+      await expect
+        .poll(() =>
+          insert.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const scroller = document.getElementById('scroll-container')!.getBoundingClientRect();
+            return (
+              box.top >= scroller.bottom &&
+              box.bottom <= visualViewport!.offsetTop + visualViewport!.height
+            );
+          }),
+        )
+        .toBe(true);
       await expect.poll(() => caretClearance(last)).toBeGreaterThanOrEqual(8);
       await expect(editor).toBeFocused();
       await page.keyboard.insertText('补充');

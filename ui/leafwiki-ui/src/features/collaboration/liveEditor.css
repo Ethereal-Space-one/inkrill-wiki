@@ -52,6 +52,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.live-editor img.ProseMirror-selectednode {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
 .live-editor img[src] {
   display: inline-block;
   margin-block: 0;

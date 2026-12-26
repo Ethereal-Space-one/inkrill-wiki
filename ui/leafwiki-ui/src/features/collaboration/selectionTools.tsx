@@ -266,6 +266,7 @@ export function createSelectionTools(
           session={session}
           selection={selection}
           testId="live-selection-tools"
+          avoidContext
         >
           {formatButtons(state, pressed, run)}
           {styles.some((mark) => state.doc.rangeHasMark(from, to, mark)) && (

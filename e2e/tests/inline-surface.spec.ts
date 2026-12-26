@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { type Page, expect, test } from '@playwright/test';
 import { browserFetch, createPage, expectOk, pageByPathUrl } from '../helpers/api';
-import { loginEditor } from '../helpers/visualEditor';
+import { loginEditor, placeCaret } from '../helpers/visualEditor';
 import { toAppPath } from '../pages/appPath';
 
 async function openDocument(page: Page, content: string) {
@@ -122,8 +122,10 @@ test.describe('editing on the page', () => {
     await page.setViewportSize({ width: 1360, height: 850 });
     const { slug, body, read } = await openDocument(page, 'Before');
     const append = async (text: string) => {
-      await body.locator('p').click();
-      await page.keyboard.press('End');
+      // Two rapid clicks at identical coordinates can select the previous
+      // word on WebKit. This scenario appends across a pin version change.
+      await placeCaret(body.locator('p'));
+      expect(await page.evaluate(() => getSelection()?.isCollapsed)).toBe(true);
       await page.keyboard.insertText(text);
     };
     await append(' first');

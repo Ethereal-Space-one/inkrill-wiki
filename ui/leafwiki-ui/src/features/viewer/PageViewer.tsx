@@ -69,6 +69,8 @@ import { useHighlightsSection } from './useHighlightsSection'
 import { useScrollToHeadline } from './useScrollToHeadline'
 import { useScrollToSearchQuery } from './useScrollToSearchQuery'
 import { useSetPageTitle } from './useSetPageTitle'
+import { useIsReadOnly } from '@/lib/useIsReadOnly'
+import { usePageOrganization } from '../page/usePageOrganization'
 import { useToolbarActions } from './useToolbarActions'
 import { isPagePathUpdate, useViewerStore } from './viewer'
 
@@ -177,7 +179,11 @@ export default function PageViewer() {
     [navigate, page?.id, lookupPath],
   )
 
+  const node = useTreeStore((s) => (page ? s.byId[page.id] : undefined))
+  const organization = usePageOrganization(node)
+  const readOnly = useIsReadOnly()
   const actions = {
+    ...organization,
     inline,
     pageKind: !loading && !notFound && !error ? page?.kind : undefined,
     printPage: useCallback(() => {
@@ -443,7 +449,15 @@ export default function PageViewer() {
             <div className="page-viewer__subheader-inner">
               <div className="page-viewer__subheader-main">
                 <div className="page-viewer__subheader-copy">
-                  {page && <Breadcrumbs compact={inline} updated={updated} />}
+                  {page && (
+                    <Breadcrumbs
+                      compact={inline}
+                      updated={updated}
+                      onRename={
+                        readOnly || loading ? undefined : organization.rename
+                      }
+                    />
+                  )}
                   {!inline && updated && (
                     <div className="page-viewer__metadata">
                       <span className="page-viewer__metadata-item">

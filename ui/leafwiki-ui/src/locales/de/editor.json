@@ -234,6 +234,7 @@
       "label": "Zeilenformat",
       "insertBelow": "Zeile darunter einfügen"
     },
+    "keepSlash": "Text behalten",
     "formatMenu": "Formatmenü",
     "noFormats": "Keine passenden Formate",
     "uploading": "Wird hochgeladen…",

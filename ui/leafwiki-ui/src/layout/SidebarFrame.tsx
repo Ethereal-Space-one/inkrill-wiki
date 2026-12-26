@@ -1,5 +1,6 @@
 import { useHotKeysStore } from '@/stores/hotkeys'
 import {
+  DEFAULT_SIDEBAR_WIDTH,
   MAX_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
   useSidebarStore,
@@ -18,12 +19,14 @@ import { useTranslation } from 'react-i18next'
 
 const MOBILE_SIDEBAR_WIDTH = 320
 const MIN_CONTENT_WIDTH = 320
+// Leave room for a 560px column, its gutters and a classic scrollbar.
+const READING_SPACE = 600
 const KEYBOARD_STEP = 10
 
-function desktopLimit() {
+function desktopLimit(viewport = window.innerWidth) {
   return Math.max(
     MIN_SIDEBAR_WIDTH,
-    Math.min(window.innerWidth - MIN_CONTENT_WIDTH, MAX_SIDEBAR_WIDTH),
+    Math.min(viewport - MIN_CONTENT_WIDTH, MAX_SIDEBAR_WIDTH),
   )
 }
 
@@ -48,19 +51,25 @@ export function SidebarFrame({
   const { t } = useTranslation('viewer')
   const frame = useRef<HTMLDivElement>(null)
   const preferred = useSidebarStore((s) => s.sidebarWidth)
+  const customized = useSidebarStore((s) => s.sidebarWidthCustomized)
   const setSidebarWidth = useSidebarStore((s) => s.setSidebarWidth)
-  const limit = useSyncExternalStore(
+  const viewport = useSyncExternalStore(
     subscribeToResize,
-    desktopLimit,
-    () => MAX_SIDEBAR_WIDTH,
+    () => window.innerWidth,
+    () => MAX_SIDEBAR_WIDTH + MIN_CONTENT_WIDTH,
   )
+  const limit = desktopLimit(viewport)
   const [drag, setDrag] = useState<{ x: number; width: number } | null>(null)
   const [preview, setPreview] = useState<number | null>(null)
   const resizable = visible && !isMobile
+  const adaptive = !customized && preferred === DEFAULT_SIDEBAR_WIDTH
+  const pane = adaptive
+    ? Math.min(preferred, viewport - READING_SPACE)
+    : preferred
   // A narrower viewport temporarily caps the pane without replacing the saved preference.
   const width = isMobile
     ? MOBILE_SIDEBAR_WIDTH
-    : Math.min(limit, Math.max(MIN_SIDEBAR_WIDTH, preview ?? preferred))
+    : Math.min(limit, Math.max(MIN_SIDEBAR_WIDTH, preview ?? pane))
 
   // The panel stays mounted for the slide animation and retained search state.
   const wasVisible = useRef(visible)

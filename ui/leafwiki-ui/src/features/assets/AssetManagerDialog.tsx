@@ -11,11 +11,16 @@ import { useDialogsStore } from '@/stores/dialogs'
 import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AssetManager, type AssetPickerMode } from './AssetManager'
+import {
+  AssetManager,
+  type AssetPickerMode,
+  type AssetReferences,
+} from './AssetManager'
 
 export type AssetManagerDialogProps = {
   pageId: string
   mode?: AssetPickerMode
+  references?: AssetReferences
   onInsert: (markdown: string) => boolean
   onCloseFocus?: () => void
   onFilenameChange?: (before: string, after: string) => void
@@ -85,7 +90,7 @@ export function AssetManagerDialog(props: AssetManagerDialogProps) {
       }}
     >
       <DialogContent
-        className="asset-manager-dialog__content max-h-[95dvh] overflow-y-auto"
+        className="asset-manager-dialog__content max-h-[95dvh] max-w-2xl overflow-y-auto"
         onCloseAutoFocus={(event) => {
           if (onCloseFocus && !useDialogsStore.getState().isAnyDialogOpen()) {
             event.preventDefault()
@@ -109,6 +114,7 @@ export function AssetManagerDialog(props: AssetManagerDialogProps) {
             key={`${pageId}-${mode ?? 'manage'}`}
             pageId={pageId}
             mode={mode}
+            references={props.references}
             onAssetVersionChange={onAssetVersionChange}
             onInsert={insert}
             onFilenameChange={onFilenameChange}
