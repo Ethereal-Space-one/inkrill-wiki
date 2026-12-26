@@ -9,6 +9,7 @@ import { useSessionStore } from '@/stores/session'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
+import { PasswordInput } from './PasswordInput'
 import { loginTarget } from './loginTarget'
 import {
   readRestoreLoginNotice,
@@ -18,6 +19,8 @@ import {
 export default function LoginForm() {
   const { t } = useTranslation('auth')
   const { t: tRestore } = useTranslation('restore')
+  const [loadedLogo, setLoadedLogo] = useState('')
+  const [failedLogo, setFailedLogo] = useState('')
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [loginChallengeToken, setLoginChallengeToken] = useState<string | null>(
@@ -105,69 +108,201 @@ export default function LoginForm() {
     }
   }
 
+  const brand = logoFile
+    ? withBasePath('/branding/' + logoFile) + '?v=' + logoVersion
+    : ''
+  const custom = !!brand && brand !== failedLogo
   const logoHeader = (
-    <h1 className="login__title wrap-anywhere">
-      {logoFile ? (
-        <img
-          src={`${withBasePath(`/branding/${logoFile}`)}?v=${logoVersion}`}
-          alt={siteName}
-          className="login__logo-image"
-        />
-      ) : (
-        <img
-          src={withBasePath('/favicon.svg')}
-          alt=""
-          className="login__logo-image"
-        />
-      )}{' '}
-      {siteName}
+    <h1 className="login__title">
+      <img
+        key={brand}
+        src={custom ? brand : withBasePath('/favicon.svg')}
+        alt={custom ? siteName : ''}
+        className="login__logo-image"
+        onLoad={() => {
+          if (custom) setLoadedLogo(brand)
+        }}
+        onError={() => {
+          if (custom) setFailedLogo(brand)
+        }}
+      />
+      <span aria-hidden={custom || undefined}>{siteName}</span>
     </h1>
   )
-
+  const branded = custom && brand === loadedLogo
+  const codeLabel = t(
+    recovery ? 'login.totp.recoveryPlaceholder' : 'login.totp.codePlaceholder',
+  )
   if (loginChallengeToken) {
     return (
       <>
         <title>{t('login.pageTitle', { siteName })}</title>
-        <div className="login">
+        <main className="login">
+          <div className="login__panel" data-branded={branded || undefined}>
+            {logoHeader}
+            <form
+              onSubmit={handleTotpSubmit}
+              className="login__form"
+              aria-busy={loading}
+            >
+              <h2 className="login__step">{t('login.totp.title')}</h2>
+              <p className="login__totp-description">
+                {t(recovery ? 'login.totp.recovery' : 'login.totp.description')}
+              </p>
+
+              <div className="login__field">
+                <label htmlFor="login-code">{codeLabel}</label>
+                <Input
+                  className="h-11"
+                  type="text"
+                  ref={codeInput}
+                  id="login-code"
+                  inputMode={recovery ? 'text' : 'numeric'}
+                  readOnly={loading}
+                  aria-invalid={!!error}
+                  aria-describedby={error ? 'login-error' : undefined}
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value)
+                    setError('')
+                  }}
+                  required
+                  name="code"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  data-testid="login-totp-code"
+                  spellCheck={false}
+                />
+                {error && (
+                  <p
+                    className="text-error mt-1 text-sm"
+                    id="login-error"
+                    role="alert"
+                  >
+                    {error}
+                  </p>
+                )}
+              </div>
+
+              <Button
+                type="submit"
+                className="login__submit"
+                disabled={loading}
+                data-testid="login-totp-submit"
+              >
+                {loading ? t('login.totp.submitting') : t('login.totp.submit')}
+              </Button>
+              <Button
+                type="button"
+                variant="link"
+                className="login__totp-back h-auto whitespace-normal"
+                disabled={loading}
+                onClick={() => {
+                  setRecovery(!recovery)
+                  setError('')
+                  setCode('')
+                  codeInput.current?.focus()
+                }}
+              >
+                {t(
+                  recovery
+                    ? 'login.totp.useAuthenticator'
+                    : 'login.totp.useRecovery',
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="login__totp-back"
+                disabled={loading}
+                onClick={() => {
+                  setLoginChallengeToken(null)
+                  setError('')
+                  setRecovery(false)
+                  setCode('')
+                }}
+              >
+                {t('login.totp.back')}
+              </Button>
+            </form>
+          </div>
+        </main>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <title>{t('login.pageTitle', { siteName })}</title>
+      <main className="login">
+        <div className="login__panel" data-branded={branded || undefined}>
+          {logoHeader}
           <form
-            onSubmit={handleTotpSubmit}
+            onSubmit={handleCredentialsSubmit}
             className="login__form"
             aria-busy={loading}
           >
-            {logoHeader}
-            <h2 className="mb-1 font-semibold">{t('login.totp.title')}</h2>
-            <p className="login__totp-description">
-              {t(recovery ? 'login.totp.recovery' : 'login.totp.description')}
-            </p>
+            <h2 className="login__step login__step--credentials">
+              {t('login.loginButton')}
+            </h2>
+            {managed && (
+              <p className="login__totp-description">{t('login.managed')}</p>
+            )}
+            {restoreNotice && (
+              <div
+                role={restoreNotice.outcome === 'failed' ? 'alert' : 'status'}
+                className="text-muted-foreground grid gap-1 text-sm"
+              >
+                <p>{tRestore(`signIn.${restoreNotice.outcome}`)}</p>
+                {restoreNotice.outcome === 'completed' &&
+                  restoreNotice.indexingIncomplete && (
+                    <p>{tRestore('signIn.indexingIncomplete')}</p>
+                  )}
+                {restoreNotice.outcome === 'failed' && (
+                  <p>{restoreNotice.detail}</p>
+                )}
+              </div>
+            )}
 
             <div className="login__field">
+              <label htmlFor="login-identifier">
+                {t('login.identifierPlaceholder')}
+              </label>
               <Input
+                className="h-11"
+                id="login-identifier"
                 type="text"
-                ref={codeInput}
-                aria-label={t(
-                  recovery
-                    ? 'login.totp.recoveryPlaceholder'
-                    : 'login.totp.codePlaceholder',
-                )}
-                placeholder={t(
-                  recovery
-                    ? 'login.totp.recoveryPlaceholder'
-                    : 'login.totp.codePlaceholder',
-                )}
-                inputMode={recovery ? 'text' : 'numeric'}
+                autoCapitalize="none"
                 readOnly={loading}
-                aria-invalid={!!error}
-                aria-describedby={error ? 'login-error' : undefined}
-                value={code}
+                value={identifier}
                 onChange={(e) => {
-                  setCode(e.target.value)
+                  setIdentifier(e.target.value)
                   setError('')
                 }}
                 required
-                name="code"
-                autoComplete="one-time-code"
-                autoFocus
-                data-testid="login-totp-code"
+                name="identifier"
+                autoComplete="username"
+                data-testid="login-identifier"
+                spellCheck={false}
+              />
+            </div>
+
+            <div className="login__field">
+              <PasswordInput
+                label={t('login.passwordPlaceholder')}
+                ref={passwordInput}
+                aria-invalid={!!error}
+                aria-describedby={error ? 'login-error' : undefined}
+                readOnly={loading}
+                name="password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value)
+                  setError('')
+                }}
+                required
+                data-testid="login-password"
+                autoComplete="current-password"
                 spellCheck={false}
               />
               {error && (
@@ -181,157 +316,32 @@ export default function LoginForm() {
               )}
             </div>
 
+            {smtpEnabled && (
+              <Link
+                to="/forgot-password"
+                aria-disabled={loading}
+                onClick={(event) => {
+                  if (pending.current) event.preventDefault()
+                }}
+                state={{ redirectTo }}
+                className="login__forgot-password"
+                data-testid="login-forgot-password-link"
+              >
+                {t('login.forgotPasswordLink')}
+              </Link>
+            )}
+
             <Button
               type="submit"
               className="login__submit"
-              disabled={loading}
-              data-testid="login-totp-submit"
+              disabled={loading || !identifier.trim()}
+              data-testid="login-submit"
             >
-              {loading ? t('login.totp.submitting') : t('login.totp.submit')}
-            </Button>
-            <Button
-              type="button"
-              variant="link"
-              className="login__totp-back h-auto whitespace-normal"
-              disabled={loading}
-              onClick={() => {
-                setRecovery(!recovery)
-                setError('')
-                setCode('')
-                codeInput.current?.focus()
-              }}
-            >
-              {t(
-                recovery
-                  ? 'login.totp.useAuthenticator'
-                  : 'login.totp.useRecovery',
-              )}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className="login__totp-back"
-              disabled={loading}
-              onClick={() => {
-                setLoginChallengeToken(null)
-                setError('')
-                setRecovery(false)
-                setCode('')
-              }}
-            >
-              {t('login.totp.back')}
+              {loading ? t('login.submitting') : t('login.submit')}
             </Button>
           </form>
         </div>
-      </>
-    )
-  }
-
-  return (
-    <>
-      <title>{t('login.pageTitle', { siteName })}</title>
-      <div className="login">
-        <form
-          onSubmit={handleCredentialsSubmit}
-          className="login__form"
-          aria-busy={loading}
-        >
-          {logoHeader}
-
-          {managed && (
-            <p className="login__totp-description">{t('login.managed')}</p>
-          )}
-          {restoreNotice && (
-            <div
-              role={restoreNotice.outcome === 'failed' ? 'alert' : 'status'}
-              className="text-muted-foreground grid gap-1 text-sm"
-            >
-              <p>{tRestore(`signIn.${restoreNotice.outcome}`)}</p>
-              {restoreNotice.outcome === 'completed' &&
-                restoreNotice.indexingIncomplete && (
-                  <p>{tRestore('signIn.indexingIncomplete')}</p>
-                )}
-              {restoreNotice.outcome === 'failed' && (
-                <p>{restoreNotice.detail}</p>
-              )}
-            </div>
-          )}
-
-          <div className="login__field">
-            <Input
-              type="text"
-              aria-label={t('login.identifierPlaceholder')}
-              readOnly={loading}
-              placeholder={t('login.identifierPlaceholder')}
-              value={identifier}
-              onChange={(e) => {
-                setIdentifier(e.target.value)
-                setError('')
-              }}
-              required
-              name="identifier"
-              autoComplete="username"
-              data-testid="login-identifier"
-              spellCheck={false}
-            />
-          </div>
-
-          <div className="login__field">
-            <Input
-              type="password"
-              ref={passwordInput}
-              aria-invalid={!!error}
-              aria-describedby={error ? 'login-error' : undefined}
-              aria-label={t('login.passwordPlaceholder')}
-              readOnly={loading}
-              placeholder={t('login.passwordPlaceholder')}
-              name="password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value)
-                setError('')
-              }}
-              required
-              data-testid="login-password"
-              autoComplete="current-password"
-              spellCheck={false}
-            />
-            {error && (
-              <p
-                className="text-error mt-1 text-sm"
-                id="login-error"
-                role="alert"
-              >
-                {error}
-              </p>
-            )}
-          </div>
-
-          {smtpEnabled && (
-            <Link
-              to="/forgot-password"
-              aria-disabled={loading}
-              onClick={(event) => {
-                if (pending.current) event.preventDefault()
-              }}
-              state={{ redirectTo }}
-              className="login__forgot-password"
-              data-testid="login-forgot-password-link"
-            >
-              {t('login.forgotPasswordLink')}
-            </Link>
-          )}
-
-          <Button
-            type="submit"
-            className="login__submit"
-            disabled={loading || !identifier.trim()}
-            data-testid="login-submit"
-          >
-            {loading ? t('login.submitting') : t('login.submit')}
-          </Button>
-        </form>
-      </div>
+      </main>
     </>
   )
 }

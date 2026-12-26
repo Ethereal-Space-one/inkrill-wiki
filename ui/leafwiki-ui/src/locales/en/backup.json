@@ -75,7 +75,14 @@
     "disableSuccess": "Git backup disabled",
     "disableFailed": "Failed to disable git backup",
     "retry": "Retry loading settings",
-    "unavailable": "This server does not provide Git configuration."
+    "unavailable": "This server does not provide Git configuration.",
+    "noRemote": "No repository selected yet.",
+    "transport": "Connection method",
+    "detected": "Detected from URL",
+    "credentials": "Authentication",
+    "reuseWarning": "Repository URL changed. Testing or saving will reuse stored credentials. Verify the new address or change credentials first.",
+    "advanced": "Schedule and advanced settings",
+    "schedulePreview": "{{branch}} · {{path}} · every {{minutes}} min"
   },
   "toast": {
     "backupFailed": "Backup failed: {{message}}",

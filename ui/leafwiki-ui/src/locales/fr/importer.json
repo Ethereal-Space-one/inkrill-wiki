@@ -81,8 +81,8 @@
     "noZipSelected": "Aucun fichier ZIP sélectionné",
     "selectZipFile": "Sélectionner un fichier ZIP",
     "supportedInputHint": "Format accepté : une seule archive `.zip` contenant votre base de connaissances Markdown.",
-    "importFromZip": "Importer depuis le ZIP",
-    "planOnlyHint": "Ceci crée uniquement le plan de révision. Aucune page n'est importée tant que vous ne cliquez pas sur `Exécuter le plan d'import`.",
+    "importFromZip": "Prévisualiser le plan d’import",
+    "planOnlyHint": "Les pages restent inchangées jusqu’à confirmation de l’import.",
     "invalidZip": "Sélectionnez un fichier ZIP non vide."
   },
   "plan": {
@@ -113,7 +113,7 @@
     "startedAtLabel": "Démarré le :",
     "finishedAtLabel": "Terminé le :",
     "startNewImport": "Démarrer un nouvel import",
-    "closeAndClear": "Fermer et effacer",
+    "closeAndClear": "Fermer et effacer le rapport",
     "slugHint": "Utilisez les lettres de a à z, les chiffres et le tiret bas. Séparez les mots par un seul tiret. Les noms assets et index sont réservés.",
     "details": "Détails du plan"
   },
@@ -130,15 +130,18 @@
   },
   "run": {
     "title": "Lancer l'import",
-    "descriptionPlan": "Lancez l'import une fois que le plan semble correct. Vous pouvez aussi effacer le plan actuel et recommencer avec un paquet différent.",
+    "descriptionPlan": "Vérifiez les destinations et les actions. Effacer le plan ramène au choix du ZIP sans modifier les pages.",
     "descriptionRunning": "L'importeur traite actuellement le plan généré. Vous pouvez rester sur cette page pour suivre la progression ou demander l'annulation.",
     "currentStatus": "Statut actuel",
     "importRunning": "Import en cours",
-    "executeImportPlan": "Exécuter le plan d'import",
     "cancelRequested": "Annulation demandée",
     "cancelImport": "Annuler l'import",
-    "clearImportPlan": "Effacer le plan d'import",
-    "checkStatus": "Vérifier l’état de l’importation"
+    "clearImportPlan": "Effacer le plan",
+    "checkStatus": "Vérifier l’état de l’importation",
+    "confirm": "Confirmer l’import",
+    "executeImportPlan_one": "Importer {{count}} page",
+    "executeImportPlan_other": "Importer {{count}} pages",
+    "executeImportPlan_zero": "Confirmer et tout ignorer"
   },
   "result": {
     "writeFailures": "Échecs d’écriture",
@@ -154,7 +157,8 @@
     "no": "Non",
     "importedCount": "Nombre importé :",
     "updatedCount": "Nombre mis à jour :",
-    "skippedCount": "Nombre ignoré :"
+    "skippedCount": "Nombre ignoré :",
+    "cleanupHint": "Fermer ou lancer un nouvel import efface ce plan, le rapport et les fichiers temporaires. Les pages et pièces jointes importées sont conservées."
   },
   "resultItems": {
     "title": "Éléments du résultat ({{filtered}}/{{total}})",

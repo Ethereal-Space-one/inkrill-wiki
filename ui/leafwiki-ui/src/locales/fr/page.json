@@ -80,10 +80,10 @@
     "copyErrorFallback": "Erreur lors de la copie de {{item}}",
     "copyOfTitle": "Copie de {{title}}",
     "title": "Copier {{item}}",
-    "description": "La copie conserve le texte et les titres par défaut. Son nom ne modifie pas l’original.",
+    "description": "La copie a son propre texte et ses propres pièces jointes. Les sous-pages et l’historique sont exclus.",
     "copying": "Copie en cours…",
     "copyAndEdit": "Copier et ouvrir",
-    "titleLabel": "Nom de la copie",
+    "titleLabel": "Nom",
     "titlePlaceholder": "Nom de la copie",
     "pathPrefix": "Chemin :",
     "syncHeading": "Utiliser le nouveau nom comme premier titre de la copie"
@@ -127,8 +127,8 @@
   },
   "select": {
     "topLevel": "Niveau supérieur",
-    "searchPlaceholder": "Rechercher des pages…",
-    "searchAriaLabel": "Rechercher des pages",
+    "searchPlaceholder": "Chercher un emplacement par nom ou chemin…",
+    "searchAriaLabel": "Choisir un emplacement",
     "noPagesFound": "Aucune page trouvée.",
     "pagesAriaLabel": "Pages"
   },

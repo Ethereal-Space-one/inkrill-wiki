@@ -1,3 +1,4 @@
+import i18next from '@/lib/i18n'
 import * as importAPI from '@/lib/api/import'
 import { useImportStore } from '@/stores/import'
 import { useTreeStore } from '@/stores/tree'
@@ -58,6 +59,68 @@ async function execute(response: Partial<importAPI.ImportPlan>) {
   )
 }
 
+it('shows localized types and counts only new and updated pages in the confirmation', async () => {
+  const language = i18next.language
+  try {
+    await i18next.changeLanguage('zh')
+    useImportStore.setState({
+      loadImportPlan: vi.fn(),
+      importPlan: {
+        ...plan,
+        items: [
+          existing,
+          {
+            ...existing,
+            source_path: 'new.md',
+            target_path: 'new',
+            action: 'create',
+            exists: false,
+            existing_id: null,
+          },
+          {
+            ...existing,
+            source_path: 'docs/index.md',
+            target_path: 'docs',
+            action: 'update',
+            kind: 'section',
+          },
+        ],
+      },
+    })
+    render(
+      <MemoryRouter>
+        <Importer />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('button', { name: '确认导入 2 页' })).toBeEnabled()
+    expect(
+      screen.getByRole('button', { name: '放弃计划并重选 ZIP' }),
+    ).toBeEnabled()
+    for (const label of ['将创建', '将更新', '将跳过']) {
+      expect(screen.getByText(label).nextElementSibling).toHaveTextContent('1')
+    }
+    expect(screen.getAllByRole('cell', { name: '页面' })).toHaveLength(2)
+    expect(screen.getByRole('cell', { name: '章节' })).toBeVisible()
+  } finally {
+    await i18next.changeLanguage(language)
+  }
+})
+
+it('explains a reviewed plan where every destination will be skipped', () => {
+  useImportStore.setState({ importPlan: plan, loadImportPlan: vi.fn() })
+  render(
+    <MemoryRouter>
+      <Importer />
+    </MemoryRouter>,
+  )
+  expect(
+    screen.getByRole('button', { name: 'Confirm import (skip all)' }),
+  ).toBeEnabled()
+  expect(screen.getByText('Will Skip').nextElementSibling).toHaveTextContent(
+    '1',
+  )
+})
+
 it('links only successful targets and separates failed writes from ordinary skips', async () => {
   const user = userEvent.setup()
   await execute({
@@ -88,6 +151,11 @@ it('links only successful targets and separates failed writes from ordinary skip
   expect(toast.success).not.toHaveBeenCalled()
   expect(screen.getByRole('status')).toHaveTextContent('Some items failed')
   const results = within(screen.getByRole('table'))
+  expect(results.getAllByRole('row')[1]).toHaveTextContent('failed.md')
+  expect(results.getAllByRole('row')[2]).toHaveTextContent('taken.md')
+  expect(
+    screen.getByText(/Imported pages and attachments are kept/),
+  ).toBeVisible()
   expect(results.getByRole('link')).toHaveAttribute(
     'href',
     '/docs/docs/renamed',
@@ -135,9 +203,7 @@ it('warns before execution even if none of the files entered the plan', async ()
   const alert = screen.getByRole('alert')
   expect(alert).toHaveTextContent('!!!/a.md')
   expect(alert).toHaveTextContent('Invalid page path')
-  expect(
-    screen.getByRole('button', { name: 'Execute Import Plan' }),
-  ).toBeDisabled()
+  expect(screen.getByRole('button', { name: /^Confirm import/ })).toBeDisabled()
 })
 
 it('keeps planning omissions separate from failed writes and completed pages', async () => {
@@ -212,9 +278,7 @@ it('resumes monitoring a running plan without submitting a second execution', as
     </MemoryRouter>,
   )
   expect(load).toHaveBeenCalledOnce()
-  expect(
-    screen.queryByRole('button', { name: 'Execute Import Plan' }),
-  ).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Confirm import/ })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Check import status' }))
   expect(load).toHaveBeenCalledTimes(2)
   expect(executePlan).not.toHaveBeenCalled()

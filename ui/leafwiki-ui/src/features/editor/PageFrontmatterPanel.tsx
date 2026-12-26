@@ -134,7 +134,7 @@ export function PageFrontmatterPanel({
           <AccordionTrigger
             className={`page-frontmatter-panel__trigger${hasErrors ? 'page-frontmatter-panel__trigger--has-errors' : ''}`}
           >
-            <div className="page-frontmatter-panel__topline">
+            <div className="page-frontmatter-panel__topline flex-wrap gap-y-1">
               <div
                 className={`page-frontmatter-panel__title-row${hasErrors ? 'page-frontmatter-panel__title-row--has-errors' : ''}`}
               >
@@ -144,7 +144,7 @@ export function PageFrontmatterPanel({
                 </span>
               </div>
               <span
-                className={`page-frontmatter-panel__summary${hasErrors ? 'page-frontmatter-panel__summary--has-errors' : ''}`}
+                className={`page-frontmatter-panel__summary max-w-full whitespace-normal${hasErrors ? 'page-frontmatter-panel__summary--has-errors' : ''}`}
               >
                 {summaryParts.join(' • ')}
               </span>
@@ -436,17 +436,19 @@ export function PageFrontmatterPanel({
                     </Button>
                   </div>
 
-                  <p className="page-frontmatter-panel__hint">
-                    <Trans
-                      i18nKey={
-                        typed
-                          ? 'frontmatterPanel.typedHint'
-                          : 'frontmatterPanel.flatHint'
-                      }
-                      ns="editor"
-                      components={{ code: <code /> }}
-                    />
-                  </p>
+                  {visibleFields.length > 0 && (
+                    <p className="page-frontmatter-panel__hint">
+                      <Trans
+                        i18nKey={
+                          typed
+                            ? 'frontmatterPanel.typedHint'
+                            : 'frontmatterPanel.flatHint'
+                        }
+                        ns="editor"
+                        components={{ code: <code /> }}
+                      />
+                    </p>
+                  )}
 
                   {protectedFields && !hasUnsupportedFields && (
                     <p

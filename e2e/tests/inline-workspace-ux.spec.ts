@@ -48,6 +48,7 @@ test('page organization actions agree with the tree and title rename preserves a
   const name = page.getByTestId('edit-page-metadata-dialog-title-input');
   await expect(name).toHaveValue('工作周报');
   await name.fill('Tea tasting');
+  await page.getByTestId('edit-page-metadata-dialog-address-toggle').click();
   await page.getByTestId('edit-page-metadata-dialog-slug-input').fill(slug);
   await page.getByTestId('edit-page-metadata-dialog-button-confirm').click();
   await expect(page.getByTestId('document-info')).toContainText('Tea tasting');

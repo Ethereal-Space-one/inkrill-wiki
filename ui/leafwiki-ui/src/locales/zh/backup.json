@@ -75,7 +75,14 @@
     "disableSuccess": "Git 备份已关闭",
     "disableFailed": "关闭 Git 备份失败",
     "retry": "重新加载配置",
-    "unavailable": "此服务器未提供 Git 配置。"
+    "unavailable": "此服务器未提供 Git 配置。",
+    "noRemote": "尚未指定仓库。",
+    "transport": "连接方式",
+    "detected": "由仓库地址识别",
+    "credentials": "身份验证",
+    "reuseWarning": "仓库地址已更改。测试连接或保存时将沿用已存的凭据，请先确认新地址可信或更换凭据。",
+    "advanced": "同步计划与高级设置",
+    "schedulePreview": "{{branch}} · {{path}} · 每 {{minutes}} 分钟"
   },
   "toast": {
     "backupFailed": "备份失败：{{message}}",

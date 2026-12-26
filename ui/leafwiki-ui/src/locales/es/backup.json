@@ -75,7 +75,14 @@
     "disableSuccess": "Copia de seguridad en Git desactivada",
     "disableFailed": "No se pudo desactivar la copia de seguridad en Git",
     "retry": "Volver a cargar los ajustes",
-    "unavailable": "Este servidor no permite configurar Git."
+    "unavailable": "Este servidor no permite configurar Git.",
+    "noRemote": "Aún no has elegido un repositorio.",
+    "transport": "Método de conexión",
+    "detected": "Detectado por URL",
+    "credentials": "Autenticación",
+    "reuseWarning": "La URL cambió. Al probar o guardar, se reutilizarán las credenciales guardadas. Verifica la nueva dirección o cambia las credenciales primero.",
+    "advanced": "Programación y ajustes avanzados",
+    "schedulePreview": "{{branch}} · {{path}} · cada {{minutes}} min"
   },
   "toast": {
     "backupFailed": "La copia de seguridad ha fallado: {{message}}",

@@ -1,3 +1,9 @@
+import {
+  Accordion,
+  AccordionItem,
+  AccordionTrigger,
+  AccordionContent,
+} from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -40,10 +46,8 @@ function emptyForm(): FormState {
   }
 }
 
-// The transport (and therefore which credential fields are shown) is derived
-// from the remote URL scheme — the single source of truth the backend also
-// uses. There is deliberately no separate "auth mode" selector to fall out of
-// sync with it.
+// A connection choice only guides the empty form. Once a remote is entered
+// its URL determines the credentials, as on the server.
 function remoteIsHttp(remoteUrl: string): boolean {
   const l = remoteUrl.trim().toLowerCase()
   return l.startsWith('http://') || l.startsWith('https://')
@@ -62,6 +66,7 @@ export default function BackupConfigForm({
   const { t } = useTranslation('backup')
   const {
     enabled,
+    bootError,
     config,
     configLoading,
     configAvailable,
@@ -75,6 +80,9 @@ export default function BackupConfigForm({
     disable,
   } = useBackupStore()
 
+  const [preferredProtocol, setPreferredProtocol] = useState<'HTTPS' | 'SSH'>(
+    'HTTPS',
+  )
   const [form, setForm] = useState<FormState>(emptyForm)
   const [hasSshKey, setHasSshKey] = useState(false)
   const [hasHttpPassword, setHasHttpPassword] = useState(false)
@@ -136,21 +144,35 @@ export default function BackupConfigForm({
     setTestResult(null)
   }
 
+  const remote = form.remoteUrl.trim()
+  const protocol = !remote
+    ? preferredProtocol
+    : !remoteIsHttp(remote)
+      ? 'SSH'
+      : /^http:\/\//i.test(remote)
+        ? 'HTTP'
+        : 'HTTPS'
+  const showSsh = protocol === 'SSH'
+  const reusesCredential = showSsh
+    ? (!form.sshKey && hasSshKey) ||
+      (!!form.sshKeyPath && form.sshKeyPath === config?.sshKeyPath)
+    : !form.httpPassword && hasHttpPassword
+
   const buildInput = (): BackupConfigInput => ({
-    remoteUrl: form.remoteUrl.trim(),
+    remoteUrl: remote,
     path: form.path.trim(),
     branch: form.branch.trim(),
     authorName: form.authorName.trim(),
     authorEmail: form.authorEmail.trim(),
-    sshKey: form.sshKey,
-    sshKeyPath: form.sshKeyPath.trim(),
-    sshKnownHostsPath: form.sshKnownHostsPath.trim(),
-    httpUsername: form.httpUsername.trim(),
-    httpPassword: form.httpPassword,
+    sshKey: showSsh ? form.sshKey : '',
+    sshKeyPath: showSsh ? form.sshKeyPath.trim() : '',
+    sshKnownHostsPath: showSsh ? form.sshKnownHostsPath.trim() : '',
+    httpUsername: showSsh ? '' : form.httpUsername.trim(),
+    httpPassword: showSsh ? '' : form.httpPassword,
     intervalMinutes: Number(form.intervalMinutes),
   })
 
-  const canSubmit = form.remoteUrl.trim() !== '' && intervalError === ''
+  const canSubmit = remote !== '' && intervalError === ''
 
   const handleTest = async () => {
     onSubmitting?.(true)
@@ -200,14 +222,9 @@ export default function BackupConfigForm({
     }
   }
 
-  const showSsh = !remoteIsHttp(form.remoteUrl)
-
   return (
     <div className="settings__section">
       <h2 className="settings__section-title">{t('config.sectionTitle')}</h2>
-      <p className="settings__section-description">
-        {t('config.sectionDescription')}
-      </p>
 
       {configLoading && (
         <div className="text-muted flex items-center gap-2 text-sm">
@@ -242,209 +259,297 @@ export default function BackupConfigForm({
 
       {!configLoading && !configError && configAvailable !== false && (
         <fieldset
-          className="flex max-w-xl min-w-0 flex-col gap-4"
+          className="flex min-w-0 flex-col gap-4"
           disabled={busy || testing || saving || disabling}
         >
+          <div className="text-muted text-sm">
+            {!enabled && !bootError && !config?.remoteUrl && !remote && (
+              <p className="text-interface-text mb-1 font-medium">
+                {t('config.noRemote')}
+              </p>
+            )}
+            <p>{t('config.sectionDescription')}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span id="backup-transport">{t('config.transport')}</span>
+            {remote ? (
+              <span className="text-muted flex min-h-8 items-center">
+                {protocol} · {t('config.detected')}
+              </span>
+            ) : (
+              <div
+                role="group"
+                aria-labelledby="backup-transport"
+                className="flex gap-1"
+              >
+                {(['HTTPS', 'SSH'] as const).map((method) => (
+                  <Button
+                    key={method}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="aria-pressed:border-brand aria-pressed:text-brand aria-pressed:bg-brand/10 min-h-9 min-w-14"
+                    aria-pressed={method === preferredProtocol}
+                    onClick={() => setPreferredProtocol(method)}
+                  >
+                    {method}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="backup-remote">{t('config.remoteUrl')}</Label>
             <Input
               id="backup-remote"
               value={form.remoteUrl}
-              placeholder={t('config.remoteUrlPlaceholder')}
+              placeholder={
+                showSsh
+                  ? 'git@example.org:team/wiki.git'
+                  : 'https://example.org/team/wiki.git'
+              }
               onChange={(e) => set('remoteUrl', e.target.value)}
             />
           </div>
 
-          {showSsh ? (
-            <>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backup-ssh-key">{t('config.sshKey')}</Label>
-                {hasSshKey && !sshKeyRevealed ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted text-sm">
-                      {t('config.secretStoredLabel')}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setSshKeyRevealed(true)}
-                    >
-                      {t('config.changeSecretButton')}
-                    </Button>
-                  </div>
-                ) : (
-                  <Textarea
-                    id="backup-ssh-key"
-                    className="font-mono text-xs"
-                    rows={4}
-                    autoComplete="off"
-                    value={form.sshKey}
-                    placeholder={t('config.sshKeyPlaceholder')}
-                    onChange={(e) => set('sshKey', e.target.value)}
-                  />
-                )}
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backup-ssh-key-path">
-                  {t('config.sshKeyPath')}
-                </Label>
-                <Input
-                  id="backup-ssh-key-path"
-                  value={form.sshKeyPath}
-                  placeholder={t('config.sshKeyPathPlaceholder')}
-                  onChange={(e) => set('sshKeyPath', e.target.value)}
-                />
-                <p className="text-muted text-xs">
-                  {t('config.sshKeyPathHint')}
-                </p>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backup-known-hosts">
-                  {t('config.knownHostsPath')}
-                </Label>
-                <Input
-                  id="backup-known-hosts"
-                  value={form.sshKnownHostsPath}
-                  placeholder={t('config.knownHostsPlaceholder')}
-                  onChange={(e) => set('sshKnownHostsPath', e.target.value)}
-                />
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backup-http-user">
-                  {t('config.httpUsername')}
-                </Label>
-                {form.httpUsername && !httpUsernameRevealed ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm">{form.httpUsername}</span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setHttpUsernameRevealed(true)}
-                    >
-                      {t('config.changeSecretButton')}
-                    </Button>
-                  </div>
-                ) : (
-                  <Input
-                    id="backup-http-user"
-                    autoComplete="off"
-                    value={form.httpUsername}
-                    onChange={(e) => set('httpUsername', e.target.value)}
-                  />
-                )}
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="backup-http-pass">
-                  {t('config.httpPassword')}
-                </Label>
-                {hasHttpPassword && !httpPasswordRevealed ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted text-sm">
-                      {t('config.secretStoredLabel')}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setHttpPasswordRevealed(true)}
-                    >
-                      {t('config.changeSecretButton')}
-                    </Button>
-                  </div>
-                ) : (
-                  <Input
-                    id="backup-http-pass"
-                    type="password"
-                    autoComplete="new-password"
-                    value={form.httpPassword}
-                    placeholder={t('config.httpPasswordPlaceholder')}
-                    onChange={(e) => set('httpPassword', e.target.value)}
-                  />
-                )}
-              </div>
-            </>
-          )}
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="backup-branch">{t('config.branch')}</Label>
-            <Input
-              id="backup-branch"
-              value={form.branch}
-              placeholder={t('config.branchPlaceholder')}
-              onChange={(e) => set('branch', e.target.value)}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="backup-path">{t('config.path')}</Label>
-            <Input
-              id="backup-path"
-              value={form.path}
-              placeholder={t('config.pathPlaceholder')}
-              onChange={(e) => set('path', e.target.value)}
-            />
-            <p className="text-muted text-xs">{t('config.pathHint')}</p>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Label htmlFor="backup-author-name">
-                {t('config.authorName')}
-              </Label>
-              <Input
-                id="backup-author-name"
-                value={form.authorName}
-                placeholder={t('config.authorNamePlaceholder')}
-                onChange={(e) => set('authorName', e.target.value)}
-              />
-            </div>
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Label htmlFor="backup-author-email">
-                {t('config.authorEmail')}
-              </Label>
-              <Input
-                id="backup-author-email"
-                value={form.authorEmail}
-                placeholder={t('config.authorEmailPlaceholder')}
-                onChange={(e) => set('authorEmail', e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="backup-interval">
-              {t('config.intervalMinutes')}
-            </Label>
-            <Input
-              id="backup-interval"
-              aria-invalid={!!intervalError}
-              aria-describedby="backup-interval-hint"
-              type="number"
-              min={minIntervalMinutes}
-              max={maxIntervalMinutes}
-              value={form.intervalMinutes}
-              onChange={(e) => set('intervalMinutes', e.target.value)}
-              className="max-w-32"
-            />
-            <p
-              id="backup-interval-hint"
-              className={
-                intervalError ? 'text-error text-xs' : 'text-muted text-xs'
-              }
+          {remote &&
+            config?.remoteUrl &&
+            remote !== config.remoteUrl &&
+            reusesCredential && (
+              <p role="alert" className="text-warning text-sm">
+                {t('config.reuseWarning')}
+              </p>
+            )}
+          <Accordion
+            type="multiple"
+            className="border-surface-border rounded-md border px-3"
+          >
+            <AccordionItem
+              value="credentials"
+              className="border-surface-border"
             >
-              {intervalError ||
-                t('config.intervalHint', {
-                  min: minIntervalMinutes,
-                  max: maxIntervalMinutes,
-                })}
-            </p>
-          </div>
+              <AccordionTrigger>
+                <span>
+                  {t('config.credentials')} · {protocol}
+                </span>
+              </AccordionTrigger>
+              <AccordionContent className="flex flex-col gap-4">
+                {showSsh ? (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="backup-ssh-key">
+                        {t('config.sshKey')}
+                      </Label>
+                      {hasSshKey && !sshKeyRevealed ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-muted text-sm">
+                            {t('config.secretStoredLabel')}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSshKeyRevealed(true)}
+                          >
+                            {t('config.changeSecretButton')}
+                          </Button>
+                        </div>
+                      ) : (
+                        <Textarea
+                          id="backup-ssh-key"
+                          className="font-mono text-xs"
+                          rows={4}
+                          autoComplete="off"
+                          value={form.sshKey}
+                          placeholder={t('config.sshKeyPlaceholder')}
+                          onChange={(e) => set('sshKey', e.target.value)}
+                        />
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="backup-ssh-key-path">
+                        {t('config.sshKeyPath')}
+                      </Label>
+                      <Input
+                        id="backup-ssh-key-path"
+                        value={form.sshKeyPath}
+                        placeholder={t('config.sshKeyPathPlaceholder')}
+                        onChange={(e) => set('sshKeyPath', e.target.value)}
+                      />
+                      <p className="text-muted text-xs">
+                        {t('config.sshKeyPathHint')}
+                      </p>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="backup-known-hosts">
+                        {t('config.knownHostsPath')}
+                      </Label>
+                      <Input
+                        id="backup-known-hosts"
+                        value={form.sshKnownHostsPath}
+                        placeholder={t('config.knownHostsPlaceholder')}
+                        onChange={(e) =>
+                          set('sshKnownHostsPath', e.target.value)
+                        }
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="backup-http-user">
+                        {t('config.httpUsername')}
+                      </Label>
+                      {form.httpUsername && !httpUsernameRevealed ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm">{form.httpUsername}</span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setHttpUsernameRevealed(true)}
+                          >
+                            {t('config.changeSecretButton')}
+                          </Button>
+                        </div>
+                      ) : (
+                        <Input
+                          id="backup-http-user"
+                          autoComplete="off"
+                          value={form.httpUsername}
+                          onChange={(e) => set('httpUsername', e.target.value)}
+                        />
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="backup-http-pass">
+                        {t('config.httpPassword')}
+                      </Label>
+                      {hasHttpPassword && !httpPasswordRevealed ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-muted text-sm">
+                            {t('config.secretStoredLabel')}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setHttpPasswordRevealed(true)}
+                          >
+                            {t('config.changeSecretButton')}
+                          </Button>
+                        </div>
+                      ) : (
+                        <Input
+                          id="backup-http-pass"
+                          type="password"
+                          autoComplete="new-password"
+                          value={form.httpPassword}
+                          placeholder={t('config.httpPasswordPlaceholder')}
+                          onChange={(e) => set('httpPassword', e.target.value)}
+                        />
+                      )}
+                    </div>
+                  </>
+                )}
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="schedule">
+              <AccordionTrigger>
+                <span>
+                  {t('config.advanced')}
+                  <span
+                    id="backup-interval-preview"
+                    className={
+                      intervalError ? 'text-error' : 'text-muted font-normal'
+                    }
+                  >
+                    {' · '}
+                    {intervalError ||
+                      t('config.schedulePreview', {
+                        branch: form.branch.trim() || 'main',
+                        path: '/' + form.path.trim(),
+                        minutes: form.intervalMinutes,
+                      })}
+                  </span>
+                </span>
+              </AccordionTrigger>
+              <AccordionContent className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="backup-branch">{t('config.branch')}</Label>
+                  <Input
+                    id="backup-branch"
+                    value={form.branch}
+                    placeholder={t('config.branchPlaceholder')}
+                    onChange={(e) => set('branch', e.target.value)}
+                  />
+                </div>
 
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="backup-path">{t('config.path')}</Label>
+                  <Input
+                    id="backup-path"
+                    value={form.path}
+                    placeholder={t('config.pathPlaceholder')}
+                    onChange={(e) => set('path', e.target.value)}
+                  />
+                  <p className="text-muted text-xs">{t('config.pathHint')}</p>
+                </div>
+
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <div className="flex flex-1 flex-col gap-1.5">
+                    <Label htmlFor="backup-author-name">
+                      {t('config.authorName')}
+                    </Label>
+                    <Input
+                      id="backup-author-name"
+                      value={form.authorName}
+                      placeholder={t('config.authorNamePlaceholder')}
+                      onChange={(e) => set('authorName', e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-1 flex-col gap-1.5">
+                    <Label htmlFor="backup-author-email">
+                      {t('config.authorEmail')}
+                    </Label>
+                    <Input
+                      id="backup-author-email"
+                      value={form.authorEmail}
+                      placeholder={t('config.authorEmailPlaceholder')}
+                      onChange={(e) => set('authorEmail', e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="backup-interval">
+                    {t('config.intervalMinutes')}
+                  </Label>
+                  <Input
+                    id="backup-interval"
+                    aria-invalid={!!intervalError}
+                    aria-describedby={
+                      intervalError
+                        ? 'backup-interval-preview'
+                        : 'backup-interval-hint'
+                    }
+                    type="number"
+                    min={minIntervalMinutes}
+                    max={maxIntervalMinutes}
+                    value={form.intervalMinutes}
+                    onChange={(e) => set('intervalMinutes', e.target.value)}
+                    className="max-w-32"
+                  />
+                  <p id="backup-interval-hint" className="text-muted text-xs">
+                    {t('config.intervalHint', {
+                      min: minIntervalMinutes,
+                      max: maxIntervalMinutes,
+                    })}
+                  </p>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
           {testResult && (
             <div
               role={testResult.ok ? 'status' : 'alert'}

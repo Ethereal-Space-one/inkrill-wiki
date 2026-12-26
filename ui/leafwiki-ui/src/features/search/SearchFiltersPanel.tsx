@@ -109,10 +109,7 @@ export function SearchFiltersPanel({ filters, onChange }: Props) {
           </label>
           {(['owner', 'status', 'review_date'] as const).map((key) => (
             <label key={key} className="grid min-w-0 gap-1">
-              <span>
-                {t(`filters.${key}`)}{' '}
-                <code className="text-muted font-normal">{key}</code>
-              </span>
+              {t(`filters.${key}`)}
               <Input
                 type={key === 'review_date' ? 'date' : 'text'}
                 name={key}

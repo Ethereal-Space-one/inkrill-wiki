@@ -81,8 +81,8 @@
     "noZipSelected": "Keine ZIP-Datei ausgewählt",
     "selectZipFile": "ZIP-Datei auswählen",
     "supportedInputHint": "Unterstützte Eingabe: ein einzelnes `.zip`-Archiv mit Ihrer Markdown-Wissensdatenbank.",
-    "importFromZip": "Aus ZIP importieren",
-    "planOnlyHint": "Dies erstellt nur den Prüfplan. Es werden keine Seiten importiert, bis Sie auf „Importplan ausführen“ klicken.",
+    "importFromZip": "Importplan anzeigen",
+    "planOnlyHint": "Erst nach der Bestätigung werden Seiten importiert.",
     "invalidZip": "Eine nicht leere ZIP-Datei auswählen."
   },
   "plan": {
@@ -113,7 +113,7 @@
     "startedAtLabel": "Gestartet am:",
     "finishedAtLabel": "Beendet am:",
     "startNewImport": "Neuen Import starten",
-    "closeAndClear": "Schließen und löschen",
+    "closeAndClear": "Schließen und Bericht löschen",
     "slugHint": "Buchstaben a–z, Zahlen und Unterstriche verwenden. Wörter mit einem Bindestrich trennen. Die Namen assets und index sind reserviert.",
     "details": "Plandetails"
   },
@@ -130,15 +130,18 @@
   },
   "run": {
     "title": "Import ausführen",
-    "descriptionPlan": "Starten Sie den Import, sobald der Plan korrekt aussieht. Sie können den aktuellen Plan auch löschen und mit einem anderen Paket neu beginnen.",
+    "descriptionPlan": "Ziele und Aktionen prüfen. Beim Verwerfen des Plans bleiben alle Seiten unverändert und die ZIP-Auswahl erscheint wieder.",
     "descriptionRunning": "Der Import arbeitet derzeit den generierten Plan ab. Sie können auf dieser Seite bleiben, um den Fortschritt zu beobachten oder einen Abbruch anzufordern.",
     "currentStatus": "Aktueller Status",
     "importRunning": "Import läuft",
-    "executeImportPlan": "Importplan ausführen",
     "cancelRequested": "Abbruch angefordert",
     "cancelImport": "Import abbrechen",
-    "clearImportPlan": "Importplan löschen",
-    "checkStatus": "Importstatus prüfen"
+    "clearImportPlan": "Importplan verwerfen",
+    "checkStatus": "Importstatus prüfen",
+    "confirm": "Import bestätigen",
+    "executeImportPlan_one": "{{count}} Seite importieren",
+    "executeImportPlan_other": "{{count}} Seiten importieren",
+    "executeImportPlan_zero": "Alle überspringen"
   },
   "result": {
     "writeFailures": "Schreibfehler",
@@ -154,7 +157,8 @@
     "no": "Nein",
     "importedCount": "Anzahl importiert:",
     "updatedCount": "Anzahl aktualisiert:",
-    "skippedCount": "Anzahl übersprungen:"
+    "skippedCount": "Anzahl übersprungen:",
+    "cleanupHint": "Beim Schließen oder Starten eines neuen Imports werden dieser Plan, der Bericht und temporäre Dateien gelöscht. Importierte Seiten und Anhänge bleiben erhalten."
   },
   "resultItems": {
     "title": "Ergebniselemente ({{filtered}}/{{total}})",

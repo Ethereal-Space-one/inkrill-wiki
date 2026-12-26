@@ -241,7 +241,7 @@ export function AddPageDialog({
         <div className="page-dialog__title-row">
           <FormInput
             autoFocus={true}
-            label={t('addDialog.titleLabel')}
+            label={t('addDialog.titleLabel', { item: itemLabelCapitalized })}
             value={title}
             readOnly={loading}
             onChange={handleTitleChange}

@@ -1,3 +1,4 @@
+import { restoreUserActionFocus } from './restoreUserActionFocus'
 import BaseDialog from '@/components/BaseDialog'
 import { mapApiError } from '@/lib/api/errors'
 import { DIALOG_DELETE_USER_CONFIRMATION } from '@/lib/registries'
@@ -9,9 +10,14 @@ import { toast } from 'sonner'
 type DeleteUserDialogProps = {
   userId: string
   username: string
+  trigger?: HTMLButtonElement
 }
 
-export function DeleteUserDialog({ userId, username }: DeleteUserDialogProps) {
+export function DeleteUserDialog({
+  userId,
+  username,
+  trigger,
+}: DeleteUserDialogProps) {
   const { t } = useTranslation('users')
   const { deleteUser } = useUserStore()
 
@@ -35,6 +41,7 @@ export function DeleteUserDialog({ userId, username }: DeleteUserDialogProps) {
 
   return (
     <BaseDialog
+      onCloseAutoFocus={restoreUserActionFocus(trigger)}
       dialogType={DIALOG_DELETE_USER_CONFIRMATION}
       dialogTitle={t('deleteUser.title')}
       dialogDescription={t('deleteUser.description')}

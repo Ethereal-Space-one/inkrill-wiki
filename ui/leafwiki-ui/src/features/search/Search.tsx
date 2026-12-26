@@ -195,10 +195,11 @@ function SearchPanel({ active = false }: SearchProps) {
       : t('tags.selected', { count: activeTags.length })
   const activeFilterLabel = describeFilters(activeQueryLabel, activeTags)
 
-  const applyFilters = (values: SearchFilters) => {
+  const applyFilters = (values: SearchFilters, clearTags = false) => {
     // The entire filters panel remounts when the URL filters change.
     searchInputRef.current?.focus({ preventScroll: true })
     const next = new URLSearchParams(searchParams)
+    if (clearTags) next.delete('tags')
     for (const key of searchFilterKeys) {
       const value = values[key]
       if (value) next.set(key, value)
@@ -465,25 +466,26 @@ function SearchPanel({ active = false }: SearchProps) {
           onToggle={() => setSyntaxHelpOpen((open) => !open)}
         />
       </div>
-      <SearchSyntaxHelpPanel id={syntaxHelpPanelId} open={syntaxHelpOpen} />
+      <SearchSyntaxHelpPanel id={syntaxHelpPanelId} open={syntaxHelpOpen}>
+        {finishedAt && !current?.failed && (
+          <p
+            className="text-muted-foreground mt-1 text-xs"
+            data-testid="search-index-time"
+          >
+            <time dateTime={status?.finished_at}>
+              {t(incomplete ? 'index.lastAttempt' : 'index.lastRebuild', {
+                time: finishedAt,
+              })}
+            </time>
+          </p>
+        )}
+      </SearchSyntaxHelpPanel>
 
       <SearchFiltersPanel
         key={filterKey}
         filters={filters}
         onChange={applyFilters}
       />
-      {finishedAt && !current?.failed && (
-        <p
-          className="text-muted-foreground mt-1 text-xs"
-          data-testid="search-index-time"
-        >
-          <time dateTime={status?.finished_at}>
-            {t(incomplete ? 'index.lastAttempt' : 'index.lastRebuild', {
-              time: finishedAt,
-            })}
-          </time>
-        </p>
-      )}
       {incomplete && !current?.failed && (
         <div
           className="border-surface-border bg-surface-alt mt-2 rounded-md border p-2 text-sm"
@@ -613,17 +615,13 @@ function SearchPanel({ active = false }: SearchProps) {
         <span
           aria-live="polite"
           aria-atomic="true"
-          className="sr-only"
+          className={showNoResults ? 'search__result-summary block' : 'sr-only'}
           data-testid="search-current-result"
         >
-          {active && composition === null && showNoResults && (
-            <Trans
-              i18nKey="results.resultSummary"
-              count={0}
-              ns="search"
-              components={{ bold: <strong /> }}
-            />
-          )}
+          {active &&
+            composition === null &&
+            showNoResults &&
+            t('results.noResults')}
           {active && composition === null && activeResult && (
             <>
               {t('results.current', {
@@ -656,11 +654,11 @@ function SearchPanel({ active = false }: SearchProps) {
           </div>
         )}
 
-        {hasImmediateFilters && (
+        {hasImmediateFilters && !showNoResults && (
           <div className="browse-results__toolbar">
             <ListViewStatus className="search__result-summary">
               <span className="browse-results__summary">
-                {(hasResults || showNoResults) && (
+                {hasResults && (
                   <span className="browse-results__summary-count">
                     <Trans
                       i18nKey="results.resultSummary"
@@ -672,9 +670,7 @@ function SearchPanel({ active = false }: SearchProps) {
                 )}
                 {activeFilterLabel && (
                   <span className="browse-results__summary-text min-w-0 wrap-anywhere">
-                    {(hasResults || showNoResults) && (
-                      <span aria-hidden="true"> · </span>
-                    )}
+                    {hasResults && <span aria-hidden="true"> · </span>}
                     <strong>{activeFilterLabel}</strong>
                   </span>
                 )}
@@ -708,15 +704,19 @@ function SearchPanel({ active = false }: SearchProps) {
         )}
 
         {showNoResults && (
-          <ListView
-            as="div"
-            className="search__results-view"
-            contentClassName="search__content"
+          <button
+            type="button"
+            className="text-brand min-h-9 text-left text-sm underline-offset-4 hover:underline"
+            data-testid="search-start-over"
+            onClick={() => {
+              if (hasFilters || activeTags.length) applyFilters({}, true)
+              else clearSearch()
+            }}
           >
-            <ListViewStatus className="search__result-summary">
-              {t('results.noResults')}
-            </ListViewStatus>
-          </ListView>
+            {hasFilters || activeTags.length
+              ? t('results.clearConditions')
+              : t('results.tryAgain')}
+          </button>
         )}
 
         {!loading && hasImmediateFilters && results.length > 0 && (
@@ -747,6 +747,7 @@ function SearchPanel({ active = false }: SearchProps) {
                     resultRefs.current[index] = element
                   }}
                   item={item}
+                  query={activeQueryLabel}
                   onClick={(event) => rememberResult(event, item.page_id)}
                   isSelected={index === clampedActiveIndex}
                   onFocus={() => setActiveIndex(index)}

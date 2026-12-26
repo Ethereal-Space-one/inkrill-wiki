@@ -51,9 +51,16 @@ test.describe('Search: short queries and syntax help', () => {
     await expect(count).toHaveCount(0);
     await retry.click();
     await expect(page.getByText('No results found.', { exact: true })).toBeVisible();
-    await expect(count).toContainText('0');
+    // A real zero gets one empty message and a way forward, not a second count.
+    await expect(count).toHaveCount(0);
+    await expect(issue).toHaveCount(0);
+    await expect(page.getByTestId('search-index-status')).toHaveCount(0);
     await expect(retry).toHaveCount(0);
     await expect(search.getSearchInput()).toHaveValue(query);
+    await page.getByRole('button', { name: 'Clear and try another keyword' }).click();
+    await expect(search.getSearchInput()).toHaveValue('');
+    await expect(search.getSearchInput()).toBeFocused();
+    await expect(page.getByText('No results found.', { exact: true })).toHaveCount(0);
   });
 
   test('retry recovers a search results page that no longer exists', async ({ page }) => {

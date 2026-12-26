@@ -74,6 +74,17 @@ describe('BackupSettings', () => {
     storeState = makeState()
   })
 
+  it('keeps the disabled status next to the page title without a second status section', () => {
+    storeState = makeState({ enabled: false })
+    render(<BackupSettings />)
+    expect(
+      screen.getByRole('heading', { name: 'pageTitle' }).parentElement,
+    ).toHaveTextContent('statusDisabled')
+    expect(screen.queryByText('sectionTitle')).toBeNull()
+    expect(screen.getByText('pageDescription')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'refreshStatus' })).toBeEnabled()
+  })
+
   it('renders the configuration form when the backup is settings-managed', () => {
     render(<BackupSettings />)
     expect(screen.getByTestId('backup-config-form')).toBeInTheDocument()

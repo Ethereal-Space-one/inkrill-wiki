@@ -5,9 +5,9 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSetTitle } from '../viewer/setTitle'
 import { ManagementCell } from '../settings/ManagementCell'
-import { ChangePasswordButton } from './ChangePasswordButton'
+import { UserRoleBadge } from './UserRoleBadge'
 import { CreateEditUserButton } from './CreateEditUserButton'
-import { DeleteUserButton } from './DeleteUserButton'
+import { UserActionsMenu } from './UserActionsMenu'
 import { ResendInviteButton } from './ResendInviteButton'
 
 export default function UserManagement() {
@@ -101,21 +101,7 @@ export default function UserManagement() {
                       {user.email}
                     </ManagementCell>
                     <ManagementCell label={t('columns.role')}>
-                      <span
-                        className={`settings__role-pill ${
-                          user.role === 'admin'
-                            ? 'settings__role-pill--admin'
-                            : 'settings__role-pill--default'
-                        }`}
-                      >
-                        {
-                          {
-                            admin: t('userForm.roleAdmin'),
-                            editor: t('userForm.roleEditor'),
-                            viewer: t('userForm.roleViewer'),
-                          }[user.role]
-                        }
-                      </span>
+                      <UserRoleBadge role={user.role} />
                     </ManagementCell>
                     <ManagementCell label={t('columns.status')}>
                       <span
@@ -154,8 +140,7 @@ export default function UserManagement() {
                             </span>
                           ))}
                         <CreateEditUserButton user={user} />
-                        <ChangePasswordButton user={user} />
-                        <DeleteUserButton user={user} />
+                        <UserActionsMenu user={user} />
                       </div>
                     </td>
                   </tr>

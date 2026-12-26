@@ -10,6 +10,7 @@ export default class TotpDialog {
 
   private async gotoAccountSettings() {
     await this.page.goto(toAppPath('/settings/account'));
+    await this.page.getByTestId('account-totp-toggle').click();
   }
 
   async openEnableDialog() {

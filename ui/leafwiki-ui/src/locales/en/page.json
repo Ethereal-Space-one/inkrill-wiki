@@ -19,7 +19,7 @@
     "titleSection": "Create a new section",
     "descriptionPage": "Start typing when the page opens. You can change the page name and the heading separately.",
     "descriptionSection": "Enter the title of the new section",
-    "titleLabel": "Name",
+    "titleLabel": "{{item}} name",
     "titlePlaceholder": "{{item}} name",
     "pathPrefix": "Path:",
     "createOnly": "Create and stay here",
@@ -80,10 +80,10 @@
     "copyErrorFallback": "Error copying {{item}}",
     "copyOfTitle": "Copy of {{title}}",
     "title": "Copy {{item}}",
-    "description": "The copy keeps the original text and headings by default. Naming the copy does not change the original.",
+    "description": "The copy has its own text and attachments. Subpages and version history are not copied.",
     "copying": "Copying...",
     "copyAndEdit": "Copy and open",
-    "titleLabel": "Copy name",
+    "titleLabel": "{{item}} name",
     "titlePlaceholder": "Name of the copy",
     "pathPrefix": "Path:",
     "syncHeading": "Use the new name for the first heading in the copy"
@@ -127,8 +127,8 @@
   },
   "select": {
     "topLevel": "Top Level",
-    "searchPlaceholder": "Search pages...",
-    "searchAriaLabel": "Search pages",
+    "searchPlaceholder": "Find a parent by name or path…",
+    "searchAriaLabel": "Choose a parent",
     "noPagesFound": "No pages found.",
     "pagesAriaLabel": "Pages"
   },

@@ -842,41 +842,99 @@
     @apply text-interface-text flex items-center gap-2 text-sm;
   }
 
-  /* Login Form*/
+  /* Sign in, verification and password recovery share one responsive shell. */
   .login {
-    @apply border-surface-border bg-surface text-interface-text mx-auto w-full max-w-sm pt-8 shadow-md sm:mx-0 sm:h-screen sm:w-96 sm:max-w-none sm:border-r sm:pt-0;
+    @apply bg-surface text-interface-text flex min-h-dvh w-full p-4 sm:p-8;
+  }
+
+  .login__panel,
+  .login > .login__form {
+    @apply border-surface-border bg-surface-alt m-auto w-full max-w-[26rem] min-w-0 rounded-2xl border p-6 shadow-sm sm:p-9;
+    overflow-wrap: anywhere;
   }
 
   .login__form {
-    @apply w-full p-4;
+    @apply grid min-w-0 gap-4;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .login__title {
-    @apply text-interface-text mb-4 text-xl font-bold;
+    @apply flex items-center gap-3 text-xl font-semibold;
+  }
+
+  .login__panel > .login__title {
+    @apply mb-7;
   }
 
   .login__logo-image {
-    @apply inline-block h-10 w-auto max-w-48 object-contain align-middle;
+    @apply h-10 w-auto max-w-[45%] object-contain;
+  }
+
+  .login__step {
+    @apply text-base font-semibold;
+  }
+
+  .login__step--credentials {
+    display: none;
   }
 
   .login__field {
-    @apply mb-4;
+    @apply grid min-w-0 gap-2 text-sm;
+  }
+
+  .login__field label {
+    @apply font-medium;
+  }
+
+  .login__password {
+    @apply relative min-w-0;
+  }
+
+  .login__password button {
+    @apply text-muted-foreground hover:text-interface-text focus-visible:ring-ring absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md focus-visible:ring-2;
   }
 
   .login__submit {
-    @apply w-full;
+    @apply h-auto min-h-11 w-full whitespace-normal;
   }
 
   .login__totp-description {
-    @apply text-muted-foreground mb-4 text-sm;
+    @apply text-muted-foreground text-sm;
   }
 
   .login__totp-back {
-    @apply mt-2 w-full;
+    @apply h-auto w-full whitespace-normal;
   }
 
   .login__forgot-password {
-    @apply text-muted-foreground hover:text-interface-text mb-4 block text-sm underline-offset-2 hover:underline;
+    @apply text-brand w-fit justify-self-end text-sm underline-offset-2 hover:underline;
+  }
+
+  @media (min-width: 48rem) {
+    .login__panel[data-branded] {
+      @apply grid max-w-3xl grid-cols-[minmax(0,47fr)_minmax(0,53fr)] overflow-hidden p-0;
+    }
+
+    .login__panel[data-branded] .login__title {
+      @apply border-surface-border m-0 flex-col justify-center gap-5 border-r p-8 text-center text-2xl;
+      background: color-mix(
+        in srgb,
+        var(--color-brand) 6%,
+        var(--color-surface)
+      );
+    }
+
+    .login__panel[data-branded] .login__logo-image {
+      @apply h-20 max-w-full;
+    }
+
+    .login__panel[data-branded] .login__step {
+      @apply block text-xl;
+    }
+
+    .login__panel[data-branded] .login__form {
+      @apply p-9;
+    }
   }
 
   /* TOTP setup dialog */

@@ -141,7 +141,32 @@ export default function BackupSettings() {
 
   return (
     <div className="settings [overflow-wrap:anywhere] [&_button]:h-auto [&_button]:whitespace-normal">
-      <h1 className="settings__title">{t('pageTitle')}</h1>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h1 className="settings__title mb-0">{t('pageTitle')}</h1>
+        <span className="sr-only">{t('statusLabel')}</span>
+        {statusError ? (
+          <span>—</span>
+        ) : isLoading ? (
+          <Loader2 className="text-muted h-4 w-4 animate-spin" />
+        ) : enabled ? (
+          <span className="settings__pill settings__pill-success text-success font-medium">
+            {t('statusEnabled')}
+          </span>
+        ) : (
+          <span className="settings__role-pill settings__role-pill--default">
+            {t('statusDisabled')}
+          </span>
+        )}
+        <Button
+          variant="outline"
+          className="ms-auto min-h-9"
+          size="sm"
+          disabled={pending}
+          onClick={() => void loadStatus()}
+        >
+          {t('refreshStatus')}
+        </Button>
+      </div>
       <p className="settings__section-description">
         {t('pageDescription')}
         {snapshotEnabled && (
@@ -162,37 +187,7 @@ export default function BackupSettings() {
         </div>
       )}
 
-      {/* Status */}
-      <div className="settings__section">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="settings__section-title">{t('sectionTitle')}</h2>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={pending}
-            onClick={() => void loadStatus()}
-          >
-            {t('refreshStatus')}
-          </Button>
-        </div>
-
-        <div className="settings__preview">
-          <span className="settings__preview-label">{t('statusLabel')}</span>
-          {statusError ? (
-            <span>—</span>
-          ) : isLoading ? (
-            <Loader2 className="text-muted h-4 w-4 animate-spin" />
-          ) : enabled ? (
-            <span className="settings__pill settings__pill-success text-success font-medium">
-              {t('statusEnabled')}
-            </span>
-          ) : (
-            <span className="settings__role-pill settings__role-pill--default">
-              {t('statusDisabled')}
-            </span>
-          )}
-        </div>
-
+      <div className="settings__section empty:hidden">
         {(isLoading || enabled) && (
           <div className="settings__preview">
             <span className="settings__preview-label">

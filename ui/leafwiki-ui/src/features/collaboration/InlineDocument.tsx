@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/dialog'
 import { InlineBlocks } from './InlineBlocks'
 import type { BlockSourceTarget } from './InlineBlocksViews'
+import { alignPreview, readingLine } from './readingLine'
 import { InlineFind } from './InlineFind'
 import { InlineCommands } from './InlineCommands'
 import { LegacyDrafts } from './LegacyDrafts'
@@ -235,7 +236,8 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   )
   const { state, session, host, tools, denied, composing } = connection
   const { snapshot, canEdit, status, storageFailed } = state
-  const [preview, setPreview] = useState(false)
+  const [preview, setPreview] = useState<number>()
+  const previewBody = useRef<HTMLElement>(null)
   const subheader = useLayoutPortalsStore((s) => s.subheaderRoot)
   const [finding, setFinding] = useState(false)
   const recovery = useRef<HTMLDivElement>(null)
@@ -330,8 +332,12 @@ export default function InlineDocument({ page, userId, bar }: Props) {
       }
       const base = current.sourceSnapshot()
       if (!base) return toast.info(t('waitSave'))
-      if (tool === 'preview') setPreview(true)
-      else setForm({ kind: tool, base, target })
+      const line =
+        !target && (tool === 'source' || tool === 'preview')
+          ? readingLine(current.commandView(), base.content)
+          : undefined
+      if (tool === 'preview') setPreview(line)
+      else setForm({ kind: tool, base, target, line })
     },
     [sessionRef, t, composingRef, page.slug, form],
   )
@@ -429,8 +435,20 @@ export default function InlineDocument({ page, userId, bar }: Props) {
           subheader,
         )}
       {editing && !conflict && preview && (
-        <Dialog open onOpenChange={setPreview}>
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPreview(undefined)
+          }}
+        >
           <DialogContent
+            onOpenAutoFocus={(event) => {
+              const article = previewBody.current
+              if (!article) return
+              event.preventDefault()
+              article.focus({ preventScroll: true })
+              alignPreview(article, preview)
+            }}
             onCloseAutoFocus={returnToPageActions}
             data-testid="live-preview"
             aria-describedby={undefined}
@@ -441,7 +459,11 @@ export default function InlineDocument({ page, userId, bar }: Props) {
                 {t('pagePreview')} · {page.title}
               </DialogTitle>
             </DialogHeader>
-            <article className="page-viewer__content overflow-auto">
+            <article
+              ref={previewBody}
+              tabIndex={-1}
+              className="page-viewer__content overflow-auto outline-none"
+            >
               <MarkdownPreview
                 enableHeadlineLinks={false}
                 content={snapshot.content}

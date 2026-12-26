@@ -5,18 +5,18 @@
     "descriptionSuffix": ". Choose which one you meant."
   },
   "slugInput": {
-    "label": "Slug",
-    "placeholder": "Page slug",
+    "label": "Last part of the path",
+    "placeholder": "For example, guide",
     "generateErrorFallback": "Error generating slug"
   },
   "addPageDialog": {
     "dateTitleTooltip": "Set title to today's date"
   },
   "editPageMetadataDialog": {
-    "dialogTitle": "Edit {{item}} metadata",
-    "dialogDescription": "Change metadata of the {{item}}",
-    "titleLabel": "Title",
-    "titlePlaceholder": "{{item}} title",
+    "dialogTitle": "Rename {{item}}",
+    "dialogDescription": "The new name appears in the tree. Headings in the body stay the same.",
+    "titleLabel": "{{item}} name",
+    "titlePlaceholder": "{{item}} name",
     "pathPrefix": "Path:",
     "cancelButton": "Cancel",
     "saveButton": "Change",
@@ -150,7 +150,7 @@
       "true": "True",
       "false": "False"
     },
-    "metadataTitle": "Metadata",
+    "metadataTitle": "Tags and properties",
     "tagsHeading": "Tags",
     "propertiesHeading": "Properties",
     "removeFieldAriaLabel": "Remove frontmatter field {{field}}",

@@ -75,7 +75,14 @@
     "disableSuccess": "Sauvegarde Git désactivée",
     "disableFailed": "Impossible de désactiver la sauvegarde Git",
     "retry": "Recharger les paramètres",
-    "unavailable": "Ce serveur ne permet pas de configurer Git."
+    "unavailable": "Ce serveur ne permet pas de configurer Git.",
+    "noRemote": "Aucun dépôt sélectionné.",
+    "transport": "Connexion",
+    "detected": "Détectée via l’URL",
+    "credentials": "Authentification",
+    "reuseWarning": "L’URL a changé. Le test et l’enregistrement réutiliseront les identifiants enregistrés. Vérifiez l’adresse ou changez les identifiants avant de continuer.",
+    "advanced": "Planification et options avancées",
+    "schedulePreview": "{{branch}} · {{path}} · toutes les {{minutes}} min"
   },
   "toast": {
     "backupFailed": "Sauvegarde échouée : {{message}}",

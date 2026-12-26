@@ -283,6 +283,12 @@ body:has(.inline-document) .dialog-overlay {
     gap: 0.125rem;
   }
 }
+/* Release the menu's focus scope immediately when switching to a dialog.
+   Otherwise a fast close and reopen can reuse the exiting, inert menu. */
+.page-action-menu[data-state='closed'] {
+  animation: none;
+}
+
 .page-action-menu [role='menuitem'] {
   cursor: pointer;
   overflow-wrap: anywhere;

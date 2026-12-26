@@ -25,7 +25,7 @@ import {
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import { QuickSearchExcerpt } from './QuickSearchExcerpt'
+import { SearchResultText } from '../search/SearchResultText'
 import { useViewerStore } from '../viewer/viewer'
 import {
   useNavigationResults,
@@ -243,21 +243,14 @@ export function PageQuickSwitcherDialog() {
                           (isSelected ? 'text-brand' : 'text-muted-foreground')
                         }
                       />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-medium [overflow-wrap:anywhere]">
-                          {item.title}
-                        </span>
-                        <span className="text-muted-foreground mt-0.5 block text-xs [overflow-wrap:anywhere]">
-                          {parent && parent + ' · '}
-                          {normalizeWikiRoutePath(item.path)}
-                        </span>
-                        {item.excerpt && (
-                          <QuickSearchExcerpt
-                            text={item.excerpt}
-                            query={term}
-                          />
-                        )}
-                      </span>
+                      <SearchResultText
+                        query={term}
+                        title={item.title}
+                        highlightedTitle={item.highlightedTitle}
+                        parent={parent}
+                        path={item.path}
+                        excerpt={item.excerpt}
+                      />
                       {isSelected && (
                         <CornerDownLeft
                           aria-hidden

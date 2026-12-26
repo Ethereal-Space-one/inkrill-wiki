@@ -1,3 +1,4 @@
+import { restoreUserActionFocus } from './restoreUserActionFocus'
 import BaseDialog from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
 import {
@@ -110,16 +111,8 @@ export function UserFormDialog({
 
   return (
     <BaseDialog
+      onCloseAutoFocus={restoreUserActionFocus(trigger)}
       dialogType={DIALOG_USER_FORM}
-      onCloseAutoFocus={(e) => {
-        if (
-          !trigger?.isConnected ||
-          useDialogsStore.getState().isAnyDialogOpen()
-        )
-          return
-        e.preventDefault()
-        trigger.focus({ preventScroll: true })
-      }}
       dialogTitle={
         isEdit
           ? t('userForm.editTitle')
@@ -235,7 +228,10 @@ export function UserFormDialog({
               setFieldErrors((prev) => ({ ...prev, role: '' }))
             }}
           >
-            <SelectTrigger aria-label={t('columns.role')}>
+            <SelectTrigger
+              aria-label={t('columns.role')}
+              aria-describedby="user-role-description"
+            >
               <SelectValue placeholder={t('userForm.rolePlaceholder')} />
             </SelectTrigger>
             <SelectContent>
@@ -250,6 +246,13 @@ export function UserFormDialog({
               </SelectItem>
             </SelectContent>
           </Select>
+          <p
+            id="user-role-description"
+            className="text-muted text-sm"
+            role="status"
+          >
+            {t(`userForm.capabilities.${role}`)}
+          </p>
         </div>
       </div>
     </BaseDialog>

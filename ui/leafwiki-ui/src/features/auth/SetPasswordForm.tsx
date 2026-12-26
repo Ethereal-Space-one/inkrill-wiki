@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PasswordInput } from './PasswordInput'
 import {
   acceptInvite,
   confirmPasswordReset,
@@ -226,15 +226,13 @@ function PasswordEntry({
           )}
 
           <div className="login__field">
-            <Input
-              type="password"
-              aria-label={t(`${ns}.newPasswordPlaceholder`)}
+            <PasswordInput
+              label={t(`${ns}.newPasswordPlaceholder`)}
               readOnly={loading}
               aria-invalid={!!fieldErrors.newPassword}
               aria-describedby={
                 fieldErrors.newPassword ? 'error-newPassword' : undefined
               }
-              placeholder={t(`${ns}.newPasswordPlaceholder`)}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               required
@@ -255,9 +253,8 @@ function PasswordEntry({
             )}
           </div>
           <div className="login__field">
-            <Input
-              type="password"
-              aria-label={t(`${ns}.confirmPasswordPlaceholder`)}
+            <PasswordInput
+              label={t(`${ns}.confirmPasswordPlaceholder`)}
               readOnly={loading}
               aria-invalid={!!fieldErrors.confirmPassword}
               aria-describedby={
@@ -265,7 +262,6 @@ function PasswordEntry({
                   ? 'error-confirmPassword'
                   : undefined
               }
-              placeholder={t(`${ns}.confirmPasswordPlaceholder`)}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               required

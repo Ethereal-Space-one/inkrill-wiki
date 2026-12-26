@@ -16,7 +16,7 @@ import {
 export type NavigationItem = Pick<
   QuickSwitcherItem,
   'id' | 'path' | 'title' | 'kind' | 'breadcrumb'
-> & { excerpt?: string }
+> & { excerpt?: string; highlightedTitle?: string }
 
 export type NavigationGroup = {
   kind: 'recent' | 'favorites' | 'pages' | 'titles' | 'content'
@@ -128,12 +128,16 @@ export function useNavigationResults(query: string, active: boolean) {
     // Preserve the local order and the selection as the index catches up.
     // A title match can also carry a body hit worth showing and locating.
     if (titles.length) {
-      const excerpts = new Map(
-        data?.items?.map((hit) => [hit.page_id, hit.excerpt]),
-      )
+      const hits = new Map(data?.items?.map((hit) => [hit.page_id, hit]))
       const items = titles.map((page) => {
-        const excerpt = excerpts.get(page.id)
-        return excerpt?.includes('<b>') ? { ...page, excerpt } : page
+        const hit = hits.get(page.id)
+        if (!hit) return page
+        return {
+          ...page,
+          highlightedTitle:
+            plainSearchText(hit.title) === page.title ? hit.title : undefined,
+          excerpt: hit.excerpt?.includes('<b>') ? hit.excerpt : undefined,
+        }
       })
       list.push({ kind: 'titles', items })
     }
@@ -146,6 +150,10 @@ export function useNavigationResults(query: string, active: boolean) {
       content.push({
         id: hit.page_id,
         title: page?.title ?? plainSearchText(hit.title),
+        highlightedTitle:
+          !page || plainSearchText(hit.title) === page.title
+            ? hit.title
+            : undefined,
         kind: page?.kind ?? hit.kind,
         path: page?.path ?? hit.path,
         breadcrumb:

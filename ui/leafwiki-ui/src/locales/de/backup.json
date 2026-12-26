@@ -75,7 +75,14 @@
     "disableSuccess": "Git-Sicherung deaktiviert",
     "disableFailed": "Die Git-Sicherung konnte nicht deaktiviert werden",
     "retry": "Einstellungen erneut laden",
-    "unavailable": "Auf diesem Server ist keine Git-Konfiguration verfügbar."
+    "unavailable": "Auf diesem Server ist keine Git-Konfiguration verfügbar.",
+    "noRemote": "Noch kein Repository ausgewählt.",
+    "transport": "Verbindungsart",
+    "detected": "Aus der URL erkannt",
+    "credentials": "Authentifizierung",
+    "reuseWarning": "Die URL wurde geändert. Testen und Speichern verwenden die hinterlegten Zugangsdaten. Zuerst die neue Adresse prüfen oder die Zugangsdaten ändern.",
+    "advanced": "Zeitplan und erweiterte Einstellungen",
+    "schedulePreview": "{{branch}} · {{path}} · alle {{minutes}} Min."
   },
   "toast": {
     "backupFailed": "Sicherung fehlgeschlagen: {{message}}",

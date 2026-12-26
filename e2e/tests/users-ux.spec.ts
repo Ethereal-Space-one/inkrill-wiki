@@ -13,6 +13,44 @@ const settings = toAppPath('/api/admin/settings/public-access');
 const keys = toAppPath('/api/api-keys');
 const users = toAppPath('/api/users');
 
+test('identity and preferences fit the first screen while password forms open on demand', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await new LoginPage(page).loginViaApi(adminUser, adminPassword);
+  const config = await (await page.request.get(toAppPath('/api/config'))).json();
+  await page.goto(toAppPath('/settings/account'));
+  const identity = page.getByTestId('account-avatar-panel');
+  await expect(identity.getByText(adminUser, { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(identity.locator('.settings__role-pill')).toHaveText('Admin');
+  await expect(identity.locator('.settings__role-pill')).toBeInViewport({ ratio: 1 });
+  for (const field of [
+    'autosave-checkbox',
+    'language-select',
+    'dateformat-select',
+    'timeformat-select',
+  ]) {
+    await expect(page.getByTestId('preferences-' + field)).toBeInViewport({ ratio: 1 });
+  }
+  const oldPassword = page.getByTestId('change-own-password-old');
+  const totpPassword = page.getByTestId('totp-setup-password');
+  await expect(oldPassword).toBeHidden();
+  await expect(totpPassword).toBeHidden();
+  await page.getByTestId('account-password-toggle').press('Enter');
+  await expect(oldPassword).toBeVisible();
+  if (config.totpAvailable) {
+    await expect(page.getByTestId('totp-status')).toBeVisible();
+    await page.getByTestId('account-totp-toggle').click();
+    await expect(totpPassword).toBeVisible();
+    await expect(oldPassword).toBeHidden();
+  }
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect(identity).toBeVisible();
+  for (const section of [identity, page.getByTestId('preferences-panel')]) {
+    expect(await section.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  }
+});
+
 test('both public mode changes require confirmation and preserve authenticated access', async ({
   page,
   request,
@@ -103,7 +141,17 @@ test('an invited viewer can be distinguished from an active account and a failed
   const invite = page.getByTestId('invite-user');
   await invite.click();
   const form = page.getByRole('dialog');
-  await expect(form.getByRole('combobox')).toHaveText('Viewer');
+  const role = form.getByRole('combobox');
+  await expect(role).toHaveText('Viewer');
+  await expect(role).toHaveAccessibleDescription(/cannot edit/);
+  for (const [label, scope] of [
+    ['Editor', 'cannot manage users'],
+    ['Admin', 'change site settings'],
+  ]) {
+    await role.click();
+    await page.getByRole('option', { name: label, exact: true }).click();
+    await expect(role).toHaveAccessibleDescription(new RegExp(scope));
+  }
   await expect(form.locator('input[name=new-password]')).toHaveCount(0);
   await expect(form.getByRole('button', { name: 'Send invitation' })).toBeDisabled();
   await page.keyboard.press('Escape');
@@ -128,15 +176,32 @@ test('an invited viewer can be distinguished from an active account and a failed
   await expect(page.getByText('Invite email resent')).toBeVisible();
   await expect(row.getByRole('alert')).toBeHidden();
   expect(attempts).toBe(2);
-  await row.getByRole('button', { name: 'Change Password' }).click();
+  const more = row.getByTestId('user-actions');
+  await expect(more).toHaveAccessibleName(new RegExp(name));
+  await expect(row.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: /Delete|Change Password/ })).toHaveCount(0);
+  await expect(
+    page
+      .locator('tbody tr')
+      .filter({ has: page.getByText(adminUser, { exact: true }) })
+      .getByTestId('user-actions'),
+  ).toHaveCount(0);
+  await more.click();
+  await expect(page.getByRole('menu').getByRole('separator')).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Change Password' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAccessibleName(new RegExp(name));
   await expect(dialog).toHaveAccessibleDescription(/activate this account/i);
   await page.getByTestId('change-user-password-dialog-button-cancel').click();
-  await row.getByRole('button', { name: 'Delete' }).click();
+  await expect(more).toBeFocused();
+  await more.press('Enter');
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
   await expect(dialog.getByText(name, { exact: true })).toBeVisible();
   await expect(dialog).toHaveAccessibleDescription(/documents will stay/i);
-  await page.getByTestId('delete-user-dialog-button-cancel').click();
+  const cancel = page.getByTestId('delete-user-dialog-button-cancel');
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(more).toBeFocused();
   await expect(row).toBeVisible();
 });
 

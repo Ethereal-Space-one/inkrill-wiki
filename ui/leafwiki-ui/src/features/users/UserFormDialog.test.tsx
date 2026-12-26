@@ -80,6 +80,9 @@ describe('UserFormDialog instance isolation', () => {
       expect(screen.getByRole('combobox')).toHaveTextContent(
         new RegExp(target.role, 'i'),
       )
+      expect(screen.getByRole('combobox')).toHaveAccessibleDescription(
+        target.role === 'editor' ? /create and edit/i : /cannot edit/i,
+      )
       fireEvent.click(screen.getByTestId('user-form-dialog-button-confirm'))
       await waitFor(() =>
         expect(useDialogsStore.getState().dialogType).toBeNull(),

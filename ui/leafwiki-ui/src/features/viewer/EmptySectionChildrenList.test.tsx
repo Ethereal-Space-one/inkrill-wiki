@@ -102,6 +102,9 @@ describe('EmptySectionChildrenList subpage count', () => {
     ({ title, visible, spoken }) => {
       renderList(true)
 
+      expect(
+        screen.getByRole('link', { name: title + ' ' + spoken }),
+      ).toBeVisible()
       const count = within(itemFor(title)).getByTestId(/^subpage-count-/)
       expect(within(count).getByText(visible)).toHaveAttribute(
         'aria-hidden',
@@ -117,5 +120,41 @@ describe('EmptySectionChildrenList subpage count', () => {
     expect(
       within(itemFor('Intro')).queryByTestId(/^subpage-count-/),
     ).not.toBeInTheDocument()
+  })
+})
+
+describe('section navigation', () => {
+  it.each([0, 3, 30])(
+    'keeps the create action next to the heading with %i children',
+    (count) => {
+      const children = Array.from({ length: count }, (_, i) => ({
+        ...leaf(String(i), 'docs'),
+        metadata: {
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+          creatorId: 'a',
+          lastAuthorId: 'a',
+          lastAuthor: { id: 'a', username: 'Editor A' },
+        },
+      }))
+      useTreeStore.setState({ getPageById: () => ({ ...docsNode, children }) })
+      useConfigStore.setState({ authDisabled: true })
+      renderList(false)
+      const heading = screen.getByRole('heading')
+      expect(
+        within(heading.parentElement!).getAllByRole('button'),
+      ).toHaveLength(count ? 1 : 2)
+      expect(screen.queryAllByRole('link')).toHaveLength(count)
+      expect(screen.queryAllByText(/Editor A/)).toHaveLength(count ? 1 : 0)
+    },
+  )
+
+  it('retains readable names without inviting readers to add pages', () => {
+    renderList(true)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Intro' })).toHaveAttribute(
+      'href',
+      '/docs/docs/intro',
+    )
   })
 })

@@ -10,6 +10,8 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
+import { UserRoleBadge } from '@/features/users/UserRoleBadge'
+import type { User } from '@/lib/api/users'
 import { avatarUrl, checkAvatar } from '@/lib/api/avatar'
 import { mapApiError } from '@/lib/api/errors'
 import { formatBytes } from '@/lib/config'
@@ -23,9 +25,12 @@ import { toast } from 'sonner'
 
 function AvatarPreview({
   src,
-  username,
+  user,
   children,
-}: React.PropsWithChildren<{ src: string; username: string }>) {
+}: React.PropsWithChildren<{
+  src: string
+  user: Pick<User, 'username' | 'role'>
+}>) {
   const { t } = useTranslation('settings')
   const [attempt, setAttempt] = useState(0)
   const [preview, setPreview] = useState('idle')
@@ -42,14 +47,22 @@ function AvatarPreview({
 
   return (
     <>
-      <Avatar key={attempt} className="h-16 w-16">
-        <AvatarImage
-          src={src}
-          alt={username}
-          onLoadingStatusChange={setPreview}
-        />
-        <AvatarFallback>{username[0].toUpperCase()}</AvatarFallback>
-      </Avatar>
+      <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-3">
+        <Avatar key={attempt} className="size-14">
+          <AvatarImage
+            src={src}
+            alt={user.username}
+            onLoadingStatusChange={setPreview}
+          />
+          <AvatarFallback>{user.username[0]?.toUpperCase()}</AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 space-y-1">
+          <div className="text-interface-text text-lg font-semibold [overflow-wrap:anywhere]">
+            {user.username}
+          </div>
+          <UserRoleBadge role={user.role} />
+        </div>
+      </div>
       {(preview === 'loaded' || check === 'present') && children}
       {check === 'unknown' && (
         <Button
@@ -108,15 +121,12 @@ export function AvatarPanel() {
 
   return (
     <div data-testid="account-avatar-panel">
-      <div className="settings__preview flex-wrap">
-        <span className="settings__preview-label">
-          {t('account.avatar.currentLabel')}
-        </span>
-        <AvatarPreview key={src} src={src} username={user.username}>
+      <div className="flex flex-wrap items-center gap-3">
+        <AvatarPreview key={src} src={src} user={user}>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button
-                variant="destructive"
+                variant="ghost"
                 size="sm"
                 className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal sm:min-h-8"
                 disabled={isLoading}
@@ -146,9 +156,6 @@ export function AvatarPanel() {
             </AlertDialogContent>
           </AlertDialog>
         </AvatarPreview>
-      </div>
-
-      <div className="settings__field">
         <input
           type="file"
           ref={fileInputRef}
@@ -159,21 +166,22 @@ export function AvatarPanel() {
         />
         <Button
           variant="outline"
+          className="h-auto min-h-9 max-w-full whitespace-normal"
           onClick={() => fileInputRef.current?.click()}
           disabled={isLoading}
         >
           <UploadIcon className="mr-2 h-4 w-4" />
           {t('account.avatar.uploadButton')}
         </Button>
-        <p className="settings__hint">
-          {t('account.avatar.hint', {
-            exts: avatarAllowedExts
-              .map((ext) => ext.replace('.', '').toUpperCase())
-              .join(', '),
-            size: formatBytes(maxAvatarUploadSizeBytes),
-          })}
-        </p>
       </div>
+      <p className="settings__hint mt-3">
+        {t('account.avatar.hint', {
+          exts: avatarAllowedExts
+            .map((ext) => ext.replace('.', '').toUpperCase())
+            .join(', '),
+          size: formatBytes(maxAvatarUploadSizeBytes),
+        })}
+      </p>
     </div>
   )
 }

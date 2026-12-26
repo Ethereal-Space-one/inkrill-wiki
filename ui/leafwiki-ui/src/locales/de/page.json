@@ -80,10 +80,10 @@
     "copyErrorFallback": "Fehler beim Kopieren von {{item}}",
     "copyOfTitle": "Kopie von {{title}}",
     "title": "{{item}} kopieren",
-    "description": "Text und Überschriften bleiben standardmäßig erhalten. Der Name der Kopie ändert das Original nicht.",
+    "description": "Text und Anhänge werden unabhängig kopiert. Unterseiten und Versionsverlauf werden nicht kopiert.",
     "copying": "Wird kopiert...",
     "copyAndEdit": "Kopieren und öffnen",
-    "titleLabel": "Name der Kopie",
+    "titleLabel": "Name",
     "titlePlaceholder": "Name der Kopie",
     "pathPrefix": "Pfad:",
     "syncHeading": "Neuen Namen als erste Überschrift der Kopie verwenden"
@@ -127,8 +127,8 @@
   },
   "select": {
     "topLevel": "Oberste Ebene",
-    "searchPlaceholder": "Seiten durchsuchen...",
-    "searchAriaLabel": "Seiten durchsuchen",
+    "searchPlaceholder": "Übergeordnetes Element nach Name oder Pfad suchen…",
+    "searchAriaLabel": "Übergeordnetes Element auswählen",
     "noPagesFound": "Keine Seiten gefunden.",
     "pagesAriaLabel": "Seiten"
   },

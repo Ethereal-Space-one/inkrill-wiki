@@ -8,7 +8,7 @@ import { DIALOG_ADD_PAGE } from '@/lib/registries'
 import { useIsReadOnly } from '@/lib/useIsReadOnly'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
-import { FilePlus, FolderPlus } from 'lucide-react'
+import { FilePlus, FileText, Folder, FolderPlus } from 'lucide-react'
 import { Link } from 'react-router'
 
 const t = (key: string, opts?: Record<string, unknown>) =>
@@ -17,10 +17,6 @@ const t = (key: string, opts?: Record<string, unknown>) =>
 type EmptySectionChildrenListProps = {
   page: Page
   keepChildren?: boolean
-}
-
-function displayUser(label?: { username: string }) {
-  return label?.username || null
 }
 
 export default function EmptySectionChildrenList({
@@ -51,116 +47,51 @@ export default function EmptySectionChildrenList({
     return null
   }
 
-  const hasChildren = node.children && node.children.length > 0
+  const children = node.children ?? []
+  const hasChildren = children.length > 0
+  const rows = children.map((child) => {
+    const editor = child.metadata?.lastAuthor?.username
+    const time = formatRelativeTime(child.metadata?.updatedAt)
+    const update = !time
+      ? ''
+      : editor
+        ? t('section.updatedByLabel', { editor, time })
+        : t('section.updatedLabel', { time })
+    return { child, update }
+  })
+  // Bulk imports often share both author and time. Show that once for the list.
+  const commonUpdate =
+    rows.length > 1 && rows.every((row) => row.update === rows[0].update)
+      ? rows[0].update
+      : ''
 
   return (
-    <>
-      {hasChildren && (
-        <nav
-          aria-label={t('section.subpagesAriaLabel', { title: page.title })}
-          className="child-list__section"
-        >
-          <h2 className="child-list__section-title mb-1">
-            {t('section.overviewTitle', { title: page.title })}
-          </h2>
-          {!keepChildren && (
-            <p className="text-muted mb-4 text-sm">
-              {isReadOnly ? (
-                t('section.overviewDescriptionReadOnly')
-              ) : (
-                <>
-                  {t('section.overviewDescriptionBase')}
-                  <br />
-                  {t('section.overviewDescriptionEditorHint')}
-                </>
-              )}
-            </p>
-          )}
-          <ul>
-            {node.children?.map((n) => {
-              if (!n) return null
-
-              const editorName = displayUser(n?.metadata?.lastAuthor)
-              const updatedRelative = formatRelativeTime(n?.metadata?.updatedAt)
-
-              return (
-                <li key={n.id}>
-                  <Link to={`/${n.path}`} state={createNavigationVisitState()}>
-                    {n.title}
-                    {n.kind === NODE_KIND_SECTION && (
-                      <SubpageCount
-                        count={n.children?.length ?? 0}
-                        testId={`subpage-count-${n.id}`}
-                      />
-                    )}
-                  </Link>{' '}
-                  {n.kind === NODE_KIND_SECTION &&
-                    ` ${t('section.sectionSuffix')}`}
-                  <br />
-                  {/* Last edited info */}
-                  <span className="text-muted text-sm">
-                    {' '}
-                    {editorName
-                      ? t('section.updatedByLabel', {
-                          editor: editorName,
-                          time: updatedRelative,
-                        })
-                      : t('section.updatedLabel', { time: updatedRelative })}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-          {!isReadOnly && (
-            <div className="mb-2 flex w-full justify-end">
-              <Button
-                onClick={() =>
-                  openDialog(DIALOG_ADD_PAGE, {
-                    parentId: page.id,
-                    nodeKind: NODE_KIND_PAGE,
-                  })
-                }
-                variant="default"
-                size="sm"
-              >
-                <FilePlus size={16} />
-                {t('section.addPage')}
-              </Button>
-            </div>
-          )}
-        </nav>
-      )}
-      {/* No children - Add Button and allow users to create a new page */}
-      {!hasChildren && (
-        <nav
-          aria-label={t('section.subpagesAriaLabel', { title: page.title })}
-          className="child-list__section"
-        >
-          <div>
-            <h2 className="child-list__section-title mb-1 grow">
-              {t('section.emptyTitle')}
-            </h2>
-            <p className="text-muted text-sm">
-              {isReadOnly
-                ? t('section.emptyDescriptionReadOnly', { title: page.title })
-                : t('section.emptyDescriptionEditor', { title: page.title })}
-            </p>
-          </div>
-          {!isReadOnly && (
-            <div className="mb-2 flex w-full justify-end">
-              <Button
-                onClick={() =>
-                  openDialog(DIALOG_ADD_PAGE, {
-                    parentId: page.id,
-                    nodeKind: NODE_KIND_PAGE,
-                  })
-                }
-                variant="default"
-                size="sm"
-              >
-                <FilePlus size={16} />
-                {t('section.addPage')}
-              </Button>
+    <nav
+      aria-label={t('section.subpagesAriaLabel', { title: page.title })}
+      className="child-list__section not-prose rounded-none border-0 bg-transparent px-0 py-2"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="child-list__section-title m-0! min-w-0 wrap-anywhere">
+          {hasChildren
+            ? t('section.overviewTitle', { title: page.title })
+            : t('section.emptyTitle')}
+        </h2>
+        {!isReadOnly && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() =>
+                openDialog(DIALOG_ADD_PAGE, {
+                  parentId: page.id,
+                  nodeKind: NODE_KIND_PAGE,
+                })
+              }
+              variant="outline"
+              size="sm"
+            >
+              <FilePlus size={16} aria-hidden />
+              {t('section.addPage')}
+            </Button>
+            {!hasChildren && (
               <Button
                 onClick={() =>
                   openDialog(DIALOG_ADD_PAGE, {
@@ -168,17 +99,85 @@ export default function EmptySectionChildrenList({
                     nodeKind: NODE_KIND_SECTION,
                   })
                 }
-                variant="default"
+                variant="outline"
                 size="sm"
-                className="ml-2"
               >
-                <FolderPlus size={16} />
+                <FolderPlus size={16} aria-hidden />
                 {t('section.addSection')}
               </Button>
-            </div>
+            )}
+          </div>
+        )}
+      </div>
+      {!hasChildren ? (
+        <p className="text-muted mt-2 text-sm wrap-anywhere">
+          {isReadOnly
+            ? t('section.emptyDescriptionReadOnly', { title: page.title })
+            : t('section.emptyDescriptionEditor', { title: page.title })}
+        </p>
+      ) : (
+        <>
+          {!keepChildren && (
+            <p className="text-muted mt-2 text-sm">
+              {isReadOnly ? (
+                t('section.overviewDescriptionReadOnly')
+              ) : (
+                <>
+                  {t('section.overviewDescriptionBase')}{' '}
+                  {t('section.overviewDescriptionEditorHint')}
+                </>
+              )}
+            </p>
           )}
-        </nav>
+          <ul className="border-surface-border mt-3 list-none border-t p-0">
+            {rows.map(({ child, update }) => {
+              const isSection = child.kind === NODE_KIND_SECTION
+              const Icon = isSection ? Folder : FileText
+              return (
+                <li
+                  key={child.id}
+                  className="border-surface-border/60 m-0 flex min-w-0 items-center gap-2 border-b"
+                >
+                  <Link
+                    to={`/${child.path}`}
+                    state={createNavigationVisitState()}
+                    aria-description={
+                      isSection ? t('section.sectionSuffix') : undefined
+                    }
+                    className="hover:bg-surface-alt flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-2 font-medium"
+                  >
+                    <Icon
+                      size={16}
+                      aria-hidden
+                      className="text-muted-foreground shrink-0"
+                    />
+                    <span className="min-w-0 wrap-anywhere">{child.title}</span>{' '}
+                    {isSection && (
+                      <SubpageCount
+                        count={child.children?.length ?? 0}
+                        testId={`subpage-count-${child.id}`}
+                      />
+                    )}
+                  </Link>
+                  {!commonUpdate && update && (
+                    <span
+                      className="text-muted-foreground max-w-[42%] truncate text-right text-xs max-sm:sr-only"
+                      title={update}
+                    >
+                      {update}
+                    </span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          {commonUpdate && (
+            <p className="text-muted-foreground mt-2 text-right text-xs wrap-anywhere">
+              {commonUpdate}
+            </p>
+          )}
+        </>
       )}
-    </>
+    </nav>
   )
 }

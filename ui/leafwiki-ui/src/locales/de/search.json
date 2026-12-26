@@ -39,6 +39,8 @@
     "error": "Suche nicht verfügbar. Ihre Filter bleiben erhalten.",
     "retry": "Erneut versuchen",
     "loading": "Ergebnisse werden geladen...",
+    "clearConditions": "Alle Filter entfernen",
+    "tryAgain": "Löschen und anderen Suchbegriff eingeben",
     "noResults": "Keine Ergebnisse gefunden.",
     "resultSummary_one": "<bold>{{count}}</bold> Ergebnis gefunden",
     "resultSummary_other": "<bold>{{count}}</bold> Ergebnisse gefunden",

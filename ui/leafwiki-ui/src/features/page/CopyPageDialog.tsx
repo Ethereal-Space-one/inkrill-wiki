@@ -243,7 +243,7 @@ export function CopyPageDialog({
         testid="copy-page-dialog-title-input"
         autoFocus={true}
         readOnly={loading}
-        label={t('copyDialog.titleLabel')}
+        label={t('copyDialog.titleLabel', { item: itemLabelCapitalized })}
         value={title}
         onChange={(val) => {
           handleTitleChange(val)

@@ -5,18 +5,18 @@
     "descriptionSuffix": ". Elige la que querías."
   },
   "slugInput": {
-    "label": "Slug",
-    "placeholder": "Slug de la página",
+    "label": "Última parte de la ruta",
+    "placeholder": "Por ejemplo, guia",
     "generateErrorFallback": "Error al generar el slug"
   },
   "addPageDialog": {
     "dateTitleTooltip": "Establecer el título con la fecha de hoy"
   },
   "editPageMetadataDialog": {
-    "dialogTitle": "Editar los metadatos de {{item}}",
-    "dialogDescription": "Cambiar los metadatos de {{item}}",
-    "titleLabel": "Título",
-    "titlePlaceholder": "Título de {{item}}",
+    "dialogTitle": "Cambiar nombre de {{item}}",
+    "dialogDescription": "El nuevo nombre aparece en el árbol. Los títulos del texto se conservan.",
+    "titleLabel": "Nombre",
+    "titlePlaceholder": "Nombre",
     "pathPrefix": "Ruta:",
     "cancelButton": "Cancelar",
     "saveButton": "Cambiar",
@@ -150,7 +150,7 @@
       "true": "Verdadero",
       "false": "Falso"
     },
-    "metadataTitle": "Metadatos",
+    "metadataTitle": "Etiquetas y propiedades",
     "tagsHeading": "Etiquetas",
     "propertiesHeading": "Propiedades",
     "removeFieldAriaLabel": "Eliminar campo de frontmatter {{field}}",
