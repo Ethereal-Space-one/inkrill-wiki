@@ -208,6 +208,68 @@ describe('live Markdown editor', () => {
     expect(document.body).not.toHaveClass('live-peer-host')
   })
 
+  it.each([true, false])(
+    'keeps a pending keyboard selection when a peer moves before selectionchange (inline %s)',
+    (inline) => {
+      const { live, onChange } = start('Stock 48\n\nFinal review', true, {
+        inline,
+      })
+      view.focus()
+      select(9, 8)
+      // Chrome has painted the second Shift+Left, but the editor still sees
+      // just the last digit until the queued selectionchange is delivered.
+      const text = view.dom.querySelector('p')!.firstChild!
+      const selection = document.getSelection()!
+      selection.setBaseAndExtent(text, 8, text, 6)
+      expect(selection.toString()).toBe('48')
+      expect(view.state.selection.head).toBe(8)
+      live.setPeers([
+        {
+          clientId: 'a',
+          username: 'Lin',
+          anchor: 14,
+          head: 14,
+          color: '#123456',
+        },
+      ])
+      expect(selection.toString()).toBe('48')
+      expect(view.state.selection.anchor).toBe(9)
+      expect(view.state.selection.head).toBe(7)
+      expect(onChange).not.toHaveBeenCalled()
+      view.dispatch(view.state.tr.insertText('36'))
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(
+        'Stock 36\n\nFinal review',
+      )
+    },
+  )
+
+  it('maps the latest native selection through a remote edit without publishing it', () => {
+    const { live, onChange } = start('Note\n\nStock 48')
+    view.focus()
+    const text = view.dom.querySelectorAll('p')[1].firstChild!
+    const selection = document.getSelection()!
+    selection.setBaseAndExtent(text, 6, text, 8)
+    expect(live.applyRemote('New note\n\nStock 48')).toBe(true)
+    expect(selection.toString()).toBe('48')
+    expect(onChange).not.toHaveBeenCalled()
+    view.dispatch(view.state.tr.insertText('24'))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('New note\n\nStock 24')
+  })
+
+  it('keeps a collapsed browser caret instead of replacing the previous selection', () => {
+    const { live, onChange } = start('Stock 48')
+    view.focus()
+    select(7, 9)
+    document
+      .getSelection()!
+      .collapse(view.dom.querySelector('p')!.firstChild!, 8)
+    live.setPeers([
+      { clientId: 'b', username: 'Lin', anchor: 3, head: 4, color: '#123456' },
+    ])
+    view.dispatch(view.state.tr.insertText(' units'))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('Stock 48 units')
+  })
+
   it('locates a displayed peer without replacing the local selection or focus', () => {
     const { live, onChange, onSelection } = start('第一段\n\n第二段', true, {
       inline: true,

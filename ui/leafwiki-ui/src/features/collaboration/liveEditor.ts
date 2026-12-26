@@ -2,7 +2,7 @@ import { baseKeymap, toggleMark } from 'prosemirror-commands'
 import { closeHistory, history, redo, undo } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
 import { DOMParser, type Node, type ParseOptions } from 'prosemirror-model'
-import { EditorState, type Transaction } from 'prosemirror-state'
+import { EditorState, TextSelection, type Transaction } from 'prosemirror-state'
 import { columnResizingPluginKey, tableEditing } from 'prosemirror-tables'
 import { ReplaceStep } from 'prosemirror-transform'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
@@ -658,6 +658,42 @@ export function openLiveEditor(
     }
   }
 
+  // A peer update can arrive between Shift+Arrow and selectionchange.
+  // A redraw would then restore the previous selection, replacing only
+  // part of the text on the next keystroke. Read both endpoints first.
+  function syncPendingTextSelection() {
+    if (
+      !commandView() ||
+      !view.hasFocus() ||
+      !(view.state.selection instanceof TextSelection)
+    )
+      return
+    const native = view.dom.ownerDocument.getSelection()
+    if (
+      !native?.anchorNode ||
+      !native.focusNode ||
+      !view.dom.contains(native.anchorNode) ||
+      !view.dom.contains(native.focusNode)
+    )
+      return
+    const anchor = view.posAtDOM(native.anchorNode, native.anchorOffset)
+    const head = view.posAtDOM(native.focusNode, native.focusOffset)
+    const { doc, selection } = view.state
+    if (anchor === selection.anchor && head === selection.head) return
+    if (
+      Math.min(anchor, head) < 0 ||
+      Math.max(anchor, head) > doc.content.size ||
+      !doc.resolve(anchor).parent.inlineContent ||
+      !doc.resolve(head).parent.inlineContent
+    )
+      return
+    dispatch(
+      view.state.tr
+        .setSelection(TextSelection.create(doc, anchor, head))
+        .setMeta('addToHistory', false),
+    )
+  }
+
   function commandView() {
     if (
       editable &&
@@ -714,6 +750,7 @@ export function openLiveEditor(
       if (view.isDestroyed || composing || view.composing) return false
       if (content === markdown) return true
       try {
+        syncPendingTextSelection()
         cancelResize()
         // Map the caret through each change. A single replacement spanning
         // both ends of a paragraph would swallow the untouched selection.
@@ -742,6 +779,7 @@ export function openLiveEditor(
     },
     setPeers(peers: Peer[]) {
       if (view.isDestroyed || composing) return
+      syncPendingTextSelection()
       activePeers = peers
       decorations = cursors(view.state.doc, peers, headings, labels)
       if (!options.inline || !host.hidden) view.updateState(view.state)
