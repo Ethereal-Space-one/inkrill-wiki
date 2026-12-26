@@ -1,3 +1,4 @@
+import { restoreKeyActionFocus } from './restoreKeyActionFocus'
 import BaseDialog from '@/components/BaseDialog'
 import { mapApiError } from '@/lib/api/errors'
 import { DIALOG_DELETE_API_KEY_CONFIRMATION } from '@/lib/registries'
@@ -42,6 +43,7 @@ export function DeleteApiKeyDialog({
 
   return (
     <BaseDialog
+      onCloseAutoFocus={restoreKeyActionFocus(apiKeyId)}
       dialogType={DIALOG_DELETE_API_KEY_CONFIRMATION}
       dialogTitle={t('delete.title')}
       dialogDescription={t('delete.description')}

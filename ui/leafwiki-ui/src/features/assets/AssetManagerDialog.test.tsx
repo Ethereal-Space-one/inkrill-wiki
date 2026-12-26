@@ -324,7 +324,9 @@ describe('AssetManagerDialog', () => {
         dataTransfer: { files: [first, failed, first] },
       })
     })
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Uploaded 2 files')
+    expect(screen.getByRole('status')).toHaveTextContent('Uploaded 2 files')
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.loading).not.toHaveBeenCalled()
     expect(screen.getByRole('alert')).toHaveTextContent('another.png')
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(uploadAsset).toHaveBeenCalledTimes(4)
@@ -334,6 +336,7 @@ describe('AssetManagerDialog', () => {
       expect.any(Function),
     )
     expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Uploaded 3 files')
     expect(onInsert).not.toHaveBeenCalled()
   })
 

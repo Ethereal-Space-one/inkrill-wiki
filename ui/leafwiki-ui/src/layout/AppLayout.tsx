@@ -68,6 +68,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const setFindRoot = useLayoutPortalsStore((s) => s.setFindRoot)
   const density = useBarDensity(header)
   const sidebarToggleRef = useRef<HTMLButtonElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
 
   // Sections share the same scroller, but each should open at its heading.
@@ -99,6 +100,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         data-docked={docked || undefined}
         data-focused={documentFocused || undefined}
       >
+        {!drawerOpen && (
+          <button
+            type="button"
+            className="app-layout__skip"
+            onClick={() => mainRef.current?.focus({ preventScroll: true })}
+          >
+            {t('layout.skipToContent')}
+          </button>
+        )}
         <header
           className="app-layout__header"
           data-document-focused={documentFocused || undefined}
@@ -215,6 +225,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             >
               {/* Main content area */}
               <main
+                ref={mainRef}
+                tabIndex={-1}
                 className={`${mainContainerStyle} app-layout__main-content-area`}
               >
                 <DocumentBar.Provider value={density}>

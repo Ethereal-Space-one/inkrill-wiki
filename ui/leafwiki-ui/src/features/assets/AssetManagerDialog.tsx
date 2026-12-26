@@ -90,7 +90,7 @@ export function AssetManagerDialog(props: AssetManagerDialogProps) {
       }}
     >
       <DialogContent
-        className="asset-manager-dialog__content max-h-[95dvh] max-w-2xl overflow-y-auto"
+        className="asset-manager-dialog__content max-h-[95dvh] max-w-2xl overflow-y-auto max-sm:gap-2 max-sm:p-4"
         onCloseAutoFocus={(event) => {
           if (onCloseFocus && !useDialogsStore.getState().isAnyDialogOpen()) {
             event.preventDefault()
@@ -102,10 +102,10 @@ export function AssetManagerDialog(props: AssetManagerDialogProps) {
         }}
       >
         <DialogHeader>
-          <DialogTitle>
+          <DialogTitle className="px-6 sm:px-0 sm:pr-6">
             {t(inserting ? `dialog.${mode}Title` : 'dialog.title')}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="max-sm:text-xs">
             {t(inserting ? `dialog.${mode}Description` : 'manager.manageHint')}
           </DialogDescription>
         </DialogHeader>

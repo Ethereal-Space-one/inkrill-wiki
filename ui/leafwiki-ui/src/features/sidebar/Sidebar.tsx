@@ -154,7 +154,7 @@ export default function Sidebar({
   }, [hotKeyDefs, registerHotkey, unregisterHotkey])
 
   return (
-    <aside
+    <div
       key={'sidebar'}
       data-testid="sidebar"
       id="sidebar"
@@ -241,6 +241,6 @@ export default function Sidebar({
         </div>
         {account && <div className="sidebar__account">{account}</div>}
       </div>
-    </aside>
+    </div>
   )
 }

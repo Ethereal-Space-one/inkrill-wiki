@@ -50,11 +50,16 @@ test.describe('TOTP two-factor authentication', () => {
 
     const secret = await totpDialog.readManualKey();
     activeSecret = secret;
+    await expect(page.getByRole('heading', { name: 'Scan the QR code' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('totp-setup-code')).toBeFocused();
 
     await totpDialog.submitSetupCode(generateTotpCode(secret));
     const recoveryCodes = await totpDialog.readRecoveryCodes();
     expect(recoveryCodes.length).toBeGreaterThan(0);
+    await expect(page.getByRole('heading', { name: 'Save your recovery codes' })).toBeFocused();
     await totpDialog.finishSetup();
+    await expect(page.getByTestId('account-totp-toggle')).toBeFocused();
 
     return { secret, recoveryCodes };
   }
@@ -161,6 +166,9 @@ test.describe('TOTP two-factor authentication', () => {
 
     await totpDialog.openDisableDialog();
     await totpDialog.submitDisable(password, generateTotpCode(secret));
+
+    await expect(page.getByTestId('totp-setup-password')).toBeVisible();
+    await expect(page.getByTestId('account-totp-toggle')).toBeFocused();
 
     // Once actually disabled, afterEach's extra disable-call is a harmless
     // no-op (rejected as "not enabled"); clear it so cleanup doesn't fire.

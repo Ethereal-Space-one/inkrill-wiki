@@ -290,3 +290,92 @@ for (const mode of ['layout', 'visual only']) {
     },
   );
 }
+
+test('find keeps its input and a final match visible when the keyboard opens and pans', async ({
+  page,
+}) => {
+  const content = [...Array.from({ length: 32 }, (_, i) => '今日复核 ' + i), '最后一行'].join(
+    '\n\n',
+  );
+  const { editor, read } = await openDocument(page, content);
+  await page.getByTestId('toolbar-overflow-button').tap();
+  await page.getByTestId('live-find-menu-item').tap();
+  const query = page.getByTestId('live-find-query');
+  await query.fill('最后');
+  const find = page.getByTestId('live-find');
+  await expect(find).toContainText('1/1');
+  const visible = () =>
+    find.evaluate((el) => {
+      const bounds = el.getBoundingClientRect();
+      const match = document
+        .querySelector('article .live-editor p:last-child')!
+        .getBoundingClientRect();
+      const v = window.visualViewport!;
+      return (
+        bounds.top >= v.offsetTop &&
+        match.top >= bounds.bottom &&
+        match.bottom <= v.height + v.offsetTop
+      );
+    });
+  await expect.poll(visible).toBe(true);
+  await page.evaluate((height) => {
+    const v = window.visualViewport!;
+    Object.defineProperty(v, 'height', { configurable: true, value: height });
+    v.dispatchEvent(new Event('resize'));
+  }, short.height);
+  await expect.poll(visible).toBe(true);
+  await expect(query).toBeFocused();
+  await page.getByTestId('live-find-expand').tap();
+  const replacement = page.getByTestId('live-replacement');
+  await replacement.fill('确定');
+  await page.evaluate(() => {
+    const v = window.visualViewport!;
+    Object.defineProperty(v, 'offsetTop', { configurable: true, value: 94 });
+    v.dispatchEvent(new Event('scroll'));
+  });
+  await expect.poll(visible).toBe(true);
+  await expect(replacement).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeFocused();
+  await expect(find).toBeHidden();
+  expect(
+    await page
+      .locator('.app-layout__main-column')
+      .evaluate((column) => (column as HTMLElement).style.paddingBlock),
+  ).toBe('');
+  expect(await read()).toBe(content);
+});
+
+test('a long upload name cannot cover the file actions or delete confirmation', async ({
+  page,
+}) => {
+  const { editor, read } = await openDocument(page, '复核事项');
+  await page.setViewportSize(short);
+  await editor.locator('p').tap();
+  await page.getByTestId('live-commands').tap();
+  await page.getByTestId('live-command-files').tap();
+  const manager = page.getByRole('dialog');
+  const name = 'notes-'.repeat(15) + 'review.txt';
+  await manager.locator('input[type=file]').setInputFiles({
+    name,
+    mimeType: 'text/plain',
+    buffer: Buffer.from('notes'),
+  });
+  await expect(manager.getByRole('status')).toContainText(name);
+  await expect(page.locator('[data-sonner-toast][data-type="success"]')).toHaveCount(0);
+  const row = page.getByTestId('asset-item');
+  const remove = row.getByTestId('asset-delete-button');
+  await expect(remove).toBeInViewport({ ratio: 0.99 });
+  await remove.tap();
+  const dialog = page.getByTestId('asset-delete-confirmation');
+  await expect(dialog).toContainText(name);
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeFocused();
+  await expect(cancel).toBeInViewport({ ratio: 0.99 });
+  await expect(page.getByTestId('asset-delete-confirm')).toBeInViewport({ ratio: 0.99 });
+  await cancel.tap();
+  await expect(dialog).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  await expect(row).toContainText(name);
+  expect(await read()).toBe('复核事项');
+});

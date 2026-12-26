@@ -55,6 +55,14 @@ export function AssetManager({
   const [failed, setFailed] = useState<UploadFailure[]>([])
   const summary = useRef<UploadSummary | undefined>(undefined)
   const [uploadCount, setUploadCount] = useState(0)
+  const [progress, setProgress] = useState(0)
+  const [notice, setNotice] = useState('')
+  const inserting = !!mode && mode !== 'files'
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   const maxAssetUploadSizeBytes = useConfigStore(
     (s) => s.maxAssetUploadSizeBytes,
   )
@@ -90,6 +98,8 @@ export function AssetManager({
   }, [pageId, loadAssets])
 
   const uploadFiles = async (files: File[], otherFailures = failed.length) => {
+    setNotice('')
+    setProgress(0)
     setUploadCount((count) => count + files.length)
     const failures: UploadFailure[] = []
     const uploaded = await uploadAssetBatch(
@@ -98,6 +108,7 @@ export function AssetManager({
       maxAssetUploadSizeBytes,
       mode === 'image',
       (failure) => failures.push(failure),
+      inserting ? undefined : setProgress,
     )
     setUploadCount((count) => count - files.length)
     if (failures.length) setFailed((list) => [...list, ...failures])
@@ -105,7 +116,6 @@ export function AssetManager({
 
     onAssetVersionChange?.()
     let inserted = false
-    const inserting = !!mode && mode !== 'files'
     // Keep the picker and its per-file retry controls open on partial failure.
     if (inserting && !failures.length && !otherFailures) {
       const markdown = uploaded
@@ -119,6 +129,9 @@ export function AssetManager({
       uploaded,
       inserting && !inserted,
       summary.current,
+      // A toast obscures the first row and its destructive confirmation on
+      // short screens. Keep late completions visible if the picker has closed.
+      !inserting && fileInput.current?.isConnected ? setNotice : undefined,
     )
     if (!inserted) await loadAssets(false)
   }
@@ -136,7 +149,7 @@ export function AssetManager({
   }
 
   const dropzoneClassName = [
-    'asset-manager__dropzone',
+    'asset-manager__dropzone max-sm:p-2!',
     isDragging
       ? 'asset-manager__dropzone--dragging'
       : isHovered
@@ -149,8 +162,18 @@ export function AssetManager({
   const choices =
     mode === 'image' ? assets.filter((path) => isImageAsset(path)) : assets
 
+  const uploading = uploadCount
+    ? t('manager.uploading', { count: uploadCount })
+    : ''
+  const feedback = uploading ? `${uploading} ${progress}%` : notice
+
   return (
     <div className="asset-manager">
+      {!inserting && (
+        <span role="status" aria-atomic="true" className="sr-only">
+          {uploading || notice}
+        </span>
+      )}
       {!mode && (
         <div className="asset-manager__title">{t('manager.title')}</div>
       )}
@@ -182,7 +205,17 @@ export function AssetManager({
         }}
         className={dropzoneClassName}
       >
-        <UploadCloud className="asset-manager__dropzone-icon" size={20} />
+        {!inserting && feedback ? (
+          <span
+            aria-hidden="true"
+            title={feedback}
+            className="text-brand mb-2 h-5 max-w-full truncate text-xs font-medium"
+          >
+            {feedback}
+          </span>
+        ) : (
+          <UploadCloud className="asset-manager__dropzone-icon" size={20} />
+        )}
         <p className="asset-manager__dropzone-text">
           {t(
             mode && mode !== 'files'
@@ -205,9 +238,9 @@ export function AssetManager({
           accept={mode === 'image' ? 'image/*' : undefined}
           multiple
         />
-        {uploadCount > 0 && (
+        {inserting && uploadCount > 0 && (
           <div role="status" className="asset-manager__dropzone-uploading">
-            {t('manager.uploading', { count: uploadCount })}
+            {uploading}
           </div>
         )}
       </div>

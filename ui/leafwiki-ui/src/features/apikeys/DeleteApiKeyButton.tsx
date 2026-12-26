@@ -14,6 +14,7 @@ export function DeleteApiKeyButton({ apiKey }: DeleteApiKeyButtonProps) {
 
   return (
     <Button
+      id={'key-action-' + apiKey.id}
       size="sm"
       variant="ghost"
       className="text-destructive hover:bg-destructive/10 hover:text-destructive"

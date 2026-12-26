@@ -238,3 +238,16 @@
     transition: none;
   }
 }
+
+@media (forced-colors: active) {
+  .search-entry:is([aria-selected='true'], .search-result-card--selected) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .search-entry b {
+    text-decoration: underline;
+  }
+  .knowledge-dialog__input:focus-within {
+    border-color: Highlight;
+  }
+}

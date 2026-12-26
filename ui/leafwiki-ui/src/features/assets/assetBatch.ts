@@ -8,7 +8,11 @@ import { uploadAssetWithProgress } from './uploadAssetWithProgress'
 
 export type UploadedFile = { name: string; path: string; file: File }
 export type UploadFailure = { file: File; message: string; retry: boolean }
-export type UploadSummary = { time: number; count: number; id: string | number }
+export type UploadSummary = {
+  time: number
+  count: number
+  id?: string | number
+}
 const t = i18n.getFixedT(null, 'assets')
 
 // Process in order. This also gives repeated screenshot names deterministic
@@ -19,6 +23,7 @@ export async function uploadAssetBatch(
   limit: number,
   imagesOnly: boolean,
   failed: (failure: UploadFailure) => void,
+  onProgress?: (percent: number) => void,
 ) {
   const uploaded: UploadedFile[] = []
   let progress: string | number | undefined
@@ -37,14 +42,17 @@ export async function uploadAssetBatch(
         continue
       }
       try {
-        if (files.length > 1) {
+        if (files.length > 1 && !onProgress) {
           progress = toast.loading(
             t('manager.batchProgress', { current: i + 1, total: files.length }),
             { id: progress },
           )
         }
-        const result =
-          files.length > 1
+        const result = onProgress
+          ? await uploadAsset(pageId, file, (percent) =>
+              onProgress(Math.floor((100 * i + percent) / files.length)),
+            )
+          : files.length > 1
             ? await uploadAsset(pageId, file)
             : await uploadAssetWithProgress(pageId, file)
         uploaded.push({
@@ -70,6 +78,7 @@ export function notifyUploaded(
   uploaded: UploadedFile[],
   missed: boolean,
   last?: UploadSummary,
+  announce?: (message: string) => void,
 ) {
   if (!uploaded.length) return last
   const filename = uploaded[0].name
@@ -88,8 +97,13 @@ export function notifyUploaded(
     count === 1
       ? t('manager.fileUploaded', { filename })
       : t('manager.batchUploaded', { count })
-  const id = recent
-    ? toast.success(message, { id: recent.id })
-    : toast.success(message)
+  if (announce) {
+    announce(message)
+    return { time, count }
+  }
+  const id =
+    recent?.id !== undefined
+      ? toast.success(message, { id: recent.id })
+      : toast.success(message)
   return { time, count, id }
 }

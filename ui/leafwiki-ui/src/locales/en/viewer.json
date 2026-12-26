@@ -103,6 +103,7 @@
   },
   "searchLocationUnavailable": "Page opened, but the match could not be located in the displayed text.",
   "layout": {
+    "skipToContent": "Skip to main content",
     "library": "Library",
     "toggleSidebar": "Toggle sidebar",
     "resizeSidebar": "Resize sidebar",

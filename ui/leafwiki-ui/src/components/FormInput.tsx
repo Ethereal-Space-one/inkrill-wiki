@@ -1,3 +1,4 @@
+import { useId, type ComponentProps } from 'react'
 import { Input } from '@/components/ui/input'
 
 type FormInputProps = {
@@ -9,6 +10,7 @@ type FormInputProps = {
   testid?: string
   error?: string
   type?: string
+  inputMode?: ComponentProps<'input'>['inputMode']
   autoComplete?: string
   autoFocus?: boolean
   readOnly?: boolean
@@ -26,16 +28,29 @@ export function FormInput({
   placeholder,
   error,
   type = 'text',
+  inputMode,
   readOnly = false,
   allowedHotkeys,
 }: FormInputProps) {
+  // Hidden account panels can contain fields with the same autocomplete name.
+  const id = useId()
+  const errorId = id + '-error'
+
   return (
     <div className="form-input">
-      {label && <label className="form-input__label">{label}</label>}
+      {label && (
+        <label className="form-input__label" htmlFor={id}>
+          {label}
+        </label>
+      )}
       <Input
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
         autoFocus={autoFocus || false}
         name={name}
         type={type}
+        inputMode={inputMode}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
@@ -45,7 +60,11 @@ export function FormInput({
         data-testid={testid}
         data-allow-hotkeys={allowedHotkeys}
       />
-      {error && <p className="form-input__error">{error}</p>}
+      {error && (
+        <p className="form-input__error" id={errorId} aria-live="polite">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

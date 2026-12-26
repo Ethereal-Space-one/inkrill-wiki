@@ -27,7 +27,7 @@ export default class TagsView {
   }
 
   getNoResults() {
-    return this.page.locator('.search__result-summary').filter({ hasText: 'No results found.' });
+    return this.page.getByTestId('search-current-result').filter({ hasText: 'No results found.' });
   }
 
   async clickTagFilter(tag: string) {

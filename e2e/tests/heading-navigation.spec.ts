@@ -61,6 +61,43 @@ test.beforeEach(async ({ page }) => {
   await checkOutline(page);
 });
 
+test('the outline mounts at its final width and respects reduced motion when toggled', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    document.addEventListener('transitionrun', (event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.id === 'app-toc-pane-root' &&
+        event.propertyName === 'width'
+      )
+        performance.mark('outline-slide');
+    });
+  });
+  await page.reload();
+  await checkOutline(page);
+  const rail = page.locator('#app-toc-pane-root');
+  const expandedWidth = await rail.evaluate((el) => el.clientWidth);
+  expect(expandedWidth).toBeGreaterThan(200);
+  const slides = () => page.evaluate(() => performance.getEntriesByName('outline-slide').length);
+  expect(await slides()).toBe(0);
+
+  // Only a deliberate action should animate the reading column.
+  await page.getByTestId('toc-side-panel-collapse').click();
+  await expect.poll(slides).toBe(1);
+  const list = page.getByTestId('toc-side-panel-list');
+  await expect(list).toBeHidden();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByTestId('toc-side-panel-expand').click();
+  await expect(list).toBeVisible();
+  expect(await rail.evaluate((el) => el.clientWidth)).toBe(expandedWidth);
+  await page.getByTestId('toc-side-panel-collapse').click();
+  await expect(list).toBeHidden();
+  expect(await list.evaluate((el) => getComputedStyle(el).transitionDelay)).toBe('0s');
+  expect(await slides()).toBe(1);
+});
+
 test('the numbered heading and the second duplicate stay separately addressable after reload', async ({
   page,
 }) => {

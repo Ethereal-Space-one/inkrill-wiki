@@ -17,8 +17,8 @@
 @theme static {
   /* Typography + Radii */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui, 'Segoe UI',
-    'Microsoft YaHei', 'Apple Color Emoji', 'Segoe UI Emoji',
+    Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui,
+    'Segoe UI', 'Microsoft YaHei', 'Apple Color Emoji', 'Segoe UI Emoji',
     'Noto Color Emoji', sans-serif;
   --radius: 0.75rem;
   --radius-lg: 0.5rem;
@@ -596,20 +596,20 @@
     @apply flex min-h-0 flex-1 overflow-y-auto;
   }
 
-  /* Keep a zero-width flex box on desktop so the outline can animate in
-     when it acquires content. Only the reading area yields space to it. */
+  /* Keep the empty portal out of layout. On first mount the outline gets
+     its final width immediately, so the article does not slide underneath
+     the reader. A manual collapse or expand keeps the same flex box. */
   .app-layout__toc-pane {
     display: none;
   }
 
   @media (min-width: 1280px) {
-    .app-layout__toc-pane {
+    .app-layout__toc-pane:not(:empty) {
       display: flex;
       flex-direction: column;
       position: sticky;
       top: 0;
       align-self: flex-start;
-      width: 0;
       flex-shrink: 0;
       overflow: hidden;
       /* Caps the panel to the height of #scroll-container (its sticky
@@ -618,12 +618,12 @@
          many headings. .page-viewer__toc-panel-list is the part that
          actually scrolls once capped — see index.css further down. */
       max-height: 100%;
-      transition: width 200ms ease;
-    }
-
-    .app-layout__toc-pane:not(:empty) {
       width: var(--toc-width, 16rem);
       padding-top: 1.5rem;
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition: width 200ms ease;
+      }
     }
 
     /* 3rem, not a rounder 2.5rem: the header needs pl-3 (12px) + border-l
@@ -1881,7 +1881,10 @@
   .page-viewer__toc-panel-hidden {
     @apply pointer-events-none;
     visibility: hidden;
-    transition-delay: 200ms;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition-delay: 200ms;
+    }
   }
 
   /* Single-line + ellipsis: without this, long headings wrap to multiple

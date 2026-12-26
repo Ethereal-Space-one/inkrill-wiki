@@ -189,6 +189,8 @@ export function SidebarFrame({
     <div
       ref={frame}
       id="sidebar-container"
+      role="complementary"
+      aria-label={t('layout.library')}
       tabIndex={isMobile ? -1 : undefined}
       inert={!visible}
       className={

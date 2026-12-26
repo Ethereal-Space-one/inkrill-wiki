@@ -2718,7 +2718,9 @@ First reference[^leafwiki] and second reference[^leafwiki]
     await expect(
       page.locator('button[data-testid^="history-sidebar-revision-"]').first(),
     ).toBeVisible();
-    await expect(page.getByTestId('page-history-page-list')).toContainText('Revision History');
+    const history = page.getByTestId('page-history-page-list');
+    await expect(history.getByText('Revisions', { exact: true })).toBeVisible();
+    await expect(history.getByRole('button').filter({ hasText: 'Assets updated' })).toBeVisible();
   });
 
   test('unsaved changes-warning', async ({ page }) => {

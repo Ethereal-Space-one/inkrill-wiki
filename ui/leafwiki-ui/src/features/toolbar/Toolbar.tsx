@@ -154,7 +154,7 @@ export function Toolbar({ compact = false }: { compact?: boolean }) {
       ))}
 
       {overflowButtons.length > 0 && (
-        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+        <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
             <Button
               ref={trigger}
@@ -173,6 +173,7 @@ export function Toolbar({ compact = false }: { compact?: boolean }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
+            aria-label={label}
             collisionPadding={8}
             onKeyDown={(event) => {
               if (

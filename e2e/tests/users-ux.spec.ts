@@ -215,7 +215,14 @@ test('one-time key survives a failed refresh and only reads until revoked', asyn
   await page.setViewportSize({ width: 390, height: 840 });
   const name = 'viewer' + randomUUID().slice(0, 8);
   await page.goto(toAppPath('/settings/api-keys'));
-  await page.getByRole('button', { name: 'New API Key' }).click();
+  const open = page.getByRole('button', { name: 'New API Key' });
+  await open.press('Enter');
+  await expect(page.getByTestId('api-key-expires-at')).toHaveAccessibleName(
+    'expires at (optional)',
+  );
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+  await open.press('Enter');
   const dialog = page.getByRole('dialog');
   await dialog.locator('input[name=name]').fill(name);
   await page.getByTestId('api-key-owner-select').click();
@@ -224,7 +231,9 @@ test('one-time key survives a failed refresh and only reads until revoked', asyn
   const submit = page.getByTestId('api-key-form-dialog-button-confirm');
   await date.fill('2000-01-01');
   await expect(submit).toBeDisabled();
+  await expect(date).toHaveAccessibleDescription('Choose today or a later date.');
   await date.fill('');
+  await expect(date).not.toHaveAttribute('aria-invalid', 'true');
   let fail = true;
   let creates = 0;
   await page.route('**/api/api-keys', async (route) => {
@@ -249,6 +258,7 @@ test('one-time key survives a failed refresh and only reads until revoked', asyn
     const headers = { Authorization: 'Bearer ' + secret };
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(field).toHaveCount(0);
+    await expect(open).toBeFocused();
     const row = page.locator('tbody tr').filter({ hasText: name });
     await expect(row.getByText('Viewer', { exact: true })).toBeVisible();
     await expect(row.getByText('No expiry')).toBeVisible();
@@ -263,10 +273,16 @@ test('one-time key survives a failed refresh and only reads until revoked', asyn
     await expect(row).toBeVisible();
     await expect(field).toHaveCount(0);
     expect((await page.locator('body').innerText()).includes(secret)).toBe(false);
-    await row.getByRole('button', { name: 'Revoke' }).click();
+    const revoke = row.getByRole('button', { name: 'Revoke' });
+    await revoke.press('Enter');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(revoke).toBeFocused();
+    await revoke.press('Enter');
     await expect(dialog.getByText(key.prefix + '…')).toBeVisible();
     await page.getByTestId('delete-api-key-dialog-button-confirm').click();
     await expect(row.getByText('Revoked')).toBeVisible();
+    await expect(open).toBeFocused();
     revoked = true;
     expect((await request.get(tree, { headers })).status()).toBe(401);
   } finally {

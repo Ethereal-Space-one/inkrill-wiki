@@ -62,7 +62,9 @@ export default function ApiKeysManagement() {
   return (
     <div className="settings">
       <div className="settings__heading">
-        <h1 className="settings__title">{t('page.heading')}</h1>
+        <h1 className="settings__title" id="key-heading" tabIndex={-1}>
+          {t('page.heading')}
+        </h1>
 
         <div className="settings__header-actions">
           {!loading && !ownersFailed && <CreateApiKeyButton />}

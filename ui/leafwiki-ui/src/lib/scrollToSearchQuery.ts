@@ -213,9 +213,11 @@ export function scrollToPageRange(
 
   let highlight: Highlight | null = null
   let resize: ResizeObserver | undefined
+  let handoff: MutationObserver | undefined
   const listeners = new AbortController()
   const stopFollowing = () => {
     resize?.disconnect()
+    handoff?.disconnect()
     listeners.abort()
   }
   if (waitForStableLayout) {
@@ -268,6 +270,33 @@ export function scrollToPageRange(
         }
       }
       scrollRangeIntoView(range, scrollContainer, behavior)
+      // A slow collaboration handshake can leave the preview on screen long
+      // enough to receive the hit. Its Range dies on editor takeover, even if
+      // both bodies have the same height. Watch only the article's direct
+      // children during that handoff, never changes inside the editor.
+      const editor = '.inline-document:not([hidden]) .live-editor'
+      if (
+        waitForStableLayout &&
+        contentRoot.closest('.page-viewer[data-inline]') &&
+        !contentRoot.querySelector(editor)
+      ) {
+        handoff = new MutationObserver(() => {
+          if (listeners.signal.aborted || !contentRoot.querySelector(editor))
+            return
+          handoff?.disconnect()
+          resize?.disconnect()
+          if (
+            highlight &&
+            CSS.highlights.get(SEARCH_QUERY_HIGHLIGHT) !== highlight
+          ) {
+            stopFollowing()
+            return
+          }
+          if (highlight) CSS.highlights.delete(SEARCH_QUERY_HIGHLIGHT)
+          run()
+        })
+        handoff.observe(contentRoot, { childList: true })
+      }
       if (waitForStableLayout && typeof ResizeObserver !== 'undefined') {
         resize = new ResizeObserver(() => {
           if (

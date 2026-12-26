@@ -267,6 +267,40 @@ describe('scrollToSearchQuery', () => {
     }
   })
 
+  it.each(['replace', 'wheel', 'cancel'])(
+    'tracks the preview-to-editor handoff once, unless the reader took over (%s)',
+    async (mode) => {
+      vi.useFakeTimers()
+      try {
+        const sc = document.getElementById('scroll-container')!
+        const viewer = document.createElement('div')
+        viewer.className = 'page-viewer'
+        viewer.dataset.inline = 'true'
+        viewer.append(content())
+        sc.append(viewer)
+        const cancel = scrollToSearchQuery('keyword')
+        vi.runAllTimers()
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+        if (mode === 'wheel') sc.dispatchEvent(new Event('wheel'))
+        if (mode === 'cancel') cancel()
+        content().innerHTML = `<div class="inline-document"><div class="live-editor">${CONTENT_HTML}</div></div>`
+        await Promise.resolve()
+        if (mode === 'replace') {
+          expect(highlightedTexts()).toEqual(['keyword'])
+          expect(scrollTo).toHaveBeenCalledTimes(2)
+          content().append(document.createElement('div'))
+          await Promise.resolve()
+          expect(scrollTo).toHaveBeenCalledTimes(2)
+        } else {
+          expect(scrollTo).toHaveBeenCalledTimes(1)
+        }
+        cancel()
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it('does not undo a manual scroll while the page is still settling', () => {
     vi.useFakeTimers()
     try {

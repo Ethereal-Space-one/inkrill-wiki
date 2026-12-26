@@ -103,6 +103,7 @@
   },
   "searchLocationUnavailable": "Die Seite wurde geöffnet, aber der Treffer konnte im angezeigten Text nicht gefunden werden.",
   "layout": {
+    "skipToContent": "Zum Hauptinhalt springen",
     "library": "Bibliothek",
     "toggleSidebar": "Seitenleiste umschalten",
     "resizeSidebar": "Seitenleiste anpassen",

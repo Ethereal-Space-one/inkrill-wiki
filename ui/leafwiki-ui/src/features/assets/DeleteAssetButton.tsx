@@ -75,12 +75,17 @@ export function DeleteAssetButton({
       </AlertDialogTrigger>
       <AlertDialogContent
         data-testid="asset-delete-confirmation"
-        className="max-h-[95dvh] w-[95vw] overflow-y-auto [overflow-wrap:anywhere]"
+        className="max-h-[95dvh] w-[95vw] grid-rows-[minmax(0,1fr)_auto] overflow-y-auto [overflow-wrap:anywhere] max-sm:gap-3 max-sm:p-4"
         onDoubleClick={(event) => event.stopPropagation()}
       >
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t('item.deleteTitle', { name })}</AlertDialogTitle>
-          <AlertDialogDescription>
+        <AlertDialogHeader
+          tabIndex={0}
+          className="min-h-0 overflow-y-auto focus-visible:outline-offset-2"
+        >
+          <AlertDialogTitle className="max-sm:text-sm">
+            {t('item.deleteTitle', { name })}
+          </AlertDialogTitle>
+          <AlertDialogDescription className="max-sm:text-xs">
             {references !== undefined && references > 0 && (
               <strong className="text-error block">
                 {t('item.references', { count: references })}
@@ -94,13 +99,17 @@ export function DeleteAssetButton({
             {t('item.deleteImpact')}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>
+        <AlertDialogFooter className="max-sm:grid max-sm:grid-cols-2 max-sm:gap-2">
+          <AlertDialogCancel
+            className="mt-0 h-auto min-h-10 px-2 whitespace-normal"
+            disabled={busy}
+          >
             {t('item.cancel')}
           </AlertDialogCancel>
           <Button
             type="button"
             variant="destructive"
+            className="h-auto min-h-10 px-2 whitespace-normal"
             disabled={busy}
             onClick={confirm}
             data-testid="asset-delete-confirm"
