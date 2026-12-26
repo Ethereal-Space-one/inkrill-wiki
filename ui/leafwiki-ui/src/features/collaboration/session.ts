@@ -74,19 +74,33 @@ function enqueue(
 // Plan against each successive base without changing the editor or backup.
 // A failed step must leave the entire original local draft available for review.
 function rebase(base: Snapshot, local: string, updates: Update[]) {
+  const original = base.content
+  const draft = local
+  let verifySharedEdit = false
   const steps: string[] = []
   for (const update of updates) {
     if (!update.previousVersion || update.previousVersion !== base.version)
       return null
     const next = update.page
     if (base.content !== next.content) {
-      const merged = planMerge(base.content, local, next.content)?.resolve([])
+      const plan = planMerge(base.content, local, next.content)
+      if (!plan) return null
+      if (plan.sharedEdit && update !== updates.at(-1)) verifySharedEdit = true
+      const merged = plan.resolve([])
       if (merged == null) return null
       if (merged !== local) steps.push(merged)
       local = merged
     }
     base = next
   }
+  // Matching an intermediate peer edit is not an acknowledgement. It can
+  // disappear from the next step's diff and then be silently overwritten.
+  // Verify against the original intent only when that overlap occurred.
+  if (
+    verifySharedEdit &&
+    planMerge(original, draft, base.content)?.resolve([]) !== local
+  )
+    return null
   return steps
 }
 

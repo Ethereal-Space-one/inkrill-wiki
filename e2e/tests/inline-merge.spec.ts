@@ -191,6 +191,37 @@ test.describe('inline concurrent edits', () => {
     await room.converged(latest.replace('38', '42'));
   });
 
+  test('does not discard a conflicting edit that matched only an intermediate peer version', async ({
+    page,
+    room,
+  }) => {
+    async function setStock(p: Page, amount: string) {
+      await placeCaret(paragraphs(p).first());
+      await p.keyboard.press('Shift+ArrowLeft');
+      await p.keyboard.press('Shift+ArrowLeft');
+      await p.keyboard.insertText(amount);
+    }
+    const local = initial.replace('48', '24');
+    const latest = initial.replace('48', '36');
+    await concurrent(
+      page,
+      () => setStock(page, '24'),
+      async () => {
+        await setStock(room.peer, '24');
+        await room.received(local);
+        await setStock(room.peer, '36');
+        await room.received(latest);
+      },
+    );
+    await expect(status(page)).toHaveAttribute('data-status', 'conflict');
+    await expect(paragraphs(page).first()).toHaveText('甲区库存：24');
+    await expect(page.getByTestId('live-remote')).toContainText('甲区库存：36');
+    expect(await room.read()).toBe(latest);
+    await page.getByTestId('live-local-0').check();
+    await page.getByTestId('live-apply').click();
+    await room.converged(local);
+  });
+
   test('keeps both remote versions received during Chinese composition', async ({
     page,
     room,

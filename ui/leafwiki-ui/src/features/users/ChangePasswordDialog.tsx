@@ -128,6 +128,7 @@ export function ChangePasswordDialog({
           value={username}
         />
         <FormInput
+          readOnly={loading}
           autoFocus={true}
           label={t('changePasswordDialog.newPasswordLabel')}
           name="new-password"
@@ -140,6 +141,7 @@ export function ChangePasswordDialog({
           allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
         />
         <FormInput
+          readOnly={loading}
           label={t('changePasswordDialog.confirmPasswordLabel')}
           name="confirm-new-password"
           type="password"

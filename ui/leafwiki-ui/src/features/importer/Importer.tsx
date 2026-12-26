@@ -20,7 +20,13 @@ import {
   UploadIcon,
   XIcon,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Trans } from 'react-i18next'
 import { Link, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { useSetTitle } from '../viewer/setTitle'
@@ -261,6 +267,13 @@ export default function Importer() {
   const [previewFailed, setPreviewFailed] = useState(false)
   const invalidZip = !!zip && (!zip.size || !/\.zip$/i.test(zip.name))
   const entry = useLocation().key
+  const activeEntry = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    activeEntry.current = entry
+    return () => {
+      activeEntry.current = null
+    }
+  }, [entry])
   const action = useNavigationType()
   const [returning] = useState(() =>
     action === 'POP' && lastVisit?.entry === entry && lastVisit.current()
@@ -306,22 +319,22 @@ export default function Importer() {
 
   const closeImporter = useCallback(async () => {
     const cleared = importPlan ? await cancelImportPlan() : true
-    if (!cleared) {
+    if (!cleared || activeEntry.current !== entry) {
       return
     }
     navigate('/')
-  }, [cancelImportPlan, importPlan, navigate])
+  }, [cancelImportPlan, entry, importPlan, navigate])
 
   const startNewImport = useCallback(async () => {
     const cleared = importPlan ? await cancelImportPlan() : true
-    if (!cleared) {
+    if (!cleared || activeEntry.current !== entry) {
       return
     }
     setZip(null)
     setPreviewFailed(false)
     setSelection(undefined)
     lastVisit = undefined
-  }, [cancelImportPlan, importPlan])
+  }, [cancelImportPlan, entry, importPlan])
 
   const importStatus = importPlan?.execution_status ?? null
   const { label: progressLabel, percent: progressPercent } =

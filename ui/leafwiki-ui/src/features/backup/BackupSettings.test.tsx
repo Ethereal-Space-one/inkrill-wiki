@@ -298,3 +298,23 @@ it.each([
     expect(storeState.forcePush).not.toHaveBeenCalled()
   },
 )
+
+it.each([false, true])(
+  'blocks push until failed configuration is reloaded (envManaged = %s)',
+  (envManaged) => {
+    storeState = makeState({
+      envManaged,
+      configError: 'Repository unavailable',
+      config: { remoteUrl: 'https://example.invalid/old.git' },
+    })
+    const { rerender } = render(<BackupSettings />)
+    expect(screen.getByText('pushNow')).toBeDisabled()
+    expect(document.body).not.toHaveTextContent('example.invalid/old.git')
+    storeState.needsIntervention = true
+    storeState.conflictKind = 'diverged'
+    rerender(<BackupSettings />)
+    expect(screen.getByText('forcePushButton')).toBeDisabled()
+    fireEvent.click(screen.getByText('refreshStatus'))
+    expect(storeState.loadConfig).toHaveBeenCalledTimes(2)
+  },
+)

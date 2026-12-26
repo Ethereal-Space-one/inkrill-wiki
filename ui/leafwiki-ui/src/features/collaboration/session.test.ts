@@ -1307,3 +1307,82 @@ it.each([false, true])(
     }
   },
 )
+it.each(['Initial', 'Local note'])(
+  'keeps buffered local typing if an intermediate shared edit was later overwritten (%s)',
+  async (note) => {
+    const { onComposition } = editor.mock.calls[0][2]
+    connection.setAutoSave(false)
+    onComposition(true)
+    socket.page(stockPage('v2', 24), original.version)
+    socket.page(stockPage('v3', 36), 'v2')
+    const local = stockPage('mine', 24, note).content
+    update(local)
+    onComposition(false)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(connection.text()).toBe(local)
+    expect(state.status).toBe('conflict')
+    expect(state.review?.version).toBe('v3')
+    expect(state.review?.plan?.resolve(['local'])).toBe(local)
+    expect(
+      draftStore('author', 'page', 'reader', 'epoch').read()[0].content,
+    ).toBe(local)
+    expect(apiFetch).toHaveBeenCalledTimes(1)
+  },
+)
+
+it('retains a shared table cell during review even when a different local cell is still dirty', async () => {
+  const table = (stock: number, note: string) =>
+    '| Item | Qty | Note |\n| --- | --- | --- |\n| Tea | ' +
+    stock +
+    ' | ' +
+    note +
+    ' |'
+  const base = { ...original, content: table(48, 'Initial') }
+  await joinInline(true, base)
+  const { onComposition } = editor.mock.calls[0][2]
+  onComposition(true)
+  socket.page(
+    { ...base, content: table(24, 'Initial'), version: 'v2' },
+    base.version,
+  )
+  socket.page({ ...base, content: table(36, 'Initial'), version: 'v3' }, 'v2')
+  update(table(24, 'Local'))
+  onComposition(false)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state.status).toBe('conflict')
+  expect(state.review?.plan?.resolve(['local'])).toBe(table(24, 'Local'))
+  expect(state.review?.plan?.resolve(['remote'])).toBe(table(36, 'Local'))
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('keeps matching edits without review when later peer edits stay independent', async () => {
+  const { onComposition } = editor.mock.calls[0][2]
+  onComposition(true)
+  socket.page(stockPage('v2', 24), original.version)
+  socket.page(stockPage('v3', 24, 'Later'), 'v2')
+  update(stockPage('mine', 24).content)
+  onComposition(false)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state.status).toBe('saved')
+  expect(connection.text()).toBe(stockPage('v3', 24, 'Later').content)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('lets a peer overwrite a confirmed save after its own delayed echo', async () => {
+  let complete!: (value: unknown) => void
+  apiFetch.mockReturnValueOnce(
+    new Promise((r) => {
+      complete = r
+    }),
+  )
+  const own = stockPage('own', 24)
+  update(own.content)
+  await vi.advanceTimersByTimeAsync(650)
+  socket.page(own, original.version, state.clientId)
+  socket.page(stockPage('v2', 36), own.version)
+  complete({ ...session, page: own })
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state.status).toBe('saved')
+  expect(connection.text()).toBe(stockPage('v2', 36).content)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+})

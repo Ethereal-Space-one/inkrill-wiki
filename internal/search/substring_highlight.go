@@ -22,8 +22,7 @@ import (
 // like the 16 tokens of snippet() in searchExcerptExpr.
 const substringExcerptWords = 16
 
-// Bound rune-by-rune folding on large pages. A later literal hit is located
-// with strings.Index before folding the small visible window.
+// Limit the amount of text folded at a time on long pages.
 const substringScanBytes = 64 << 10
 
 // substringWindowBytes bounds the text around the hit that the excerpt's
@@ -42,16 +41,7 @@ func highlightSubstrings(title string, terms []string) string {
 func substringExcerpt(content string, terms []string) string {
 	text := stripHighlightMarkers(html.UnescapeString(content))
 	folded := foldTerms(terms)
-	hit := byteRange{}
-	if first := substringRanges(prefixBytes(text, substringScanBytes), folded, true); len(first) > 0 {
-		hit = first[0]
-	} else if len(text) > substringScanBytes {
-		for _, term := range terms {
-			if i := strings.Index(text, term); i >= 0 && (hit.end == 0 || i < hit.start) {
-				hit = byteRange{i, i + len(term)}
-			}
-		}
-	}
+	hit := firstSubstringHit(text, folded)
 
 	// Do not trim the matched word itself when a long unbroken CJK sentence
 	// crosses one or both edges of the window.
@@ -86,6 +76,75 @@ func substringExcerpt(content string, terms []string) string {
 		marked += "..."
 	}
 	return escapeWithHits(marked)
+}
+
+// firstSubstringHit uses the same folding as the highlighter even beyond
+// the first chunk. Overlap adjacent chunks by up to one query word so that
+// a hit crossing the boundary is considered before any later match.
+func firstSubstringHit(text string, terms [][]rune) byteRange {
+	if len(terms) == 0 {
+		return byteRange{}
+	}
+	if len(text) <= substringScanBytes {
+		if hits := substringRanges(text, terms, true); len(hits) > 0 {
+			return hits[0]
+		}
+		return byteRange{}
+	}
+
+	words := make([]string, len(terms))
+	overlap := 0
+	needsFolding := false
+	for i, term := range terms {
+		words[i] = string(term)
+		overlap = max(overlap, len(term)*utf8.UTFMax)
+		for _, r := range term {
+			if !unicode.Is(unicode.Han, r) {
+				needsFolding = true
+				break
+			}
+		}
+	}
+	for pos := 0; pos < len(text); {
+		step := len(prefixBytes(text[pos:], substringScanBytes))
+		block := prefixBytes(text[pos:], step+overlap)
+		// Han queries can use byte search without folding the whole page.
+		folded := block
+		if needsFolding {
+			folded = strings.Map(foldRune, block)
+		}
+		first := len(folded)
+		length := 0
+		for i, word := range words {
+			if start := strings.Index(folded, word); start >= 0 && start < first {
+				first, length = start, len(terms[i])
+			}
+		}
+		if length > 0 {
+			// A fold may change byte width (Ö -> o), but it maps one rune
+			// to one rune. Recover both offsets in the original text.
+			start := first
+			if needsFolding {
+				start = byteOffset(block, utf8.RuneCountInString(folded[:first]))
+			}
+			// A longer, earlier hit in the overlap may still be truncated.
+			if start < step {
+				return byteRange{pos + start, pos + start + byteOffset(block[start:], length)}
+			}
+		}
+		pos += step
+	}
+	return byteRange{}
+}
+
+func byteOffset(text string, runes int) int {
+	for i := range text {
+		if runes == 0 {
+			return i
+		}
+		runes--
+	}
+	return len(text)
 }
 
 // prefixBytes returns at most n bytes of text, cut at a rune boundary.

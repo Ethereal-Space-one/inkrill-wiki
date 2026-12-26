@@ -90,6 +90,8 @@ export default function BackupSettings() {
     editingConfig ||
     configLoading
 
+  const remoteBlocked = pending || !!statusError || !!configError
+  const visibleError = statusError || (envManaged && configError)
   const repository =
     !configError && !configLoading && config?.remoteUrl
       ? repositoryLabel(config.remoteUrl)
@@ -203,7 +205,10 @@ export default function BackupSettings() {
           className="ms-auto min-h-9 text-sm"
           size="sm"
           disabled={pending}
-          onClick={() => void loadStatus()}
+          onClick={() => {
+            void loadStatus()
+            if (configError) void loadConfig()
+          }}
         >
           <RefreshCw aria-hidden />
           {t('refreshStatus')}
@@ -226,10 +231,10 @@ export default function BackupSettings() {
         />
       </p>
 
-      {statusError && (
+      {visibleError && (
         <div className="settings__section">
           <p role="alert" className="text-error text-sm">
-            {statusError}
+            {visibleError}
           </p>
         </div>
       )}
@@ -308,7 +313,7 @@ export default function BackupSettings() {
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={pending || !!statusError}
+                      disabled={remoteBlocked}
                       className="border-warning/40 text-warning hover:bg-warning/10 mt-1"
                     >
                       {isForcePushing ? (
@@ -335,7 +340,7 @@ export default function BackupSettings() {
                       </AlertDialogCancel>
                       <AlertDialogAction
                         className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        disabled={pending || !!statusError}
+                        disabled={remoteBlocked}
                         onClick={handleForcePush}
                       >
                         {t('forcePushButton')}
@@ -384,7 +389,7 @@ export default function BackupSettings() {
             <Button
               variant={envManaged ? 'default' : 'outline'}
               onClick={handlePush}
-              disabled={pending || needsIntervention || !!statusError}
+              disabled={remoteBlocked || needsIntervention}
             >
               {isPolling ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -397,7 +402,7 @@ export default function BackupSettings() {
               <>
                 <Button
                   variant="outline"
-                  disabled={pending || !!statusError || needsIntervention}
+                  disabled={remoteBlocked || needsIntervention}
                   onClick={async () => {
                     await rebuild('git')
                     await loadStatus()

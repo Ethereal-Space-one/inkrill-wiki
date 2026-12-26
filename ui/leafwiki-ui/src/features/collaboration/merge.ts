@@ -11,6 +11,7 @@ export type Difference = {
   remote: string
 }
 export type MergePlan = {
+  sharedEdit: boolean
   differences: Difference[]
   resolve: (choices: Choice[]) => string | null
 }
@@ -167,6 +168,19 @@ function mergeParagraph(a: Block, l: Block, r: Block): Block | null {
     )
   )
     return null
+  // Units like 块 and 毛 also occur together in ordinary prose (1块毛巾).
+  // Extend the numeric guard only when both edits touch numeric notation.
+  const numeric =
+    /[\p{N}零〇一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟萬億貳參陸兩]/u
+  if (
+    /^[\p{N}.,，:：+ '’eE零〇一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟萬億貳參陸兩点點元圆圓块塊毛角分年月日时秒-]+$/u.test(
+      kept,
+    ) &&
+    [left, right].every((e) =>
+      numeric.test(a.text.slice(e.from, e.to) + e.value),
+    )
+  )
+    return null
   return {
     ...a,
     text:
@@ -184,7 +198,7 @@ function mergeTable(
   l: Block,
   r: Block,
   differences: Difference[],
-): Segment | null {
+): { segment: Segment; sharedEdit: boolean } | null {
   if (
     a.kind !== 'table' ||
     l.kind !== a.kind ||
@@ -230,9 +244,12 @@ function mergeTable(
       return null
     labels.add(label)
   }
+  let sharedEdit =
+    local.widths === remote.widths && local.widths !== base.widths
   const values = base.cells.map(({ value: original, row, column }, i) => {
     const mine = local.cells[i].value,
       theirs = remote.cells[i].value
+    if (mine === theirs && mine !== original) sharedEdit = true
     if (mine === theirs || theirs === original) return mine
     if (mine === original) return theirs
     return (
@@ -245,7 +262,7 @@ function mergeTable(
       }) - 1
     )
   })
-  return (picks) => [
+  const segment: Segment = (picks) => [
     {
       ...a,
       text: layout.fill(
@@ -255,6 +272,7 @@ function mergeTable(
       ),
     },
   ]
+  return { segment, sharedEdit }
 }
 
 function overlaps(a: Edit, b: Edit) {
@@ -302,6 +320,7 @@ export function planMerge(
       ...theirs.map((change) => ({ ...change, side: 'remote' })),
     ].sort((a, b) => a.from - b.from || a.to - b.to)
     let cursor = 0
+    let sharedEdit = false
     const differences: Difference[] = []
     const parts: Segment[] = []
     for (let i = 0; i < all.length;) {
@@ -333,15 +352,20 @@ export function planMerge(
         group.filter((c) => c.side === 'remote'),
       )
       if (source(l) === source(r)) {
+        sharedEdit = true
         parts.push(...l)
         continue
       }
       if (a.length === 1 && l.length === 1 && r.length === 1) {
-        const merged =
-          mergeParagraph(a[0], l[0], r[0]) ??
-          mergeTable(start, a[0], l[0], r[0], differences)
-        if (merged) {
-          parts.push(merged)
+        const paragraph = mergeParagraph(a[0], l[0], r[0])
+        if (paragraph) {
+          parts.push(paragraph)
+          continue
+        }
+        const table = mergeTable(start, a[0], l[0], r[0], differences)
+        if (table) {
+          sharedEdit ||= table.sharedEdit
+          parts.push(table.segment)
           continue
         }
       }
@@ -356,6 +380,7 @@ export function planMerge(
     }
     parts.push(...base.slice(cursor))
     return {
+      sharedEdit,
       differences,
       resolve(choices) {
         if (

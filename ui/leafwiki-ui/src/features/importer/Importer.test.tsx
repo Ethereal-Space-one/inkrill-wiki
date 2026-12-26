@@ -2,9 +2,9 @@ import i18next from '@/lib/i18n'
 import * as importAPI from '@/lib/api/import'
 import { useImportStore } from '@/stores/import'
 import { useTreeStore } from '@/stores/tree'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
 import Importer from './Importer'
@@ -285,6 +285,47 @@ it('keeps the reason and recovery controls when a plan fails before the first re
   expect(screen.getByRole('button', { name: 'Start New Import' })).toBeEnabled()
   expect(screen.queryByRole('table')).toBeNull()
 })
+
+it.each([true, false])(
+  'clears the report and navigates home only if the user stayed (left = %s)',
+  async (left) => {
+    const user = userEvent.setup()
+    let finish!: () => void
+    const cancel = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = () => resolve(true)
+        }),
+    )
+    useImportStore.setState({
+      importPlan: { ...plan, execution_status: 'failed' },
+      loadImportPlan: vi.fn(),
+      cancelImportPlan: cancel,
+    })
+    render(
+      <MemoryRouter initialEntries={['/settings/importer']}>
+        <Link to="/notes">Open notes</Link>
+        <Routes>
+          <Route path="/settings/importer" element={<Importer />} />
+          <Route path="/notes" element={<p>Editing notes</p>} />
+          <Route path="/" element={<p>Home</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await user.click(
+      screen.getByRole('button', { name: 'Close and clear report' }),
+    )
+    expect(cancel).toHaveBeenCalledOnce()
+    if (left) {
+      await user.click(screen.getByRole('link', { name: 'Open notes' }))
+      expect(screen.getByText('Editing notes')).toBeVisible()
+    }
+    await act(async () => {
+      finish()
+    })
+    expect(screen.getByText(left ? 'Editing notes' : 'Home')).toBeVisible()
+  },
+)
 
 it('resumes monitoring a running plan without submitting a second execution', async () => {
   const user = userEvent.setup()
