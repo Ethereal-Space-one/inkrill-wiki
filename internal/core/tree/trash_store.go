@@ -26,17 +26,25 @@ var (
 	trashIDPattern   = regexp.MustCompile("^[A-Z2-7]{26,64}$")
 )
 
+// TrashActor captures the authenticated account at deletion time. Its ID
+// remains canonical even if the username changes or is later reused.
+type TrashActor struct {
+	ID       string
+	Username string
+}
+
 type TrashEntry struct {
-	ID        string    `json:"id"`
-	PageID    string    `json:"pageId"`
-	ParentID  string    `json:"parentId"`
-	Slug      string    `json:"slug"`
-	Title     string    `json:"title"`
-	Path      string    `json:"path"`
-	DeletedAt time.Time `json:"deletedAt"`
-	DeletedBy string    `json:"deletedBy"`
-	Pages     int       `json:"pages"`
-	Assets    int       `json:"assets"`
+	ID            string    `json:"id"`
+	PageID        string    `json:"pageId"`
+	ParentID      string    `json:"parentId"`
+	Slug          string    `json:"slug"`
+	Title         string    `json:"title"`
+	Path          string    `json:"path"`
+	DeletedAt     time.Time `json:"deletedAt"`
+	DeletedBy     string    `json:"deletedBy"`
+	DeletedByName string    `json:"deletedByName,omitempty"`
+	Pages         int       `json:"pages"`
+	Assets        int       `json:"assets"`
 }
 
 type trashRecord struct {
@@ -50,10 +58,10 @@ type trashRecord struct {
 
 func (r *trashRecord) dir() string { return trashDir + "/" + r.Entry.ID }
 
-func newTrashRecord(n *PageNode, user string, preview DeletePreview) *trashRecord {
+func newTrashRecord(n *PageNode, actor TrashActor, preview DeletePreview) *trashRecord {
 	return &trashRecord{Node: n, Owned: make(map[string]bool), Entry: TrashEntry{
 		ID: rand.Text(), PageID: n.ID, Title: n.Title, Slug: n.Slug, Path: strings.TrimPrefix(n.CalculatePath(), "/"), ParentID: n.Parent.ID,
-		DeletedAt: time.Now().UTC(), DeletedBy: user, Pages: preview.Pages, Assets: preview.Assets,
+		DeletedAt: time.Now().UTC(), DeletedBy: actor.ID, DeletedByName: actor.Username, Pages: preview.Pages, Assets: preview.Assets,
 	}}
 }
 

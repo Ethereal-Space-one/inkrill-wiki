@@ -25,7 +25,7 @@ import {
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import HighlightedSearchTitle from '../search/HighlightedSearchTitle'
+import { QuickSearchExcerpt } from './QuickSearchExcerpt'
 import { useViewerStore } from '../viewer/viewer'
 import {
   useNavigationResults,
@@ -252,9 +252,10 @@ export function PageQuickSwitcherDialog() {
                           {normalizeWikiRoutePath(item.path)}
                         </span>
                         {item.excerpt && (
-                          <span className="text-interface-text [&_b]:text-brand mt-1 line-clamp-2 text-sm [overflow-wrap:anywhere]">
-                            <HighlightedSearchTitle text={item.excerpt} />
-                          </span>
+                          <QuickSearchExcerpt
+                            text={item.excerpt}
+                            query={term}
+                          />
                         )}
                       </span>
                       {isSelected && (

@@ -2,7 +2,7 @@
   "menuLabel": "Broken Links",
   "pageTitle": "Broken Links",
   "title": "Broken Links",
-  "description": "Open a source page under each missing target to repair the link. Refresh reads the current index.",
+  "description": "Open a source page to locate a broken link. Refresh only reads the current index.",
   "heading": "Missing pages",
   "sortLabel": "Sorted alphabetically",
   "linksTo": "links to",
@@ -30,5 +30,12 @@
     "scanFailed": "Scan incomplete. Retry the local scan."
   },
   "scanned": "Last successful scan in this view • {{time}}",
-  "notScanned": "No scan completed since opening this view."
+  "readAt": "Index read at {{time}}",
+  "maintenance": "Index maintenance",
+  "scanInfo": "Rescan local Markdown files and rebuild the index after external changes or indexing problems. Fixing a single link does not require a scan.",
+  "scanning": "Scanning local files and rebuilding the index…",
+  "locate": "Locate link",
+  "missingTarget": "Missing link target {{target}}",
+  "applyLink": "Apply changes",
+  "repair": "Edit link"
 }

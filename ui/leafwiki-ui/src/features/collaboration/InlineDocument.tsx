@@ -497,6 +497,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
         ref={host}
         hidden={!editing}
         data-testid="inline-document"
+        data-link-source={snapshot?.path ?? page.path}
         className="inline-document"
         style={
           {

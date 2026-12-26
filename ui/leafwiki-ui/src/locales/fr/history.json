@@ -13,12 +13,15 @@
     "restoreFailed": "Échec de la restauration. Vérifiez la page actuelle et les pièces jointes avant de réessayer."
   },
   "trigger": {
-    "contentUpdate": "Enregistré après mise à jour du contenu",
-    "assetUpdate": "Enregistré après mise à jour d'une ressource",
-    "structureUpdate": "Enregistré après mise à jour de la structure",
-    "restore": "Enregistré après restauration",
+    "contentUpdate": "Texte modifié",
+    "assetUpdate": "Fichiers mis à jour",
+    "structureUpdate": "Structure modifiée",
+    "restore": "Version restaurée",
     "delete": "Enregistré avant suppression",
-    "generic": "Enregistré en tant que {{type}}"
+    "generic": "Enregistré en tant que {{type}}",
+    "created": "Page créée",
+    "copied": "Page copiée",
+    "properties": "Propriétés modifiées"
   },
   "assetChange": {
     "added": "Ajouté",
@@ -37,23 +40,24 @@
   "diff": {
     "noTextDifference": "Aucune différence de texte entre cette révision et la version active.",
     "noPreviousTextDifference": "Aucune différence de texte avec la version conservée précédente.",
-    "tooLarge": "Cette modification est trop volumineuse pour une comparaison ligne par ligne. Consultez le texte brut des versions."
+    "tooLarge": "Cette modification est trop volumineuse pour une comparaison ligne par ligne. Consultez le texte brut des versions.",
+    "previousChange": "Modification précédente",
+    "nextChange": "Modification suivante",
+    "position": "{{position}} / {{total}}",
+    "full": "Texte intégral",
+    "returnToChange": "Retour au changement"
   },
   "changes": {
     "summaryHeading": "Résumé des modifications",
-    "linesAdded": "Lignes ajoutées depuis",
-    "linesRemoved": "Lignes supprimées depuis",
-    "assetsChanged": "Ressources modifiées",
-    "diffHeading": "Diff",
-    "diffNote": "comparé à la version active",
+    "linesAdded": "Lignes ajoutées",
+    "linesRemoved": "Lignes supprimées",
     "assetsDetails": "Ressources ({{count}})",
     "assetAdded": "{{count}} ajoutée(s)",
     "assetReplaced": "{{count}} remplacée(s)",
     "assetRemoved": "{{count}} supprimée(s)",
     "compareLabel": "Périmètre de comparaison",
-    "comparePrevious": "Comparer à la version précédente",
-    "compareCurrent": "Comparer à la version actuelle",
-    "previousDiffNote": "par rapport à la version enregistrée précédente",
+    "comparePrevious": "Précédente → sélection",
+    "compareCurrent": "Sélection → actuelle",
     "propertiesChanged": "Modifications des propriétés"
   },
   "rawText": {
@@ -96,7 +100,9 @@
     "loadMoreLoading": "Chargement…",
     "loadMore": "Charger plus",
     "resizeAriaLabel": "Redimensionner la liste des révisions",
-    "title": "Historique des révisions"
+    "title": "Historique des révisions",
+    "offset_one": "Il y a {{count}} version",
+    "offset_other": "Il y a {{count}} versions"
   },
   "header": {
     "revisionBy": "Révision par {{author}} · {{time}}",
@@ -110,10 +116,12 @@
     "kinds": {
       "page": "Page",
       "section": "Section"
-    }
+    },
+    "details": "Détails de la version",
+    "path": "Chemin de la version {{path}}",
+    "id": "ID de version"
   },
   "chips": {
-    "revisionSlug": "Slug de la révision : {{slug}}",
     "currentSlug": "Slug actuel : {{slug}}",
     "assetChangesCount_one": "{{count}} modification de ressource",
     "assetChangesCount_other": "{{count}} modifications de ressources",

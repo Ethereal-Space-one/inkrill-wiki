@@ -1,4 +1,10 @@
-import { Link2Off, Loader2, RefreshCw, TriangleAlert } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Link2Off,
+  Loader2,
+  RefreshCw,
+  TriangleAlert,
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -34,6 +40,7 @@ export default function BrokenLinks() {
   const [data, setData] = useState<BrokenLinksResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const [readAt, setReadAt] = useState<string | null>(null)
   const [scanAt, setScanAt] = useState<string | null>(null)
   const [scanFailed, setScanFailed] = useState(false)
   const request = useRef<symbol | null>(null)
@@ -48,7 +55,10 @@ export default function BrokenLinks() {
     setScanFailed(false)
     try {
       const result = await fetchBrokenLinks()
-      if (request.current === id) setData(result)
+      if (request.current === id) {
+        setData(result)
+        setReadAt(new Date().toISOString())
+      }
     } catch {
       if (request.current === id) {
         setData(null)
@@ -128,9 +138,10 @@ export default function BrokenLinks() {
 
       <div className="w-full">
         <p className="settings__section-description">{t('description')}</p>
-        <div className="mb-3 flex flex-wrap gap-2">
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button
             variant="outline"
+            size="sm"
             onClick={() => void load()}
             disabled={loading || busy}
           >
@@ -141,22 +152,20 @@ export default function BrokenLinks() {
                 ? t('button.retry')
                 : t('button.text')}
           </Button>
-          {isAdmin && !authDisabled && (
-            <Button
-              className="h-auto whitespace-normal"
-              onClick={() => void rescan()}
-              disabled={loading || busy}
-            >
-              {busy && <Loader2 className="animate-spin" />}
-              {t('toolbar.retryIndex', { ns: 'viewer' })}
-            </Button>
-          )}
+          <div
+            className="text-muted-foreground text-xs leading-relaxed"
+            role="status"
+          >
+            {data && readAt && (
+              <time dateTime={readAt} data-testid="broken-index-read">
+                {t('readAt', { time: formatDateTime(readAt) })}
+              </time>
+            )}
+            {scanAt && (
+              <div>{t('scanned', { time: formatDateTime(scanAt) })}</div>
+            )}
+          </div>
         </div>
-        <p role="status" className="settings__hint mb-4">
-          {scanAt
-            ? t('scanned', { time: formatDateTime(scanAt) })
-            : t('notScanned')}
-        </p>
         {(failed || scanFailed) && (
           <p
             role="alert"
@@ -172,11 +181,11 @@ export default function BrokenLinks() {
             className="text-muted flex items-center gap-2 text-sm"
           >
             <Loader2 className="h-4 w-4 animate-spin" />
-            {t('loading')}
+            {busy ? t('scanning') : t('loading')}
           </div>
         ) : data && !scanFailed ? (
           <>
-            <div className="mb-6 grid gap-3 sm:grid-cols-3">
+            <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
               <Stat
                 label={t('summaryCard.broken')}
                 value={brokenLinks}
@@ -207,6 +216,27 @@ export default function BrokenLinks() {
             )}
           </>
         ) : null}
+        {isAdmin && !authDisabled && (
+          <details
+            className="mt-5 border-t pt-3 text-sm"
+            data-testid="broken-maintenance"
+          >
+            <summary className="text-muted-foreground cursor-pointer py-1 font-medium">
+              {t('maintenance')}
+            </summary>
+            <p className="settings__hint mb-2">{t('scanInfo')}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-auto whitespace-normal"
+              onClick={() => void rescan()}
+              disabled={loading || busy}
+            >
+              {busy && <Loader2 className="animate-spin" />}
+              {t('toolbar.retryIndex', { ns: 'viewer' })}
+            </Button>
+          </details>
+        )}
       </div>
     </div>
   )
@@ -222,16 +252,11 @@ function Stat({
   danger?: boolean
 }) {
   return (
-    <div className="border-border bg-background rounded-lg border px-4 py-3.5">
-      <div className="text-muted mb-1 text-xs">{label}</div>
-
-      <div
-        className={`text-2xl font-semibold ${
-          danger ? 'text-error' : 'text-interface-text'
-        }`}
-      >
+    <div className="text-muted-foreground flex items-center gap-1.5">
+      <span>{label}</span>
+      <strong className={danger ? 'text-error' : 'text-foreground'}>
         {value}
-      </div>
+      </strong>
     </div>
   )
 }
@@ -262,28 +287,34 @@ function BrokenLinkGroupCard({ group }: { group: BrokenLinkGroup }) {
 
       <div className="px-4 py-1.5">
         {group.references.map((reference) => (
-          <div
-            key={`${group.to_path}:${reference.from_page_id}`}
-            className="border-border/50 flex items-center gap-3 border-b px-1 py-2.5 last:border-0"
+          <Link
+            key={reference.from_page_id}
+            to={reference.from_path || '/'}
+            state={createNavigationVisitState({
+              missingSource: reference.from_page_id,
+              missingTarget: group.to_path,
+            })}
+            aria-label={reference.from_title || reference.from_path || '/'}
+            title={t('locate')}
+            className="group border-border/50 hover:bg-surface focus-visible:ring-brand flex items-center gap-2 rounded border-b px-1 py-2.5 last:border-0 focus-visible:ring-2"
           >
-            <div className="bg-surface text-muted grid h-7 w-7 shrink-0 place-items-center rounded-md">
-              <Link2Off className="h-3.5 w-3.5" />
-            </div>
-
+            <Link2Off
+              aria-hidden
+              className="text-muted-foreground hidden h-4 w-4 sm:block"
+            />
             <div className="min-w-0 flex-1">
-              <Link
-                to={reference.from_path || '/'}
-                state={createNavigationVisitState()}
-                className="text-primary text-[13px] font-medium break-all hover:underline"
-              >
+              <div className="text-foreground text-sm font-medium break-all group-hover:underline">
                 {reference.from_title || reference.from_path || '/'}
-              </Link>
-
-              <div className="text-muted mt-0.5 text-[11px] break-all">
+              </div>
+              <div className="text-muted-foreground mt-0.5 text-xs break-all">
                 {reference.from_path || '/'}
               </div>
             </div>
-          </div>
+            <span className="text-brand flex max-w-[40%] items-center gap-1 text-xs font-medium">
+              {t('locate')}
+              <ArrowUpRight aria-hidden className="h-4 w-4 shrink-0" />
+            </span>
+          </Link>
         ))}
       </div>
     </section>

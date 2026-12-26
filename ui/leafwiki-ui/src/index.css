@@ -454,7 +454,7 @@
   }
 
   .history-sidebar__item-heading {
-    @apply flex items-center justify-between gap-2;
+    @apply flex flex-wrap items-center justify-between gap-2;
   }
 
   .history-sidebar__item-title {
@@ -1915,39 +1915,37 @@
   }
 
   .page-history__header {
-    @apply border-surface-border bg-surface/95 flex flex-col justify-between gap-4 border-b px-4 py-5 lg:flex-row lg:items-start;
+    @apply border-surface-border bg-surface flex items-center justify-between gap-2 border-b px-4 py-2;
   }
 
   .page-history__header-copy {
-    @apply min-w-0;
-  }
-
-  .page-history__header-brand {
-    @apply text-muted-foreground text-[11px] font-medium tracking-[0.12em] uppercase;
+    @apply min-w-0 flex-1;
   }
 
   .page-history__header-title {
-    @apply mt-1 truncate text-2xl font-semibold;
+    @apply truncate text-base font-semibold;
   }
 
-  .page-history__header-subtitle {
-    @apply text-muted-foreground mt-2 text-sm;
+  .page-history__revision-info {
+    @apply text-muted-foreground text-xs leading-5;
   }
 
-  .page-history__meta-chips {
-    @apply mt-3 flex flex-wrap gap-2;
+  .page-history__revision-info summary {
+    @apply hover:text-brand cursor-pointer truncate py-0.5;
+    display: list-item;
+    list-style-position: inside;
+  }
+
+  .page-history__revision-meta {
+    @apply mt-1 max-h-[22dvh] overflow-y-auto pb-1 [overflow-wrap:anywhere];
   }
 
   .page-history__change-chips {
-    @apply mt-3 flex flex-wrap gap-2;
-  }
-
-  .page-history__meta-chip {
-    @apply bg-surface-alt text-interface-text inline-flex items-center rounded-full px-3 py-1 text-xs font-medium;
+    @apply flex flex-wrap gap-2;
   }
 
   .page-history__change-chip {
-    @apply border-surface-border bg-surface-alt text-interface-text inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs;
+    @apply border-surface-border bg-surface-alt text-interface-text inline-flex max-w-full items-center gap-2 rounded-lg border px-3 py-2 text-xs;
   }
 
   .page-history__change-chip-label {
@@ -1955,7 +1953,7 @@
   }
 
   .page-history__change-chip-value {
-    @apply inline-flex items-center gap-2 font-mono;
+    @apply inline-flex min-w-0 items-center gap-2 font-mono [overflow-wrap:anywhere];
   }
 
   .page-history__change-chip-from {
@@ -1970,16 +1968,20 @@
     @apply text-interface-text font-semibold;
   }
 
-  .page-history__actions {
-    @apply flex flex-wrap gap-2 max-sm:flex-col lg:justify-end;
-  }
-
   .page-history__tabs {
-    @apply border-surface-border bg-surface text-interface-text flex border-b px-4 text-sm;
+    @apply border-surface-border bg-surface text-interface-text flex shrink-0 border-b px-2 text-sm;
   }
 
   .page-history__tab-button {
-    @apply -mb-px border-b-2 px-4 py-3 transition;
+    @apply -mb-px border-b-2 px-3 py-2 transition;
+  }
+
+  .page-history__comparison {
+    @apply border-surface-border flex flex-wrap gap-1 border-b px-3 py-1.5;
+  }
+
+  .page-history__comparison button {
+    @apply h-auto min-h-8 px-2 py-1 text-xs whitespace-normal;
   }
 
   .page-history__tab-button--active {
@@ -2080,15 +2082,23 @@
     }
 
     .page-history__header {
-      @apply px-4 py-4;
+      @apply px-3;
     }
 
     .page-history__tabs {
-      @apply overflow-x-auto;
+      @apply px-1 text-[13px];
     }
 
     .page-history__tab-button {
-      @apply shrink-0;
+      @apply min-h-10 min-w-0 flex-1 px-0.5 py-1 [overflow-wrap:anywhere];
+    }
+
+    .page-history__comparison {
+      @apply flex-nowrap px-2;
+    }
+
+    .page-history__comparison button {
+      @apply min-h-9 min-w-0 flex-1 px-1 [overflow-wrap:anywhere];
     }
 
     .page-history__detail-stack {
@@ -2133,36 +2143,20 @@
     @apply flex flex-col gap-3;
   }
 
-  .page-history__summary {
-    @apply flex flex-col gap-3;
+  .page-history__changes {
+    @apply shrink-0 gap-3 px-3 py-2;
   }
 
-  .page-history__summary-grid {
-    @apply grid gap-3 md:grid-cols-2 xl:grid-cols-4;
+  .page-history__counts {
+    @apply text-muted-foreground flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs leading-5 tabular-nums empty:hidden;
   }
 
-  .page-history__summary-stat {
-    @apply border-surface-border bg-surface-alt rounded-xl border px-4 py-3;
+  .page-history__diff-tools {
+    @apply bg-surface sticky top-0 z-10 -my-2 flex flex-wrap items-center justify-between gap-1 py-1;
   }
 
-  .page-history__summary-stat--emphasized {
-    @apply border-brand-light bg-brand-light/10;
-  }
-
-  .page-history__summary-stat--added.page-history__summary-stat--emphasized {
-    @apply border-success/30 bg-success/10;
-  }
-
-  .page-history__summary-stat--removed.page-history__summary-stat--emphasized {
-    @apply border-destructive/30 bg-destructive/10;
-  }
-
-  .page-history__summary-stat-value {
-    @apply text-lg font-semibold;
-  }
-
-  .page-history__summary-stat-label {
-    @apply text-muted-foreground mt-1 text-xs;
+  .page-history__diff-tools button {
+    @apply min-h-9;
   }
 
   .page-history__diff {
@@ -2170,7 +2164,7 @@
   }
 
   .page-history__diff-line {
-    @apply border-surface-border grid grid-cols-[3rem_3rem_1.25rem_minmax(0,1fr)] border-b font-mono text-xs leading-5 max-sm:grid-cols-[2rem_2rem_1rem_minmax(0,1fr)] max-sm:text-[10px];
+    @apply border-surface-border grid grid-cols-[3rem_3rem_1.25rem_minmax(0,1fr)] border-b font-mono text-xs leading-5 max-sm:grid-cols-[2.25rem_2.25rem_1.5rem_minmax(0,1fr)];
   }
 
   .page-history__diff-line:last-child {
@@ -2191,7 +2185,7 @@
 
   .page-history__diff-gutter,
   .page-history__diff-marker {
-    @apply text-muted-foreground border-surface-border bg-surface-alt/70 px-2 py-1.5 text-right text-[11px];
+    @apply text-muted-foreground border-surface-border bg-surface-alt/70 px-1 py-1.5 text-right text-[11px] [overflow-wrap:anywhere];
   }
 
   .page-history__diff-marker {
@@ -2209,7 +2203,7 @@
   }
 
   .page-history__diff-content {
-    @apply text-interface-text block overflow-x-auto bg-transparent! px-2.5 py-1.5 break-words whitespace-pre-wrap;
+    @apply text-interface-text block overflow-x-auto bg-transparent! px-2.5 py-1.5 [overflow-wrap:anywhere] whitespace-pre-wrap;
   }
 
   .page-history__diff-line--context .page-history__diff-content {

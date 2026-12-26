@@ -4,7 +4,7 @@ import { browserFetch, expectOk } from '../helpers/api';
 import { loginEditor } from '../helpers/visualEditor';
 import { toAppPath } from '../pages/appPath';
 
-async function pages(page: Page) {
+async function pages(page: Page, bodyQuery?: string) {
   await loginEditor(page);
   const stamp = randomUUID().replaceAll('-', '').slice(0, 10);
   const title = 'SOP ' + stamp;
@@ -42,9 +42,12 @@ async function pages(page: Page) {
     'policy',
     title,
     parent,
-    'Read this.\n\n'.repeat(38) + phrase + ' confirms two signatures.',
+    'Read this.\n\n'.repeat(38) +
+      (bodyQuery
+        ? '这份文档用于记录完整的讨论过程。'.repeat(48) + ' ' + bodyQuery + '。'
+        : phrase + ' confirms two signatures.'),
   );
-  await create('page', 'policy', title, sibling, 'Accounting');
+  await create('page', 'policy', title, sibling, 'Accounting ' + (bodyQuery || ''));
   const path = toAppPath('/' + other + '/policy');
   await page.goto(path);
   const trigger = page.getByTestId('knowledge-search');
@@ -99,6 +102,51 @@ test('navigation distinguishes duplicate names, handles composition, and locates
   await trigger.click();
   await expect(page.getByTestId('knowledge-recent')).toContainText(root + '/policy');
 });
+
+for (const [width, phrase] of [
+  [320, '本周的评审时间有调整'],
+  [1280, 'scheduled review moved'],
+] as const) {
+  test(
+    'keeps a late body hit visible and opens the right duplicate at ' + width,
+    async ({ page }) => {
+      const query = phrase + randomUUID().slice(0, 4);
+      const { trigger, input, root, other } = await pages(page, query);
+      await page.setViewportSize({ width, height: 780 });
+      await trigger.click();
+      await input.fill(query);
+      const options = page.getByTestId('knowledge-content').getByRole('option');
+      await expect(options).toHaveCount(2);
+      await expect(options.filter({ hasText: other })).toContainText('Finance');
+      const match = options.filter({ hasText: root });
+      await expect(match).toContainText('Warehouse');
+      const hit = match.locator('b');
+      await expect(hit).toHaveText(query);
+      await expect(hit).toBeInViewport();
+      await expect
+        .poll(() =>
+          hit.evaluate((el) => {
+            const parent = el.parentElement!;
+            const lineHeight = parseFloat(getComputedStyle(parent).lineHeight);
+            const box = parent.getBoundingClientRect();
+            return (
+              box.height <= lineHeight * 2 + 1 &&
+              Array.from(el.getClientRects()).every(
+                (rect) => rect.bottom <= box.bottom + 1 && rect.right <= box.right + 1,
+              )
+            );
+          }),
+        )
+        .toBe(true);
+      await match.click();
+      await expect(page).toHaveURL(
+        (url) =>
+          url.pathname === toAppPath('/' + root + '/policy') && url.searchParams.get('q') === query,
+      );
+      await expect(page.locator('article p').filter({ hasText: query }).first()).toBeInViewport();
+    },
+  );
+}
 
 test('a failed content request keeps local matches and retries, then transfers the query to filters', async ({
   page,

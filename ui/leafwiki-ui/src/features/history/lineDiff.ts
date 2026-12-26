@@ -160,3 +160,15 @@ export function buildLineDiff(
     summary: { addedLines, removedLines },
   }
 }
+
+/** Adjacent insertions and removals are one change, including replacements. */
+export function changedRanges(lines: DiffLine[]) {
+  const ranges: Array<{ start: number; end: number }> = []
+  lines.forEach(({ kind }, index) => {
+    if (kind === 'context') return
+    const previous = ranges.at(-1)
+    if (previous?.end === index) previous.end++
+    else ranges.push({ start: index, end: index + 1 })
+  })
+  return ranges
+}

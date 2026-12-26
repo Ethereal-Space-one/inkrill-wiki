@@ -7,6 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { preserveDocumentFocus } from './returnToPageActions'
 import { ToolbarButton } from '@/features/toolbar/ToolbarButton'
 import { cn } from '@/lib/utils'
 import { Fragment, useRef } from 'react'
@@ -63,7 +64,10 @@ export function Toolbar({ compact = false }: { compact?: boolean }) {
             onCloseAutoFocus={(event) => {
               // In focus view, Find moves into this menu. Let its input keep
               // focus instead of Radix returning to the overflow button.
-              if (!focusFind.current) return
+              if (!focusFind.current) {
+                preserveDocumentFocus(event)
+                return
+              }
               focusFind.current = false
               const input =
                 document.querySelector<HTMLInputElement>('.inline-find input')

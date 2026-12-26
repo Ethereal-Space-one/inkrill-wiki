@@ -383,6 +383,22 @@ func TestSubstringExcerpt_Window_ShowsWordsAroundTheFirstHit(t *testing.T) {
 	}
 }
 
+func TestSubstringExcerptKeepsMatchedWordAtWindowEdges(t *testing.T) {
+	const phrase = "本周的评审时间有调整"
+	for _, tc := range []struct{ before, match, after string }{
+		{strings.Repeat("原文", 100), phrase, " 后续段落"},
+		{"a few words ", phrase, strings.Repeat("后续", 200)},
+		{strings.Repeat("原文", 60), strings.Repeat("评", 256), " 结束"},
+		{strings.Repeat("原文", 12000), phrase, " 尾声"},
+		{strings.Repeat("a", substringScanBytes-4), "scheduled", " later"},
+	} {
+		got := substringExcerpt(tc.before+tc.match+tc.after, []string{tc.match})
+		if !strings.Contains(got, "<b>"+tc.match+"</b>") || !utf8.ValidString(got) {
+			t.Errorf("missing complete hit in %q", got)
+		}
+	}
+}
+
 func TestSQLiteIndex_Search_SubstringResultsAreValidUTF8(t *testing.T) {
 	index := newSubstringIndex(t,
 		substringTestPage{id: "a", title: "日本語ページ", body: strings.Repeat("日本語のテキスト ", 40)},

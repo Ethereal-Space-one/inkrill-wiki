@@ -60,6 +60,70 @@ beforeEach(() => {
 })
 
 describe('Trash settings', () => {
+  it('shows the name at deletion, the current account and an expandable stable ID', async () => {
+    request.mockReset().mockResolvedValueOnce({
+      items: [
+        {
+          ...entry,
+          deletedBy: 'account-001',
+          deletedByName: 'Before',
+          deletedByCurrentName: 'After',
+        },
+        {
+          ...entry,
+          id: 'del2',
+          deletedBy: 'account-002',
+          deletedByCurrentName: 'OldFormat',
+        },
+      ],
+      retentionDays: 0,
+    })
+    const user = renderTrash()
+    const search = screen.getByTestId('trash-search')
+    const record = await screen.findByTestId('trash-item-del1')
+    expect(record).toHaveTextContent('Deleted by Before · Now After')
+    expect(screen.getByTestId('trash-item-del2')).toHaveTextContent(
+      'Deleted by OldFormat',
+    )
+    await user.click(screen.getByText(/Deleted by Before/))
+    expect(screen.getByText('account-001')).toBeVisible()
+    for (const query of ['before', 'AFTER', 'Account-001']) {
+      await user.clear(search)
+      await user.type(search, query)
+      expect(screen.getByTestId('trash-item-del1')).toBeVisible()
+      expect(screen.queryByTestId('trash-item-del2')).toBeNull()
+    }
+    await user.clear(search)
+    await user.type(search, 'oldformat')
+    expect(screen.queryByTestId('trash-item-del1')).toBeNull()
+    expect(screen.getByTestId('trash-item-del2')).toBeVisible()
+  })
+
+  it('keeps the original name or ID searchable after an account is removed', async () => {
+    request.mockReset().mockResolvedValueOnce({
+      items: [
+        {
+          ...entry,
+          deletedBy: 'gone-1',
+          deletedByName: 'Nina',
+          deletedByMissing: true,
+        },
+        { ...entry, id: 'del2', deletedBy: 'gone-2', deletedByMissing: true },
+      ],
+      retentionDays: 0,
+    })
+    const user = renderTrash()
+    expect(await screen.findByTestId('trash-item-del1')).toHaveTextContent(
+      'Nina · Account no longer exists',
+    )
+    expect(screen.getByTestId('trash-item-del2')).toHaveTextContent(
+      'gone-2 · Account no longer exists',
+    )
+    await user.type(screen.getByTestId('trash-search'), 'nina')
+    expect(screen.getByTestId('trash-item-del1')).toBeVisible()
+    expect(screen.queryByTestId('trash-item-del2')).toBeNull()
+  })
+
   it('shows retention, scope and filters by title, old path or deleting user', async () => {
     const user = renderTrash()
     expect(await screen.findByTestId('trash-item-del1')).toHaveTextContent('3')
@@ -68,7 +132,7 @@ describe('Trash settings', () => {
     const search = screen.getByTestId('trash-search')
     await user.type(search, 'gone')
     expect(screen.queryByTestId('trash-item-del1')).not.toBeInTheDocument()
-    for (const text of ['ROAD', 'Archive', 'sam']) {
+    for (const text of ['ROAD', 'Archive', '/archive/roadmap', 'sam']) {
       await user.clear(search)
       await user.type(search, text)
       expect(screen.getByTestId('trash-item-del1')).toHaveTextContent('Roadmap')

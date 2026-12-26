@@ -8,22 +8,26 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	coreauth "github.com/perber/wiki/internal/core/auth"
 	"github.com/perber/wiki/internal/core/tree"
 	authmw "github.com/perber/wiki/internal/http/middleware/auth"
 	"github.com/perber/wiki/internal/wiki/pagesave"
 )
 
 type TrashItem struct {
-	ID        string    `json:"id"`
-	PageID    string    `json:"pageId"`
-	ParentID  string    `json:"parentId"`
-	Slug      string    `json:"slug"`
-	Title     string    `json:"title"`
-	Path      string    `json:"path"`
-	DeletedAt time.Time `json:"deletedAt"`
-	DeletedBy string    `json:"deletedBy"`
-	Pages     int       `json:"pages"`
-	Assets    int       `json:"assets"`
+	ID                   string    `json:"id"`
+	PageID               string    `json:"pageId"`
+	ParentID             string    `json:"parentId"`
+	Slug                 string    `json:"slug"`
+	Title                string    `json:"title"`
+	Path                 string    `json:"path"`
+	DeletedAt            time.Time `json:"deletedAt"`
+	DeletedBy            string    `json:"deletedBy"`
+	DeletedByName        string    `json:"deletedByName,omitempty"`
+	DeletedByCurrentName string    `json:"deletedByCurrentName,omitempty"`
+	DeletedByMissing     bool      `json:"deletedByMissing,omitempty"`
+	Pages                int       `json:"pages"`
+	Assets               int       `json:"assets"`
 }
 
 type TrashListResponse struct {
@@ -40,6 +44,30 @@ type TrashRestoreResponse struct {
 }
 type TrashPurgeRequest struct {
 	ConfirmID string `json:"confirmId" binding:"required"`
+}
+
+// Old entries contain only an ID. Resolve the current username by that ID,
+// never by the snapshot name, which may now belong to a different account.
+func (r *Routes) trashItem(entry tree.TrashEntry) TrashItem {
+	item := TrashItem{
+		ID: entry.ID, PageID: entry.PageID, ParentID: entry.ParentID,
+		Slug: entry.Slug, Title: entry.Title, Path: entry.Path,
+		DeletedAt: entry.DeletedAt, DeletedBy: entry.DeletedBy, DeletedByName: entry.DeletedByName,
+		Pages: entry.Pages, Assets: entry.Assets,
+	}
+	if r.userResolver == nil || entry.DeletedBy == "" || entry.DeletedBy == "public-editor" || entry.DeletedBy == "system" {
+		return item
+	}
+	label, err := r.userResolver.ResolveUserLabel(entry.DeletedBy)
+	switch {
+	case label != nil:
+		item.DeletedByCurrentName = label.Username
+	case err == nil || errors.Is(err, coreauth.ErrUserNotFound):
+		// The resolver represents a cached missing account as (nil, nil).
+		// A transient lookup failure must not be reported as account removal.
+		item.DeletedByMissing = true
+	}
+	return item
 }
 
 // handleListTrash lists deleted trees, newest first.
@@ -66,7 +94,7 @@ func (r *Routes) handleListTrash(c *gin.Context) {
 	}
 	out := TrashListResponse{Items: make([]TrashItem, 0, len(items)), RetentionDays: r.trashRetentionDays}
 	for _, item := range items {
-		out.Items = append(out.Items, TrashItem(item))
+		out.Items = append(out.Items, r.trashItem(item))
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, out)

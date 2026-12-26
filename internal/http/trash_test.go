@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -96,4 +98,96 @@ func TestTrashSessionAndRestore(t *testing.T) {
 	check("DELETE", "/api/trash/"+purgeID, fmt.Sprintf(`{"confirmId":%q}`, purgeID), 204)
 	check("POST", "/api/trash/"+purgeID+"/restore", "{}", 404)
 	check("GET", "/api/pages/"+page.ID, "", 200)
+}
+
+func TestTrashRetainsActorNameAcrossRenameDeletionAndReuse(t *testing.T) {
+	w, router := newAPIKeyRouterTest(t)
+	admin := loginSession(t, router, "admin", "adminpassword")
+	request := func(method, path, data string, want int) []byte {
+		t.Helper()
+		resp := admin.do(router, method, path, data)
+		if resp.Code != want {
+			t.Fatalf("%s %s: %d %s", method, path, resp.Code, resp.Body)
+		}
+		return resp.Body.Bytes()
+	}
+	var actor struct{ ID string }
+	if err := json.Unmarshal(request("POST", "/api/users", `{"username":"sam","email":"sam@example.org","password":"editorpass","role":"editor"}`, 201), &actor); err != nil || actor.ID == "" {
+		t.Fatalf("actor: %+v %v", actor, err)
+	}
+	editor := loginSession(t, router, "sam", "editorpass")
+	archive := func(slug string) string {
+		t.Helper()
+		page := createPageViaAPI(t, router, "Memo", slug, nil, pageNodeKind())
+		if rec := editor.do(router, "DELETE", "/api/pages/"+page.ID+"?version="+page.Version, ""); rec.Code != 200 {
+			t.Fatal(rec.Body)
+		}
+		return page.ID
+	}
+	type item struct {
+		ID, PageID, DeletedBy, DeletedByName, DeletedByCurrentName string
+		DeletedByMissing                                           bool
+	}
+	find := func(id string) item {
+		t.Helper()
+		var list struct{ Items []item }
+		if err := json.Unmarshal(request("GET", "/api/trash", "", 200), &list); err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range list.Items {
+			if entry.PageID == id {
+				return entry
+			}
+		}
+		t.Fatalf("missing %s", id)
+		return item{}
+	}
+	first, legacy := archive("first"), archive("legacy")
+	original := find(first)
+	if original.DeletedBy != actor.ID || original.DeletedByName != "sam" || original.DeletedByCurrentName != "sam" || original.DeletedByMissing {
+		t.Fatalf("original: %+v", original)
+	}
+
+	// Simulate the previous format with just the actor ID.
+	file := filepath.Join(w.GetStorageDir(), ".leafwiki", "trash", find(legacy).ID, "entry.json")
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]json.RawMessage
+	if err := json.Unmarshal(data, &record); err != nil {
+		t.Fatal(err)
+	}
+	var meta map[string]json.RawMessage
+	if err := json.Unmarshal(record["entry"], &meta); err != nil {
+		t.Fatal(err)
+	}
+	delete(meta, "deletedByName")
+	if record["entry"], err = json.Marshal(meta); err != nil {
+		t.Fatal(err)
+	}
+	if data, err = json.Marshal(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	request("PUT", "/api/users/"+actor.ID, `{"username":"alex","email":"sam@example.org","role":"editor"}`, 200)
+	if got := find(first); got.DeletedByName != "sam" || got.DeletedByCurrentName != "alex" || got.DeletedByMissing {
+		t.Fatalf("renamed: %+v", got)
+	}
+	if got := find(legacy); got.DeletedByName != "" || got.DeletedByCurrentName != "alex" {
+		t.Fatalf("legacy: %+v", got)
+	}
+	request("DELETE", "/api/users/"+actor.ID, "", 204)
+	request("POST", "/api/users", `{"username":"sam","email":"different@example.org","password":"editorpass","role":"editor"}`, 201)
+	for _, id := range []string{first, legacy} {
+		got := find(id)
+		if got.DeletedBy != actor.ID || got.DeletedByCurrentName != "" || !got.DeletedByMissing || (id == first && got.DeletedByName != "sam") {
+			t.Fatalf("deleted: %+v", got)
+		}
+		request("POST", "/api/trash/"+got.ID+"/restore", "{}", 200)
+		request("GET", "/api/pages/"+id, "", 200)
+	}
 }

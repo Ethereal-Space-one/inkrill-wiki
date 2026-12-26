@@ -13,12 +13,15 @@
     "restoreFailed": "Wiederherstellung fehlgeschlagen. Prüfen Sie zuerst die aktuelle Seite und die Anhänge."
   },
   "trigger": {
-    "contentUpdate": "Gespeichert nach Inhaltsänderung",
-    "assetUpdate": "Gespeichert nach Dateiänderung",
-    "structureUpdate": "Gespeichert nach Strukturänderung",
-    "restore": "Gespeichert nach Wiederherstellung",
+    "contentUpdate": "Text bearbeitet",
+    "assetUpdate": "Dateien aktualisiert",
+    "structureUpdate": "Struktur geändert",
+    "restore": "Version wiederhergestellt",
     "delete": "Gespeichert vor Löschung",
-    "generic": "Gespeichert als {{type}}"
+    "generic": "Gespeichert als {{type}}",
+    "created": "Seite erstellt",
+    "copied": "Seite kopiert",
+    "properties": "Eigenschaften geändert"
   },
   "assetChange": {
     "added": "Hinzugefügt",
@@ -37,23 +40,24 @@
   "diff": {
     "noTextDifference": "Kein Textunterschied zwischen dieser Revision und der aktiven Version.",
     "noPreviousTextDifference": "Keine Textunterschiede zur vorherigen aufbewahrten Version.",
-    "tooLarge": "Die Änderung ist zu groß für einen Zeilenvergleich. Öffne den Rohtext, um die Versionen zu prüfen."
+    "tooLarge": "Die Änderung ist zu groß für einen Zeilenvergleich. Öffne den Rohtext, um die Versionen zu prüfen.",
+    "previousChange": "Vorherige Änderung",
+    "nextChange": "Nächste Änderung",
+    "position": "{{position}} / {{total}}",
+    "full": "Volltext",
+    "returnToChange": "Zur Änderung"
   },
   "changes": {
     "summaryHeading": "Änderungsübersicht",
-    "linesAdded": "Hinzugefügte Zeilen seit",
-    "linesRemoved": "Entfernte Zeilen seit",
-    "assetsChanged": "Geänderte Dateien",
-    "diffHeading": "Diff",
-    "diffNote": "verglichen mit der aktiven Version",
+    "linesAdded": "Hinzugefügte Zeilen",
+    "linesRemoved": "Entfernte Zeilen",
     "assetsDetails": "Dateien ({{count}})",
     "assetAdded": "{{count}} hinzugefügt",
     "assetReplaced": "{{count}} ersetzt",
     "assetRemoved": "{{count}} entfernt",
     "compareLabel": "Vergleichsbereich",
-    "comparePrevious": "Mit vorheriger Version vergleichen",
-    "compareCurrent": "Mit aktueller Version vergleichen",
-    "previousDiffNote": "im Vergleich zur zuvor gespeicherten Version",
+    "comparePrevious": "Vorherige → Auswahl",
+    "compareCurrent": "Auswahl → Aktuell",
     "propertiesChanged": "Eigenschaftsänderungen"
   },
   "rawText": {
@@ -96,7 +100,9 @@
     "loadMoreLoading": "Wird geladen...",
     "loadMore": "Mehr laden",
     "resizeAriaLabel": "Revisionsliste anpassen",
-    "title": "Revisionsverlauf"
+    "title": "Revisionsverlauf",
+    "offset_one": "Vor {{count}} Version",
+    "offset_other": "Vor {{count}} Versionen"
   },
   "header": {
     "revisionBy": "Revision von {{author}} · {{time}}",
@@ -110,10 +116,12 @@
     "kinds": {
       "page": "Seite",
       "section": "Abschnitt"
-    }
+    },
+    "details": "Versionsdetails",
+    "path": "Versionspfad {{path}}",
+    "id": "Versions-ID"
   },
   "chips": {
-    "revisionSlug": "Revisions-Slug: {{slug}}",
     "currentSlug": "Aktueller Slug: {{slug}}",
     "assetChangesCount_one": "{{count}} Dateiänderung",
     "assetChangesCount_other": "{{count}} Dateiänderungen",

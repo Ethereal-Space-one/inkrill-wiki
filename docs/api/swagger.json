@@ -3591,6 +3591,15 @@
                 "deletedBy": {
                     "type": "string"
                 },
+                "deletedByCurrentName": {
+                    "type": "string"
+                },
+                "deletedByMissing": {
+                    "type": "boolean"
+                },
+                "deletedByName": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },

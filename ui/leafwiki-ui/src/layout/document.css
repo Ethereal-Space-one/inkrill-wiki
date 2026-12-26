@@ -368,3 +368,22 @@ body:has(.inline-document) .dialog-overlay {
     transition: none !important;
   }
 }
+
+/* Keep a non-colour cue even in the live editor, including nested marks. */
+.page-viewer__content [data-broken-link],
+.page-viewer__content .live-editor [data-broken-link],
+.page-viewer__content .live-editor [data-visual-link]:has([data-broken-link]),
+.page-viewer__content [data-broken-link] [data-visual-link],
+.visual-editor__selection [data-broken-link] {
+  color: var(--color-error);
+  text-decoration: underline dashed currentColor;
+  text-underline-offset: 0.21em;
+  text-decoration-thickness: 1.5px;
+}
+.page-viewer__content button[data-broken-link] {
+  display: inline;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: inherit;
+}

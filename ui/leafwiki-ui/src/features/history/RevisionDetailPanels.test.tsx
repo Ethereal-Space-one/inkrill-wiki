@@ -1,6 +1,6 @@
 import '@/lib/i18n'
 import type { RevisionComparison } from '@/lib/api/revisions'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, fireEvent } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { ChangesPanel } from './RevisionDetailPanels'
 
@@ -116,8 +116,39 @@ it('distinguishes old servers, uncaptured revisions, incomplete previews and exa
       }}
     />,
   )
-  expect(screen.getByText('Property changes').parentElement).toHaveTextContent(
-    '0',
-  )
+  expect(screen.queryByText('Property changes')).not.toBeInTheDocument()
   expect(screen.queryByText('Tags and properties')).not.toBeInTheDocument()
+})
+
+it('starts on the first edit and returns from full text to the chosen change', () => {
+  const before = 'one\ntwo\nthree\nfour'
+  const after = 'one\nTWO\nthree\nFOUR'
+  render(
+    <ChangesPanel
+      comparison={{
+        ...comparison,
+        base: { ...comparison.base, content: before },
+        target: { ...comparison.target, content: after },
+        contentChanged: true,
+      }}
+    />,
+  )
+  const previous = screen.getByRole('button', { name: 'Previous change' })
+  const next = screen.getByRole('button', { name: 'Next change' })
+  expect(previous).toBeDisabled()
+  expect(screen.getByText('TWO')).toBeVisible()
+  expect(screen.queryByText('one')).not.toBeInTheDocument()
+  expect(screen.queryByText('FOUR')).not.toBeInTheDocument()
+  fireEvent.click(next)
+  expect(next).toBeDisabled()
+  expect(screen.getByText('FOUR')).toBeVisible()
+  expect(screen.queryByText('TWO')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Full text' }))
+  expect(screen.getByText('one')).toBeVisible()
+  expect(screen.getByText('TWO')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Back to change' }))
+  expect(screen.getByText('FOUR')).toBeVisible()
+  expect(screen.queryByText('one')).not.toBeInTheDocument()
+  fireEvent.click(previous)
+  expect(screen.getByText('TWO')).toBeVisible()
 })

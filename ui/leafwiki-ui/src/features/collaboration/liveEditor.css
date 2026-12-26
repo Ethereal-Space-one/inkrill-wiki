@@ -37,6 +37,21 @@
   cursor: pointer;
 }
 
+/* Link captions and actions contain text, unlike the square format icons. */
+.visual-editor__selection:has(.live-link-target) {
+  flex-wrap: nowrap;
+}
+.visual-editor__selection .live-link-target button,
+.visual-editor__selection button.live-link-repair {
+  width: auto;
+  max-width: 100%;
+  font-size: 0.8125rem;
+}
+.visual-editor__selection .live-link-target button {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .live-editor img[src] {
   display: inline-block;
   margin-block: 0;

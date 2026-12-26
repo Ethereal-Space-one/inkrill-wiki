@@ -12,7 +12,6 @@ import { useTreeStore } from '@/stores/tree'
 import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -24,6 +23,7 @@ import { toast } from 'sonner'
 import { FileText, History, Loader2 } from 'lucide-react'
 import { useLinkStatusStore } from '../links/linkStatusStore'
 import { useViewerStore } from '../viewer/viewer'
+import { useRevisionTime } from './useRevisionTime'
 import { confirmRestoreRevision } from './restoreRevisionDialogState'
 import {
   type HistoryTab,
@@ -78,12 +78,7 @@ function getInitialHistoryListWidth() {
 
 type RevisionGroup = {
   label: string
-  revisions: Revision[]
-}
-
-function getPathLeaf(path: string) {
-  const segments = path.split('/').filter(Boolean)
-  return (segments[segments.length - 1] ?? path) || '/'
+  revisions: Array<{ revision: Revision; offset: number }>
 }
 
 function ErrorNotice({ error }: { error: ApiUiError }) {
@@ -92,10 +87,6 @@ function ErrorNotice({ error }: { error: ApiUiError }) {
       <div className="page-history__error-title">{error.message}</div>
     </div>
   )
-}
-
-function MetaChip({ children }: { children: ReactNode }) {
-  return <span className="page-history__meta-chip">{children}</span>
 }
 
 function RevisionBadge({
@@ -131,8 +122,8 @@ export function PageHistoryContent({
 }: PageHistoryContentProps) {
   const { t } = useTranslation('history')
   const canRestore = !useIsReadOnly()
-  const { formatDateOnly, formatTimeOnly, formatDateTime, formatRelativeTime } =
-    useDateTimeFormat()
+  const { formatDateOnly } = useDateTimeFormat()
+  const revisionTime = useRevisionTime()
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const loadedPageId = usePageHistoryStore((state) => state.pageId)
@@ -178,90 +169,60 @@ export function PageHistoryContent({
     onMouseUp: () => void
   } | null>(null)
 
-  const revisionTriggerLabel = useCallback(
-    (type: string) => {
-      switch (type) {
-        case 'content_update':
-          return t('trigger.contentUpdate')
-        case 'asset_update':
-          return t('trigger.assetUpdate')
-        case 'structure_update':
-          return t('trigger.structureUpdate')
-        case 'restore':
-          return t('trigger.restore')
-        case 'delete':
-          return t('trigger.delete')
-        default:
-          return t('trigger.generic', { type })
-      }
-    },
-    [t],
-  )
-
-  const revisionTitle = (revision: Revision) =>
-    !revision.createdAt
-      ? t('common.unknownTime')
-      : formatTimeOnly(revision.createdAt) || revision.createdAt
+  // Creation/copy also use content_update. Never infer creation from
+  // the oldest visible row: older revisions may be pruned or paginated.
+  function description(revision: Revision, previous?: Revision) {
+    switch (revision.type) {
+      case 'content_update':
+        if (
+          revision.summary === 'page created' ||
+          revision.summary === 'page created via ensure path'
+        )
+          return t('trigger.created')
+        if (revision.summary === 'page copied') return t('trigger.copied')
+        if (
+          revision.contentHash &&
+          previous?.contentHash === revision.contentHash
+        )
+          return t('trigger.properties')
+        return t('trigger.contentUpdate')
+      case 'asset_update':
+        return t('trigger.assetUpdate')
+      case 'structure_update':
+        return t('trigger.structureUpdate')
+      case 'restore':
+        return t('trigger.restore')
+      case 'delete':
+        return t('trigger.delete')
+      default:
+        return t('trigger.generic', { type: revision.type })
+    }
+  }
 
   const authorLabel = (revision: Revision) =>
     revision.author?.username || revision.authorId || t('common.unknown')
 
-  const formatTimestamp = (value?: string) =>
-    value ? formatDateTime(value) || value : ''
-
-  const selectedRevision = useMemo(
-    () => revisions.find((item) => item.id === selectedRevisionId) ?? null,
-    [revisions, selectedRevisionId],
+  const selectedOffset = revisions.findIndex(
+    (item) => item.id === selectedRevisionId,
   )
-
+  const selectedRevision = revisions[selectedOffset]
   const groupedRevisions = useMemo(() => {
     const groups: RevisionGroup[] = []
-    revisions.forEach((revision) => {
+    revisions.forEach((revision, offset) => {
       const label = revision.createdAt
         ? formatDateOnly(revision.createdAt) || t('common.unknown')
         : t('common.unknown')
       const lastGroup = groups[groups.length - 1]
       if (!lastGroup || lastGroup.label !== label) {
-        groups.push({ label, revisions: [revision] })
+        groups.push({ label, revisions: [{ revision, offset }] })
         return
       }
-      lastGroup.revisions.push(revision)
+      lastGroup.revisions.push({ revision, offset })
     })
     return groups
   }, [revisions, t, formatDateOnly])
   const isSelectedRevisionLatest =
     !!selectedRevision && selectedRevision.id === latestRevisionId
-
-  const chips = useMemo(() => {
-    if (!selectedRevision) return []
-
-    const result = [
-      t('chips.revisionSlug', { slug: selectedRevision.slug || '/' }),
-      getPathLeaf(selectedRevision.path),
-      revisionTriggerLabel(selectedRevision.type),
-    ]
-
-    if (pageSlug && pageSlug !== selectedRevision.slug) {
-      result.unshift(t('chips.currentSlug', { slug: pageSlug }))
-    }
-
-    if (comparison) {
-      result.push(
-        t('chips.assetChangesCount', { count: comparison.assetChanges.length }),
-      )
-    } else if (snapshot) {
-      result.push(t('chips.assetsCount', { count: snapshot.assets.length }))
-    }
-
-    return result
-  }, [
-    comparison,
-    pageSlug,
-    selectedRevision,
-    snapshot,
-    t,
-    revisionTriggerLabel,
-  ])
 
   const structureChanges = useMemo(() => {
     if (!comparison) return []
@@ -531,7 +492,18 @@ export function PageHistoryContent({
       }
 
       return comparison ? (
-        <ChangesPanel comparison={comparison} mode={comparisonMode} />
+        <ChangesPanel comparison={comparison} mode={comparisonMode}>
+          {structureChanges.length > 0 && (
+            <div
+              className="page-history__change-chips"
+              data-testid={`${testidPrefix}-structure-changes`}
+            >
+              {structureChanges.map((change) => (
+                <ChangeChip key={change.label} {...change} />
+              ))}
+            </div>
+          )}
+        </ChangesPanel>
       ) : (
         <div className="page-history__empty-message page-history__empty-message--padded">
           {t(
@@ -595,7 +567,7 @@ export function PageHistoryContent({
         {groupedRevisions.map((group) => (
           <div key={group.label} className="history-sidebar__group">
             <div className="history-sidebar__group-label">{group.label}</div>
-            {group.revisions.map((revision) => {
+            {group.revisions.map(({ revision, offset }) => {
               const selected = revision.id === selectedRevisionId
 
               return (
@@ -613,7 +585,12 @@ export function PageHistoryContent({
                 >
                   <div className="history-sidebar__item-heading">
                     <div className="history-sidebar__item-title">
-                      {revisionTitle(revision)}
+                      <time
+                        dateTime={revision.createdAt}
+                        className="tabular-nums"
+                      >
+                        {revisionTime(revision.createdAt)}
+                      </time>
                     </div>
                     {revision.id === latestRevisionId ? (
                       <RevisionBadge
@@ -621,13 +598,19 @@ export function PageHistoryContent({
                       >
                         {t('list.activeVersionBadge')}
                       </RevisionBadge>
-                    ) : null}
+                    ) : (
+                      <span className="text-muted-foreground text-xs">
+                        {t('list.offset', { count: offset })}
+                      </span>
+                    )}
                   </div>
-                  <div className="history-sidebar__item-meta flex items-center gap-2">
-                    <span className="truncate">{authorLabel(revision)}</span>
-                    <code className="shrink-0" title={revision.id}>
-                      {revision.id.slice(0, 8)}
-                    </code>
+                  <div className="history-sidebar__item-meta flex flex-wrap items-center gap-x-2">
+                    <span className="text-foreground">
+                      {description(revision, revisions[offset + 1])}
+                    </span>
+                    <span className="truncate" title={authorLabel(revision)}>
+                      {authorLabel(revision)}
+                    </span>
                   </div>
                 </ListViewItem>
               )
@@ -759,61 +742,73 @@ export function PageHistoryContent({
         >
           <div className="page-history__header">
             <div className="page-history__header-copy">
-              <div className="page-history__header-title">
+              <div
+                className="page-history__header-title"
+                title={selectedRevision?.title || pageTitle}
+              >
                 {selectedRevision?.title || pageTitle}
               </div>
-              {selectedRevision ? (
-                <div className="page-history__header-subtitle">
-                  {t('header.revisionBy', {
-                    author: authorLabel(selectedRevision),
-                    time:
-                      formatRelativeTime(selectedRevision.createdAt) ||
-                      formatTimestamp(selectedRevision.createdAt),
-                  })}
-                </div>
-              ) : null}
-              {selectedRevision ? (
-                <div className="page-history__meta-chips">
-                  {chips.map((chip) => (
-                    <MetaChip key={chip}>{chip}</MetaChip>
-                  ))}
-                </div>
-              ) : null}
-              {structureChanges.length > 0 ? (
-                <div
-                  className="page-history__change-chips"
-                  data-testid={`${testidPrefix}-structure-changes`}
+              {selectedRevision && (
+                <details
+                  className="page-history__revision-info"
+                  key={selectedRevision.id}
                 >
-                  {structureChanges.map((change) => (
-                    <ChangeChip
-                      key={change.label}
-                      label={change.label}
-                      from={change.from}
-                      to={change.to}
-                    />
-                  ))}
-                </div>
-              ) : null}
+                  <summary title={t('header.details')}>
+                    <span className="sr-only">{t('header.details')} </span>
+                    {revisionTime(selectedRevision.createdAt, true)} ·{' '}
+                    {authorLabel(selectedRevision)}
+                  </summary>
+                  <div className="page-history__revision-meta">
+                    <div>{selectedRevision.title}</div>
+                    <div>
+                      {description(
+                        selectedRevision,
+                        revisions[selectedOffset + 1],
+                      )}
+                      {!isSelectedRevisionLatest && (
+                        <> · {t('list.offset', { count: selectedOffset })}</>
+                      )}
+                      {snapshot && (
+                        <>
+                          {' '}
+                          ·{' '}
+                          {t('chips.assetsCount', {
+                            count: snapshot.assets.length,
+                          })}
+                        </>
+                      )}
+                    </div>
+                    <div>
+                      {t('header.path', { path: selectedRevision.path || '/' })}
+                    </div>
+                    {pageSlug && pageSlug !== selectedRevision.slug && (
+                      <div>{t('chips.currentSlug', { slug: pageSlug })}</div>
+                    )}
+                    <div>
+                      {t('header.id')} <code>{selectedRevision.id}</code>
+                    </div>
+                  </div>
+                </details>
+              )}
             </div>
-
-            {canRestore && (
-              <div className="page-history__actions">
-                <Button
-                  variant="default"
-                  disabled={
-                    !selectedRevision || !restoreBaseline || !readyToRestore
-                  }
-                  onClick={() => void handleRestore()}
-                  data-testid={`${testidPrefix}-restore`}
-                >
-                  {restoreLoading
-                    ? t('header.restoreLoading')
-                    : isSelectedRevisionLatest
-                      ? t('header.currentVersion')
-                      : t('header.restore')}
-                </Button>
-              </div>
-            )}
+            {isSelectedRevisionLatest ? (
+              <RevisionBadge testId={`${testidPrefix}-current-badge`}>
+                {t('header.currentVersion')}
+              </RevisionBadge>
+            ) : canRestore && selectedRevision ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0"
+                disabled={!restoreBaseline || !readyToRestore}
+                onClick={() => void handleRestore()}
+                data-testid={`${testidPrefix}-restore`}
+              >
+                {restoreLoading
+                  ? t('header.restoreLoading')
+                  : t('header.restore')}
+              </Button>
+            ) : null}
           </div>
 
           {restoreConflict && (
@@ -847,7 +842,7 @@ export function PageHistoryContent({
 
           {activeTab === 'changes' && selectedRevision && (
             <div
-              className="border-surface-border flex flex-wrap gap-2 border-b px-4 py-2"
+              className="page-history__comparison"
               role="group"
               aria-label={t('changes.compareLabel')}
             >
@@ -870,7 +865,14 @@ export function PageHistoryContent({
             </div>
           )}
 
-          <div className="page-history__detail-content custom-scrollbar">
+          <div
+            key={JSON.stringify([
+              selectedRevisionId,
+              activeTab,
+              comparisonMode,
+            ])}
+            className="page-history__detail-content custom-scrollbar"
+          >
             {renderDetailContent()}
           </div>
         </div>

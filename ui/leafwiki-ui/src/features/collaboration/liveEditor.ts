@@ -32,6 +32,7 @@ import {
 import { createHeadlineIdAllocator } from '../preview/rehypeLineNumber'
 import { inlineTaskItem } from './inlineCommandActions'
 import { inlineBlockViews, type RegisterInlineBlock } from './InlineBlocksViews'
+import { useTreeStore } from '@/stores/tree'
 import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
 import { livePaste } from './livePaste'
 import { editedTable } from './liveTable'
@@ -158,9 +159,9 @@ function patchDocument(state: EditorState, doc: Node) {
 
 // Match the reader's heading anchors, counting all heading levels.
 // Decorations are display-only and never become Markdown or undo steps.
-function headingAnchors(doc: Node) {
+function headingAnchors(doc: Node, source?: string) {
   const allocateId = createHeadlineIdAllocator()
-  const items = inlineLinks(doc)
+  const items = inlineLinks(doc, source)
   doc.descendants((node, pos) => {
     if (node.type !== visualSchema.nodes.heading) return !node.isTextblock
     const id = allocateId(node.textContent)
@@ -267,7 +268,9 @@ export function openLiveEditor(
   let plainOnce = false
   let plainShortcut = false
   const anchors = (doc: Node) =>
-    options.inline ? headingAnchors(doc) : DecorationSet.empty
+    options.inline
+      ? headingAnchors(doc, host.dataset.linkSource)
+      : DecorationSet.empty
   let headings = anchors(draft.doc)
   let decorations = headings
   let composing: EditorState | null = null
@@ -382,6 +385,7 @@ export function openLiveEditor(
     const previous = composing
     composing = null
     commit(previous, finishInlineInput(previous, view.state, cancelled))
+    if (linksPending) refreshLinks()
     options.onComposition?.(false)
   }
 
@@ -582,9 +586,28 @@ export function openLiveEditor(
   // Reading mode renders the ordinary preview next to a hidden editor.
   // Only one surface can own the heading ids. Reuse the cached decorations
   // and update them only when the host actually switches visibility.
+  let linksPending = false
+  let activePeers: Peer[] = []
+  function refreshLinks() {
+    if (view.isDestroyed) return
+    linksPending = !!composing || view.composing
+    if (linksPending || !view.dom.querySelector('[data-inline-link]')) return
+    headings = anchors(view.state.doc)
+    decorations = cursors(view.state.doc, activePeers, headings)
+    view.updateState(view.state)
+    tools?.update()
+  }
+  const stopWatchingLinks = options.inline
+    ? useTreeStore.subscribe((tree, previous) => {
+        if (previous.byPath !== tree.byPath) refreshLinks()
+      })
+    : undefined
+
   const visibility = options.inline
-    ? new MutationObserver(() => {
+    ? new MutationObserver((records) => {
         if (view.isDestroyed) return
+        if (records.some((r) => r.attributeName === 'data-link-source'))
+          refreshLinks()
         if (host.hidden) {
           cancelPendingPaste()
           cancelResize()
@@ -593,7 +616,7 @@ export function openLiveEditor(
         view.updateState(view.state)
       })
     : undefined
-  visibility?.observe(host, { attributeFilter: ['hidden'] })
+  visibility?.observe(host, { attributeFilter: ['hidden', 'data-link-source'] })
   const stopViewport = options.inline
     ? watchInlineViewport(view, host)
     : undefined
@@ -709,6 +732,7 @@ export function openLiveEditor(
     },
     setPeers(peers: Peer[]) {
       if (view.isDestroyed || composing) return
+      activePeers = peers
       decorations = cursors(view.state.doc, peers, headings)
       if (!options.inline || !host.hidden) view.updateState(view.state)
     },
@@ -732,6 +756,7 @@ export function openLiveEditor(
       resizing?.destroy()
       clearPaste()
       compositionEnd.clear()
+      stopWatchingLinks?.()
       visibility?.disconnect()
       stopViewport?.()
       tools?.destroy()

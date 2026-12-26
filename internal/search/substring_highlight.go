@@ -22,10 +22,8 @@ import (
 // like the 16 tokens of snippet() in searchExcerptExpr.
 const substringExcerptWords = 16
 
-// substringScanBytes bounds how much of a page's text substringExcerpt scans
-// for the first hit. A hit further in is shown as the start of the text,
-// like a hit in the title, so rendering a page of results never costs more
-// than this per page, whatever the page size.
+// Bound rune-by-rune folding on large pages. A later literal hit is located
+// with strings.Index before folding the small visible window.
 const substringScanBytes = 64 << 10
 
 // substringWindowBytes bounds the text around the hit that the excerpt's
@@ -38,51 +36,45 @@ func highlightSubstrings(title string, terms []string) string {
 	return escapeWithHits(markRanges(title, substringRanges(title, foldTerms(terms), false)))
 }
 
-// substringExcerpt returns about substringExcerptWords words of content
-// around the first occurrence of a term in its first substringScanBytes (the
-// start of content when there is none, because the hit is in the title or
-// headings or further in), with every occurrence marked and "..." where the
-// text was cut. content is the HTML-escaped text of the pages table; it is
-// unescaped first so a mark never splits an entity, and stripped of the hit
-// markers, which a numeric entity (&#2;) can bring back.
+// substringExcerpt takes up to substringExcerptWords around the first hit.
+// Unescape the indexed text before marking it so no match splits an entity.
+// Numeric entities can reintroduce marker bytes, so strip those too.
 func substringExcerpt(content string, terms []string) string {
-	// Only the scanned part and the window after it are ever shown.
-	cut := len(content) > substringScanBytes+substringWindowBytes
-	if cut {
-		content = prefixBytes(content, substringScanBytes+substringWindowBytes)
-	}
 	text := stripHighlightMarkers(html.UnescapeString(content))
 	folded := foldTerms(terms)
-	hit := 0
+	hit := byteRange{}
 	if first := substringRanges(prefixBytes(text, substringScanBytes), folded, true); len(first) > 0 {
-		hit = first[0].start
+		hit = first[0]
+	} else if len(text) > substringScanBytes {
+		for _, term := range terms {
+			if i := strings.Index(text, term); i >= 0 && (hit.end == 0 || i < hit.start) {
+				hit = byteRange{i, i + len(term)}
+			}
+		}
 	}
 
-	// Take the words from a window around the hit only, so a large page
-	// costs no more than a small one.
-	lo := runeStart(text, max(0, hit-substringWindowBytes/4))
-	hi := len(prefixBytes(text[lo:], substringWindowBytes)) + lo
+	// Do not trim the matched word itself when a long unbroken CJK sentence
+	// crosses one or both edges of the window.
+	lo := runeStart(text, max(0, hit.start-substringWindowBytes/4))
+	hi := max(hit.end, len(prefixBytes(text[lo:], substringWindowBytes))+lo)
 	words := wordSpans(text[lo:hi])
 	if len(words) == 0 {
 		return ""
 	}
 	hitWord := 0
-	for hitWord < len(words)-1 && lo+words[hitWord].end <= hit {
+	for hitWord < len(words)-1 && lo+words[hitWord].end <= hit.start {
 		hitWord++
 	}
 	// A window that starts inside the text may start inside a word.
 	firstWhole := 0
-	if lo > 0 && len(words) > 1 && words[0].start == 0 {
+	if lo > 0 && hitWord > 0 && words[0].start == 0 {
 		firstWhole = 1
 	}
 	start := max(firstWhole, hitWord-substringExcerptWords/4)
 	end := min(len(words), start+substringExcerptWords)
 	start = max(firstWhole, end-substringExcerptWords)
-	if end < len(words) || hi < len(text) {
-		// The last word of a window cut short may be cut too.
-		if hi < len(text) && end == len(words) && end-1 > start {
-			end--
-		}
+	if hi < len(text) && end == len(words) && end-1 > hitWord {
+		end--
 	}
 
 	window := text[lo+words[start].start : lo+words[end-1].end]
@@ -90,7 +82,7 @@ func substringExcerpt(content string, terms []string) string {
 	if lo+words[start].start > 0 {
 		marked = "..." + marked
 	}
-	if cut || lo+words[end-1].end < len(strings.TrimRightFunc(text, unicode.IsSpace)) {
+	if lo+words[end-1].end < len(strings.TrimRightFunc(text, unicode.IsSpace)) {
 		marked += "..."
 	}
 	return escapeWithHits(marked)

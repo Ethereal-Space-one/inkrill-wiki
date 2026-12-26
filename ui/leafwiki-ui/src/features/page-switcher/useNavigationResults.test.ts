@@ -144,6 +144,10 @@ it('searches titles immediately and requests full text only after two characters
     ['titles', ['plan']],
     ['content', ['check', 'new']],
   ])
+  expect(result.current.groups[0].items[0]).toMatchObject({
+    id: 'plan',
+    excerpt: '年度<b>计划</b>',
+  })
   expect(result.current.groups[1].items[0]).toMatchObject({
     title: '复核',
     path: 'check',

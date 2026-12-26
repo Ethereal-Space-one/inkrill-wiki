@@ -6,6 +6,7 @@ import { useSessionStore } from '@/stores/session'
 import { useTreeStore } from '@/stores/tree'
 import { useEffect, useMemo, useReducer, useState } from 'react'
 import { create } from 'zustand'
+import { plainSearchText } from '../search/decodeSearchText'
 import { useViewerStore } from '../viewer/viewer'
 import {
   searchQuickSwitcherItems,
@@ -42,18 +43,6 @@ export function useTrackNavigationPages() {
       ids: [id, ...ids.filter((page) => page !== id)].slice(0, limit),
     }))
   }, [id])
-}
-
-// A newly indexed page can arrive before the tree refresh. Search returns
-// HTML-escaped titles with literal <b> markers, unlike the tree's plain text.
-function plainTitle(title: string) {
-  return title
-    .replace(/<\/?b>/g, '')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&#34;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&amp;', '&')
 }
 
 function suggestions(
@@ -136,7 +125,18 @@ export function useNavigationResults(query: string, active: boolean) {
       return list
     }
     const list: NavigationGroup[] = []
-    if (titles.length) list.push({ kind: 'titles', items: titles })
+    // Preserve the local order and the selection as the index catches up.
+    // A title match can also carry a body hit worth showing and locating.
+    if (titles.length) {
+      const excerpts = new Map(
+        data?.items?.map((hit) => [hit.page_id, hit.excerpt]),
+      )
+      const items = titles.map((page) => {
+        const excerpt = excerpts.get(page.id)
+        return excerpt?.includes('<b>') ? { ...page, excerpt } : page
+      })
+      list.push({ kind: 'titles', items })
+    }
     const seen = new Set(titles.map((item) => item.id))
     const content: NavigationItem[] = []
     for (const hit of data?.items ?? []) {
@@ -145,7 +145,7 @@ export function useNavigationResults(query: string, active: boolean) {
       const page = byId.get(hit.page_id)
       content.push({
         id: hit.page_id,
-        title: page?.title ?? plainTitle(hit.title),
+        title: page?.title ?? plainSearchText(hit.title),
         kind: page?.kind ?? hit.kind,
         path: page?.path ?? hit.path,
         breadcrumb:

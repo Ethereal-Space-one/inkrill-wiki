@@ -157,7 +157,9 @@ test('broken-link retry opens the source, and only an explicit local scan rebuil
   const group = panel.locator('section').filter({ hasText: missing });
   const link = group.getByRole('link', { name: slug, exact: true });
   await expect(link).toBeVisible();
-  await expect(panel.getByText(/No scan completed/)).toBeVisible();
+  await expect(panel.getByTestId('broken-index-read')).toContainText('Index read');
+  await expect(panel.getByText(/Last successful scan/)).toHaveCount(0);
+  await panel.getByTestId('broken-maintenance').locator('summary').click();
   expect(writes).toEqual([]);
   await panel.getByRole('button', { name: 'Rescan files and rebuild index' }).click();
   await expect(panel.getByText(/Last successful scan/)).toBeVisible();

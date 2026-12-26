@@ -41,7 +41,13 @@ it('retries an unavailable list and distinguishes a fresh read from a completed 
   expect(screen.queryByText('No broken links')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByText('No broken links')).toBeVisible()
-  expect(screen.getByText(/No scan completed/)).toBeVisible()
+  expect(screen.getByTestId('broken-index-read')).toHaveTextContent(
+    'Index read',
+  )
+  expect(screen.queryByText(/Last successful scan/)).toBeNull()
+  const maintenance = screen.getByTestId('broken-maintenance')
+  expect(maintenance).not.toHaveAttribute('open')
+  fireEvent.click(maintenance.querySelector('summary')!)
   expect(rebuild).not.toHaveBeenCalled()
   const local = screen.getByRole('button', {
     name: 'Rescan files and rebuild index',

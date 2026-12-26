@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { TextSelection } from 'prosemirror-state'
 import { columnResizingPluginKey, selectedRect } from 'prosemirror-tables'
+import { useTreeStore } from '@/stores/tree'
+import type { PageNode } from '@/lib/api/pages'
 import { useDialogsStore } from '@/stores/dialogs'
 import { visualLink } from '../editor/visual/visualLink'
 import { insertVisualTable } from '../editor/visual/visualTableCommands'
@@ -77,6 +79,38 @@ function beginResize(view: ReturnType<typeof start>['view']) {
 
 describe('inline document commands', () => {
   const table = '|名称 |  数量  |\r\n|:---|---:|\r\n| __茶__ | 48 |'
+
+  it('updates destination decorations on tree changes without dirtying the draft', () => {
+    const page = { id: 'home', title: 'Home', path: 'home' } as PageNode
+    const dest = { id: 'guide', title: '流程', path: 'guide' } as PageNode
+    const initial = useTreeStore.getState()
+    try {
+      useTreeStore.setState({ byPath: { home: page }, byId: { home: page } })
+      const source =
+        '[link](/guide#title) [[流程|说明]] [asset](/assets/p/a.txt) [site](https://example.org) [section](#title) ' +
+        String.fromCharCode(96) +
+        '[code](/bad)' +
+        String.fromCharCode(96)
+      const { view, onChange } = start(source)
+      const broken = () =>
+        Array.from(view.dom.querySelectorAll('[data-broken-link]'), (el) =>
+          el.getAttribute('data-broken-link'),
+        )
+      expect(broken()).toEqual(['/guide', 'wikilink:流程'])
+      const before = view.state
+      useTreeStore.setState({
+        byPath: { home: page, guide: dest },
+        byId: { home: page, guide: dest },
+      })
+      expect(broken()).toEqual([])
+      useTreeStore.setState({ byPath: { home: page }, byId: { home: page } })
+      expect(broken()).toEqual(['/guide', 'wikilink:流程'])
+      expect(view.state).toBe(before)
+      expect(onChange).not.toHaveBeenCalled()
+    } finally {
+      useTreeStore.setState(initial)
+    }
+  })
 
   it('persists only the width marker on a drag and isolates undo and reset', () => {
     const source = table + '\r\n\r\n尾注'

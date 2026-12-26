@@ -1,5 +1,11 @@
 import '@/lib/i18n'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PageHistoryContent } from './PageHistoryContent'
@@ -77,4 +83,50 @@ it('keeps resizing after a full store rejects the preference write', () => {
     width: '390px',
   })
   expect(localStorage.getItem(key)).toBe('300')
+})
+
+it('separates same-second revisions by order, cause and author, keeping technical IDs in details', () => {
+  const shared = {
+    pageId: 'doc',
+    authorId: 'user',
+    author: { id: 'user', username: 'amy' },
+    createdAt: '2026-01-08T09:50:42Z',
+    title: 'Guide',
+    slug: 'guide',
+    kind: 'page',
+    path: 'manual/guide',
+    assetManifestHash: 'files',
+    contentHash: 'old',
+    type: 'content_update',
+  }
+  usePageHistoryStore.setState({
+    revisions: [
+      { ...shared, id: 'new-text', contentHash: 'new' },
+      { ...shared, id: 'file', type: 'asset_update' },
+      { ...shared, id: 'details' },
+      { ...shared, id: 'initial', summary: 'page created' },
+    ],
+    selectedRevisionId: 'new-text',
+    latestRevisionId: 'new-text',
+  })
+  openHistory()
+  const active = screen.getByTestId('history-sidebar-revision-new-text')
+  expect(active).toHaveTextContent('Text edited')
+  expect(active).toHaveTextContent('amy')
+  expect(active.querySelector('time')).toHaveTextContent(/\d{1,2}:\d{2}:42/)
+  expect(active).not.toHaveTextContent('new-text')
+  expect(
+    within(screen.getByTestId('history-sidebar-revision-file')).getByText(
+      'Assets updated',
+    ),
+  ).toBeVisible()
+  expect(screen.getByText('1 version ago')).toBeVisible()
+  expect(screen.getByText('Properties updated')).toBeVisible()
+  expect(screen.getByText('Page created')).toBeVisible()
+  const info = screen.getByText('Revision details').closest('summary')!
+  expect(screen.getByText('new-text')).not.toBeVisible()
+  fireEvent.click(info)
+  expect(screen.getByText('new-text')).toBeVisible()
+  expect(screen.getByText(/manual\/guide/)).toBeVisible()
+  expect(screen.queryByTestId('page-history-restore')).not.toBeInTheDocument()
 })

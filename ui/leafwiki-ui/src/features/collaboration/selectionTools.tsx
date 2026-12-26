@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 import i18n from '@/lib/i18n'
-import { RemoveFormatting, X } from 'lucide-react'
+import { Link2Off, RemoveFormatting, X } from 'lucide-react'
 import { openInlineLink } from './openInlineLink'
 import { visualSchema } from '../editor/visual/model'
 import { closeHistory } from 'prosemirror-history'
@@ -64,7 +64,8 @@ export function createSelectionTools(
   commandView: () => EditorView | undefined,
 ) {
   let current: EditorState | null = null
-  let link: { href: string; from: number; to: number } | undefined
+  let link:
+    { href: string; from: number; to: number; anchor: HTMLElement } | undefined
   let dismiss: (() => boolean) | undefined
   const session = {
     view,
@@ -82,10 +83,48 @@ export function createSelectionTools(
     render(null)
   }
 
+  function repairLink() {
+    if (!link || current !== view.state || commandView() !== view) return
+    const { doc, tr } = view.state
+    let { from, to } = link
+    const raw = link.anchor.dataset.inlineLink
+    const mark = visualSchema.marks.link.isInSet(
+      doc.resolve(from).nodeAfter?.marks ?? [],
+    )
+    if (mark && mark.attrs.href === raw) {
+      // Style runs and peer selections can split a single Markdown caption.
+      while (from > 0) {
+        const before = doc.resolve(from).nodeBefore
+        if (!before?.isText || !mark.isInSet(before.marks)) break
+        from -= before.nodeSize
+      }
+      while (to < doc.content.size) {
+        const after = doc.resolve(to).nodeAfter
+        if (!after?.isText || !mark.isInSet(after.marks)) break
+        to += after.nodeSize
+      }
+    } else if (raw?.startsWith('[[') && doc.textBetween(from, to) === raw) {
+      // Preserve wiki syntax and aliases. Only select the editable target.
+      from += 2
+      to = from + raw.slice(2, -2).split('|')[0].length
+    } else return
+    hide()
+    view.dispatch(tr.setSelection(TextSelection.create(doc, from, to)))
+    if (mark)
+      openInlineLink(
+        commandView,
+        view.state,
+        i18n.t('visual.changeRejected', { ns: 'editor' }),
+      )
+    else view.focus()
+  }
+
   function renderLink(href: string) {
     const { selection } = view.state
     if (!selection.empty && selection instanceof TextSelection) return
     current = view.state
+    const missing = link?.anchor.dataset.brokenLink
+    const label = missing?.replace(/^wikilink:/, '')
     render(
       <VisualSelectionTools
         session={session}
@@ -93,16 +132,42 @@ export function createSelectionTools(
         testId="live-link-tools"
         onOutsidePointerDown={hide}
       >
+        {missing && (
+          <Link2Off
+            size={15}
+            aria-label={i18n.t('summaryCard.broken', { ns: 'brokenLinks' })}
+            className="text-error ml-1 shrink-0"
+          />
+        )}
         <span
-          className="max-w-[min(16rem,65vw)] truncate px-2 py-1"
+          title={label}
+          className={
+            missing
+              ? 'live-link-target max-w-[min(18rem,48vw)] min-w-0 truncate px-1'
+              : 'max-w-[min(16rem,65vw)] truncate px-2 py-1'
+          }
           onMouseDown={(event) => event.preventDefault()}
         >
           <MarkdownLink href={href}>
-            {href.startsWith('wikilink-')
-              ? i18n.t('visual.command.link', { ns: 'editor' })
-              : href}
+            {label ||
+              (href.startsWith('wikilink-')
+                ? i18n.t('visual.command.link', { ns: 'editor' })
+                : href)}
           </MarkdownLink>
         </span>
+        {missing && (
+          <Button
+            type="button"
+            data-testid="live-link-repair"
+            variant="ghost"
+            size="sm"
+            className="live-link-repair text-brand shrink-0 px-2"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={repairLink}
+          >
+            {i18n.t('repair', { ns: 'brokenLinks' })}
+          </Button>
+        )}
         <Button
           type="button"
           data-testid="live-link-close"
@@ -136,6 +201,7 @@ export function createSelectionTools(
       // Touch browsers can publish the new caret after click. Only keep
       // the panel for that same link in the same document.
       link = {
+        anchor,
         href,
         from: view.posAtDOM(anchor, 0),
         to: view.posAtDOM(anchor, anchor.childNodes.length),

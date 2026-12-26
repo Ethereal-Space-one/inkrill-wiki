@@ -17,6 +17,7 @@ import (
 // DeletePageInput is the input for DeletePageUseCase.
 type DeletePageInput struct {
 	UserID       string
+	Username     string
 	ID           string
 	Version      string
 	Recursive    bool
@@ -105,7 +106,8 @@ func (uc *DeletePageUseCase) Execute(_ context.Context, in DeletePageInput) (err
 		}
 	}
 	oldPath := page.CalculatePath()
-	if err := uc.tree.TrashNode(in.UserID, in.ID, in.Version, in.Recursive, preview); err != nil {
+	actor := tree.TrashActor{ID: in.UserID, Username: in.Username}
+	if err := uc.tree.TrashNode(actor, in.ID, in.Version, in.Recursive, preview); err != nil {
 		return err
 	}
 	uc.orchestrator.Run(pagesave.PageSaveEvent{

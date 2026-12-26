@@ -92,7 +92,7 @@ func TestTrashFailedOrderWriteKeepsLivePageAndRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = w.tree.TrashNode("alice", p.ID, p.Version(), false, preview); err == nil {
+	if err = w.tree.TrashNode(tree.TrashActor{ID: "alice"}, p.ID, p.Version(), false, preview); err == nil {
 		t.Fatal("failed order write should have blocked deletion")
 	}
 	if got, err := w.tree.GetPage(p.ID); err != nil || got.Title != p.Title {

@@ -1,7 +1,7 @@
 import type { PageNode } from '@/lib/api/pages'
 import { useTreeStore } from '@/stores/tree'
 import { afterEach, expect, it } from 'vitest'
-import { findReference } from './findReference'
+import { findReference, findMissingReference } from './findReference'
 
 afterEach(() => useTreeStore.setState({ byId: {}, byPath: {} }))
 
@@ -38,4 +38,17 @@ it('resolves relative inline links by source path and skips ambiguous wiki title
     '<span data-inline-link="../plan#heading">correct</span></div>'
   expect(findReference(root, 'docs/source', 'one')?.toString()).toBe('correct')
   expect(findReference(root, 'docs/source', 'two')).toBeNull()
+})
+
+it('skips hidden and unrelated links and ignores a target once repaired', () => {
+  const root = document.createElement('article')
+  root.innerHTML =
+    '<div hidden><span data-broken-link="/missing">Old</span></div><span data-broken-link="wikilink:Roadmap">Plan</span><span data-broken-link="/missing">Plan</span>'
+  const hit = findMissingReference(root, '/missing')
+  expect(hit?.startContainer).toBe(root.lastElementChild)
+  expect(findMissingReference(root, 'wikilink:Roadmap')?.toString()).toBe(
+    'Plan',
+  )
+  root.lastElementChild?.remove()
+  expect(findMissingReference(root, '/missing')).toBeNull()
 })

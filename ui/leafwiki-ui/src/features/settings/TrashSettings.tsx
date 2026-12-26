@@ -10,6 +10,42 @@ import { Link } from 'react-router'
 import { useSetTitle } from '../viewer/setTitle'
 import TrashActionDialog, { type TrashAction } from './TrashActionDialog'
 
+function DeletingAccount({ item }: { item: TrashItem }) {
+  const { t } = useTranslation('trash')
+  const {
+    deletedBy: id,
+    deletedByName: original,
+    deletedByCurrentName: current,
+    deletedByMissing: missing,
+  } = item
+  if (!id) return null
+
+  // A name restored from an old record may have been reused. Always
+  // keep the immutable ID accessible, even when two accounts look alike.
+  const label = (
+    <>
+      {t('deletedBy', { user: original || current || id })}
+      {missing
+        ? ' · ' + t('accountMissing')
+        : original && current && current !== original
+          ? ' · ' + t('renamed', { user: current })
+          : null}
+    </>
+  )
+  if (!original && !current) return <span>{label}</span>
+  return (
+    <details className="min-w-0" data-testid="trash-actor">
+      <summary className="text-foreground cursor-pointer rounded-sm hover:underline">
+        {label}
+        <span className="sr-only"> {t('accountId')}</span>
+      </summary>
+      <div className="mt-1">
+        {t('accountId')} <code className="select-all">{id}</code>
+      </div>
+    </details>
+  )
+}
+
 export default function TrashSettings() {
   const { t } = useTranslation('trash')
   const { formatDateTime } = useDateTimeFormat()
@@ -42,9 +78,13 @@ export default function TrashSettings() {
 
   const search = query.trim().toLowerCase()
   const items = list?.items.filter((item) =>
-    [item.title, item.path, item.deletedBy].some((text) =>
-      text.toLowerCase().includes(search),
-    ),
+    [
+      item.title,
+      '/' + item.path,
+      item.deletedBy,
+      item.deletedByName,
+      item.deletedByCurrentName,
+    ].some((text) => text?.toLowerCase().includes(search)),
   )
 
   return (
@@ -132,9 +172,7 @@ export default function TrashSettings() {
                   <time dateTime={item.deletedAt}>
                     {formatDateTime(item.deletedAt)}
                   </time>
-                  {item.deletedBy && (
-                    <span>{t('deletedBy', { user: item.deletedBy })}</span>
-                  )}
+                  <DeletingAccount item={item} />
                   <span>
                     {t('scope', { pages: item.pages, assets: item.assets })}
                   </span>

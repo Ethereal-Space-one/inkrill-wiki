@@ -1,7 +1,7 @@
 import BaseDialog from '@/components/BaseDialog'
 import { type Revision } from '@/lib/api/revisions'
 import { DIALOG_RESTORE_REVISION_CONFIRMATION } from '@/lib/registries'
-import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
+import { useRevisionTime } from './useRevisionTime'
 import { useRef } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 
@@ -19,7 +19,7 @@ export function RestoreRevisionDialog({
   onResolve,
 }: RestoreRevisionDialogProps) {
   const { t } = useTranslation('history')
-  const { formatDateTime } = useDateTimeFormat()
+  const revisionTime = useRevisionTime()
   // The dialog remains mounted briefly for its exit animation. A new
   // confirmation in that interval has its own resolver.
   const resolved = useRef<RestoreRevisionDialogProps['onResolve'] | null>(null)
@@ -76,10 +76,7 @@ export function RestoreRevisionDialog({
                 revision.author?.username ||
                 revision.authorId ||
                 t('common.unknown'),
-              time:
-                formatDateTime(revision.createdAt) ||
-                revision.createdAt ||
-                t('common.unknownTime'),
+              time: revisionTime(revision.createdAt, true),
             })}
           </div>
           <code className="text-xs">{revision.id}</code>

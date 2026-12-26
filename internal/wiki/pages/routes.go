@@ -442,7 +442,7 @@ func (r *Routes) handleDelete(c *gin.Context) {
 		return
 	}
 	if err := r.deletePage.Execute(c.Request.Context(), DeletePageInput{
-		UserID: user.ID, ID: id, Version: version, Recursive: recursive, SubtreeToken: c.Query("subtreeToken"),
+		UserID: user.ID, Username: user.Username, ID: id, Version: version, Recursive: recursive, SubtreeToken: c.Query("subtreeToken"),
 	}); err != nil {
 		respondWithPageError(c, err)
 		return

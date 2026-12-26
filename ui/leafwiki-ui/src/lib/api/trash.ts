@@ -9,6 +9,9 @@ export type TrashItem = {
   parentId: string
   deletedAt: string
   deletedBy: string
+  deletedByName?: string
+  deletedByCurrentName?: string
+  deletedByMissing?: boolean
   pages: number
   assets: number
 }
