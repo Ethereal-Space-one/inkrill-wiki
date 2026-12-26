@@ -1,6 +1,7 @@
 import '@/lib/i18n'
 import * as revisionsApi from '@/lib/api/revisions'
 import { useDialogsStore } from '@/stores/dialogs'
+import { useSessionStore } from '@/stores/session'
 import { useViewerStore } from '../viewer/viewer'
 import { type RestoreRevisionDialogProps } from './RestoreRevisionDialog'
 import {
@@ -43,6 +44,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   localStorage.removeItem(key)
   usePageHistoryStore.getState().reset()
+  useSessionStore.getState().setUser(null)
   useDialogsStore.getState().closeDialog()
   useViewerStore.getState().clear()
 })
@@ -163,7 +165,7 @@ it('uses one tab stop for history details and supports arrow navigation and Home
 })
 
 it.each(['current', 'previous'] as const)(
-  'checks the selected side of a %s comparison and invalidates a confirmation after switching revisions',
+  'checks the selected side of a %s comparison and cancels stale account, role or revision confirmations',
   async (mode) => {
     const makeSnapshot = (id: string) => ({
       revision: {
@@ -185,6 +187,14 @@ it.each(['current', 'previous'] as const)(
           : [],
       content: id,
     })
+    const editor = {
+      id: 'writer',
+      role: 'editor',
+      username: 'writer',
+      email: 'writer@example.invalid',
+      totpEnabled: false,
+    } as const
+    useSessionStore.getState().setUser(editor)
     const current = makeSnapshot('current')
     const selected = makeSnapshot('selected')
     const previous = makeSnapshot('previous')
@@ -221,9 +231,9 @@ it.each(['current', 'previous'] as const)(
       },
     })
     openHistory()
-    const button = screen.getByTestId('page-history-restore')
+    const button = () => screen.getByTestId('page-history-restore')
     const open = () => {
-      fireEvent.click(button)
+      fireEvent.click(button())
       const props = useDialogsStore.getState()
         .dialogProps as unknown as RestoreRevisionDialogProps
       expect(props.revision.id).toBe('selected')
@@ -236,11 +246,30 @@ it.each(['current', 'previous'] as const)(
       useDialogsStore.getState().closeDialog()
     })
     cancel.returnFocus?.()
-    expect(button).toHaveFocus()
+    expect(button()).toHaveFocus()
+    const changedAccount = open()
+    act(() =>
+      useSessionStore.getState().setUser({ ...editor, id: 'another-writer' }),
+    )
+    await act(async () => {
+      changedAccount.onResolve(true)
+      useDialogsStore.getState().closeDialog()
+    })
+    expect(restore).not.toHaveBeenCalled()
+    act(() => useSessionStore.getState().setUser(editor))
+    const lostPermission = open()
+    act(() => useSessionStore.getState().setUser({ ...editor, role: 'viewer' }))
+    expect(screen.queryByTestId('page-history-restore')).toBeNull()
+    await act(async () => {
+      lostPermission.onResolve(true)
+      useDialogsStore.getState().closeDialog()
+    })
+    expect(restore).not.toHaveBeenCalled()
+    act(() => useSessionStore.getState().setUser(editor))
     const stale = open()
     act(() => usePageHistoryStore.getState().selectRevision('previous'))
     await act(async () => stale.onResolve(true))
     expect(restore).not.toHaveBeenCalled()
-    expect(button).toBeDisabled()
+    expect(button()).toBeDisabled()
   },
 )

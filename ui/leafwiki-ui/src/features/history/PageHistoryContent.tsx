@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { ListViewItem } from '@/components/ListView'
+import { sessionGuard } from '@/lib/api/browserSession'
 import { mapApiError, type ApiUiError } from '@/lib/api/errors'
 import { type Page } from '@/lib/api/pages'
 import { restoreRevision, type Revision } from '@/lib/api/revisions'
@@ -8,6 +9,7 @@ import { buildHistoryUrl } from '@/lib/routePath'
 import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
 import { useIsMobile } from '@/lib/useIsMobile'
 import { useIsReadOnly } from '@/lib/useIsReadOnly'
+import { useSessionStore } from '@/stores/session'
 import { useTreeStore } from '@/stores/tree'
 import {
   type KeyboardEvent,
@@ -391,6 +393,8 @@ export function PageHistoryContent({
     if (!canRestore || !selectedRevision || !restoreBaseline || !readyToRestore)
       return
 
+    const sameSession = sessionGuard()
+    const requester = useSessionStore.getState().user
     const isViewingPage = () =>
       mounted.current &&
       usePageHistoryStore.getState().pageId === pageId &&
@@ -412,8 +416,12 @@ export function PageHistoryContent({
         },
       )
       const history = usePageHistoryStore.getState()
+      const currentUser = useSessionStore.getState().user
       if (
         confirmed !== true ||
+        !sameSession() ||
+        requester?.id !== currentUser?.id ||
+        requester?.role !== currentUser?.role ||
         !isViewingPage() ||
         history.restoreBaseline !== restoreBaseline ||
         history.selectedRevisionId !== selectedRevision.id
