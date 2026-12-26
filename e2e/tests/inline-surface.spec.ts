@@ -83,7 +83,8 @@ test.describe('editing on the page', () => {
   }) => {
     await page.setViewportSize({ width: 320, height: 690 });
     const { body, read } = await openDocument(page, '花开 花落');
-    await page.getByTestId('live-find-button').click();
+    await page.getByTestId('toolbar-overflow-button').click();
+    await page.getByTestId('live-find-menu-item').click();
     await page.getByTestId('live-find-query').fill('花');
     await page.getByTestId('live-find-expand').click();
     await page.getByTestId('live-replacement').fill('春');

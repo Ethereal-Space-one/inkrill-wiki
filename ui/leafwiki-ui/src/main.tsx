@@ -6,6 +6,7 @@ import './features/auth/inkLandscape.css'
 import './layout/navigation.css'
 import './layout/document.css'
 import './layout/reading.css'
+import './layout/documentBar.css'
 import './features/tree/treeNavigation.css'
 import { isSSRPreview } from './lib/ssrPreview'
 

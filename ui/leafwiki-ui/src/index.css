@@ -596,27 +596,8 @@
     @apply flex min-h-0 flex-1 overflow-y-auto;
   }
 
-  .app-layout__subheader-root:empty {
-    display: none;
-  }
-
-  /* TOC right pane — hidden by default and when empty (no portal content).
-     Width shrinks to icon-only on collapse so the article actually reclaims
-     the reading width (not just a fixed-footprint content crossfade). The
-     subheader bar's matching padding-right (.page-viewer__subheader--toc-
-     reserved / --collapsed in the subheader rules below) transitions with
-     the exact same width/duration so it stays aligned with <main> at every
-     frame, not just at rest.
-
-     Stays `display: flex; width: 0` (not `display: none`) even when empty,
-     so the pane always has a real box to animate width from/to. Toggling
-     `display: none` <-> `flex` on mount/unmount of the portaled TocSidePanel
-     (e.g. navigating from a page with no TOC to one with a TOC) gives the
-     browser no previous width to transition from, so <main> would snap to
-     its narrower width in one frame while the subheader's padding-right
-     (which animates on an always-mounted node) still eased in over 200ms —
-     a visible desync between the two. Keeping a persistent 0-width flex box
-     here means that first appearance animates too, in lockstep. */
+  /* Keep a zero-width flex box on desktop so the outline can animate in
+     when it acquires content. Only the reading area yields space to it. */
   .app-layout__toc-pane {
     display: none;
   }
@@ -1822,52 +1803,6 @@
     @apply mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-3 pb-0 sm:px-8;
   }
 
-  .page-viewer__subheader {
-    @apply bg-background/92 border-surface-border border-b backdrop-blur-sm md:min-h-12;
-    /* The scroll container is a sibling of this bar, so a space-taking
-       (classic) scrollbar narrows <main> but not the bar — the inner row would
-       center half a scrollbar to the right of the article. Reserve that width
-       as a transparent right border (the background still paints under it, so
-       the bar keeps its full-width border) and keep --content-scrollbar-width
-       in sync from AppLayout, where #scroll-container lives. */
-    border-right: var(--content-scrollbar-width, 0px) solid transparent;
-  }
-
-  /* The subheader bar/border itself stays full-width (this is a sibling of
-     the toc pane, not inside it, so the scrollbar stays at the true outer
-     edge and the border spans the whole row). This padding instead shrinks
-     just its own content box to match <main>'s width, so
-     .page-viewer__subheader-inner's mx-auto centers at the same x position
-     as the article — same effect as being a real flex sibling of the toc
-     pane, without actually being one. Transitions in lockstep with
-     .app-layout__toc-pane's own width (same 200ms/values) so the two stay
-     aligned mid-animation, not just at rest. */
-  @media (min-width: 1280px) {
-    /* transition lives on the base rule, not the reserved/collapsed
-       variants below, so it survives class removal (e.g. navigating to a
-       page without a toc). If it lived on the variant class instead, React
-       removing that class would remove the transition instruction in the
-       same commit as the padding-right change, and the browser would have
-       nothing left to animate from — an instant snap instead of an
-       animation. Mirrors .app-layout__toc-pane, which puts its width
-       transition on the always-present base class for the same reason. */
-    .page-viewer__subheader {
-      transition: padding-right 200ms ease;
-    }
-
-    .page-viewer__subheader--toc-reserved {
-      padding-right: var(--toc-width, 16rem);
-    }
-
-    .page-viewer__subheader--toc-reserved-collapsed {
-      padding-right: 3rem;
-    }
-  }
-
-  .page-viewer__subheader-inner {
-    @apply mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 pt-0.75 pb-1.25 sm:px-8 md:min-h-12 md:flex-row md:items-center md:justify-between md:gap-4 md:py-1;
-  }
-
   .page-viewer__subheader-main {
     @apply flex min-w-0 flex-1 items-center;
   }
@@ -1890,12 +1825,7 @@
     @apply flex min-h-0 flex-1 flex-col gap-8;
   }
 
-  /* TOC panel renders inside app-layout__toc-pane (right pane portal), which
-     animates its own width (16rem <-> 3rem) on collapse/expand (see
-     .app-layout__toc-pane) — <main> and the subheader both reflow to
-     reclaim/give up that space. The border fades with the content via
-     border-color (not display/width), independent of the always-visible
-     header/toggle button below. */
+  /* Fade the outline border independently of the always-visible toggle. */
   .page-viewer__toc-panel {
     @apply border-surface-border flex min-h-0 w-full flex-1 flex-col border-l pb-4 pl-3 transition-colors duration-200;
   }
@@ -1973,29 +1903,6 @@
 
   .page-viewer__content {
     @apply prose prose-base text-page-text dark:prose-invert mt-6 max-w-full flex-1 leading-relaxed break-words;
-  }
-
-  .page-viewer__metadata {
-    @apply text-muted-foreground flex flex-wrap items-center text-[11px] leading-4 opacity-80;
-  }
-
-  .page-viewer__metadata-item {
-    display: inline-flex;
-    align-items: center;
-    white-space: nowrap;
-  }
-
-  .page-viewer__metadata-item::before {
-    content: '•';
-    opacity: 0.4;
-    font-size: 0.6rem;
-    margin-right: 0.25rem;
-    margin-left: 0.25rem;
-  }
-
-  .page-viewer__metadata-item:first-child::before {
-    content: '';
-    margin: 0;
   }
 
   .page-history {
@@ -2458,8 +2365,7 @@
       margin-inline: auto;
     }
 
-    /* Match the article's phone/desktop gutters and center within the reserved TOC space. */
-    .page-viewer__subheader-inner,
+    /* Metadata lives in main and follows the article's gutters. */
     .page-viewer__metadata-bar-inner {
       inline-size: calc(100% - 2rem);
       max-inline-size: 680px;
@@ -2467,7 +2373,6 @@
     }
 
     @media (min-width: 640px) {
-      .page-viewer__subheader-inner,
       .page-viewer__metadata-bar-inner {
         inline-size: calc(100% - 4rem);
       }
@@ -2479,13 +2384,8 @@
       margin-inline: auto;
     }
 
-    /* Admin page width "wide" (Settings > Display, PageViewer.tsx sets
-       data-content-width on .page-viewer, its subheader and metadata bar):
-       lifts the 680px reading column in the page view only, back to the
-       layout before #1696 — content, prose, backlinks and the header rows
-       use .page-viewer's full max-w-5xl width with its px-4/sm:px-8 gutters,
-       so their edges line up. Editor and history previews keep 680px.
-       A new width gets its own [data-content-width] block here. */
+    /* Wide mode expands prose, metadata and backlinks together.
+       Editor and history previews keep their normal reading width. */
     .page-viewer[data-content-width='wide'] .document-identity,
     .page-viewer[data-content-width='wide'] .page-viewer__content,
     .page-viewer[data-content-width='wide']
@@ -2497,8 +2397,6 @@
       max-inline-size: none;
     }
 
-    .page-viewer__subheader[data-content-width='wide']
-      .page-viewer__subheader-inner,
     .page-viewer__metadata-bar[data-content-width='wide']
       .page-viewer__metadata-bar-inner {
       @apply w-full max-w-5xl px-4 sm:px-8;
@@ -4269,10 +4167,6 @@
 
     .app-layout__header-spacer {
       height: 0 !important;
-    }
-
-    .page-viewer__subheader {
-      display: none !important;
     }
 
     .backlinks__pane {

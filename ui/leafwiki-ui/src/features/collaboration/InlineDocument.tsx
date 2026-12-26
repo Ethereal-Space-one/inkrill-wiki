@@ -238,7 +238,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   const { snapshot, canEdit, status, storageFailed } = state
   const [preview, setPreview] = useState<number>()
   const previewBody = useRef<HTMLElement>(null)
-  const subheader = useLayoutPortalsStore((s) => s.subheaderRoot)
+  const findRoot = useLayoutPortalsStore((s) => s.findRoot)
   const [finding, setFinding] = useState(false)
   const recovery = useRef<HTMLDivElement>(null)
   const { picker, ...fileHandlers } = useInlineAssets(page.id, session)
@@ -425,14 +425,14 @@ export default function InlineDocument({ page, userId, bar }: Props) {
       {editing &&
         !conflict &&
         finding &&
-        subheader &&
+        findRoot &&
         createPortal(
           <InlineFind
             revision={snapshot.version}
             session={session}
             onClose={() => setFinding(false)}
           />,
-          subheader,
+          findRoot,
         )}
       {editing && !conflict && preview && (
         <Dialog

@@ -390,6 +390,56 @@ function typeSlash(view: ReturnType<typeof start>['view'], data: string) {
 }
 
 describe('inline format choices', () => {
+  it('navigates the format strip, exposes mixed styles and cancels without writing', async () => {
+    const { view, select, onChange } = start('**本周**计划')
+    view.focus()
+    select(1, 5)
+    const before = view.state
+    menu()
+    const trigger = screen.getByTestId('live-commands')
+    expect(trigger).toHaveAccessibleName(trigger.title)
+    const bold = await screen.findByTestId('live-command-bold')
+    expect(bold).toHaveAttribute('role', 'menuitemcheckbox')
+    expect(bold).toHaveAttribute('aria-checked', 'mixed')
+    expect(bold.title).toMatch(/\((Cmd|Ctrl)\+B\)/)
+    await waitFor(() => expect(bold).toHaveFocus())
+    fireEvent.keyDown(bold, { key: 'ArrowRight', isComposing: true })
+    fireEvent.keyDown(bold, { key: 'ArrowRight', altKey: true })
+    expect(bold).toHaveFocus()
+    fireEvent.keyDown(bold, { key: 'ArrowRight' })
+    const italic = screen.getByTestId('live-command-italic')
+    expect(italic).toHaveFocus()
+    expect(italic).toHaveAttribute('aria-checked', 'false')
+    fireEvent.keyDown(italic, { key: 'ArrowLeft' })
+    expect(bold).toHaveFocus()
+    fireEvent.keyDown(bold, { key: 'Escape' })
+    await waitFor(() => expect(trigger).toHaveFocus())
+    expect(screen.queryByTestId('live-command-menu')).toBeNull()
+    expect(view.state).toBe(before)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('skips disabled insertion choices and leaves the editor alone on outside focus', async () => {
+    const { view, onChange } = start('本周计划')
+    menu()
+    const link = await screen.findByTestId('live-command-link')
+    const paste = screen.getByTestId('live-command-pastePlain')
+    expect(screen.getByTestId('live-command-image')).toHaveAttribute(
+      'data-disabled',
+    )
+    expect(screen.getByTestId('live-command-attachment')).toHaveAttribute(
+      'data-disabled',
+    )
+    fireEvent.keyDown(link, { key: 'ArrowRight' })
+    expect(paste).toHaveFocus()
+    view.focus()
+    await waitFor(() =>
+      expect(screen.queryByTestId('live-command-menu')).toBeNull(),
+    )
+    expect(view.hasFocus()).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('shows the active block, keeps H1–3 visible and expands advanced levels', async () => {
     const { view, markdown } = start('## Overview')
     menu()

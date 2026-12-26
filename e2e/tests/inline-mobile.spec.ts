@@ -60,10 +60,17 @@ test('focus mode keeps title, favorite and editor actions separate after followi
   page,
 }) => {
   const { editor } = await openDocument(page, '甲区库存\n\n末段');
+  const { language, autoSave } = expectOk(
+    await browserFetch<{ language: string; autoSave: boolean }>(
+      page,
+      toAppPath('/api/user-settings'),
+    ),
+    'read preferences',
+  );
   expectOk(
     await browserFetch(page, toAppPath('/api/user-settings'), {
       method: 'PUT',
-      body: { autoSave: false },
+      body: { autoSave: false, language: 'de' },
     }),
     'manual saving',
   );
@@ -74,7 +81,18 @@ test('focus mode keeps title, favorite and editor actions separate after followi
     await peer.goto(page.url());
     await peer.locator('article .live-editor p').last().tap();
     await page.setViewportSize(short);
-    await page.getByTestId('document-focus').tap();
+    await expect(page.getByTestId('live-members')).toBeVisible();
+    await expect
+      .poll(async () => {
+        const status = await page.getByTestId('live-status').boundingBox();
+        const save = await page.getByTestId('live-save').boundingBox();
+        return !!(status && save && status.width > 0 && status.x + status.width <= save.x);
+      })
+      .toBe(true);
+    await page.getByTestId('document-info').tap();
+    await page.locator('.document-info-panel').getByTestId('document-focus').tap();
+    await expect(page.locator('.document-info-panel')).toBeHidden();
+    await expect(page.getByTestId('document-focus')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('live-members').tap();
     await page.locator('[data-testid="live-person"]:not([data-disabled])').first().tap();
     await expect(page.getByTestId('live-back')).toBeVisible();
@@ -108,7 +126,7 @@ test('focus mode keeps title, favorite and editor actions separate after followi
     await page.getByTestId('document-info').tap();
     const info = page.locator('.document-info-panel');
     await expect(info).toBeVisible();
-    await info.getByRole('button', { name: /^(关闭|Close)$/ }).tap();
+    await info.getByRole('button', { name: /^(关闭|Close|Schließen)$/ }).tap();
     await expect(info).toBeHidden();
     const favorite = bar.locator('.favorite-toggle-button');
     await favorite.tap();
@@ -120,7 +138,7 @@ test('focus mode keeps title, favorite and editor actions separate after followi
     expectOk(
       await browserFetch(page, toAppPath('/api/user-settings'), {
         method: 'PUT',
-        body: { autoSave: true },
+        body: { autoSave, language },
       }),
       'automatic saving',
     );

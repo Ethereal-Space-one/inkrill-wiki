@@ -25,6 +25,10 @@ import { refreshPageMetadata } from '../viewer/preparePageVersion'
 import { canApplyPageUpdate, useViewerStore } from '../viewer/viewer'
 import { confirmPageRefactor } from './pageRefactorDialogState'
 
+export type OrganizationAction = (
+  onCloseAutoFocus?: (event: Event) => void,
+) => void
+
 // Both entry points operate on the node captured when the dialog opens.
 // Revalidate the path after flushing edits, before writing any metadata.
 export function usePageOrganization(node?: PageNode) {
@@ -32,125 +36,140 @@ export function usePageOrganization(node?: PageNode) {
   const openDialog = useDialogsStore((s) => s.openDialog)
   const reloadTree = useTreeStore((s) => s.reloadTree)
   const enableLinkRefactor = useConfigStore((s) => s.enableLinkRefactor)
-  const rename = useCallback(() => {
-    if (!node) return
-    const { id: nodeId, kind: nodeKind } = node
-    const itemLabel =
-      nodeKind === NODE_KIND_PAGE
-        ? i18next.t('common.page', { ns: 'page' })
-        : i18next.t('common.section', { ns: 'page' })
-    const itemLabelCapitalized =
-      nodeKind === NODE_KIND_PAGE
-        ? i18next.t('common.pageCapitalized', { ns: 'page' })
-        : i18next.t('common.sectionCapitalized', { ns: 'page' })
+  const rename = useCallback<OrganizationAction>(
+    (onCloseAutoFocus) => {
+      if (!node) return
+      const { id: nodeId, kind: nodeKind } = node
+      const itemLabel =
+        nodeKind === NODE_KIND_PAGE
+          ? i18next.t('common.page', { ns: 'page' })
+          : i18next.t('common.section', { ns: 'page' })
+      const itemLabelCapitalized =
+        nodeKind === NODE_KIND_PAGE
+          ? i18next.t('common.pageCapitalized', { ns: 'page' })
+          : i18next.t('common.sectionCapitalized', { ns: 'page' })
 
-    openDialog(DIALOG_EDIT_PAGE_METADATA, {
-      parentId: node.parentId ?? '',
-      currentId: node.id,
-      itemKind: node.kind,
-      title: node.title,
-      slug: node.slug,
-      onChange: async (title: string, slug: string) => {
-        if (usePageEditorStore.getState().page?.id === nodeId) {
-          toast.warning(
-            t('treeActions.renameEditingWarning', { item: itemLabel }),
-          )
-          return
-        }
-
-        try {
-          const prepare = useViewerStore.getState().beforePageAction
-          if (prepare && !(await prepare(nodeId))) return
-          const page = await getPageByPath(node.path)
-          if (page.id !== nodeId) {
-            await reloadTree()
-            toast.error(t('treeActions.conflictRetryMessage'))
-            return
-          }
-          const titleChanged = page.title !== title
-          const slugChanged = page.slug !== slug
-
-          if (!titleChanged && !slugChanged) {
+      openDialog(DIALOG_EDIT_PAGE_METADATA, {
+        onCloseAutoFocus,
+        parentId: node.parentId ?? '',
+        currentId: node.id,
+        itemKind: node.kind,
+        title: node.title,
+        slug: node.slug,
+        onChange: async (title: string, slug: string) => {
+          if (usePageEditorStore.getState().page?.id === nodeId) {
+            toast.warning(
+              t('treeActions.renameEditingWarning', { item: itemLabel }),
+            )
             return
           }
 
-          let updatedPage: Page | null
+          try {
+            const prepare = useViewerStore.getState().beforePageAction
+            if (prepare && !(await prepare(nodeId))) return
+            const page = await getPageByPath(node.path)
+            if (page.id !== nodeId) {
+              await reloadTree()
+              toast.error(t('treeActions.conflictRetryMessage'))
+              return
+            }
+            const titleChanged = page.title !== title
+            const slugChanged = page.slug !== slug
 
-          if (slugChanged && enableLinkRefactor) {
-            const preview = await previewPageRefactor(page.id, {
-              kind: 'rename',
-              title,
-              slug,
-            })
-            const rewriteLinks = await confirmPageRefactor(preview, {
-              allowSkipRewrite: true,
-            })
-
-            if (rewriteLinks === null) {
+            if (!titleChanged && !slugChanged) {
               return
             }
 
-            updatedPage = await applyPageRefactor(page.id, {
-              kind: 'rename',
-              version: page.version,
-              title,
-              slug,
-              content: page.content,
-              rewriteLinks,
-            })
-          } else {
-            updatedPage = await updatePage(
-              page.id,
-              page.version,
-              title,
-              slug,
-              page.content,
-            )
-          }
+            let updatedPage: Page | null
 
-          await reloadTree()
+            if (slugChanged && enableLinkRefactor) {
+              const preview = await previewPageRefactor(page.id, {
+                kind: 'rename',
+                title,
+                slug,
+              })
+              const rewriteLinks = await confirmPageRefactor(preview, {
+                allowSkipRewrite: true,
+              })
 
-          const viewerPage = useViewerStore.getState().page
-          if (
-            updatedPage &&
-            canApplyPageUpdate(viewerPage, page, updatedPage)
-          ) {
-            refreshPageMetadata(nodeId)
-            useViewerStore.setState({
-              page: {
-                ...viewerPage,
-                ...updatedPage,
-                tags: updatedPage.tags ?? page.tags ?? [],
-                properties: updatedPage.properties ?? page.properties ?? {},
-              },
-              notFound: false,
-              error: null,
-            })
-          }
+              if (rewriteLinks === null) {
+                return
+              }
 
-          toast.success(
-            t('treeActions.renamedToast', { item: itemLabelCapitalized }),
-          )
-        } catch (err) {
-          const localized = asApiLocalizedError(err)
-          if (localized?.code === 'page_version_conflict') {
+              updatedPage = await applyPageRefactor(page.id, {
+                kind: 'rename',
+                version: page.version,
+                title,
+                slug,
+                content: page.content,
+                rewriteLinks,
+              })
+            } else {
+              updatedPage = await updatePage(
+                page.id,
+                page.version,
+                title,
+                slug,
+                page.content,
+              )
+            }
+
             await reloadTree()
-            toast.error(t('treeActions.conflictRetryMessage'))
-            return
-          }
 
-          const mapped = mapApiError(err, t('treeActions.renameErrorFallback'))
-          toast.error(mapped.message)
-        }
-      },
-    })
-  }, [node, enableLinkRefactor, openDialog, reloadTree, t])
-  const move = useCallback(() => {
-    if (node) openDialog(DIALOG_MOVE_PAGE, { pageId: node.id })
-  }, [node, openDialog])
-  const sort = useCallback(() => {
-    if (node?.children?.length) openDialog(DIALOG_SORT_PAGES, { parent: node })
-  }, [node, openDialog])
+            const viewerPage = useViewerStore.getState().page
+            if (
+              updatedPage &&
+              canApplyPageUpdate(viewerPage, page, updatedPage)
+            ) {
+              refreshPageMetadata(nodeId)
+              useViewerStore.setState({
+                page: {
+                  ...viewerPage,
+                  ...updatedPage,
+                  tags: updatedPage.tags ?? page.tags ?? [],
+                  properties: updatedPage.properties ?? page.properties ?? {},
+                },
+                notFound: false,
+                error: null,
+              })
+            }
+
+            toast.success(
+              t('treeActions.renamedToast', { item: itemLabelCapitalized }),
+            )
+          } catch (err) {
+            const localized = asApiLocalizedError(err)
+            if (localized?.code === 'page_version_conflict') {
+              await reloadTree()
+              toast.error(t('treeActions.conflictRetryMessage'))
+              return
+            }
+
+            const mapped = mapApiError(
+              err,
+              t('treeActions.renameErrorFallback'),
+            )
+            toast.error(mapped.message)
+          }
+        },
+      })
+    },
+    [node, enableLinkRefactor, openDialog, reloadTree, t],
+  )
+  const move = useCallback<OrganizationAction>(
+    (onCloseAutoFocus) => {
+      if (node)
+        openDialog(DIALOG_MOVE_PAGE, { pageId: node.id, onCloseAutoFocus })
+    },
+    [node, openDialog],
+  )
+  const sort = useCallback<OrganizationAction>(
+    (onCloseAutoFocus) => {
+      if (node?.children?.length)
+        openDialog(DIALOG_SORT_PAGES, { parent: node, onCloseAutoFocus })
+    },
+    [node, openDialog],
+  )
   return {
     rename: node ? rename : undefined,
     move: node ? move : undefined,

@@ -129,7 +129,8 @@ test('in-document find reveals the off-screen last column without widening the p
   );
   const cell = body.locator('td').last();
   await expect(cell).not.toBeInViewport();
-  await page.getByTestId('live-find-button').click();
+  await page.getByTestId('toolbar-overflow-button').click();
+  await page.getByTestId('live-find-menu-item').click();
   await page.getByTestId('live-find-query').fill('Needle');
   await expect(cell).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

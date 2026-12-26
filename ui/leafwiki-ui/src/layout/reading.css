@@ -1,5 +1,4 @@
-/* Spend less space on the outline at the breakpoint where it first opens.
-   The article and its header reserve the exact same amount. */
+/* Spend less space on the outline at the breakpoint where it first opens. */
 @media screen and (min-width: 1280px) {
   .app-layout__main-column {
     --toc-width: clamp(12rem, 100vw - 68rem, 16rem);
@@ -12,8 +11,7 @@
   .app-layout__main-column .page-viewer {
     padding-inline: var(--reading-gutter);
   }
-  .app-layout__main-column
-    :is(.page-viewer__subheader-inner, .page-viewer__metadata-bar-inner) {
+  .app-layout__main-column .page-viewer__metadata-bar-inner {
     inline-size: calc(100% - 2 * var(--reading-gutter));
     padding-inline: 0;
   }

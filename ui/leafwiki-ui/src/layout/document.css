@@ -1,14 +1,10 @@
 /* Use the available column, including split views with a wide sidebar. */
 @media screen {
-  .app-layout__header[data-document-focused],
-  .app-layout__header[data-document-focused] + .app-layout__header-spacer,
   .app-layout__content-wrapper[data-document-focused]
     > .app-layout__sidebar-container {
     display: none;
   }
-  .app-layout__content-wrapper[data-document-focused] {
-    height: 100dvh;
-  }
+
   .page-viewer__metadata-bar-inner:empty {
     padding-block: 0;
   }
@@ -54,22 +50,6 @@
   .inline-document .live-editor > :first-child {
     margin-block-start: 0;
   }
-  .page-viewer__subheader[data-inline] {
-    min-height: 0;
-    container-type: inline-size;
-    border-block-end-color: color-mix(
-      in srgb,
-      var(--color-border) 58%,
-      transparent
-    );
-  }
-  .page-viewer__subheader[data-inline] .page-viewer__subheader-inner {
-    min-height: 2.625rem;
-    flex-flow: row nowrap;
-    align-items: center;
-    gap: 0.25rem;
-    padding-block: 0.1875rem;
-  }
 }
 
 body:has(.inline-document) .dialog-overlay {
@@ -85,7 +65,6 @@ body:has(.inline-document) .dialog-overlay {
   margin-block-start: 1rem;
   overflow-wrap: anywhere;
 }
-.document-identity__path,
 .document-identity__name[data-distinct-heading] {
   display: flex;
   flex-wrap: wrap;
@@ -94,17 +73,6 @@ body:has(.inline-document) .dialog-overlay {
   color: var(--color-muted-foreground);
   font-size: 0.8125rem;
   line-height: 1.55;
-}
-.document-identity__path span + span::before {
-  content: '/';
-  margin-inline-end: 0.55rem;
-}
-.document-identity__path a:hover {
-  color: var(--color-brand);
-  text-decoration: underline;
-}
-.document-identity__path + .document-identity__name {
-  margin-block-start: 0.4rem;
 }
 .document-identity__name strong {
   color: var(--color-foreground);
@@ -117,23 +85,12 @@ body:has(.inline-document) .dialog-overlay {
   font-size: 1.125rem;
 }
 .document-title,
-.document-parent,
 .document-title-button {
   display: flex;
   align-items: center;
   min-width: 0;
   gap: 0.375rem;
   font-size: 0.8125rem;
-}
-.document-parent {
-  max-width: min(11rem, 30cqi);
-  color: var(--color-muted-foreground);
-}
-.document-parent a {
-  color: inherit;
-}
-.document-parent a:hover {
-  color: var(--color-brand);
 }
 .document-title-button {
   font-size: 0.875rem;
@@ -169,10 +126,10 @@ body:has(.inline-document) .dialog-overlay {
   max-width: 100%;
   white-space: normal;
 }
-.page-viewer__subheader[data-inline] .page-viewer__toc-button {
+.page-viewer__subheader[data-document] .page-viewer__toc-button {
   align-self: center;
 }
-.page-viewer__subheader[data-inline]
+.page-viewer__subheader[data-document]
   :is(
     .document-focus,
     .page-viewer__favorite-toggle,
@@ -194,14 +151,14 @@ body:has(.inline-document) .dialog-overlay {
   font-size: 0.8rem;
   background: transparent;
 }
-.page-viewer__subheader[data-inline]
+.page-viewer__subheader[data-document]
   :is(.page-viewer__toc-button button, .document-focus, [data-page-actions]) {
   color: var(--color-muted-foreground);
 }
-.page-viewer__subheader[data-inline] .document-focus {
+.page-viewer__subheader[data-document] .document-focus {
   width: 2rem;
 }
-.page-viewer__subheader[data-inline]
+.page-viewer__subheader[data-document]
   :is(
     button:hover,
     button[data-state='open'],
@@ -211,23 +168,12 @@ body:has(.inline-document) .dialog-overlay {
   color: var(--color-brand);
   background: color-mix(in srgb, var(--color-brand) 9%, transparent);
 }
-.page-viewer__subheader[data-inline] button:focus-visible {
+.page-viewer__subheader[data-document] button:focus-visible {
   outline: 2px solid var(--color-ring);
   outline-offset: -2px;
 }
 .inline-participant-count {
   display: none;
-}
-@container (width < 38rem) {
-  .document-parent,
-  .page-viewer__toc-button button span,
-  .inline-bar .inline-status .inline-command-trigger span {
-    display: none;
-  }
-  .inline-bar .inline-status .inline-command-trigger {
-    padding: 0;
-    width: 2rem;
-  }
 }
 @container (width < 30rem) {
   /* Compact the indicator rather than hiding the save result on touch
@@ -281,40 +227,6 @@ body:has(.inline-document) .dialog-overlay {
     border-radius: 1rem;
   }
 }
-/* Keep room for manual save in focus mode, independent of peer navigation. */
-@container (width < 26rem) {
-  .page-viewer__subheader[data-inline]
-    .page-viewer__subheader-inner:has([data-page-actions]):has(
-      [data-testid='live-save']
-    ) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) repeat(3, max-content);
-    column-gap: 0;
-    padding-inline: 0;
-    inline-size: calc(100% - 1rem);
-
-    .page-viewer__subheader-main {
-      grid-column: 1 / -1;
-      justify-content: space-between;
-    }
-    .inline-bar {
-      min-width: 0;
-    }
-    .inline-status [role='status'] {
-      margin-inline-end: auto;
-    }
-  }
-}
-@container (width < 24rem) {
-  .page-viewer__subheader[data-inline] .page-viewer__subheader-inner {
-    inline-size: calc(100% - 1rem);
-    padding-inline: 0;
-    gap: 0;
-  }
-  .document-title-button {
-    gap: 0.125rem;
-  }
-}
 /* Release the menu's focus scope immediately when switching to a dialog.
    Otherwise a fast close and reopen can reuse the exiting, inert menu. */
 .page-action-menu[data-state='closed'] {
@@ -326,10 +238,10 @@ body:has(.inline-document) .dialog-overlay {
   overflow-wrap: anywhere;
 }
 @media (pointer: coarse) {
-  .page-viewer__subheader[data-inline] button {
+  .page-viewer__subheader[data-document] button {
     min-height: 2.375rem;
   }
-  .page-viewer__subheader[data-inline]
+  .page-viewer__subheader[data-document]
     :is(
       .inline-command-trigger,
       .document-focus,
@@ -348,7 +260,7 @@ body:has(.inline-document) .dialog-overlay {
 @media (prefers-reduced-motion: no-preference) {
   :is(
       .app-layout__page-actions,
-      .page-viewer__subheader[data-inline],
+      .page-viewer__subheader[data-document],
       .inline-find,
       .inline-document,
       .visual-editor__selection,
@@ -363,7 +275,7 @@ body:has(.inline-document) .dialog-overlay {
   }
   :is(
       .app-layout__page-actions,
-      .page-viewer__subheader[data-inline],
+      .page-viewer__subheader[data-document],
       .inline-find,
       .inline-document,
       .visual-editor__selection,
@@ -426,8 +338,7 @@ body:has(.inline-document) .dialog-overlay {
    people. The page, not the whole browser window, is the reference area. */
 /* The scrolling article creates its own stacking context. Both the peer
    hint and keyboard tools must win hit testing over editable text. */
-.app-layout__subheader-root:has(.inline-return),
-html[data-inline-keyboard] .app-layout__subheader-root {
+html[data-inline-keyboard] .app-layout__find-root {
   position: relative;
   z-index: 10;
 }
@@ -469,13 +380,6 @@ html[data-inline-keyboard] .app-layout__subheader-root {
     min-height: 2.5rem;
   }
 }
-@container (width < 23rem) {
-  .inline-bar:has(.inline-participants)
-    .inline-status
-    [role='status']:not(.text-destructive) {
-    max-inline-size: 16cqi;
-  }
-}
 .page-operation-list {
   --scroll-shadow: color-mix(in srgb, var(--color-foreground) 12%, transparent);
   background:
@@ -511,7 +415,7 @@ html[data-inline-keyboard] .app-layout__subheader-root {
 @media screen {
   html[data-inline-keyboard] {
     .app-layout__header-spacer,
-    .page-viewer__subheader[data-inline]
+    .page-viewer__subheader[data-document]
       :is(
         .document-focus,
         .page-viewer__favorite-toggle,
@@ -523,14 +427,14 @@ html[data-inline-keyboard] .app-layout__subheader-root {
     }
     .app-layout__content-wrapper {
       height: 100dvh;
-      padding-top: var(--writing-top);
+      padding-top: calc(var(--writing-top) + 44px);
     }
     /* Keep the footer inside the column's clipping bounds. Only shorten
        the scrolling article, including when the keyboard overlays it. */
     .app-layout__content-row {
       margin-bottom: max(48px, calc(100dvh - var(--writing-bottom) + 48px));
     }
-    .app-layout__subheader-root::before {
+    .app-layout__header::before {
       content: '';
       position: fixed;
       top: calc(var(--writing-bottom) - 48px);
@@ -538,39 +442,21 @@ html[data-inline-keyboard] .app-layout__subheader-root {
       border-top: 1px solid var(--color-surface-border);
       pointer-events: none;
     }
-    /* Only the existing overflow trigger remains from global navigation.
-       Keep the same element to preserve focus and open menu state. */
     .app-layout__header {
-      visibility: hidden;
-      pointer-events: none;
-      height: 0;
-      padding: 0;
-      border: 0;
+      top: var(--writing-top);
+      height: 44px;
+      padding-inline: 6px;
     }
-    .app-layout__header [data-page-actions] {
-      position: fixed;
-      visibility: visible;
-      pointer-events: auto;
-      top: calc(var(--writing-top) + 3px);
-      right: 6px;
-      height: 38px;
-      width: 38px;
-    }
-    .page-viewer__subheader[data-inline] {
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
-    .page-viewer__subheader[data-inline] .page-viewer__subheader-inner {
-      display: flex;
-      width: 100%;
-      min-height: 44px;
-      padding: 2px 6px;
-      gap: 4px;
-    }
-    .app-layout__content-wrapper:not([data-document-focused])
-      .page-viewer__subheader[data-inline]
-      .page-viewer__subheader-inner {
-      padding-right: 46px;
+
+    .app-layout__sidebar-container,
+    .app-layout__header
+      :is(
+        .app-layout__home,
+        .knowledge-search,
+        .user-menu,
+        .app-layout__page-actions > :not([role='toolbar'])
+      ) {
+      display: none;
     }
     .inline-status .inline-dismiss-keyboard {
       display: inline-flex;

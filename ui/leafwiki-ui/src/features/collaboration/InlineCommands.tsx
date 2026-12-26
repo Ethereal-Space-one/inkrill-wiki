@@ -15,7 +15,12 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { getHotkeyComboFromEvent } from '@/lib/hotkeys'
 import { openInlineLink } from './openInlineLink'
-import { getShortcutDefinition } from '@/lib/shortcuts/shortcutCatalog'
+import {
+  getShortcutDefinition,
+  getShortcutDisplayLabel,
+  type ShortcutId,
+} from '@/lib/shortcuts/shortcutCatalog'
+import { preserveDocumentFocus } from '../toolbar/returnToPageActions'
 import { useDialogsStore } from '@/stores/dialogs'
 import {
   Baseline,
@@ -23,7 +28,6 @@ import {
   ClipboardType,
   FolderOpen,
   Plus,
-  CaseSensitive,
   Unlink,
 } from 'lucide-react'
 import type { EditorState } from 'prosemirror-state'
@@ -35,6 +39,7 @@ import { toast } from 'sonner'
 import { visualSchema } from '../editor/visual/model'
 import {
   formatIcons,
+  formatMarks,
   isVisualActionAvailable,
   type VisualAction,
 } from '../editor/visual/visualCommands'
@@ -58,13 +63,49 @@ import {
 } from './inlineCommandActions'
 import './inlineCommands.css'
 
-const shortcuts = new Map<string, VisualAction>([
-  [getShortcutDefinition('editor.heading.one').keyCombo, 'heading1'],
-  [getShortcutDefinition('editor.heading.two').keyCombo, 'heading2'],
-  [getShortcutDefinition('editor.heading.three').keyCombo, 'heading3'],
-  [getShortcutDefinition('editor.format.inlineCode').keyCombo, 'inlineCode'],
-  [getShortcutDefinition('editor.link.insert').keyCombo, 'link'],
+const bindings = [
+  ['heading1', 'editor.heading.one'],
+  ['heading2', 'editor.heading.two'],
+  ['heading3', 'editor.heading.three'],
+  ['inlineCode', 'editor.format.inlineCode'],
+  ['link', 'editor.link.insert'],
+] as const
+const shortcuts = new Map<string, VisualAction>(
+  bindings.map(([action, id]) => [getShortcutDefinition(id).keyCombo, action]),
+)
+// Bold and italic are already handled by the editor's own keymap.
+const hints = new Map<VisualAction, ShortcutId>([
+  ...bindings,
+  ['bold', 'editor.format.bold'],
+  ['italic', 'editor.format.italic'],
 ])
+
+// Radix handles up/down, typeahead and Escape. Also allow horizontal travel
+// through the icon strips and pairs without registering global shortcuts.
+function moveAcross(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (
+    event.defaultPrevented ||
+    event.nativeEvent.isComposing ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey ||
+    (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
+  )
+    return
+  const enabled = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>(
+      '[role^="menuitem"]:not([data-disabled])',
+    ),
+  )
+  const index = enabled.findIndex((item) => item === event.target)
+  if (index < 0) return
+  event.preventDefault()
+  enabled[index + (event.key === 'ArrowRight' ? 1 : -1)]?.focus()
+}
+
+const menuClass =
+  'visual-editor__block-menu inline-command-menu page-operation-list w-80 max-w-[calc(100vw-1rem)]'
 
 type SessionRef = { current: CommandSession | null }
 
@@ -137,22 +178,33 @@ export function InlineCommands({
   const format = state && visualFormatState(state)
   const inTable = state && isInTable(state)
   const color = state && readVisualTextColor(state)
+  const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform)
   function item(action: VisualAction, iconOnly = false) {
     const Icon = formatIcons[action]
     const title = t(`visual.command.${action}`)
+    const shortcut = hints.get(action)
     const needsPicker = action === 'image' || action === 'attachment'
+    const mark = action in formatMarks
     const current =
-      format &&
-      (format.block === action ||
-        (action in format.pressed &&
-          format.pressed[action as keyof typeof format.pressed] === true))
+      format?.block === action ||
+      (action === 'link' && format?.pressed.link === true)
     return (
       <DropdownMenuItem
         key={action}
         data-testid={`live-command-${action}`}
-        title={title}
+        title={
+          shortcut
+            ? `${title} (${getShortcutDisplayLabel(shortcut, isMac)})`
+            : title
+        }
         textValue={title}
         aria-label={title}
+        role={mark ? 'menuitemcheckbox' : 'menuitem'}
+        aria-checked={
+          mark
+            ? (format?.pressed[action as keyof typeof formatMarks] ?? false)
+            : undefined
+        }
         aria-current={current || undefined}
         disabled={
           !state ||
@@ -190,6 +242,7 @@ export function InlineCommands({
   }
 
   function restoreFocus(event: Event) {
+    if (preserveDocumentFocus(event)) return
     if (returnFocus.current) {
       event.preventDefault()
       focus()
@@ -294,8 +347,8 @@ export function InlineCommands({
             title={label}
             data-testid="live-commands"
           >
-            <CaseSensitive aria-hidden="true" />
-            <span className="hidden sm:inline">{t('visual.inlineLabel')}</span>
+            <b aria-hidden="true">Aa</b>
+            <span className="hidden">{t('visual.inlineLabel')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -303,47 +356,44 @@ export function InlineCommands({
           collisionPadding={8}
           data-testid="live-command-menu"
           aria-label={label}
-          className="visual-editor__block-menu inline-command-menu w-80 max-w-[calc(100vw-1rem)] overscroll-contain rounded-xl p-1.5"
+          className={menuClass}
+          onKeyDown={moveAcross}
           onCloseAutoFocus={restoreFocus}
         >
-          <div
-            role="group"
-            aria-label={t('visual.selectionFormats')}
-            className="grid grid-cols-7"
-          >
-            {icons(
-              'undo',
-              'redo',
-              'bold',
-              'italic',
-              'strikethrough',
-              'inlineCode',
-            )}
-            <DropdownMenuItem
-              data-testid="live-command-color"
-              aria-label={t('visual.textColor.label')}
-              title={t('visual.textColor.label')}
-              textValue={t('visual.textColor.label')}
-              aria-current={color ? true : undefined}
-              className="justify-center px-1"
-              disabled={!state || !canApplyVisualTextColor(state)}
-              onSelect={() => {
-                if (target()) setDialog('color')
-              }}
+          <div className="grid grid-cols-7">
+            {icons('undo', 'redo')}
+            <div
+              role="group"
+              aria-label={t('visual.selectionFormats')}
+              className="inline-command-menu__marks col-span-5 grid grid-cols-5"
             >
-              <Baseline aria-hidden="true" />
-              {color && (
-                <span
-                  aria-hidden="true"
-                  className="absolute bottom-1 h-0.5 w-4 rounded-full"
-                  style={{ backgroundColor: color }}
-                />
-              )}
-            </DropdownMenuItem>
+              {icons('bold', 'italic', 'strikethrough', 'inlineCode')}
+              <DropdownMenuItem
+                data-testid="live-command-color"
+                aria-label={t('visual.textColor.label')}
+                title={t('visual.textColor.label')}
+                textValue={t('visual.textColor.label')}
+                aria-current={color ? true : undefined}
+                className="justify-center px-1"
+                disabled={!state || !canApplyVisualTextColor(state)}
+                onSelect={() => {
+                  if (target()) setDialog('color')
+                }}
+              >
+                <Baseline aria-hidden="true" />
+                {color && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-1 h-0.5 w-4 rounded-full"
+                    style={{ backgroundColor: color }}
+                  />
+                )}
+              </DropdownMenuItem>
+            </div>
           </div>
+          <DropdownMenuSeparator />
           {inTable ? (
             <div role="group" aria-label={t('visual.command.table')}>
-              <DropdownMenuSeparator />
               <div className="grid grid-cols-2">
                 {items(
                   'addRow',
@@ -374,6 +424,7 @@ export function InlineCommands({
                   data-testid="live-command-block"
                   aria-expanded={expanded}
                   textValue={blockLabel}
+                  title={blockLabel}
                   className="col-span-4"
                   onSelect={(event) => {
                     event.preventDefault()
@@ -436,7 +487,8 @@ export function InlineCommands({
           collisionPadding={8}
           data-testid="live-insert-menu"
           aria-label={t('linkInsertDialog.insertButton')}
-          className="visual-editor__block-menu inline-command-menu w-80 max-w-[calc(100vw-1rem)] overscroll-contain rounded-xl p-1.5"
+          className={menuClass}
+          onKeyDown={moveAcross}
           onCloseAutoFocus={restoreFocus}
         >
           {insertions}

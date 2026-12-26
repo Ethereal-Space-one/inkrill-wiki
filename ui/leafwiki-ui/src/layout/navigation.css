@@ -74,10 +74,10 @@
   html:not([data-inline-keyboard]) .app-layout__workspace[data-library] {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: 48px minmax(0, 1fr);
+    grid-template-rows: var(--workspace-header, 48px) minmax(0, 1fr);
     height: 100dvh;
     &[data-focused] {
-      grid-template-rows: 0 minmax(0, 1fr);
+      --workspace-header: 46px;
     }
     .app-layout__header {
       position: relative;
@@ -157,38 +157,6 @@
   &:focus-visible {
     color: var(--color-brand);
     text-decoration: underline;
-  }
-}
-/* Keep one navigable trail above the paper. If the rail is hidden or
-   the header is unavailable, the article retains its own links. */
-@media screen {
-  .app-layout__workspace[data-library]:has(.document-identity__path)
-    .document-parent {
-    display: none;
-  }
-  .app-layout__workspace[data-docked]:not([data-focused]):has(
-      .workspace-location[data-parent]
-    ) {
-    .document-identity__path {
-      display: none;
-    }
-    .document-identity__path + .document-identity__name {
-      margin-block-start: 0;
-    }
-    .document-identity:not(:has(.document-identity__name))
-      + .page-viewer__content {
-      margin-block-start: 0;
-    }
-  }
-  .app-layout__workspace[data-docked]:has(.page-viewer__subheader[data-inline])
-    .app-layout__home {
-    max-width: calc(100% - 8.75rem);
-  }
-  .app-layout__workspace[data-docked]:not(
-      :has(.page-viewer__subheader[data-inline])
-    )
-    .workspace-location[data-parent] {
-    display: none;
   }
 }
 .sidebar[data-library] {

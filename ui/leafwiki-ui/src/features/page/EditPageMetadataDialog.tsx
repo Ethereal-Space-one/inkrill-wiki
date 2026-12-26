@@ -15,6 +15,7 @@ const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
 
 type EditPageMetadataDialogProps = {
   parentId: string
+  onCloseAutoFocus?: (event: Event) => void
   currentId?: string
   itemKind?: Page['kind']
   title: string
@@ -24,6 +25,7 @@ type EditPageMetadataDialogProps = {
 
 export function EditPageMetadataDialog({
   parentId,
+  onCloseAutoFocus,
   currentId,
   itemKind = NODE_KIND_PAGE,
   title: propTitle,
@@ -76,6 +78,7 @@ export function EditPageMetadataDialog({
 
   return (
     <BaseDialog
+      onCloseAutoFocus={onCloseAutoFocus}
       contentClassName="max-h-[95dvh] grid-cols-1 overflow-y-auto"
       dialogType={DIALOG_EDIT_PAGE_METADATA}
       dialogTitle={i18next.t('editPageMetadataDialog.dialogTitle', {

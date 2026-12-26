@@ -21,7 +21,13 @@ import { PageDestination } from './PageAddress'
 import { refreshAfterPageRefactor } from './pageMutationRefresh'
 import { confirmPageRefactor } from './pageRefactorDialogState'
 
-export function MovePageDialog({ pageId }: { pageId: string }) {
+export function MovePageDialog({
+  pageId,
+  onCloseAutoFocus,
+}: {
+  pageId: string
+  onCloseAutoFocus?: (event: Event) => void
+}) {
   const { t } = useTranslation('page')
   const { tree, byId, getAncestors } = useTreeStore()
   const [loading, setLoading] = useState(false)
@@ -137,6 +143,7 @@ export function MovePageDialog({ pageId }: { pageId: string }) {
 
   return (
     <BaseDialog
+      onCloseAutoFocus={onCloseAutoFocus}
       contentClassName="max-h-[95dvh] grid-cols-1 overflow-y-auto"
       dialogType={DIALOG_MOVE_PAGE}
       testidPrefix="move-page-dialog"

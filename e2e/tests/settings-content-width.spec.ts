@@ -37,14 +37,10 @@ async function createLongPage() {
   return slug;
 }
 
-// Inline editing moves metadata into the document title popover. Measure the
-// title's leading edge and the full width of each header row that the mode uses.
+// In the unified viewer the title in the article follows the reading column.
+// The fixed action row spans the workspace, independent of the outline.
 async function measureViewer(page: Page) {
-  // The TOC pane and the subheader's reserved padding animate their width
-  // (200ms, index.css). Measuring while that runs puts the header rows and
-  // the content at different points of the animation, so wait until no CSS
-  // transition is running. getAnimations() flushes pending style changes, so
-  // a transition started by the last click is already listed.
+  // Wait for the reading column to finish resizing alongside the outline.
   await page.waitForFunction(() =>
     document
       .getAnimations()
@@ -62,7 +58,12 @@ async function measureViewer(page: Page) {
       const right = parseFloat(style.paddingRight);
       return { x: rect.x + left, width: rect.width - left - right };
     };
-    const rows = [{ name: 'subheader', row: contentBox('.page-viewer__subheader-inner') }];
+    const rows = [
+      {
+        name: 'article title',
+        row: contentBox(inline ? 'article .live-editor > h1' : 'article > h1'),
+      },
+    ];
     if (!inline) {
       rows.push({ name: 'metadata bar', row: contentBox('.page-viewer__metadata-bar-inner') });
     }
@@ -71,15 +72,14 @@ async function measureViewer(page: Page) {
       paragraph: contentBox(
         inline ? '.inline-document .live-editor > p' : '.page-viewer__content p',
       ),
-      title: inline ? contentBox('.document-title') : null,
       rows,
     };
   }, inline);
-  if (measured.title) {
-    await expect(page.getByTestId('document-info')).toBeVisible();
-    await expect(page.locator('.page-viewer__metadata-bar')).toHaveCount(0);
-    expect(Math.abs(measured.title.x - measured.content.x)).toBeLessThan(3);
-  }
+  await expect(
+    page.locator('header.app-layout__header').getByTestId('document-info'),
+  ).toBeVisible();
+  await expect(page.locator('.app-layout__find-root')).toBeEmpty();
+  if (inline) await expect(page.locator('.page-viewer__metadata-bar')).toHaveCount(0);
   return measured;
 }
 

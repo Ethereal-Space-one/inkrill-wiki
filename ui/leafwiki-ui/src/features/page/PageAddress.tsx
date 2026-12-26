@@ -73,7 +73,7 @@ export function PageAddress({
           className="dialog__path flex min-w-0 flex-1 flex-col gap-x-1 sm:flex-row"
         >
           <span className="shrink-0 font-sans">
-            {t('editPageMetadataDialog.pathPrefix', { ns: 'editor' })}
+            {t('editPageMetadataDialog.pathPrefix', { ns: 'editor' })}{' '}
           </span>
           <span className="min-w-0 break-all">
             /{path && path + '/'}

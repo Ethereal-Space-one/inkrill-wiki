@@ -17,20 +17,28 @@ export function returnToPageActions(
   event: Event,
   preferred?: HTMLElement | null,
 ) {
-  if (preserveDocumentFocus(event)) return
+  // The dialog has unmounted. Only restore when focus actually fell back
+  // to the document, never over a later click or a newly opened menu.
+  event.preventDefault()
+  if (
+    (document.activeElement && document.activeElement !== document.body) ||
+    document.querySelector(
+      ':is([role="dialog"], [role="alertdialog"], [role="menu"])[data-state="open"]',
+    )
+  )
+    return
   const more = document.querySelector<HTMLButtonElement>(
     '.app-layout__page-actions [data-page-actions], .page-viewer__subheader [data-page-actions]',
   )
   const target = preferred?.isConnected ? preferred : more
-  if (!target || document.querySelector('[role="dialog"][data-state="open"]'))
-    return
-  event.preventDefault()
-  target.focus({ preventScroll: true })
+  target?.focus({ preventScroll: true })
 }
 
 export function returnToPermalink(event: Event) {
   returnToPageActions(
     event,
-    document.querySelector('.app-layout__page-actions [data-permalink]'),
+    document.querySelector(
+      '.app-layout__page-actions [data-permalink], .page-viewer__subheader [data-permalink]',
+    ),
   )
 }

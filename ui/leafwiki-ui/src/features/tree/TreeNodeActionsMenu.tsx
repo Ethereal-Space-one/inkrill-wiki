@@ -231,7 +231,7 @@ export default function TreeNodeActionsMenu({
             <DropdownMenuItem
               className="cursor-pointer"
               data-testid="tree-view-action-button-rename"
-              onClick={rename}
+              onClick={() => rename?.()}
             >
               <Pencil size={18} className="tree-node__action-icon" />{' '}
               {t('treeActions.menuRename', { item: itemLabelCapitalized })}
@@ -250,7 +250,7 @@ export default function TreeNodeActionsMenu({
             <DropdownMenuItem
               className="cursor-pointer"
               data-testid="tree-view-action-button-move"
-              onClick={move}
+              onClick={() => move?.()}
             >
               <Move size={18} className="tree-node__action-icon" />{' '}
               {t('treeActions.menuMove', { item: itemLabelCapitalized })}
@@ -259,7 +259,7 @@ export default function TreeNodeActionsMenu({
               <DropdownMenuItem
                 className="cursor-pointer"
                 data-testid="tree-view-action-button-sort"
-                onClick={sort}
+                onClick={() => sort?.()}
               >
                 <List size={18} className="tree-node__action-icon" />{' '}
                 {t('treeActions.menuSortChildren', {

@@ -11,9 +11,10 @@ import {
 } from '@/components/ui/dialog'
 import { type ReactNode, useState } from 'react'
 import { PageMetadata } from './PageMetadata'
-import { ChevronDown, FolderTree, Pencil } from 'lucide-react'
+import { ChevronDown, FolderTree, Maximize2, Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { WorkspaceLocation } from '@/layout/WorkspaceLocation'
 import { useViewerStore } from './viewer'
 
 function documentPath(tree: PageNode | null, pagePath: string) {
@@ -24,7 +25,7 @@ function documentPath(tree: PageNode | null, pagePath: string) {
     const match: PageNode | undefined = current?.children?.find(
       (child) => child.slug === segment,
     )
-    if (!match) break
+    if (!match) return []
     path += `/${match.slug}`
     crumbs.push({ title: match.title, path })
     current = match
@@ -42,47 +43,33 @@ export function DocumentIdentity({
   firstTitle?: string
 }) {
   const { t } = useTranslation('viewer')
-  const tree = useTreeStore((s) => s.tree)
-  const parents = documentPath(tree, page.path).slice(0, -1)
   const matches = firstTitle === page.title.trim()
-  if (matches && !parents.length) return null
+  if (matches) return null
   return (
     <div
       className="document-identity print:hidden"
       data-testid="document-identity"
     >
-      {parents.length > 0 && (
-        <div className="document-identity__path">
-          <FolderTree size={14} aria-hidden />
-          {parents.map((crumb) => (
-            <span key={crumb.path}>
-              <Link to={crumb.path} state={createNavigationVisitState()}>
-                {crumb.title}
-              </Link>
-            </span>
-          ))}
-        </div>
-      )}
-      {!matches && (
-        <div
-          className="document-identity__name"
-          data-distinct-heading={!!firstTitle || undefined}
-        >
-          {firstTitle && <span>{t('document.name')}</span>}
-          <strong data-testid="document-name">{page.title}</strong>
-        </div>
-      )}
+      <div
+        className="document-identity__name"
+        data-distinct-heading={!!firstTitle || undefined}
+      >
+        {firstTitle && <span>{t('document.name')}</span>}
+        <strong data-testid="document-name">{page.title}</strong>
+      </div>
     </div>
   )
 }
 
 export default function Breadcrumbs({
-  compact,
   updated,
   onRename,
+  favorite,
+  onFocusDocument,
 }: {
+  favorite?: ReactNode
+  onFocusDocument?: () => void
   onRename?: () => void
-  compact?: boolean
   updated?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -92,15 +79,15 @@ export default function Breadcrumbs({
 
   const appMode = useAppMode()
 
-  if (!page || !tree || !tree.children) return null
-
-  if (appMode === 'edit') {
+  // Page and navigation load independently. Keep the title and folded
+  // actions available even if the path cannot be resolved.
+  if (!page || appMode === 'edit') {
     return null
   }
 
   const breadcrumbs = documentPath(tree, page.path)
 
-  const path = (
+  const path = breadcrumbs.length > 0 && (
     <nav className="breadcrumbs-nav" aria-label={t('breadcrumbs.navAriaLabel')}>
       <span className="breadcrumbs-nav__icon" aria-hidden="true">
         <FolderTree size={14} strokeWidth={1.8} />
@@ -126,22 +113,10 @@ export default function Breadcrumbs({
       </ol>
     </nav>
   )
-  if (!compact) return path
-  const parent = breadcrumbs.at(-2)
   return (
     <div className="document-title">
-      {parent && (
-        <div className="document-parent">
-          <Link
-            to={parent.path}
-            title={parent.title}
-            state={createNavigationVisitState()}
-            className="breadcrumbs-nav__link truncate"
-          >
-            {parent.title}
-          </Link>
-          <span aria-hidden>/</span>
-        </div>
+      {breadcrumbs.length > 1 && (
+        <WorkspaceLocation parents={breadcrumbs.slice(0, -1)} />
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
@@ -152,13 +127,32 @@ export default function Breadcrumbs({
             title={page.title}
             data-testid="document-info"
           >
-            <span className="truncate">{page.title}</span>
+            <span className="breadcrumbs-nav__current truncate">
+              {page.title}
+            </span>
             <ChevronDown size={13} aria-hidden />
           </button>
         </DialogTrigger>
         <DialogContent className="document-info-panel">
-          <DialogTitle className="pr-7">{page.title}</DialogTitle>
+          <div className="flex items-center gap-2 pr-7">
+            <DialogTitle className="min-w-0">{page.title}</DialogTitle>
+            {favorite}
+          </div>
           <DialogDescription>{updated || t('document.info')}</DialogDescription>
+          {onFocusDocument && (
+            <button
+              type="button"
+              data-testid="document-focus"
+              className="text-brand hover:bg-surface-alt inline-flex min-h-10 w-fit items-center gap-2 rounded-md px-2 text-sm"
+              onClick={() => {
+                setOpen(false)
+                onFocusDocument()
+              }}
+            >
+              <Maximize2 size={15} aria-hidden />
+              {t('document.focus')}
+            </button>
+          )}
           {onRename && (
             <button
               type="button"

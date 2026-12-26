@@ -1,5 +1,5 @@
 import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
-import { Toolbar } from '@/features/toolbar/Toolbar'
+import { DocumentBar } from '@/layout/documentBar'
 import { useDocumentFocus } from './useDocumentFocus'
 import { Maximize2, Minimize2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -40,6 +40,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -82,6 +83,19 @@ const PageHistoryDrawer = lazy(() => import('../history/PageHistoryDrawer'))
 
 function displayUser(label?: { username: string }) {
   return label?.username || null
+}
+
+// These controls move into document info on a phone. Transfer focus only
+// if the disappearing control still owns it when React detaches the ref.
+function returnToTitle(node: HTMLButtonElement | null) {
+  if (!node) return
+  return () => {
+    if (document.activeElement === node)
+      node
+        .closest('.page-viewer__subheader')
+        ?.querySelector<HTMLButtonElement>('.document-title-button')
+        ?.focus({ preventScroll: true })
+  }
 }
 
 export default function PageViewer() {
@@ -367,9 +381,7 @@ export default function PageViewer() {
   }, [page?.id, page?.version, managingFiles])
 
   const alwaysShowToc = useConfigStore((s) => s.pageDisplay.alwaysShowToc)
-  // Set on the subheader, metadata bar and viewer alike: the first two are
-  // portaled/rendered outside .page-viewer and must follow the same width
-  // (index.css, [data-content-width]).
+  // The scrolling metadata and paper share a reading width.
   const preferredWidth = useConfigStore((s) => s.pageDisplay.contentWidth)
   const contentWidth = focused ? 'wide' : preferredWidth
   const showToc = shouldShowToc(tocEntries.length, alwaysShowToc)
@@ -404,7 +416,6 @@ export default function PageViewer() {
   const historyAction = canOpenHistory && !loading ? openHistory : undefined
 
   const toggleTocCollapsed = useTocPanelStore((state) => state.toggleCollapsed)
-  const tocCollapsed = useTocPanelStore((state) => state.collapsed)
 
   useEffect(() => {
     if (!showRightPane) return
@@ -428,51 +439,64 @@ export default function PageViewer() {
           time: updatedRelative,
         })
       : t('section.updatedLabel', { time: updatedRelative }))
+  // Keep the editor and its portals mounted through resizing, focus mode
+  // and keyboard changes. Find keeps its separate row above the scroller.
+  const density = useContext(DocumentBar)
   const subheaderRoot = useLayoutPortalsStore((state) => state.subheaderRoot)
+  const foldFavorite = !focused && (density === 'small' || density === 'narrow')
+  const foldFocus = inline && !focused && density === 'small'
+  const favorite = page && isLoggedIn && (
+    <FavoriteToggleButton
+      ref={foldFavorite ? undefined : returnToTitle}
+      pageId={page.id}
+      size={16}
+      className="page-viewer__favorite-toggle"
+    />
+  )
+  const focusButton = inline && (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      ref={returnToTitle}
+      className="document-focus"
+      aria-pressed={focused}
+      aria-label={focusLabel}
+      title={focusLabel}
+      data-testid="document-focus"
+      onClick={() => setFocused(!focused)}
+    >
+      {focused ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+    </Button>
+  )
   const tocPaneRoot = useLayoutPortalsStore((state) => state.tocPaneRoot)
 
-  // Keep the empty bar mounted so its padding transitions with the TOC pane.
+  // The bar spans the workspace independently of the reading width.
   const subheader =
     (page || loading) && !error && subheaderRoot
       ? createPortal(
           <div
-            className={cn(
-              'page-viewer__subheader print:hidden',
-              showRightPane &&
-                (tocCollapsed
-                  ? 'page-viewer__subheader--toc-reserved-collapsed'
-                  : 'page-viewer__subheader--toc-reserved'),
-            )}
+            className="page-viewer__subheader print:hidden"
             data-inline={inline || undefined}
-            data-content-width={contentWidth}
+            data-document=""
           >
             <div className="page-viewer__subheader-inner">
               <div className="page-viewer__subheader-main">
                 <div className="page-viewer__subheader-copy">
                   {page && (
                     <Breadcrumbs
-                      compact={inline}
                       updated={updated}
+                      favorite={foldFavorite ? favorite : null}
+                      onFocusDocument={
+                        foldFocus ? () => setFocused(true) : undefined
+                      }
                       onRename={
                         readOnly || loading ? undefined : organization.rename
                       }
                     />
                   )}
-                  {!inline && updated && (
-                    <div className="page-viewer__metadata">
-                      <span className="page-viewer__metadata-item">
-                        {updated}
-                      </span>
-                    </div>
-                  )}
                 </div>
-                {page && isLoggedIn && (
-                  <FavoriteToggleButton
-                    pageId={page.id}
-                    size={16}
-                    className="page-viewer__favorite-toggle"
-                  />
-                )}
+                {!foldFavorite && favorite}
               </div>
               {inline && (
                 <div ref={setLiveBar} className="inline-bar print:hidden" />
@@ -482,13 +506,11 @@ export default function PageViewer() {
                   variant="outline"
                   size="sm"
                   data-testid="live-open"
+                  title={t('collaboration.open')}
                   aria-label={t('collaboration.open')}
                   onClick={() => setLiveId(page.id)}
                 >
                   <Users aria-hidden />
-                  <span className="hidden sm:inline">
-                    {t('collaboration.open')}
-                  </span>
                 </Button>
               )}
               {page && (hasSections || historyAction) && (
@@ -499,7 +521,7 @@ export default function PageViewer() {
                   )}
                 >
                   <TocDropdownButton
-                    compact={inline}
+                    compact
                     historyTriggerRef={subheaderHistoryRef}
                     sections={panelSections}
                     onOpenHistory={historyAction}
@@ -507,26 +529,7 @@ export default function PageViewer() {
                   />
                 </div>
               )}
-              {inline && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="document-focus"
-                  aria-pressed={focused}
-                  aria-label={focusLabel}
-                  title={focusLabel}
-                  data-testid="document-focus"
-                  onClick={() => setFocused(!focused)}
-                >
-                  {focused ? (
-                    <Minimize2 aria-hidden />
-                  ) : (
-                    <Maximize2 aria-hidden />
-                  )}
-                </Button>
-              )}
-              {focused && <Toolbar compact />}
+              {!foldFocus && focusButton}
             </div>
           </div>,
           subheaderRoot,
