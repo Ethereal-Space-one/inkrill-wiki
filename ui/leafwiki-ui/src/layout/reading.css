@@ -99,15 +99,22 @@
       + :is(h2, h3, h4, h5, h6):where([data-line], [data-block-spacing]) {
       margin-block-start: 1rem;
     }
+    /* The live editor host stays hidden before a read-only article. */
+    > .inline-document[hidden] + *,
     > :first-child {
       margin-block-start: 0;
     }
+    > .inline-document[hidden] + h1,
     > h1:first-child {
       margin-block-end: 1rem;
     }
   }
   /* Use the actual reading column, even with a resized sidebar. Do not
      inject a heading into the document when the page supplies the title. */
+  .page-viewer[data-inline]
+    article.page-viewer__content
+    > .inline-document[hidden]
+    + h1,
   .page-viewer[data-inline]
     :is(.live-editor, article.page-viewer__content)
     > h1:first-child,

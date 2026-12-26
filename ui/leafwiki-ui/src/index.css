@@ -3225,7 +3225,7 @@
   }
 
   .settings {
-    @apply mx-auto w-full max-w-4xl px-4 pt-4 pb-4 sm:px-8 sm:pt-8;
+    @apply mx-auto w-full max-w-4xl px-4 pt-5 pb-10 wrap-anywhere sm:px-8 sm:pt-10;
   }
 
   .settings .settings__actions {
@@ -3248,15 +3248,15 @@
   }
 
   .settings-nav__title {
-    @apply flex items-center gap-2 px-3 pt-6 pb-5 text-lg font-semibold;
+    @apply border-surface-border mx-3 mb-5 border-b pt-5 pb-4;
   }
 
   .settings-nav [role='group'] + [role='group'] {
-    @apply mt-6;
+    @apply mt-5;
   }
 
   .settings-nav h2 {
-    @apply text-muted mb-1.5 px-3 text-xs font-medium tracking-wide wrap-anywhere;
+    @apply text-muted mb-1.5 px-3 text-xs font-semibold tracking-wide wrap-anywhere;
   }
 
   .settings-nav .list-view__item {
@@ -3273,7 +3273,15 @@
   }
 
   .settings-nav .list-view__item--active {
-    @apply text-selected-text bg-background dark:bg-selected font-semibold shadow-sm;
+    @apply text-selected-text bg-background dark:bg-selected font-semibold shadow-xs;
+  }
+
+  .settings-nav .list-view__item--active svg {
+    @apply text-foreground stroke-[2.25];
+  }
+
+  .settings-nav .list-view__item {
+    @apply transition-colors duration-150 motion-reduce:transition-none;
   }
 
   .settings-nav a:focus-visible,
@@ -3294,32 +3302,45 @@
   }
 
   .settings__title {
-    @apply text-interface-text mb-6 text-2xl font-bold;
+    @apply text-foreground mb-5 text-[1.625rem] leading-tight font-bold tracking-tight sm:mb-6 sm:text-[2rem];
   }
 
-  .settings--personal,
-  .settings.importer {
-    @apply pb-10 sm:pt-10;
+  .settings__heading {
+    @apply mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6;
+  }
+
+  .settings__heading .settings__title {
+    @apply mb-0;
+  }
+
+  .settings__heading button {
+    @apply h-auto min-h-10 max-w-full whitespace-normal;
   }
 
   .settings--personal {
     @apply max-w-3xl;
   }
 
-  :is(.settings--personal, .importer) .settings__title {
-    @apply text-foreground text-[1.75rem] leading-tight tracking-tight sm:text-[2rem];
-  }
-
   .settings__section {
-    @apply border-surface-border bg-surface mb-4 min-w-0 rounded-lg border p-4 sm:mb-6 sm:p-6;
+    @apply bg-surface mb-4 min-w-0 rounded-2xl p-4 sm:mb-5 sm:p-6;
   }
 
   .settings__section-title {
-    @apply text-interface-text mb-2 text-lg font-semibold;
+    @apply text-foreground mb-2 text-[1.0625rem] leading-6 font-semibold;
   }
 
   .settings__section-description {
-    @apply text-muted mb-4 text-sm;
+    @apply text-muted mb-4 text-sm leading-relaxed;
+  }
+
+  .settings
+    :is(
+      .settings__section-description,
+      .settings__field,
+      .settings__section,
+      .settings__preview
+    ):last-child {
+    @apply mb-0;
   }
 
   .settings__field {
@@ -3327,7 +3348,7 @@
   }
 
   .settings__checkbox-label {
-    @apply flex items-center gap-2;
+    @apply flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-medium;
   }
 
   .settings__field-label {
@@ -3335,7 +3356,7 @@
   }
 
   .settings__preview {
-    @apply bg-surface-alt mb-4 flex items-center gap-3 rounded-md p-4;
+    @apply bg-background mb-4 flex items-center gap-3 rounded-xl p-4;
   }
 
   .settings__preview-label {
@@ -3371,7 +3392,7 @@
   }
 
   .settings__notice {
-    @apply border-surface-border bg-surface-alt text-muted flex flex-col gap-1 rounded-md border p-3 text-sm;
+    @apply border-surface-border bg-surface-alt text-muted flex flex-col gap-1 rounded-xl border p-3 text-sm leading-relaxed;
   }
 
   .settings__actions {
@@ -3379,11 +3400,11 @@
   }
 
   .settings__header-actions {
-    @apply flex justify-end;
+    @apply ml-auto flex min-w-0 flex-wrap justify-end gap-2;
   }
 
   .settings__table-card {
-    @apply border-surface-border bg-surface mt-4 rounded-md border shadow-sm;
+    @apply border-surface-border bg-background mt-4 overflow-hidden rounded-2xl border;
   }
 
   .settings__table-scroll {
@@ -3496,10 +3517,6 @@
 
   .importer__filter-chip--active {
     @apply bg-selected text-selected-text hover:bg-selected font-semibold;
-  }
-
-  .importer__search {
-    @apply min-w-0 flex-[1_1_14rem] md:max-w-xs;
   }
 
   .settings__table-head {

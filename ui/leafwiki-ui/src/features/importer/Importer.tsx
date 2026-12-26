@@ -1,3 +1,4 @@
+import { SettingsSearchInput } from '../settings/ManagementFilter'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,11 +12,19 @@ import { sessionGuard } from '@/lib/api/browserSession'
 import i18next from '@/lib/i18n'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { useImportStore } from '@/stores/import'
-import { FileArchive, Loader2, PlayIcon, UploadIcon, XIcon } from 'lucide-react'
+import {
+  Check,
+  Loader2,
+  PlayIcon,
+  TriangleAlert,
+  UploadIcon,
+  XIcon,
+} from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Trans } from 'react-i18next'
 import { Link, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { useSetTitle } from '../viewer/setTitle'
+import ArchivePicker from './ArchivePicker'
 import {
   filterResultItems,
   getClearButtonLabelKey,
@@ -102,7 +111,7 @@ function ImportSummary({
   ]
   return (
     <dl
-      className="bg-surface-alt flex flex-wrap gap-x-6 gap-y-2 rounded-xl px-4 py-3 text-sm"
+      className="border-surface-border flex flex-wrap gap-x-6 gap-y-1 border-y py-3 text-sm"
       aria-live="polite"
     >
       {entries.map(
@@ -126,7 +135,8 @@ function PlanIssues({ plan }: { plan: ImportPlan }) {
   if (!total) return null
   return (
     <div role="alert" className="importer__callout wrap-anywhere">
-      <strong className="text-error">
+      <strong className="text-error flex items-center gap-2">
+        <TriangleAlert aria-hidden className="size-4 shrink-0" />
         {t('plan.excludedTitle', { total })}
       </strong>
       {plan.plan_issues?.length ? (
@@ -185,6 +195,9 @@ function ResultRow({
     <tr className="settings__table-row">
       <td className="settings__table-cell wrap-anywhere">{item.source_path}</td>
       <td className="settings__table-cell">
+        <span aria-hidden className="text-muted mr-2 sm:hidden">
+          {t('resultItems.resultingPage')}
+        </span>
         <span className="font-mono wrap-anywhere select-all">
           {item.target_path}
         </span>
@@ -244,8 +257,9 @@ function ResultRow({
 export default function Importer() {
   useSetTitle({ title: t('title') })
   const navigate = useNavigate()
-  const zipRef = useRef<HTMLInputElement>(null)
-  const [zipFileName, setZipFileName] = useState('')
+  const [zip, setZip] = useState<File | null>(null)
+  const [previewFailed, setPreviewFailed] = useState(false)
+  const invalidZip = !!zip && (!zip.size || !/\.zip$/i.test(zip.name))
   const entry = useLocation().key
   const action = useNavigationType()
   const [returning] = useState(() =>
@@ -256,7 +270,6 @@ export default function Importer() {
   const [selection, setSelection] = useState<
     { planId: string; filter: ResultFilter; search: string } | undefined
   >(returning)
-  const [invalidZip, setInvalidZip] = useState(false)
 
   const createImportPlan = useImportStore((store) => store.createImportPlan)
   const executeImportPlan = useImportStore((store) => store.executeImportPlan)
@@ -284,13 +297,12 @@ export default function Importer() {
     void loadImportPlan()
   }, [loadImportPlan])
 
-  const createImportPlanFromZip = useCallback(() => {
-    const zipFile = zipRef.current?.files?.[0]
-    if (!zipFile) {
-      return
-    }
-    void createImportPlan(zipFile)
-  }, [createImportPlan])
+  const createImportPlanFromZip = async () => {
+    if (!zip || invalidZip) return
+    setPreviewFailed(false)
+    if (await createImportPlan(zip)) setZip(null)
+    else setPreviewFailed(true)
+  }
 
   const closeImporter = useCallback(async () => {
     const cleared = importPlan ? await cancelImportPlan() : true
@@ -305,12 +317,9 @@ export default function Importer() {
     if (!cleared) {
       return
     }
-    if (zipRef.current) {
-      zipRef.current.value = ''
-    }
-    setZipFileName('')
+    setZip(null)
+    setPreviewFailed(false)
     setSelection(undefined)
-    setInvalidZip(false)
     lastVisit = undefined
   }, [cancelImportPlan, importPlan])
 
@@ -352,6 +361,19 @@ export default function Importer() {
   )
   const clearButtonLabel = t(getClearButtonLabelKey(importPlan))
   const currentStep = getImportStep(importPlan, importResult)
+  const stepHeading = useRef<HTMLHeadingElement>(null)
+  const previousStep = useRef(currentStep)
+  useEffect(() => {
+    // A completed step removes the focused button. Do not disturb a link
+    // restored on Back, or move focus out of the settings navigation.
+    if (
+      previousStep.current !== currentStep &&
+      document.activeElement === document.body
+    ) {
+      stepHeading.current?.focus()
+    }
+    previousStep.current = currentStep
+  }, [currentStep])
   const stepItems = [
     {
       number: 1,
@@ -434,7 +456,14 @@ export default function Importer() {
               aria-current={step.number === currentStep ? 'step' : undefined}
               className="importer__step"
             >
-              <span className="importer__step-number">{step.number}</span>
+              <span className="importer__step-number">
+                {step.number < currentStep &&
+                (step.number !== 3 || importStatus === 'completed') ? (
+                  <Check className="size-3.5" aria-hidden />
+                ) : (
+                  step.number
+                )}
+              </span>
               <span
                 className={
                   step.number !== currentStep ? 'max-sm:sr-only' : undefined
@@ -447,64 +476,34 @@ export default function Importer() {
         </ol>
         {showPackageStep && (
           <div className="settings__section">
-            <h2 className="settings__section-title">{t('package.title')}</h2>
+            <h2
+              ref={stepHeading}
+              tabIndex={-1}
+              className="settings__section-title"
+            >
+              {t('package.title')}
+            </h2>
             <p className="settings__section-description">
               {t('package.description')}
             </p>
-            <div className="bg-surface mb-5 flex flex-wrap items-center gap-4 rounded-2xl p-4 sm:p-5">
-              <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-3">
-                <FileArchive
-                  aria-hidden
-                  className="text-muted size-7 shrink-0"
-                  strokeWidth={1.5}
-                />
-                <div
-                  id="zip-selection"
-                  className="min-w-0 text-sm"
-                  aria-live="polite"
-                >
-                  <span className="sr-only">{t('package.currentZip')}</span>
-                  <span className={zipFileName ? 'font-medium' : 'text-muted'}>
-                    {zipFileName || t('package.noZipSelected')}
-                  </span>
-                </div>
-              </div>
-              <input
-                type="file"
-                ref={zipRef}
-                accept=".zip"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  setInvalidZip(
-                    !!file && (!file.size || !/\.zip$/i.test(file.name)),
-                  )
-                  setZipFileName(file?.name ?? '')
-                }}
-              />
-              <Button
-                variant="outline"
-                className="max-sm:w-full"
-                aria-describedby={
-                  invalidZip ? 'zip-selection zip-error' : 'zip-selection'
-                }
-                onClick={() => {
-                  zipRef.current?.click()
-                }}
-                disabled={creatingImportPlan || loadingImportPlan}
-              >
-                {t('package.selectZipFile')}
-              </Button>
-            </div>
-            {invalidZip && (
-              <p
-                className="text-error mb-3 text-sm"
-                id="zip-error"
-                role="alert"
-              >
-                {t('package.invalidZip')}
-              </p>
-            )}
+            <ArchivePicker
+              file={zip}
+              onChange={(file) => {
+                setZip(file)
+                setPreviewFailed(false)
+              }}
+              label={t('package.currentZip')}
+              empty={t('package.noZipSelected')}
+              choose={t('package.selectZipFile')}
+              disabled={creatingImportPlan || loadingImportPlan}
+              error={
+                invalidZip
+                  ? t('package.invalidZip')
+                  : previewFailed
+                    ? t('package.retryPreview')
+                    : undefined
+              }
+            />
             <div className="flex flex-wrap items-center gap-3">
               <Button
                 variant="default"
@@ -514,7 +513,7 @@ export default function Importer() {
                 disabled={
                   invalidZip ||
                   loadingImportPlan ||
-                  !zipFileName ||
+                  !zip ||
                   creatingImportPlan ||
                   executingImportPlan
                 }
@@ -557,14 +556,18 @@ export default function Importer() {
         {importPlan && showPlanStep && (
           <div className="settings__section">
             <div className="mb-4 flex flex-wrap items-center gap-3">
-              <h2 className="settings__section-title mb-0">
+              <h2
+                ref={stepHeading}
+                tabIndex={-1}
+                className="settings__section-title mb-0"
+              >
                 {t('plan.title')}
               </h2>
               <span className={statusPillClass}>
                 <span className="importer__status-title">{statusLabel}</span>
               </span>
               <details className="text-muted min-w-0 text-sm wrap-anywhere open:w-full sm:ml-auto">
-                <summary className="cursor-pointer">
+                <summary className="cursor-pointer py-2">
                   {t('plan.details')}
                 </summary>
                 <div>{t('plan.planId', { id: importPlan.id })}</div>
@@ -579,7 +582,15 @@ export default function Importer() {
                 role={blocked ? 'alert' : 'group'}
                 className="importer__callout wrap-anywhere"
               >
-                <strong className={blocked ? 'text-error' : ''}>
+                <strong
+                  className={blocked ? 'text-error flex items-start gap-2' : ''}
+                >
+                  {blocked && (
+                    <TriangleAlert
+                      aria-hidden
+                      className="mt-0.5 size-4 shrink-0"
+                    />
+                  )}
                   {t('plan.resolveConflicts')}
                 </strong>
                 <span className="sr-only" id="import-slug-hint">
@@ -608,7 +619,7 @@ export default function Importer() {
                             {item.kind === 'page' && (
                               <Input
                                 aria-label={t('plan.slugFor', { source })}
-                                className="max-w-48"
+                                className="min-w-0 flex-1 basis-32 sm:max-w-48"
                                 aria-invalid={invalid || collision}
                                 aria-describedby={
                                   invalid ? 'import-slug-hint' : undefined
@@ -673,13 +684,21 @@ export default function Importer() {
             )}
             {importPlan.items.length > 0 && (
               <>
-                <h3 className="mt-4 text-sm font-semibold">
+                <h3
+                  id="import-plannedItems"
+                  className="mt-4 text-sm font-semibold"
+                >
                   {t('plannedItems.title', { count: importPlan.items.length })}
                 </h3>
                 <div className="settings__table-card mt-2">
-                  <div className="settings__table-scroll">
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-labelledby="import-plannedItems"
+                    className="settings__table-scroll focus-visible:outline-ring max-h-[min(56dvh,36rem)] scroll-pt-14 focus-visible:outline-2 focus-visible:-outline-offset-2"
+                  >
                     <table className="settings__table max-sm:[&_td]:py-1 max-sm:[&_th]:sr-only max-sm:[&_tr]:grid max-sm:[&_tr]:py-2">
-                      <thead className="settings__table-head">
+                      <thead className="settings__table-head sm:sticky sm:top-0 sm:z-10">
                         <tr>
                           <th className="settings__table-header-cell">
                             {t('plannedItems.importFile')}
@@ -768,7 +787,13 @@ export default function Importer() {
             className={showPlanStep ? '-mt-1 sm:-mt-2' : 'settings__section'}
           >
             {showRunStep && (
-              <h2 className="settings__section-title">{t('run.title')}</h2>
+              <h2
+                ref={stepHeading}
+                tabIndex={-1}
+                className="settings__section-title"
+              >
+                {t('run.title')}
+              </h2>
             )}
             <p className="settings__section-description">
               {blocked
@@ -781,7 +806,7 @@ export default function Importer() {
             </p>
             {showRunStep && (
               <>
-                <div className="importer__status-banner">
+                <div className="importer__status-banner" role="status">
                   <div className="importer__status-header">
                     <div>
                       <div className="settings__preview-label">
@@ -791,7 +816,6 @@ export default function Importer() {
                         {statusLabel}
                       </div>
                     </div>
-                    <span className={statusPillClass}>{statusLabel}</span>
                   </div>
                   <div className="importer__status-meta">
                     <span>{t('plan.planId', { id: importPlan.id })}</span>
@@ -834,7 +858,7 @@ export default function Importer() {
                 </p>
               </>
             )}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 max-sm:[&_button]:w-full">
               {showRunStep &&
               !executingImportPlan &&
               !cancelingImportPlan &&
@@ -901,7 +925,13 @@ export default function Importer() {
         )}
         {showResultStep && (
           <div className="settings__section">
-            <h2 className="settings__section-title">{t('result.title')}</h2>
+            <h2
+              ref={stepHeading}
+              tabIndex={-1}
+              className="settings__section-title"
+            >
+              {t('result.title')}
+            </h2>
             <p className="settings__section-description" role="status">
               {nextActionText}
             </p>
@@ -916,14 +946,21 @@ export default function Importer() {
             )}
             {resultItems.length > 0 && (
               <>
-                <h3 className="mt-4 mb-2 text-sm font-semibold">
+                <h3
+                  id="import-resultItems"
+                  className="mt-4 mb-2 text-sm font-semibold"
+                >
                   {t('resultItems.title', {
                     filtered: filteredResultItems.length,
                     total: resultItems.length,
                   })}
                 </h3>
                 <div className="importer__result-toolbar">
-                  <div className="importer__filter-group">
+                  <div
+                    className="importer__filter-group"
+                    role="group"
+                    aria-label={t('resultItems.description')}
+                  >
                     {(
                       [
                         'all',
@@ -954,21 +991,24 @@ export default function Importer() {
                         </button>
                       ))}
                   </div>
-                  <Input
-                    type="search"
-                    className="importer__search"
-                    aria-label={t('resultItems.filterPlaceholder')}
-                    placeholder={t('resultItems.filterPlaceholder')}
+                  <SettingsSearchInput
+                    className="basis-56 md:max-w-xs"
+                    label={t('resultItems.filterPlaceholder')}
                     value={resultSearch}
-                    onChange={(e) => {
-                      changeResultFilter(resultFilter, e.target.value)
-                    }}
+                    onChange={(value) =>
+                      changeResultFilter(resultFilter, value)
+                    }
                   />
                 </div>
                 <div className="settings__table-card">
-                  <div className="settings__table-scroll">
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-labelledby="import-resultItems"
+                    className="settings__table-scroll focus-visible:outline-ring max-h-[min(56dvh,36rem)] scroll-pt-14 focus-visible:outline-2 focus-visible:-outline-offset-2"
+                  >
                     <table className="settings__table max-sm:[&_td]:py-1 max-sm:[&_th]:sr-only max-sm:[&_tr]:grid max-sm:[&_tr]:py-2">
-                      <thead className="settings__table-head">
+                      <thead className="settings__table-head sm:sticky sm:top-0 sm:z-10">
                         <tr>
                           <th className="settings__table-header-cell">
                             {t('resultItems.importedFile')}
@@ -1032,7 +1072,7 @@ export default function Importer() {
             )}
             {importResult && (
               <details className="text-muted mt-3 text-sm">
-                <summary className="cursor-pointer">
+                <summary className="cursor-pointer py-2">
                   {t('plan.details')}
                 </summary>
                 {t('result.treeUpdated')}{' '}
@@ -1041,10 +1081,15 @@ export default function Importer() {
                   : t('result.yes')}
               </details>
             )}
-            <p className="text-muted mt-4 text-sm">{t('result.cleanupHint')}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <p
+              id="import-cleanup"
+              className="text-muted border-surface-border mt-4 border-t pt-4 text-sm"
+            >
+              {t('result.cleanupHint')}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2 max-sm:[&_button]:w-full">
               <Button
-                variant="outline"
+                aria-describedby="import-cleanup"
                 onClick={() => {
                   void startNewImport()
                 }}
@@ -1059,6 +1104,7 @@ export default function Importer() {
               </Button>
               <Button
                 variant="outline"
+                aria-describedby="import-cleanup"
                 onClick={() => {
                   void closeImporter()
                 }}

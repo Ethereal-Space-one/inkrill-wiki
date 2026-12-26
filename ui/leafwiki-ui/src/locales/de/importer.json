@@ -83,6 +83,7 @@
     "supportedInputHint": "Unterstützte Eingabe: ein einzelnes `.zip`-Archiv mit Ihrer Markdown-Wissensdatenbank.",
     "importFromZip": "Importplan anzeigen",
     "planOnlyHint": "Erst nach der Bestätigung werden Seiten importiert.",
+    "retryPreview": "Vorschau nicht verfügbar. ZIP-Datei prüfen und erneut versuchen oder eine andere Datei auswählen.",
     "invalidZip": "Eine nicht leere ZIP-Datei auswählen."
   },
   "plan": {

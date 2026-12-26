@@ -1,7 +1,7 @@
 {
   "pageTitle": "Git Content Backup",
   "loadStatusErrorFallback": "Failed to load backup status",
-  "pageDescription": "Git backs up pages and attachments. To restore accounts, revision history and settings as well, use a full backup.",
+  "pageDescription": "Git backs up pages and attachments. To restore accounts, revision history and settings as well, use a <full>full backup</full>.",
   "sectionTitle": "Git Content Backup",
   "sectionDescription": "Automatically pushes wiki changes to the configured remote Git repository. Configure the target repository and credentials in your server settings.",
   "statusLabel": "Status",
@@ -32,6 +32,8 @@
     "editorFailure": "Last git backup failed — contact an administrator."
   },
   "config": {
+    "savedTarget": "Current repository",
+    "paused": "Sync is paused. The repository settings are saved.",
     "sectionTitle": "Repository & Schedule",
     "sectionDescription": "Testing the connection does not save settings. Saving starts a sync immediately, then repeats it at the selected interval.",
     "envManagedHint": "Git backup is configured through environment variables on this server. To change it, update the server configuration; it cannot be edited here.",

@@ -1,5 +1,6 @@
 {
   "common": {
+    "retry": "重试",
     "unknown": "未知",
     "unknownTime": "未知时间"
   },

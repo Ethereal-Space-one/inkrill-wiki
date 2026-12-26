@@ -17,15 +17,35 @@ import { Button } from '@/components/ui/button'
 import { asApiLocalizedError, mapApiError } from '@/lib/api/errors'
 import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
 import { useBackupStore } from '@/stores/backup'
-import { CloudUpload, GitMerge, Loader2, TriangleAlert } from 'lucide-react'
+import {
+  CloudUpload,
+  GitMerge,
+  Loader2,
+  RefreshCw,
+  TriangleAlert,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useSetTitle } from '../viewer/setTitle'
 import BackupConfigForm from './BackupConfigForm'
 
 const POLL_INTERVAL_MS = 5000
 const FORCE_PUSH_CONFLICT_CODE = 'backup_force_push_conflict'
+
+// A saved URL can contain a username, token or query even after the
+// server masks the password. Never repeat those in a status or dialog.
+function repositoryLabel(remote: string): string {
+  try {
+    const url = new URL(remote)
+    if (url.host && /^(https?|ssh|git):$/.test(url.protocol))
+      return url.host + url.pathname
+  } catch {
+    // SSH remotes often use the short git@host:owner/name.git syntax.
+  }
+  const short = remote.match(/^(?:[^@:/]+@)?([a-z0-9.-]+):([^@?#:]+)$/i)
+  return short ? short[1] + '/' + short[2] : ''
+}
 
 export default function BackupSettings() {
   const { t } = useTranslation('backup')
@@ -49,6 +69,8 @@ export default function BackupSettings() {
     stopPolling,
     loadConfig,
     configLoading,
+    config,
+    configError,
   } = useBackupStore()
 
   const { busy, rebuild } = useIndexRebuild()
@@ -67,6 +89,25 @@ export default function BackupSettings() {
     isLoading ||
     editingConfig ||
     configLoading
+
+  const repository =
+    !configError && !configLoading && config?.remoteUrl
+      ? repositoryLabel(config.remoteUrl)
+      : ''
+  const target = repository && config && (
+    <span className="inline-flex flex-wrap items-baseline gap-x-2 text-sm">
+      <span className="text-muted">{t('config.savedTarget')}</span>
+      <bdi dir="ltr" className="text-interface-text font-medium">
+        {repository}
+      </bdi>
+      {config.branch && (
+        <code className="text-muted text-[13px]" dir="ltr">
+          {config.branch}
+          {config.path ? ' · ' + config.path : ''}
+        </code>
+      )}
+    </span>
+  )
 
   useSetTitle({ title: t('pageTitle') })
 
@@ -159,24 +200,30 @@ export default function BackupSettings() {
         )}
         <Button
           variant="outline"
-          className="ms-auto min-h-9"
+          className="ms-auto min-h-9 text-sm"
           size="sm"
           disabled={pending}
           onClick={() => void loadStatus()}
         >
+          <RefreshCw aria-hidden />
           {t('refreshStatus')}
         </Button>
       </div>
       <p className="settings__section-description">
-        {t('pageDescription')}
-        {snapshotEnabled && (
-          <>
-            {' '}
-            <Link to="/settings/snapshots" className="text-primary underline">
-              {t('menuLabel', { ns: 'snapshot' })}
-            </Link>
-          </>
-        )}
+        <Trans
+          t={t}
+          i18nKey="pageDescription"
+          components={{
+            full: snapshotEnabled ? (
+              <Link
+                to="/settings/snapshots"
+                className="text-primary underline"
+              />
+            ) : (
+              <span />
+            ),
+          }}
+        />
       </p>
 
       {statusError && (
@@ -187,27 +234,33 @@ export default function BackupSettings() {
         </div>
       )}
 
-      <div className="settings__section empty:hidden">
-        {(isLoading || enabled) && (
-          <div className="settings__preview">
-            <span className="settings__preview-label">
-              {t('lastBackupLabel')}
-            </span>
-            <span className="text-interface-text text-sm">
-              {isLoading || isPolling ? (
-                <span className="text-muted flex items-center gap-2">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  {isPolling ? t('waitingForBackup') : t('loading')}
-                </span>
-              ) : (
-                formatDateTime(lastBackupAt ?? undefined) || t('never')
-              )}
+      <div className="mb-5 space-y-3 empty:hidden">
+        {!statusError && (isLoading || enabled) && (
+          <div className="border-surface-border flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-y py-3">
+            {enabled && target}
+            <span className="inline-flex flex-wrap items-center gap-x-2">
+              <span className="settings__preview-label">
+                {t('lastBackupLabel')}
+              </span>
+              <span
+                className="text-interface-text text-sm font-medium tabular-nums"
+                aria-live="polite"
+              >
+                {isLoading || isPolling ? (
+                  <span className="text-muted flex items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    {isPolling ? t('waitingForBackup') : t('loading')}
+                  </span>
+                ) : (
+                  formatDateTime(lastBackupAt ?? undefined) || t('never')
+                )}
+              </span>
             </span>
           </div>
         )}
 
         {!isLoading && bootError && (
-          <div className="settings__preview border-error/20 bg-error/5 flex-wrap">
+          <div role="alert" className="settings__preview bg-error/5 flex-wrap">
             <span className="settings__preview-label flex items-center gap-1.5">
               <TriangleAlert className="text-error h-3.5 w-3.5" />
               {t('config.bootErrorLabel')}
@@ -217,7 +270,7 @@ export default function BackupSettings() {
         )}
 
         {!isLoading && lastError && !needsIntervention && (
-          <div className="settings__preview border-error/20 bg-error/5 flex-wrap">
+          <div role="alert" className="settings__preview bg-error/5 flex-wrap">
             <span className="settings__preview-label flex items-center gap-1.5">
               <TriangleAlert className="text-error h-3.5 w-3.5" />
               {t('lastErrorLabel')}
@@ -227,7 +280,7 @@ export default function BackupSettings() {
         )}
 
         {!isLoading && needsIntervention && conflictKind === 'diverged' && (
-          <div className="settings__preview border-warning/20 bg-warning/5 flex-wrap">
+          <div className="settings__preview bg-warning/5 flex-col items-start gap-2">
             <span className="settings__preview-label flex items-center gap-1.5">
               <GitMerge className="text-warning h-3.5 w-3.5" />
               {t('conflictTitle')}
@@ -236,10 +289,21 @@ export default function BackupSettings() {
               <span className="text-warning text-sm font-medium">
                 {t('conflictDescription')}
               </span>
-              <span className="text-muted text-xs">{conflictDetails}</span>
-              <span className="text-muted text-xs">{t('conflictWarning')}</span>
+              <span className="text-muted text-[13px] whitespace-pre-wrap">
+                {conflictDetails}
+              </span>
+              <span className="text-interface-text text-[13px]">
+                {t('conflictWarning')}
+              </span>
               <div>
-                <AlertDialog key={conflictDetails}>
+                <AlertDialog
+                  key={[
+                    conflictDetails,
+                    repository,
+                    config?.branch,
+                    config?.path,
+                  ].join(' ')}
+                >
                   <AlertDialogTrigger asChild>
                     <Button
                       variant="outline"
@@ -258,7 +322,8 @@ export default function BackupSettings() {
                   <AlertDialogContent className="max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]">
                     <AlertDialogHeader>
                       <AlertDialogTitle>{t('conflictTitle')}</AlertDialogTitle>
-                      <AlertDialogDescription>
+                      <AlertDialogDescription className="flex flex-col gap-3">
+                        {target}
                         {t('conflictWarning')}
                       </AlertDialogDescription>
                     </AlertDialogHeader>
@@ -287,7 +352,7 @@ export default function BackupSettings() {
             Force Push: the local backup is behind the remote, so overwriting
             would drop the remote commits. */}
         {!isLoading && needsIntervention && conflictKind !== 'diverged' && (
-          <div className="settings__preview border-warning/20 bg-warning/5 flex-wrap">
+          <div className="settings__preview bg-warning/5 flex-col items-start gap-2">
             <span className="settings__preview-label flex items-center gap-1.5">
               <TriangleAlert className="text-warning h-3.5 w-3.5" />
               {t('fileConflictTitle')}
@@ -296,7 +361,9 @@ export default function BackupSettings() {
               <span className="text-warning text-sm font-medium">
                 {t('fileConflictDescription')}
               </span>
-              <span className="text-muted text-xs">{conflictDetails}</span>
+              <span className="text-muted text-[13px] whitespace-pre-wrap">
+                {conflictDetails}
+              </span>
             </div>
           </div>
         )}
@@ -315,13 +382,14 @@ export default function BackupSettings() {
           </p>
           <div className="settings__actions flex-wrap">
             <Button
+              variant={envManaged ? 'default' : 'outline'}
               onClick={handlePush}
               disabled={pending || needsIntervention || !!statusError}
             >
               {isPolling ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
-                <CloudUpload className="mr-2 h-4 w-4" />
+                <CloudUpload aria-hidden />
               )}
               {isPolling || isPushing ? t('pushing') : t('pushNow')}
             </Button>

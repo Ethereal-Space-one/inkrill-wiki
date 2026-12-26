@@ -98,6 +98,9 @@ test('narrow settings keep account and site navigation available and Escape clos
   page,
 }) => {
   await page.setViewportSize(phone);
+  // The viewport changes before the desktop sidebar becomes a closed drawer.
+  // Wait for that handoff so the avatar helper opens the mobile drawer.
+  await expect(page.getByTestId('sidebar-toggle-button')).toHaveAttribute('aria-expanded', 'false');
   await enterSettings(page);
   const account = page.getByTestId('settings-nav-item-account');
   const site = page.getByTestId('settings-nav-site');

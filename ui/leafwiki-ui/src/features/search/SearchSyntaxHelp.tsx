@@ -40,7 +40,7 @@ export function SearchSyntaxHelpButton({
       type="button"
       variant="ghost"
       size="icon"
-      className="text-muted hover:text-interface-text h-6 w-6 shrink-0 rounded p-1 hover:bg-transparent"
+      className="text-muted-foreground hover:text-interface-text aria-expanded:bg-selected size-8 shrink-0 rounded-lg"
       aria-label={t('help.buttonLabel')}
       aria-expanded={open}
       aria-controls={panelId}

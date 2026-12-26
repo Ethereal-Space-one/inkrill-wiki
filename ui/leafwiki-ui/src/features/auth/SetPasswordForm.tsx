@@ -1,3 +1,4 @@
+import { roleLabels } from '../users/roleLabels'
 import { Button } from '@/components/ui/button'
 import { PasswordInput } from './PasswordInput'
 import {
@@ -36,11 +37,6 @@ export function SetPasswordForm({ mode }: SetPasswordFormProps) {
   return <PasswordEntry key={mode + token} mode={mode} token={token} />
 }
 
-const roleKeys = {
-  viewer: 'userForm.roleViewer',
-  editor: 'userForm.roleEditor',
-  admin: 'userForm.roleAdmin',
-} as const
 type LinkState = 'checking' | 'invalid' | 'offline' | EmailLinkPreview
 
 function PasswordEntry({
@@ -74,7 +70,9 @@ function PasswordEntry({
         if (controller.signal.aborted) return
         if (
           mode === 'invite' &&
-          (!info.username || !info.role || !Object.hasOwn(roleKeys, info.role))
+          (!info.username ||
+            !info.role ||
+            !Object.hasOwn(roleLabels, info.role))
         ) {
           setLink('offline')
           return
@@ -217,7 +215,7 @@ function PasswordEntry({
                 className="mb-2 font-medium wrap-anywhere"
                 data-testid="invite-identity"
               >
-                {link.username} · {tUsers(roleKeys[link.role])}
+                {link.username} · {tUsers(roleLabels[link.role])}
               </p>
               <p className="login__totp-description">
                 {t('acceptInvite.description')}

@@ -375,7 +375,7 @@ it('does not overtake a second tab writing a newer draft within one millisecond'
   expect(owner.read()[0].content).toBe('two')
 })
 
-async function joinInline(canEdit = true, page = original) {
+async function joinInline(canEdit = true, page = original, deferJoin = false) {
   connection.destroy()
   editor.mockClear()
   socket = new MockSocket()
@@ -393,9 +393,45 @@ async function joinInline(canEdit = true, page = original) {
     { inline: true, onSelectionTools },
   )
   await vi.advanceTimersByTimeAsync(0)
-  socket.page(page)
+  if (!deferJoin) socket.page(page)
   return onSelectionTools
 }
+
+it('waits for a first clean live snapshot before opening history', async () => {
+  await joinInline(true, original, true)
+  expect(state.status).toBe('connecting')
+  const ready = connection.readyForHistory()
+  socket.page(original)
+  expect(await ready).toBe(true)
+  expect(state.status).toBe('saved')
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('cancels queued history when typing starts without flushing the draft', async () => {
+  await joinInline(true, original, true)
+  connection.setAutoSave(false)
+  const ready = connection.readyForHistory()
+  update('local only')
+  socket.page(original)
+  expect(await ready).toBe(false)
+  expect(connection.dirty()).toBe(true)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('expires queued history on timeout, lost access or disconnection', async () => {
+  await joinInline(true, original, true)
+  const expired = connection.readyForHistory()
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(await expired).toBe(false)
+  const denied = connection.readyForHistory()
+  socket.onclose({ code: 4403 })
+  expect(await denied).toBe(false)
+  expect(await connection.readyForHistory()).toBe(false)
+  await joinInline(true, original, true)
+  const leaving = connection.readyForHistory()
+  connection.destroy()
+  expect(await leaving).toBe(false)
+})
 
 it('does not offer the committed autosave on reload before the PUT returns', async () => {
   const page = { ...original, content: '已核', version: 'written' }

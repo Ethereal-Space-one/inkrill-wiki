@@ -3,7 +3,7 @@
   "pageDescription": "Vollständige Sicherungen umfassen Konten und TOTP-Geheimnisse, Seiten, aktuelle und frühere Anhänge, Versionsverlauf, Papierkorb und Website-Einstellungen. Die separate Git-Inhaltssicherung umfasst Seiten und Anhänge.",
   "restoreImpact": "Die Wiederherstellung ersetzt die aktuellen Daten einschließlich Versionsverlauf und Papierkorb. Ältere Sicherungen enthalten weder Versionsverlauf noch Papierkorb. Nicht erfasste Daten bleiben bei einer Wiederherstellung am selben Ort erhalten. Bestehende Sitzungen werden beendet. Melden Sie sich mit einem Konto aus der wiederhergestellten Sicherung erneut an.",
   "sectionTitle": "Vollständige Sicherung",
-  "sectionDescription": "Erstellt automatisch im konfigurierten Intervall eine vollständige Sicherung. Es werden nur die zuletzt erstellten Sicherungen aufbewahrt — konfigurieren Sie Zeitplan und Aufbewahrungsanzahl in Ihren Server-Umgebungseinstellungen.",
+  "sectionDescription": "Zeitplan und Aufbewahrung der automatischen Backups lassen sich in den Umgebungseinstellungen des Servers ändern.",
   "statusLabel": "Status",
   "statusEnabled": "Aktiviert",
   "statusDisabled": "Deaktiviert",

@@ -483,6 +483,7 @@ describe('Search', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('search-tags-retry'))
     })
+    expect(screen.getByTestId('search-input')).toHaveFocus()
     expect(screen.queryByTestId('tags-available-error')).toBeNull()
     expect(screen.getByTestId('tags-filter-ops')).toHaveTextContent('ops')
   })
@@ -501,9 +502,9 @@ describe('Search', () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
   })
 
-  it('moves the selection with ArrowDown from the input', async () => {
+  it('moves the selection with ArrowDown without marking the open page as a second selection', async () => {
     searchPagesMock.mockResolvedValue(twoResults)
-    renderSearch()
+    renderSearch('/docs/pi')
 
     await typeQuery('Pi')
     fireEvent.keyDown(screen.getByTestId('search-input'), {
@@ -512,6 +513,10 @@ describe('Search', () => {
 
     expect(screen.getByTestId('search-result-card-p2')).toHaveClass(
       'search-result-card--selected',
+    )
+    expect(screen.getByTestId('search-result-card-p1')).toHaveAttribute(
+      'aria-current',
+      'page',
     )
     expect(screen.getByTestId('search-result-card-p1')).not.toHaveClass(
       'search-result-card--selected',

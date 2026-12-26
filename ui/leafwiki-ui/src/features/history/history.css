@@ -1,0 +1,164 @@
+/* The history page and drawer share these controls, including in dark mode. */
+.page-history {
+  background: hsl(var(--surface));
+}
+
+.page-history .history-sidebar__group {
+  padding-inline: 0.625rem;
+}
+
+.page-history .history-sidebar__group-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  padding: 0.625rem;
+}
+
+.page-history .history-sidebar__item {
+  margin-top: 0;
+  padding: 0.625rem;
+  border-radius: 0.75rem;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 3rem;
+}
+
+.page-history .history-sidebar__item:is(:hover, .list-view__item--active) {
+  box-shadow: none;
+  border-color: transparent;
+}
+
+.page-history .history-sidebar__item.list-view__item--active {
+  background: hsl(var(--selected));
+}
+
+.page-history .history-sidebar__badge {
+  font-size: 0.75rem;
+  background: hsl(var(--brand) / 0.08);
+}
+
+.page-history .history-sidebar__item-meta,
+.page-history__revision-info,
+.page-history__comparison button,
+.page-history__counts,
+.page-history__asset-meta,
+.page-history__asset-summary-row {
+  font-size: 0.8125rem;
+}
+
+.page-history__panel-resize-handle--default {
+  width: 1px;
+}
+
+.page-history__comparison {
+  align-self: flex-start;
+  max-width: calc(100% - 1.5rem);
+  margin: 0.5rem 0.75rem 0;
+  padding: 0.1875rem;
+  border: none;
+  border-radius: 0.75rem;
+  background: hsl(var(--surface-alt));
+}
+
+.page-history__comparison button {
+  min-width: 0;
+  max-width: 100%;
+  color: hsl(var(--muted-foreground));
+  border-radius: 0.5625rem;
+  overflow-wrap: anywhere;
+}
+
+.page-history__comparison button[aria-pressed='true'] {
+  background: hsl(var(--surface));
+  color: hsl(var(--brand));
+  box-shadow: 0 1px 3px hsl(var(--brand) / 0.13);
+}
+
+.page-history__tab-button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.page-history :is([role='tab'], [role='tabpanel'], summary):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
+}
+
+.page-history__line-label {
+  color: hsl(var(--muted-foreground));
+  font-weight: 400;
+}
+
+.page-history__diff-line {
+  font-size: 0.8125rem;
+}
+
+.page-history__diff-marker {
+  font-size: 0.875rem;
+  font-weight: 600;
+  user-select: none;
+}
+
+.page-history__diff-gutter {
+  user-select: none;
+}
+
+.page-history__asset-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.page-history__asset-details:not([open]) .page-history__asset-summary svg {
+  transform: rotate(-90deg);
+}
+
+.page-history__asset-details .page-history__asset-list {
+  padding-block: 0;
+  gap: 0;
+}
+
+.page-history__asset-change {
+  border: 0;
+  border-radius: 0;
+  gap: 0.75rem;
+  padding-inline: 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.page-history__asset-change + .page-history__asset-change {
+  border-top: 1px solid hsl(var(--surface-border));
+}
+
+.page-history__error-notice {
+  margin: 0.5rem;
+}
+
+@media (max-width: 767px) {
+  .page-history__comparison {
+    align-self: stretch;
+  }
+
+  .page-history__tab-button,
+  .page-history__comparison button,
+  .page-history__diff-tools button,
+  .page-history__header button {
+    min-height: 2.75rem;
+  }
+
+  .page-history__changes {
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-history
+    :is(
+      .history-sidebar__item,
+      .page-history__tab-button,
+      .page-history__panel-resize-handle
+    ) {
+    transition: none;
+  }
+}

@@ -1,4 +1,13 @@
 {
+  "filter": {
+    "users": "Nach Name, E-Mail oder Rolle suchen",
+    "keys": "Nach Name, Inhaber oder Präfix suchen",
+    "links": "Fehlende Seite oder Quelle suchen",
+    "clear": "Filter löschen",
+    "total": "Insgesamt {{total}}",
+    "matches": "{{matches}} von {{total}}",
+    "empty": "Keine Treffer. Ändere die Suche oder lösche den Filter."
+  },
   "exit": "Einstellungen verlassen",
   "nav": {
     "title": "Einstellungen",

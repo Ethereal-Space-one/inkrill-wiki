@@ -13,9 +13,11 @@ import { asApiLocalizedError } from '@/lib/api/errors'
 import { NODE_KIND_SECTION } from '@/lib/api/pages'
 import { purgeTrash, restoreTrash, type TrashItem } from '@/lib/api/trash'
 import { useTreeStore } from '@/stores/tree'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+
+import { TrashEntryMeta } from './TrashEntryMeta'
 
 export type TrashAction = 'restore' | 'purge'
 
@@ -23,6 +25,7 @@ type Props = {
   action: TrashAction
   item: TrashItem
   onCancel: () => void
+  onReturnFocus: () => void
   onSuccess: (path?: string) => void
 }
 
@@ -30,6 +33,7 @@ export default function TrashActionDialog({
   action,
   item,
   onCancel,
+  onReturnFocus,
   onSuccess,
 }: Props) {
   const { t } = useTranslation('trash')
@@ -49,21 +53,32 @@ export default function TrashActionDialog({
     if (restoring) void reloadTree()
   }, [reloadTree, restoring])
 
+  const treeReady = !loadingTree && treeError === null
   const sections = useMemo(
     () =>
-      restoring
+      restoring && treeReady
         ? Object.values(byId)
             .filter(
               (node) => node.id !== 'root' && node.kind === NODE_KIND_SECTION,
             )
             .sort((a, b) => a.path.localeCompare(b.path))
         : [],
-    [byId, restoring],
+    [byId, restoring, treeReady],
   )
   const parent = parentId || item.parentId || 'root'
-  const parentPath = parent === 'root' ? '' : byId[parent]?.path
+  const parentPath =
+    parent === 'root'
+      ? ''
+      : treeReady && byId[parent]?.kind === NODE_KIND_SECTION
+        ? byId[parent].path
+        : undefined
+  // An omitted parent asks the server to resolve the original location.
+  // Never silently fall back to it when a chosen destination disappears.
+  const unavailableParent = !!parentId && parentPath === undefined
+  const disabled =
+    busy || (restoring && (loadingTree || unavailableParent || !slug.trim()))
   const submit = async () => {
-    if (busy) return
+    if (disabled) return
     setBusy(true)
     setError('')
     try {
@@ -93,20 +108,29 @@ export default function TrashActionDialog({
         if (!open && !busy) onCancel()
       }}
     >
-      <AlertDialogContent className="max-h-[90dvh] overflow-auto wrap-anywhere">
-        <AlertDialogHeader>
-          <AlertDialogTitle>
+      <AlertDialogContent
+        className="max-h-[90dvh] w-[calc(100%-1.5rem)] grid-cols-[minmax(0,1fr)] overflow-auto rounded-2xl p-4 wrap-anywhere sm:p-6"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          onReturnFocus()
+        }}
+      >
+        <AlertDialogHeader className="text-left">
+          <AlertDialogTitle className="flex items-start gap-2">
+            {restoring ? (
+              <Undo2 aria-hidden className="mt-1 size-5 shrink-0" />
+            ) : (
+              <Trash2 aria-hidden className="text-error mt-1 size-5 shrink-0" />
+            )}
             {t(restoring ? 'restoreTitle' : 'purgeTitle', { name: item.title })}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {restoring ? t('restoreHint') : t('purgeHint')}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <div className="bg-surface-alt space-y-1 rounded-md p-3 text-sm">
-          <p className="font-mono break-all">/{item.path}</p>
-          <p className="text-muted">
-            {t('scope', { pages: item.pages, assets: item.assets })}
-          </p>
+        <div className="bg-surface-alt space-y-1 rounded-xl p-3 text-sm">
+          <p className="font-medium">/{item.path}</p>
+          <TrashEntryMeta item={item} />
         </div>
 
         {restoring && (
@@ -127,13 +151,18 @@ export default function TrashActionDialog({
             >
               <option value="">{t('original')}</option>
               <option value="root">{t('root')}</option>
+              {unavailableParent && (
+                <option value={parentId} disabled>
+                  {t('unavailableParent')}
+                </option>
+              )}
               {sections.map((node) => (
                 <option key={node.id} value={node.id}>
                   {node.title} (/{node.path})
                 </option>
               ))}
             </select>
-            {treeError && (
+            {treeError !== null && (
               <Button
                 variant="link"
                 disabled={busy || loadingTree}
@@ -156,19 +185,17 @@ export default function TrashActionDialog({
                 setError('')
               }}
             />
-            {!treeError &&
-              !loadingTree &&
-              parentPath !== undefined &&
-              slug.trim() && (
-                <p
-                  className="dialog__path mt-2 break-all"
-                  data-testid="trash-restore-destination"
-                >
-                  {t('refactorDialog.newPath', { ns: 'page' })} /
-                  {parentPath && `${parentPath}/`}
-                  {slug.trim()}
-                </p>
-              )}
+            {parentPath !== undefined && slug.trim() && (
+              <p
+                role="status"
+                className="dialog__path mt-2 break-all"
+                data-testid="trash-restore-destination"
+              >
+                {t('refactorDialog.newPath', { ns: 'page' })} /
+                {parentPath && `${parentPath}/`}
+                {slug.trim()}
+              </p>
+            )}
           </div>
         )}
         {error && (
@@ -176,17 +203,19 @@ export default function TrashActionDialog({
             {t(`error.${error}`, { defaultValue: t('error.trash_failed') })}
           </p>
         )}
-        <AlertDialogFooter>
+        <AlertDialogFooter className="max-sm:gap-2 max-sm:[&>button]:min-h-11">
           <AlertDialogCancel disabled={busy}>
             {t('common.cancel', { ns: 'page' })}
           </AlertDialogCancel>
           <Button
             data-testid={`trash-confirm-${action}`}
             variant={restoring ? 'default' : 'destructive'}
-            disabled={busy || (restoring && (loadingTree || !slug.trim()))}
+            disabled={disabled}
             onClick={() => void submit()}
           >
-            {busy && <Loader2 aria-hidden className="animate-spin" />}
+            {busy && (
+              <Loader2 aria-hidden className="motion-safe:animate-spin" />
+            )}
             {t(action)}
           </Button>
         </AlertDialogFooter>

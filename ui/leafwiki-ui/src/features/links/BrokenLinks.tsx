@@ -3,6 +3,7 @@ import {
   Link2Off,
   Loader2,
   RefreshCw,
+  CircleCheck,
   TriangleAlert,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -14,6 +15,7 @@ import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
 import { useSessionStore } from '@/stores/session'
 import { useConfigStore } from '@/stores/config'
+import { ManagementFilter } from '../settings/ManagementFilter'
 import { useIndexRebuild } from '../tree/useIndexRebuild'
 import { useSetTitle } from '../viewer/setTitle'
 
@@ -33,6 +35,7 @@ export default function BrokenLinks() {
   useSetTitle({ title: t('pageTitle') })
   const { formatDateTime } = useDateTimeFormat()
   const { busy: rebuildingIndex, rebuild } = useIndexRebuild()
+  const [filter, setFilter] = useState('')
   const [scanning, setScanning] = useState(false)
   const busy = rebuildingIndex || scanning
   const isAdmin = useSessionStore((s) => s.user?.role === 'admin')
@@ -123,6 +126,20 @@ export default function BrokenLinks() {
     )
   }, [data])
 
+  const query = filter.trim().toLowerCase()
+  const shown = query
+    ? groups.flatMap((group) => {
+        if (displayMissingPage(group.to_path).toLowerCase().includes(query))
+          return [group]
+        const references = group.references.filter((ref) =>
+          [ref.from_title, ref.from_path].some((value) =>
+            value?.toLowerCase().includes(query),
+          ),
+        )
+        return references.length ? [{ ...group, references }] : []
+      })
+    : groups
+
   const brokenLinks = data?.links.length ?? 0
   const missingPages = groups.length
 
@@ -134,37 +151,38 @@ export default function BrokenLinks() {
 
   return (
     <div className="settings">
-      <h1 className="settings__title">{t('pageTitle')}</h1>
+      <div className="settings__heading mb-3">
+        <h1 className="settings__title">{t('pageTitle')}</h1>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void load()}
+          disabled={loading || busy}
+        >
+          <RefreshCw aria-hidden className={loading ? 'animate-spin' : ''} />
+          {loading
+            ? t('button.refreshing')
+            : failed
+              ? t('button.retry')
+              : t('button.text')}
+        </Button>
+      </div>
 
       <div className="w-full">
         <p className="settings__section-description">{t('description')}</p>
-        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void load()}
-            disabled={loading || busy}
-          >
-            <RefreshCw className={loading ? 'animate-spin' : ''} />
-            {loading
-              ? t('button.refreshing')
-              : failed
-                ? t('button.retry')
-                : t('button.text')}
-          </Button>
-          <div
-            className="text-muted-foreground text-xs leading-relaxed"
-            role="status"
-          >
-            {data && readAt && (
-              <time dateTime={readAt} data-testid="broken-index-read">
-                {t('readAt', { time: formatDateTime(readAt) })}
-              </time>
-            )}
-            {scanAt && (
-              <div>{t('scanned', { time: formatDateTime(scanAt) })}</div>
-            )}
-          </div>
+
+        <div
+          className="text-muted mb-4 flex flex-wrap gap-x-4 text-xs leading-relaxed empty:hidden"
+          role="status"
+        >
+          {data && readAt && (
+            <time dateTime={readAt} data-testid="broken-index-read">
+              {t('readAt', { time: formatDateTime(readAt) })}
+            </time>
+          )}
+          {scanAt && (
+            <div>{t('scanned', { time: formatDateTime(scanAt) })}</div>
+          )}
         </div>
         {(failed || scanFailed) && (
           <p
@@ -197,8 +215,17 @@ export default function BrokenLinks() {
               <Stat label={t('summaryCard.affected')} value={affectedPages} />
             </div>
 
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="settings__section-title text-sm">
+            {groups.length > 0 && (
+              <ManagementFilter
+                label={t('filter.links', { ns: 'settings' })}
+                value={filter}
+                onChange={setFilter}
+                total={groups.length}
+                matches={shown.length}
+              />
+            )}
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h2 className="settings__section-title mb-0 text-sm">
                 {t('heading')}
               </h2>
 
@@ -207,9 +234,13 @@ export default function BrokenLinks() {
 
             {groups.length === 0 ? (
               <EmptyState />
+            ) : !shown.length ? (
+              <p className="bg-surface text-muted rounded-xl p-5 text-sm">
+                {t('filter.empty', { ns: 'settings' })}
+              </p>
             ) : (
               <div className="flex flex-col gap-2.5">
-                {groups.map((group) => (
+                {shown.map((group) => (
                   <BrokenLinkGroupCard key={group.to_path} group={group} />
                 ))}
               </div>
@@ -269,15 +300,15 @@ function BrokenLinkGroupCard({ group }: { group: BrokenLinkGroup }) {
   const { t } = useTranslation('brokenLinks')
 
   return (
-    <section className="border-border bg-background overflow-hidden rounded-lg border">
+    <section className="border-border bg-background overflow-hidden rounded-2xl border">
       <div className="border-border bg-surface flex items-center gap-2.5 border-b px-4 py-3">
-        <TriangleAlert className="text-error h-4 w-4 shrink-0" />
+        <TriangleAlert aria-hidden className="text-warning h-4 w-4 shrink-0" />
 
-        <span className="text-error min-w-0 font-mono text-[13px] font-semibold break-all">
+        <span className="text-foreground min-w-0 text-sm font-semibold wrap-anywhere">
           {displayMissingPage(group.to_path)}
         </span>
 
-        <span className="bg-error/10 text-error ml-auto shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold">
+        <span className="text-muted ml-auto shrink-0 text-xs tabular-nums">
           {group.references.length}{' '}
           {group.references.length === 1
             ? t('groupCard.reference')
@@ -285,7 +316,7 @@ function BrokenLinkGroupCard({ group }: { group: BrokenLinkGroup }) {
         </span>
       </div>
 
-      <div className="px-4 py-1.5">
+      <div className="p-1.5">
         {group.references.map((reference) => (
           <Link
             key={reference.from_page_id}
@@ -296,7 +327,7 @@ function BrokenLinkGroupCard({ group }: { group: BrokenLinkGroup }) {
             })}
             aria-label={reference.from_title || reference.from_path || '/'}
             title={t('locate')}
-            className="group border-border/50 hover:bg-surface focus-visible:ring-brand flex items-center gap-2 rounded border-b px-1 py-2.5 last:border-0 focus-visible:ring-2"
+            className="group border-border/50 hover:bg-surface focus-visible:ring-brand flex items-center gap-2 rounded-xl border-b px-2.5 py-2.5 transition-colors last:border-0 focus-visible:ring-2 motion-reduce:transition-none"
           >
             <Link2Off
               aria-hidden
@@ -310,7 +341,7 @@ function BrokenLinkGroupCard({ group }: { group: BrokenLinkGroup }) {
                 {reference.from_path || '/'}
               </div>
             </div>
-            <span className="text-brand flex max-w-[40%] items-center gap-1 text-xs font-medium">
+            <span className="text-muted group-hover:text-foreground group-focus-visible:text-foreground flex max-w-[40%] items-center gap-1 text-xs font-medium">
               {t('locate')}
               <ArrowUpRight aria-hidden className="h-4 w-4 shrink-0" />
             </span>
@@ -325,8 +356,8 @@ function EmptyState() {
   const { t } = useTranslation('brokenLinks')
 
   return (
-    <div className="border-border rounded-lg border border-dashed px-5 py-16 text-center">
-      <div className="text-success mb-3 text-3xl">✓</div>
+    <div className="bg-surface rounded-2xl px-5 py-10 text-center">
+      <CircleCheck aria-hidden className="text-success mx-auto mb-3 size-7" />
 
       <h2 className="mb-1 text-base font-semibold">{t('empty.title')}</h2>
 

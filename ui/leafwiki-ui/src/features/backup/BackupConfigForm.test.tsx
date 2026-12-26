@@ -366,3 +366,31 @@ it('locks the tested URL and save action until connection testing finishes', asy
   expect(onSubmitting).toHaveBeenLastCalledWith(false)
   expect(screen.getByLabelText('config.remoteUrl')).toBeEnabled()
 })
+
+it('replaces a successful connection check with a persistent save error and keeps edits for retry', async () => {
+  const saveConfig = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('Save blocked'))
+    .mockResolvedValueOnce(undefined)
+  storeState = makeState({ saveConfig })
+  render(<BackupConfigForm />)
+  const remote = screen.getByLabelText('config.remoteUrl')
+  const changed = 'https://example.invalid/acme/other.git'
+  fireEvent.change(remote, { target: { value: changed } })
+  fireEvent.click(screen.getByRole('button', { name: 'config.testButton' }))
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'config.testSuccess',
+  )
+  const save = screen.getByRole('button', { name: 'config.saveButton' })
+  fireEvent.click(save)
+  expect(await screen.findByText('Save blocked')).toBeVisible()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(remote).toHaveValue(changed)
+  expect(save).toBeEnabled()
+  fireEvent.click(save)
+  await vi.waitFor(() => expect(screen.queryByText('Save blocked')).toBeNull())
+  expect(saveConfig).toHaveBeenCalledTimes(2)
+  expect(saveConfig).toHaveBeenLastCalledWith(
+    expect.objectContaining({ remoteUrl: changed }),
+  )
+})

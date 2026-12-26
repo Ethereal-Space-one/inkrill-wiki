@@ -83,6 +83,7 @@
     "supportedInputHint": "Entrada compatible: un único archivo `.zip` que contenga tu base de conocimiento en Markdown.",
     "importFromZip": "Previsualizar el plan de importación",
     "planOnlyHint": "Las páginas no cambian hasta que confirmes la importación.",
+    "retryPreview": "No se pudo generar la vista previa. Revisa el ZIP e inténtalo de nuevo o elige otro archivo.",
     "invalidZip": "Elige un archivo ZIP que no esté vacío."
   },
   "plan": {

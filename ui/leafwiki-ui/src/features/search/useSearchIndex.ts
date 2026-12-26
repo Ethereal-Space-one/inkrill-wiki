@@ -57,15 +57,19 @@ export function useSearchIndex(enabled: boolean, request: object | number) {
       ? snapshot
       : null
   const status = current?.status
+  const unavailable =
+    !!current &&
+    (!status ||
+      typeof status.active !== 'boolean' ||
+      typeof status.failed !== 'number')
+  const building = enabled && (rebuilding || !!status?.active)
   return {
     status,
     pending: enabled && !current,
-    unavailable:
-      !!current &&
-      (!status ||
-        typeof status.active !== 'boolean' ||
-        typeof status.failed !== 'number'),
+    unavailable,
     revision,
-    building: enabled && (rebuilding || !!status?.active),
+    building,
+    incomplete:
+      building || !!status?.aborted || !!status?.failed || unavailable,
   }
 }

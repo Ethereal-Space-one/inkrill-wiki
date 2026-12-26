@@ -4,7 +4,6 @@ import { User } from '@/lib/api/users'
 import { useUserStore } from '@/stores/users'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 
 type ResendInviteButtonProps = {
   user: User
@@ -13,38 +12,49 @@ type ResendInviteButtonProps = {
 export function ResendInviteButton({ user }: ResendInviteButtonProps) {
   const { t } = useTranslation('users')
   const resendInvite = useUserStore((s) => s.resendInvite)
-  const [failed, setFailed] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [status, setStatus] = useState<
+    'idle' | 'sending' | 'sent' | { error: string }
+  >('idle')
 
   const handleClick = async () => {
-    setFailed(false)
-    setLoading(true)
+    setStatus('sending')
     try {
       await resendInvite(user.id)
-      toast.success(t('invite.resendSuccessToast'))
+      setStatus('sent')
     } catch (err) {
-      setFailed(true)
-      const mapped = mapApiError(err, t('invite.resendErrorFallback'))
-      toast.error(mapped.message)
-    } finally {
-      setLoading(false)
+      setStatus({
+        error: mapApiError(err, t('invite.resendErrorFallback')).message,
+      })
     }
   }
 
   return (
     <>
-      {failed && (
-        <span role="alert" className="text-destructive text-xs">
-          {t('invite.retry')}
+      {typeof status === 'object' && (
+        <span
+          role="alert"
+          className="text-error w-full text-xs leading-relaxed wrap-anywhere"
+        >
+          {status.error} {t('invite.retry')}
+        </span>
+      )}
+      {status === 'sent' && (
+        <span
+          role="status"
+          className="text-success w-full text-xs leading-relaxed wrap-anywhere"
+        >
+          {t('invite.resendSuccessToast')}
         </span>
       )}
       <Button
         size="sm"
         variant="secondary"
-        disabled={loading}
+        disabled={status === 'sending'}
         onClick={handleClick}
       >
-        {loading ? t('invite.resending') : t('invite.resendAction')}
+        {status === 'sending'
+          ? t('invite.resending')
+          : t('invite.resendAction')}
       </Button>
     </>
   )

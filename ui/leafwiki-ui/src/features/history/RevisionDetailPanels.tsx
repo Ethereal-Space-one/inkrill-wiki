@@ -8,11 +8,14 @@ import {
 } from '@/lib/api/revisions'
 import { withBasePath } from '@/lib/routePath'
 import {
+  ArrowLeftRight,
   ChevronDown,
   ChevronUp,
   Download,
   ExternalLink,
   FileText,
+  Minus,
+  Plus,
 } from 'lucide-react'
 import { type ReactNode, useCallback, useMemo, useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -214,13 +217,22 @@ function DiffView({
             <span className="page-history__diff-gutter">
               {line.newLineNumber ?? ''}
             </span>
-            <span className="page-history__diff-marker">
+            <span className="page-history__diff-marker" aria-hidden>
               {line.kind === 'added'
                 ? '+'
                 : line.kind === 'removed'
                   ? '-'
                   : ' '}
             </span>
+            {line.kind !== 'context' && (
+              <span className="sr-only select-none">
+                {t(
+                  line.kind === 'added'
+                    ? 'assetChange.added'
+                    : 'assetChange.removed',
+                )}
+              </span>
+            )}
             <code className="page-history__diff-content">
               {line.value || ' '}
             </code>
@@ -300,15 +312,19 @@ export function ChangesPanel({
               className="text-success font-semibold"
               title={t('changes.linesAdded')}
             >
-              <span className="sr-only">{t('changes.linesAdded')} </span>+
-              {diff.summary.addedLines}
+              <span className="page-history__line-label">
+                {t('changes.linesAdded')}{' '}
+              </span>
+              +{diff.summary.addedLines}
             </span>
             <span
               className="text-error font-semibold"
               title={t('changes.linesRemoved')}
             >
-              <span className="sr-only">{t('changes.linesRemoved')} </span>−
-              {diff.summary.removedLines}
+              <span className="page-history__line-label">
+                {t('changes.linesRemoved')}{' '}
+              </span>
+              −{diff.summary.removedLines}
             </span>
           </>
         )}
@@ -335,6 +351,7 @@ export function ChangesPanel({
           open={!comparison.contentChanged}
         >
           <summary className="page-history__asset-summary">
+            <ChevronDown aria-hidden size={16} />
             {t('changes.assetsDetails', {
               count: comparison.assetChanges.length,
             })}
@@ -346,7 +363,14 @@ export function ChangesPanel({
                 className="page-history__asset-change"
               >
                 <span className="page-history__asset-name">{change.name}</span>
-                <span className="page-history__asset-meta">
+                <span className="page-history__asset-meta flex shrink-0 items-center gap-1">
+                  {change.status === 'added' ? (
+                    <Plus aria-hidden size={14} className="text-success" />
+                  ) : change.status === 'removed' ? (
+                    <Minus aria-hidden size={14} className="text-error" />
+                  ) : (
+                    <ArrowLeftRight aria-hidden size={14} />
+                  )}
                   {assetChangeLabel(change.status)}
                 </span>
               </div>
@@ -462,7 +486,9 @@ function HistoryAssetItem({
         </AssetPreviewTooltip>
 
         <div className="page-history__asset-copy">
-          <span className="asset-item__filename">{baseName}</span>
+          <span className="asset-item__filename" title={asset.name}>
+            {baseName}
+          </span>
           <span className="page-history__asset-copy-meta">
             {asset.mimeType || t('assetsPanel.octetStream')} ·{' '}
             {new Intl.NumberFormat(i18n.language, {
@@ -485,6 +511,7 @@ function HistoryAssetItem({
           target="_blank"
           rel="noreferrer"
           title={t('assetsPanel.openAsset')}
+          aria-label={`${t('assetsPanel.openAsset')} ${asset.name}`}
           data-testid={`history-asset-open-${baseName}`}
         >
           <ExternalLink size={16} />
@@ -500,6 +527,7 @@ function HistoryAssetItem({
           href={assetUrl}
           download={baseName}
           title={t('assetsPanel.downloadAsset')}
+          aria-label={`${t('assetsPanel.downloadAsset')} ${asset.name}`}
           data-testid={`history-asset-download-${baseName}`}
         >
           <Download size={16} />

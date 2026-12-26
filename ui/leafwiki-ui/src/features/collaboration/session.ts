@@ -213,6 +213,27 @@ export function joinDocument(
   let generation = 0
   let editorVisit = 0
   const flushes = new Set<(ok: boolean) => void>()
+  const historyWaiters = new Set<(ready: boolean) => void>()
+
+  // The initial GET can mount the editor before the first socket snapshot.
+  // Only wait on this clean handoff. A reconnect, draft or change of session
+  // must never replay an earlier click or request a save.
+  function joining() {
+    return generation === 1 && !!socket && !online
+  }
+  function readyForHistory() {
+    if (online) return true
+    if (!joining() || dirty() || composing || !editable) return false
+    return new Promise<boolean>((resolve) => {
+      function finish(ready: boolean) {
+        window.clearTimeout(timeout)
+        historyWaiters.delete(finish)
+        resolve(ready)
+      }
+      const timeout = window.setTimeout(() => finish(false), 2000)
+      historyWaiters.add(finish)
+    })
+  }
 
   function dirty() {
     return (
@@ -227,7 +248,8 @@ export function joinDocument(
     if (fatal) return fatal
     if (conflict) return 'conflict'
     if (failed) return 'failed'
-    if (!online) return !base && attempt === 0 ? 'connecting' : 'offline'
+    if (!online)
+      return joining() || (!base && attempt === 0) ? 'connecting' : 'offline'
     if (!editable) return 'viewer'
     if (writing) return 'saving'
     if (dirty()) return 'pending'
@@ -236,6 +258,9 @@ export function joinDocument(
   function refresh() {
     if (stopped) return
     if (!dirty()) requireSave = false
+    if (historyWaiters.size && (online || dirty() || composing)) {
+      for (const finish of historyWaiters) finish(canFlush() && !dirty())
+    }
     if (flushes.size) {
       if (!canFlush()) settleFlushes(false)
       else if (!dirty()) settleFlushes(true)
@@ -346,6 +371,7 @@ export function joinDocument(
     }, 60)
   }
   function disconnect() {
+    for (const finish of historyWaiters) finish(false)
     settleFlushes(false)
     generation++
     online = false
@@ -852,6 +878,7 @@ export function joinDocument(
   return {
     retry,
     flush,
+    readyForHistory,
     manualSave,
     setAutoSave(enabled: boolean) {
       if (stopped || autoSave === enabled) return

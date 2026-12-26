@@ -1,5 +1,10 @@
 import '@/lib/i18n'
+import * as revisionsApi from '@/lib/api/revisions'
+import { useDialogsStore } from '@/stores/dialogs'
+import { useViewerStore } from '../viewer/viewer'
+import { type RestoreRevisionDialogProps } from './RestoreRevisionDialog'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -38,6 +43,8 @@ afterEach(() => {
   vi.restoreAllMocks()
   localStorage.removeItem(key)
   usePageHistoryStore.getState().reset()
+  useDialogsStore.getState().closeDialog()
+  useViewerStore.getState().clear()
 })
 
 it('only saves a changed width on release and restores it on reopening', () => {
@@ -130,3 +137,110 @@ it('separates same-second revisions by order, cause and author, keeping technica
   expect(screen.getByText(/manual\/guide/)).toBeVisible()
   expect(screen.queryByTestId('page-history-restore')).not.toBeInTheDocument()
 })
+
+it('uses one tab stop for history details and supports arrow navigation and Home/End', () => {
+  openHistory()
+  const preview = screen.getByTestId('page-history-preview-tab')
+  const changes = screen.getByTestId('page-history-changes-tab')
+  const assets = screen.getByTestId('page-history-assets-tab')
+  expect(preview).toHaveAttribute('tabindex', '0')
+  expect(changes).toHaveAttribute('tabindex', '-1')
+  fireEvent.keyDown(preview, { key: 'ArrowRight' })
+  expect(changes).toHaveFocus()
+  expect(changes).toHaveAttribute('aria-selected', 'true')
+  expect(screen.getByRole('tabpanel')).toHaveAttribute(
+    'aria-labelledby',
+    changes.id,
+  )
+  fireEvent.keyDown(changes, { key: 'End' })
+  expect(assets).toHaveFocus()
+  fireEvent.keyDown(assets, { key: 'ArrowRight' })
+  expect(preview).toHaveFocus()
+  fireEvent.keyDown(preview, { key: 'ArrowLeft' })
+  expect(assets).toHaveFocus()
+  fireEvent.keyDown(assets, { key: 'Home' })
+  expect(preview).toHaveFocus()
+})
+
+it.each(['current', 'previous'] as const)(
+  'checks the selected side of a %s comparison and invalidates a confirmation after switching revisions',
+  async (mode) => {
+    const makeSnapshot = (id: string) => ({
+      revision: {
+        id,
+        pageId: 'doc',
+        authorId: 'amy',
+        createdAt: '2026-01-08T09:50:42Z',
+        title: 'Guide',
+        slug: 'guide',
+        kind: 'page',
+        path: 'guide',
+        assetManifestHash: id,
+        contentHash: id,
+        type: 'content_update',
+      },
+      assets:
+        id === 'selected'
+          ? [{ name: 'roadmap.txt', sizeBytes: 10, sha256: 'abc' }]
+          : [],
+      content: id,
+    })
+    const current = makeSnapshot('current')
+    const selected = makeSnapshot('selected')
+    const previous = makeSnapshot('previous')
+    const restore = vi
+      .spyOn(revisionsApi, 'restoreRevision')
+      .mockRejectedValue(new Error('unreachable'))
+    useViewerStore.setState({
+      page: {
+        id: 'doc',
+        title: 'Guide',
+        slug: 'guide',
+        kind: 'page',
+        path: 'guide',
+        version: 'present',
+        content: 'current',
+      },
+    })
+    usePageHistoryStore.setState({
+      revisions: [current.revision, selected.revision, previous.revision],
+      selectedRevisionId: 'selected',
+      latestRevisionId: 'current',
+      activeTab: 'changes',
+      comparisonMode: mode,
+      restoreBaseline: {
+        version: 'present',
+        latestRevisionId: 'current',
+        assetManifestHash: 'current',
+      },
+      comparison: {
+        base: mode === 'current' ? selected : previous,
+        target: mode === 'current' ? current : selected,
+        contentChanged: true,
+        assetChanges: [],
+      },
+    })
+    openHistory()
+    const button = screen.getByTestId('page-history-restore')
+    const open = () => {
+      fireEvent.click(button)
+      const props = useDialogsStore.getState()
+        .dialogProps as unknown as RestoreRevisionDialogProps
+      expect(props.revision.id).toBe('selected')
+      expect(props.assetCount).toBe(1)
+      return props
+    }
+    const cancel = open()
+    await act(async () => {
+      cancel.onResolve(null)
+      useDialogsStore.getState().closeDialog()
+    })
+    cancel.returnFocus?.()
+    expect(button).toHaveFocus()
+    const stale = open()
+    act(() => usePageHistoryStore.getState().selectRevision('previous'))
+    await act(async () => stale.onResolve(true))
+    expect(restore).not.toHaveBeenCalled()
+    expect(button).toBeDisabled()
+  },
+)

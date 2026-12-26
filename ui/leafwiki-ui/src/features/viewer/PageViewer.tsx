@@ -81,6 +81,42 @@ const CollaborationDialog = lazy(
 )
 const PageHistoryDrawer = lazy(() => import('../history/PageHistoryDrawer'))
 
+// Keep the initial article mounted while the collaboration code loads.
+// A Suspense fallback would discard the reader's focused link, selection
+// and open tooltip when the live session replaces it with the same text.
+function InlineBody({
+  page,
+  userId,
+  bar,
+}: {
+  page: Page
+  userId: string
+  bar: HTMLDivElement | null
+}) {
+  const [reading, setReading] = useState<Pick<
+    Page,
+    'content' | 'path'
+  > | null>()
+  return (
+    <>
+      <Suspense fallback={null}>
+        <InlineDocument
+          page={page}
+          userId={userId}
+          bar={bar}
+          onReadingChange={setReading}
+        />
+      </Suspense>
+      {reading !== null && (
+        <MarkdownPreview
+          content={reading?.content ?? page.content}
+          path={toWikiLookupPath(reading?.path ?? page.path)}
+        />
+      )}
+    </>
+  )
+}
+
 function displayUser(label?: { username: string }) {
   return label?.username || null
 }
@@ -163,7 +199,7 @@ export default function PageViewer() {
   const openHistory = useCallback(async () => {
     if (!historyPageId || loading) return
     const prepare = useViewerStore.getState().beforePageAction
-    if (prepare && !(await prepare(historyPageId))) return
+    if (prepare && !(await prepare(historyPageId, 'history'))) return
     setHistoryVisit({ visit, pageId: historyPageId })
   }, [historyPageId, loading, visit])
   const closeHistory = useCallback(() => {
@@ -612,18 +648,12 @@ export default function PageViewer() {
             {inline && <DocumentIdentity page={page} firstTitle={firstTitle} />}
             <article className="page-viewer__content">
               {inline && userId ? (
-                <Suspense
-                  fallback={
-                    <MarkdownPreview content={page.content} path={page.path} />
-                  }
-                >
-                  <InlineDocument
-                    key={JSON.stringify([page.id, userId])}
-                    page={page}
-                    userId={userId}
-                    bar={liveBar}
-                  />
-                </Suspense>
+                <InlineBody
+                  key={JSON.stringify([page.id, userId])}
+                  page={page}
+                  userId={userId}
+                  bar={liveBar}
+                />
               ) : (
                 <MarkdownPreview content={page.content} path={page.path} />
               )}

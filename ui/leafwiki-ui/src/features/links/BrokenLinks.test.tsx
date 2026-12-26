@@ -98,6 +98,16 @@ it('distinguishes same-title source pages by their paths under each missing targ
     '/b/report',
   ])
   expect(screen.getByText('Notes')).toBeVisible()
+  const filter = screen.getByRole('searchbox')
+  fireEvent.change(filter, { target: { value: '/A/REPORT' } })
+  expect(screen.queryByText('Notes')).toBeNull()
+  expect(screen.queryByText('/b/report')).toBeNull()
+  expect(screen.getByText('/a/report')).toBeVisible()
+  fireEvent.keyDown(filter, { key: 'Escape', keyCode: 229 })
+  expect(filter).toHaveValue('/A/REPORT')
+  fireEvent.keyDown(filter, { key: 'Escape' })
+  expect(filter).toHaveValue('')
+  expect(screen.getByText('Notes')).toBeVisible()
   expect(screen.getByText('Broken links').parentElement).toHaveTextContent('3')
   expect(screen.getByText('Affected pages').parentElement).toHaveTextContent(
     '2',

@@ -1,7 +1,7 @@
 {
   "pageTitle": "Copia de seguridad del contenido en Git",
   "loadStatusErrorFallback": "No se pudo cargar el estado de la copia de seguridad",
-  "pageDescription": "Git guarda páginas y adjuntos. Para recuperar también las cuentas, el historial y los ajustes, usa una copia completa.",
+  "pageDescription": "Git guarda páginas y adjuntos. Para recuperar también las cuentas, el historial y los ajustes, usa una <full>copia completa</full>.",
   "sectionTitle": "Copia de seguridad del contenido en Git",
   "sectionDescription": "Envía automáticamente los cambios de la wiki al repositorio remoto de Git configurado. Configura el repositorio de destino y las credenciales en los ajustes del servidor.",
   "statusLabel": "Estado",
@@ -32,6 +32,8 @@
     "editorFailure": "La última copia de seguridad de Git ha fallado — contacta con un administrador."
   },
   "config": {
+    "savedTarget": "Repositorio actual",
+    "paused": "Sincronización en pausa. Se conserva la configuración del repositorio.",
     "sectionTitle": "Repositorio & Programación",
     "sectionDescription": "La prueba de conexión no guarda cambios. Al guardar se inicia una sincronización de inmediato y se repite según el intervalo elegido.",
     "envManagedHint": "La copia de seguridad en Git se configura mediante variables de entorno en este servidor. Para cambiarla, actualiza la configuración del servidor; no se puede editar aquí.",

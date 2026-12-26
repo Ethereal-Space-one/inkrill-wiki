@@ -56,26 +56,31 @@ export function SearchFiltersPanel({ filters, onChange }: Props) {
         data-testid="search-filters-toggle"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        className="text-interface-text hover:bg-surface-alt flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-sm"
+        className="search__filter-toggle flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm"
         onClick={() => setOpen(!open)}
       >
-        <SlidersHorizontal size={14} className="shrink-0" />
+        <SlidersHorizontal
+          size={15}
+          aria-hidden
+          className="text-muted-foreground shrink-0"
+        />
         <span className="shrink-0 font-medium">{t('filters.title')}</span>
         <span
           title={label}
-          className="text-muted min-w-0 grow truncate text-right text-xs"
+          className="text-muted-foreground min-w-0 grow truncate text-right text-xs"
         >
           {label}
         </span>
         <ChevronDown
-          size={14}
-          className={open ? 'shrink-0 rotate-180' : 'shrink-0'}
+          size={16}
+          aria-hidden
+          className="text-muted-foreground shrink-0 motion-safe:transition-transform"
         />
       </button>
       {open && (
         <form
           id={id}
-          className="border-surface-border bg-surface grid min-w-0 gap-2 rounded-md border p-2 text-xs"
+          className="grid min-w-0 gap-2 px-2 py-1 text-xs"
           onSubmit={(e) => {
             e.preventDefault()
             const data = new FormData(e.currentTarget)

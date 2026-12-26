@@ -1,54 +1,28 @@
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { SettingsSearchInput } from './ManagementFilter'
 import { fetchTrash, type TrashItem, type TrashList } from '@/lib/api/trash'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
-import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
-import { RefreshCw, Search, Trash2, Undo2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import {
+  CheckCircle2,
+  FolderClosed,
+  FileText,
+  RefreshCw,
+  Search,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useSetTitle } from '../viewer/setTitle'
+import { TrashEntryMeta } from './TrashEntryMeta'
 import TrashActionDialog, { type TrashAction } from './TrashActionDialog'
-
-function DeletingAccount({ item }: { item: TrashItem }) {
-  const { t } = useTranslation('trash')
-  const {
-    deletedBy: id,
-    deletedByName: original,
-    deletedByCurrentName: current,
-    deletedByMissing: missing,
-  } = item
-  if (!id) return null
-
-  // A name restored from an old record may have been reused. Always
-  // keep the immutable ID accessible, even when two accounts look alike.
-  const label = (
-    <>
-      {t('deletedBy', { user: original || current || id })}
-      {missing
-        ? ' · ' + t('accountMissing')
-        : original && current && current !== original
-          ? ' · ' + t('renamed', { user: current })
-          : null}
-    </>
-  )
-  if (!original && !current) return <span>{label}</span>
-  return (
-    <details className="min-w-0" data-testid="trash-actor">
-      <summary className="text-foreground cursor-pointer rounded-sm hover:underline">
-        {label}
-        <span className="sr-only"> {t('accountId')}</span>
-      </summary>
-      <div className="mt-1">
-        {t('accountId')} <code className="select-all">{id}</code>
-      </div>
-    </details>
-  )
-}
 
 export default function TrashSettings() {
   const { t } = useTranslation('trash')
-  const { formatDateTime } = useDateTimeFormat()
+  const searchInput = useRef<HTMLInputElement>(null)
+  const recoveredLink = useRef<HTMLAnchorElement>(null)
+  const actionButton = useRef<HTMLButtonElement | null>(null)
   useSetTitle({ title: t('title') })
   const [query, setQuery] = useState('')
   const [revision, refresh] = useState(0)
@@ -62,6 +36,14 @@ export default function TrashSettings() {
     null,
   )
 
+  const openAction = (
+    item: TrashItem,
+    action: TrashAction,
+    trigger: HTMLButtonElement,
+  ) => {
+    actionButton.current = trigger
+    select({ item, action })
+  }
   useEffect(() => {
     const controller = new AbortController()
     setFailed(false)
@@ -97,42 +79,44 @@ export default function TrashSettings() {
             : t('manualRetention')}
         </p>
       )}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-44 flex-1">
-          <Search
-            aria-hidden
-            className="text-muted pointer-events-none absolute top-2.5 left-3 size-4"
-          />
-          <Input
-            type="search"
-            className="pl-9"
-            aria-label={t('search')}
-            placeholder={t('search')}
-            data-testid="trash-search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
+      <div className="mb-3 flex items-center gap-2">
+        <SettingsSearchInput
+          inputRef={searchInput}
+          label={t('search')}
+          testId="trash-search"
+          clearLabel={t('clearSearch')}
+          value={query}
+          onChange={setQuery}
+        />
         <Button
           variant="outline"
+          className="h-10 rounded-xl max-sm:size-10 max-sm:p-0"
+          aria-label={t('refresh')}
           data-testid="trash-refresh"
           disabled={!list && !failed}
           onClick={() => refresh((n) => n + 1)}
         >
-          <RefreshCw aria-hidden />
-          {t('refresh')}
+          <RefreshCw
+            aria-hidden
+            className={
+              !list && !failed ? 'motion-safe:animate-spin' : undefined
+            }
+          />
+          <span className="hidden sm:inline">{t('refresh')}</span>
         </Button>
       </div>
 
       {result && (
         <p
           role="status"
-          className="bg-surface-alt mb-4 rounded-md p-3 text-sm wrap-anywhere"
+          className="bg-surface-alt mb-4 flex flex-wrap items-center gap-2 rounded-xl p-3 text-sm wrap-anywhere"
         >
+          <CheckCircle2 aria-hidden className="text-success size-4" />
           {t(result.path ? 'restored' : 'purged', { name: result.title })}{' '}
           {result.path && (
             <Link
-              className="text-primary font-medium underline"
+              ref={recoveredLink}
+              className="text-primary rounded-sm font-medium underline underline-offset-4"
               data-testid="trash-open-restored"
               to={`/${result.path.replace(/^\/+/, '')}`}
               state={createNavigationVisitState()}
@@ -152,38 +136,44 @@ export default function TrashSettings() {
         </p>
       ) : items.length === 0 ? (
         <p
-          className="border-surface-border text-muted rounded-lg border border-dashed p-10 text-center text-sm"
+          role="status"
+          className="text-muted-foreground flex flex-col items-center gap-3 px-3 py-10 text-center text-sm"
           data-testid="trash-empty"
         >
+          {list?.items.length ? <Search aria-hidden /> : <Trash2 aria-hidden />}
           {list?.items.length ? t('noResults') : t('empty')}
         </p>
       ) : (
-        <ul className="divide-surface-border border-surface-border divide-y rounded-lg border">
+        <ul className="divide-surface-border divide-y">
           {items.map((item) => (
             <li
               key={item.id}
               data-testid={`trash-item-${item.id}`}
-              className="flex flex-wrap items-center justify-between gap-3 p-4"
+              className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 py-4 md:grid-cols-[auto_minmax(0,1fr)_auto]"
             >
-              <div className="min-w-0 grow space-y-1 text-sm wrap-anywhere">
-                <h2 className="font-medium">{item.title}</h2>
-                <p className="text-muted font-mono text-xs">/{item.path}</p>
-                <div className="text-muted flex flex-wrap gap-x-3 text-xs">
-                  <time dateTime={item.deletedAt}>
-                    {formatDateTime(item.deletedAt)}
-                  </time>
-                  <DeletingAccount item={item} />
-                  <span>
-                    {t('scope', { pages: item.pages, assets: item.assets })}
-                  </span>
-                </div>
+              <div className="bg-surface-alt text-muted-foreground grid size-9 place-items-center rounded-xl">
+                {item.pages > 1 ? (
+                  <FolderClosed aria-hidden size={18} />
+                ) : (
+                  <FileText aria-hidden size={18} />
+                )}
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="min-w-0 space-y-1 text-sm wrap-anywhere">
+                <h2 className="text-[15px] font-semibold">{item.title}</h2>
+                <p className="text-muted-foreground text-[13px]">
+                  /{item.path}
+                </p>
+                <TrashEntryMeta item={item} />
+              </div>
+              <div className="col-span-2 flex flex-wrap justify-end gap-2 md:col-span-1 md:self-center">
                 <Button
+                  className="max-md:min-h-11"
                   size="sm"
                   variant="outline"
                   data-testid={`trash-restore-${item.id}`}
-                  onClick={() => select({ item, action: 'restore' })}
+                  onClick={(event) =>
+                    openAction(item, 'restore', event.currentTarget)
+                  }
                 >
                   <Undo2 aria-hidden />
                   {t('restore')}
@@ -191,9 +181,11 @@ export default function TrashSettings() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="text-error hover:text-error"
+                  className="text-error hover:text-error max-md:min-h-11"
                   data-testid={`trash-purge-${item.id}`}
-                  onClick={() => select({ item, action: 'purge' })}
+                  onClick={(event) =>
+                    openAction(item, 'purge', event.currentTarget)
+                  }
                 >
                   <Trash2 aria-hidden />
                   {t('purge')}
@@ -207,6 +199,11 @@ export default function TrashSettings() {
         <TrashActionDialog
           {...selection}
           onCancel={() => select(null)}
+          onReturnFocus={() => {
+            const trigger = actionButton.current
+            if (trigger?.isConnected) trigger.focus()
+            else (recoveredLink.current ?? searchInput.current)?.focus()
+          }}
           onSuccess={(path) => {
             const { id, title } = selection.item
             setList(

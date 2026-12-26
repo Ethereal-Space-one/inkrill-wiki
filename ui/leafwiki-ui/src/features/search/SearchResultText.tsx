@@ -1,5 +1,6 @@
 import { normalizeWikiRoutePath } from '@/lib/wikiPath'
 import { QuickSearchExcerpt } from '../page-switcher/QuickSearchExcerpt'
+import './search.css'
 import HighlightedSearchTitle from './HighlightedSearchTitle'
 
 type Props = {
@@ -10,6 +11,14 @@ type Props = {
   path: string
   excerpt?: string
   titleTestId?: string
+}
+
+function localTitle(title: string, query: string) {
+  if (!query) return title
+  const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return title
+    .split(new RegExp('(' + literal + ')', 'iu'))
+    .map((part, index) => (index % 2 ? <b key={index}>{part}</b> : part))
 }
 
 // Both entry points render the same document identity and match window.
@@ -27,17 +36,17 @@ export function SearchResultText({
   return (
     <span className="min-w-0 flex-1">
       <span
-        className="text-interface-text [&_b]:text-brand block text-sm font-medium wrap-anywhere"
+        className="search-entry__title text-interface-text block text-sm font-medium wrap-anywhere"
         data-testid={titleTestId}
       >
         {highlightedTitle ? (
           <HighlightedSearchTitle text={highlightedTitle} />
         ) : (
-          title
+          localTitle(title, query)
         )}
       </span>
       <span className="text-muted-foreground mt-0.5 block text-xs wrap-anywhere">
-        {parent && parent + ' · '}
+        {parent && <span className="font-medium">{parent} · </span>}
         {normalizeWikiRoutePath(path)}
       </span>
       {excerpt && (

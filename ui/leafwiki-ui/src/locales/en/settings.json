@@ -1,4 +1,13 @@
 {
+  "filter": {
+    "users": "Search by username, email or role",
+    "keys": "Search by name, owner or prefix",
+    "links": "Find a missing page or source",
+    "clear": "Clear filter",
+    "total": "Total {{total}}",
+    "matches": "Showing {{matches}} of {{total}}",
+    "empty": "No matches. Try a different search or clear the filter."
+  },
   "exit": "Exit settings",
   "nav": {
     "title": "Settings",

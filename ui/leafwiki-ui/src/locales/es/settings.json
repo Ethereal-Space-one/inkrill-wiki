@@ -1,4 +1,13 @@
 {
+  "filter": {
+    "users": "Buscar por usuario, correo o rol",
+    "keys": "Buscar por nombre, titular o prefijo",
+    "links": "Buscar página ausente u origen",
+    "clear": "Quitar filtro",
+    "total": "{{total}} en total",
+    "matches": "{{matches}} de {{total}}",
+    "empty": "Sin coincidencias. Prueba otra búsqueda o quita el filtro."
+  },
   "exit": "Salir de la configuración",
   "nav": {
     "title": "Configuración",

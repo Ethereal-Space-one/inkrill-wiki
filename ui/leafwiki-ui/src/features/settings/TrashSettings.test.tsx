@@ -2,7 +2,7 @@ import '@/lib/i18n'
 import { fetchWithAuth } from '@/lib/api/auth'
 import { ApiLocalizedError } from '@/lib/api/errors'
 import { useTreeStore } from '@/stores/tree'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -51,6 +51,8 @@ beforeEach(() => {
   }
   useTreeStore.setState({
     reloadTree: reload,
+    error: null,
+    loading: false,
     byId: {
       root: { ...node, id: 'root', kind: 'section', path: '' },
       docs: { ...node, id: 'docs', kind: 'section' },
@@ -139,6 +141,46 @@ describe('Trash settings', () => {
     }
   })
 
+  it('clears an empty search and returns focus to the search field', async () => {
+    const user = renderTrash()
+    const input = screen.getByTestId('trash-search')
+    await user.type(input, 'no such path')
+    expect(await screen.findByTestId('trash-empty')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('')
+    await user.type(input, '路线')
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true })
+    expect(input).toHaveValue('路线')
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 })
+    expect(input).toHaveValue('路线')
+    await user.keyboard('{Escape}')
+    expect(input).toHaveValue('')
+    expect(screen.getByTestId('trash-item-del1')).toBeVisible()
+  })
+
+  it.each(['restore', 'purge'])(
+    'checks deletion identity and scope before %s and returns focus on Escape',
+    async (action) => {
+      const user = renderTrash()
+      const trigger = await screen.findByTestId(`trash-${action}-del1`)
+      await user.click(trigger)
+      const dialog = screen.getByRole('alertdialog')
+      expect(dialog).toHaveTextContent('Roadmap')
+      expect(dialog).toHaveTextContent('/archive/roadmap')
+      expect(dialog).toHaveTextContent('Deleted by sam')
+      expect(dialog.querySelector('time')).toHaveAttribute(
+        'datetime',
+        entry.deletedAt,
+      )
+      expect(dialog).toHaveTextContent('3 pages or sections · 4 attachments')
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(trigger).toHaveFocus())
+      expect(request).toHaveBeenCalledOnce()
+    },
+  )
+
   it('restores at the original location by default, reloads the tree and links to the resulting path', async () => {
     const user = renderTrash()
     request.mockResolvedValueOnce({ id: 'rev1', path: 'moved/roadmap' })
@@ -155,6 +197,9 @@ describe('Trash settings', () => {
       '/moved/roadmap',
     )
     expect(screen.queryByTestId('trash-item-del1')).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByTestId('trash-open-restored')).toHaveFocus(),
+    )
   })
 
   it.each(['trash_conflict', 'trash_missing_parent', 'trash_invalid_target'])(
@@ -200,6 +245,68 @@ describe('Trash settings', () => {
       )
     },
   )
+
+  it.each(['', 'root'])(
+    'hides cached targets after a failed refresh and allows a safe destination %s',
+    async (id) => {
+      useTreeStore.setState({ error: 'offline' })
+      request.mockResolvedValueOnce({ id: 'rev1', path: 'roadmap' })
+      const user = renderTrash()
+      await user.click(await screen.findByTestId('trash-restore-del1'))
+      const parent = screen.getByTestId(
+        'trash-restore-parent',
+      ) as HTMLSelectElement
+      expect(Array.from(parent.options, (o) => o.value)).toEqual(['', 'root'])
+      expect(screen.queryByTestId('trash-restore-destination')).toBeNull()
+      if (id) {
+        await user.selectOptions(parent, id)
+        expect(
+          screen.getByTestId('trash-restore-destination'),
+        ).toHaveTextContent('/roadmap')
+      }
+      await user.click(screen.getByTestId('trash-confirm-restore'))
+      expect(request).toHaveBeenLastCalledWith('/api/trash/del1/restore', {
+        method: 'POST',
+        body: JSON.stringify(id ? { parentId: id } : {}),
+      })
+    },
+  )
+
+  it('blocks an unavailable selected section until a retry verifies the destination', async () => {
+    const user = renderTrash()
+    await user.click(await screen.findByTestId('trash-restore-del1'))
+    const parent = screen.getByTestId('trash-restore-parent')
+    const submit = screen.getByTestId('trash-confirm-restore')
+    await user.selectOptions(parent, 'docs')
+    expect(screen.getByTestId('trash-restore-destination')).toHaveTextContent(
+      '/doc/roadmap',
+    )
+    act(() => useTreeStore.setState({ error: 'offline' }))
+    expect(screen.queryByTestId('trash-restore-destination')).toBeNull()
+    expect(parent).not.toHaveTextContent('/doc')
+    expect(parent).toHaveValue('docs')
+    expect(submit).toBeDisabled()
+    await user.click(submit)
+    expect(request).toHaveBeenCalledOnce()
+    reload.mockImplementationOnce(async () => {
+      const { byId } = useTreeStore.getState()
+      useTreeStore.setState({
+        error: null,
+        byId: { ...byId, docs: { ...byId.docs, path: 'new-docs' } },
+      })
+    })
+    await user.click(
+      screen.getByRole('button', { name: /Could not load sections/ }),
+    )
+    expect(screen.getByTestId('trash-restore-destination')).toHaveTextContent(
+      '/new-docs/roadmap',
+    )
+    expect(submit).toBeEnabled()
+    act(() => useTreeStore.setState({ byId: {} }))
+    expect(submit).toBeDisabled()
+    await user.selectOptions(parent, 'root')
+    expect(submit).toBeEnabled()
+  })
 
   it('distinguishes an explicit move to the root from an omitted parent', async () => {
     request.mockResolvedValueOnce({ id: 'rev1', path: 'roadmap' })

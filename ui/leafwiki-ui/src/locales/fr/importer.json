@@ -83,6 +83,7 @@
     "supportedInputHint": "Format accepté : une seule archive `.zip` contenant votre base de connaissances Markdown.",
     "importFromZip": "Prévisualiser le plan d’import",
     "planOnlyHint": "Les pages restent inchangées jusqu’à confirmation de l’import.",
+    "retryPreview": "Aperçu indisponible. Vérifiez le ZIP et réessayez ou choisissez un autre fichier.",
     "invalidZip": "Sélectionnez un fichier ZIP non vide."
   },
   "plan": {

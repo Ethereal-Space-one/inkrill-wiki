@@ -1,6 +1,12 @@
 import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
 import { useLayoutPortalsStore } from '@/stores/layoutPortals'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { focusDocumentBody } from '../editor/visual/bodyCaret'
 import { useBlocker, useLocation, useNavigationType } from 'react-router'
@@ -146,7 +152,14 @@ function useCreatedBodyFocus(pageId: string, { session, state }: Connection) {
   }, [pageId, session, snapshot, canEdit, review, drafts, dirty])
 }
 
-type Props = { page: Page; userId: string; bar: HTMLDivElement | null }
+type Props = {
+  page: Page
+  userId: string
+  bar: HTMLDivElement | null
+  onReadingChange: (
+    value: Pick<Page, 'content' | 'path'> | null | undefined,
+  ) => void
+}
 
 // Only an administrator reading the untouched previous starter page gets
 // this suggestion. Apply through the same checked editor as source changes.
@@ -228,7 +241,12 @@ function WelcomeUpdate({
   )
 }
 
-export default function InlineDocument({ page, userId, bar }: Props) {
+export default function InlineDocument({
+  page,
+  userId,
+  bar,
+  onReadingChange,
+}: Props) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
   const connection = useDocumentSession(
     { id: page.id, title: page.title, userId },
@@ -251,16 +269,19 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   useEffect(() => {
     if (!canEdit) return
     // Page actions may originate from either the tree or the viewer.
-    async function beforePageAction(id: string) {
+    async function beforePageAction(id: string, action?: 'history') {
       if (id !== page.id) return true
       const current = session.current
       if (
         current &&
         !composing.current &&
         !toolDirtyRef.current &&
-        (!current.dirty() || (await current.flush())) &&
+        (current.dirty()
+          ? await current.flush()
+          : action !== 'history' || (await current.readyForHistory())) &&
         current === session.current &&
         !current.dirty() &&
+        !toolDirtyRef.current &&
         !composing.current
       ) {
         // The acknowledgement can precede React's effect that refreshes the page.
@@ -272,6 +293,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
           return true
         }
       }
+      if (current !== session.current) return false
       toast.info(
         t(current?.manualSave() && current.dirty() ? 'saveFirst' : 'waitSave'),
       )
@@ -295,6 +317,13 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   ].includes(status)
   const notice =
     state.review || state.drafts.length > 0 || warning || storageFailed
+
+  // Keep the initial article through reconnects. Hide it before paint
+  // once the editor takes over or access has been denied.
+  const reading = editing || denied ? null : snapshot
+  useLayoutEffect(() => {
+    onReadingChange(reading)
+  }, [onReadingChange, reading])
 
   const { session: sessionRef, composing: composingRef } = connection
   const openTool = useCallback(
@@ -507,12 +536,6 @@ export default function InlineDocument({ page, userId, bar }: Props) {
             <RecoveryActions connection={connection} />
           </div>
         </div>
-      )}
-      {!editing && !denied && (
-        <MarkdownPreview
-          content={snapshot?.content ?? page.content}
-          path={snapshot?.path ?? page.path}
-        />
       )}
       <div
         {...fileHandlers}

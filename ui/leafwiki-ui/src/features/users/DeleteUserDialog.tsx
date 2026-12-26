@@ -21,9 +21,11 @@ export function DeleteUserDialog({
   const { t } = useTranslation('users')
   const { deleteUser } = useUserStore()
 
+  const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
   const handleDelete = async (): Promise<boolean> => {
+    setError('')
     setLoading(true)
     try {
       await deleteUser(userId)
@@ -32,7 +34,7 @@ export function DeleteUserDialog({
     } catch (err) {
       console.error('Error deleting user:', err)
       const mapped = mapApiError(err, t('deleteUser.errorFallback'))
-      toast.error(mapped.message)
+      setError(mapped.message)
       return false // Keep the dialog open
     } finally {
       setLoading(false)
@@ -45,6 +47,7 @@ export function DeleteUserDialog({
       dialogType={DIALOG_DELETE_USER_CONFIRMATION}
       dialogTitle={t('deleteUser.title')}
       dialogDescription={t('deleteUser.description')}
+      preventDismiss={loading}
       onClose={() => true}
       onConfirm={async (): Promise<boolean> => {
         return await handleDelete()
@@ -68,14 +71,22 @@ export function DeleteUserDialog({
         },
       ]}
     >
-      <p className="text-muted text-sm">
+      <p className="text-muted bg-surface rounded-xl p-3 text-sm leading-relaxed wrap-anywhere">
         <Trans
           i18nKey="deleteUser.body"
           ns="users"
           values={{ username }}
-          components={{ strong: <strong /> }}
+          components={{ strong: <strong className="text-foreground" /> }}
         />
       </p>
+      {error && (
+        <p
+          role="alert"
+          className="bg-error-bg text-error rounded-xl p-3 text-sm wrap-anywhere"
+        >
+          {error}
+        </p>
+      )}
     </BaseDialog>
   )
 }

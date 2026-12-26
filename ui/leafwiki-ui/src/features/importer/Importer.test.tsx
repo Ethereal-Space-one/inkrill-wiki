@@ -343,3 +343,37 @@ it('does not start a second poll or write while canceling an active import', asy
     vi.useRealTimers()
   }
 })
+
+it('keeps a failed ZIP ready to retry and clears the file, error and focus together', async () => {
+  const user = userEvent.setup()
+  const createImportPlan = vi.fn().mockResolvedValue(false)
+  const executeImportPlan = vi.fn()
+  useImportStore.setState({
+    loadImportPlan: vi.fn(),
+    createImportPlan,
+    executeImportPlan,
+  })
+  const { container } = render(
+    <MemoryRouter>
+      <Importer />
+    </MemoryRouter>,
+  )
+  const choose = screen.getByRole('button', { name: 'Select Zip File' })
+  const preview = screen.getByRole('button', { name: 'Preview import plan' })
+  const input = container.querySelector<HTMLInputElement>('input[type=file]')!
+  const file = new File(['archive'], 'review.zip')
+  await user.upload(input, file)
+  expect(choose).toHaveAccessibleDescription(/review.zip.*7 B/)
+  await user.click(preview)
+  expect(await screen.findByRole('alert')).toHaveTextContent(/try again/)
+  expect(preview).toBeEnabled()
+  await user.click(preview)
+  expect(createImportPlan).toHaveBeenCalledTimes(2)
+  expect(createImportPlan).toHaveBeenLastCalledWith(file)
+  await user.click(screen.getByRole('button', { name: 'Clear selection' }))
+  expect(choose).toHaveFocus()
+  expect(input.files).toHaveLength(0)
+  expect(preview).toBeDisabled()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(executeImportPlan).not.toHaveBeenCalled()
+})

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { asApiLocalizedError, mapApiError } from '@/lib/api/errors'
 import { RetryIndexButton } from '@/features/tree/RetryIndexButton'
 import { SearchFiltersPanel } from './SearchFiltersPanel'
+import { SearchIndexNotice } from './SearchIndexNotice'
 import { useSearchIndex } from './useSearchIndex'
 import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { useSearchReturn } from './useSearchReturn'
@@ -28,7 +29,7 @@ import { fetchTags, TagCount } from '@/lib/api/tags'
 import { useDebounce } from '@/lib/useDebounce'
 import { SIDEBAR_OPEN_HOTKEYS } from '@/lib/shortcuts/shortcutCatalog'
 import { useSessionStore } from '@/stores/session'
-import { X } from 'lucide-react'
+import { CircleAlert, SearchX, Tags, X } from 'lucide-react'
 import {
   startTransition,
   useEffect,
@@ -154,10 +155,12 @@ function SearchPanel({ active = false }: SearchProps) {
 
   // Tag-only searches bypass the text index. The combined index status
   // still matters for document properties and sections.
-  const { status, pending, unavailable, revision, building } = useSearchIndex(
+  const indexState = useSearchIndex(
     active && (isIdleMode || (!!request && (!!request.query || hasFilters))),
     request ?? attempt,
   )
+  const { status, pending, unavailable, revision, building, incomplete } =
+    indexState
   const [reply, setReply] = useState<{
     request: NonNullable<typeof request>
     revision: number
@@ -176,8 +179,6 @@ function SearchPanel({ active = false }: SearchProps) {
   const totalCount = current?.data?.count ?? 0
   const hasResults = results.length > 0
   const queryLimitMessage = current?.limitMessage
-  const incomplete =
-    building || status?.aborted || !!status?.failed || unavailable
   // The server returns Go's zero time until a rebuild has finished.
   const finishedAt =
     !building &&
@@ -490,34 +491,10 @@ function SearchPanel({ active = false }: SearchProps) {
         filters={filters}
         onChange={applyFilters}
       />
-      {incomplete && !current?.failed && (
-        <div
-          className="border-surface-border bg-surface-alt mt-2 rounded-md border p-2 text-sm"
-          role="status"
-          data-testid="search-index-status"
-        >
-          {building
-            ? t('index.building', { indexed: status?.indexed ?? 0 })
-            : unavailable
-              ? t('index.unavailable')
-              : status?.aborted
-                ? t('index.aborted')
-                : t('index.partial', {
-                    indexed: status?.indexed,
-                    failed: status?.failed,
-                  })}
-          {(unavailable || empty) && (
-            <button
-              className="ml-1 underline"
-              type="button"
-              data-testid="search-retry"
-              onClick={retry}
-            >
-              {t('results.retry')}
-            </button>
-          )}
-          {!building && !unavailable && <RetryIndexButton />}
-        </div>
+      {!current?.failed && (
+        <SearchIndexNotice index={indexState} empty={empty} retry={retry}>
+          <RetryIndexButton />
+        </SearchIndexNotice>
       )}
 
       {(visibleTags.length > 0 ||
@@ -538,6 +515,7 @@ function SearchPanel({ active = false }: SearchProps) {
               data-testid="search-tags-accordion-trigger"
             >
               <span className="browse-tags__accordion-title">
+                <Tags className="shrink-0" size={15} aria-hidden />
                 {t('tags.accordionTitle')}
               </span>
               <span className="browse-tags__accordion-summary">
@@ -553,9 +531,12 @@ function SearchPanel({ active = false }: SearchProps) {
                   {t('tags.error')}{' '}
                   <button
                     type="button"
-                    className="underline"
+                    className="search-action"
                     data-testid="search-tags-retry"
-                    onClick={() => setTagAttempt((n) => n + 1)}
+                    onClick={() => {
+                      searchInputRef.current?.focus({ preventScroll: true })
+                      setTagAttempt((n) => n + 1)
+                    }}
                   >
                     {t('results.retry')}
                   </button>
@@ -619,13 +600,15 @@ function SearchPanel({ active = false }: SearchProps) {
         <span
           aria-live="polite"
           aria-atomic="true"
-          className={showNoResults ? 'search__result-summary block' : 'sr-only'}
+          className={showNoResults ? 'search-empty' : 'sr-only'}
           data-testid="search-current-result"
         >
-          {active &&
-            composition === null &&
-            showNoResults &&
-            t('results.noResults')}
+          {active && composition === null && showNoResults && (
+            <>
+              <SearchX aria-hidden size={21} />
+              {t('results.noResults')}
+            </>
+          )}
           {active && composition === null && activeResult && (
             <>
               {t('results.current', {
@@ -644,21 +627,24 @@ function SearchPanel({ active = false }: SearchProps) {
           <div
             role="alert"
             data-testid="search-error"
-            className="text-interface-text text-sm"
+            className="search-notice"
           >
-            {t('results.error')}{' '}
-            <button
-              type="button"
-              className="underline"
-              data-testid="search-retry"
-              onClick={retry}
-            >
-              {t('results.retry')}
-            </button>
+            <CircleAlert aria-hidden className="text-error" />
+            <div>
+              {t('results.error')}
+              <button
+                type="button"
+                className="search-action"
+                data-testid="search-retry"
+                onClick={retry}
+              >
+                {t('results.retry')}
+              </button>
+            </div>
           </div>
         )}
 
-        {hasImmediateFilters && !showNoResults && (
+        {(hasResults || activeTags.length > 0) && !showNoResults && (
           <div className="browse-results__toolbar">
             <ListViewStatus className="search__result-summary">
               <span className="browse-results__summary">
@@ -710,7 +696,7 @@ function SearchPanel({ active = false }: SearchProps) {
         {showNoResults && (
           <button
             type="button"
-            className="text-brand min-h-9 text-left text-sm underline-offset-4 hover:underline"
+            className="search-action mx-auto block"
             data-testid="search-start-over"
             onClick={() => {
               if (hasFilters || activeTags.length) applyFilters({}, true)
@@ -730,17 +716,19 @@ function SearchPanel({ active = false }: SearchProps) {
             contentClassName="search__content"
             testId="search-results-list"
             footer={
-              <div className="search__pagination">
-                <Pagination
-                  total={totalCount}
-                  page={page}
-                  limit={limit}
-                  onPageChange={(newPage) => {
-                    searchInputRef.current?.focus()
-                    setResultPage(newPage)
-                  }}
-                />
-              </div>
+              totalCount > limit && (
+                <div className="search__pagination">
+                  <Pagination
+                    total={totalCount}
+                    page={page}
+                    limit={limit}
+                    onPageChange={(newPage) => {
+                      searchInputRef.current?.focus()
+                      setResultPage(newPage)
+                    }}
+                  />
+                </div>
+              )
             }
           >
             <ListViewList>

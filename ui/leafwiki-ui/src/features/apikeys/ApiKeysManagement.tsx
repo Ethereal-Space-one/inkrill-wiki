@@ -5,6 +5,7 @@ import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyTime } from './useKeyTime'
+import { ManagementFilter } from '../settings/ManagementFilter'
 import { ManagementCell } from '../settings/ManagementCell'
 import { useSetTitle } from '../viewer/setTitle'
 import { CreateApiKeyButton } from './CreateApiKeyButton'
@@ -22,6 +23,7 @@ export default function ApiKeysManagement() {
     listFailed: ownersFailed,
     reset: resetUsers,
   } = useUserStore()
+  const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
   useSetTitle({ title: t('page.title') })
 
@@ -49,14 +51,23 @@ export default function ApiKeysManagement() {
   )
   const usernameFor = (userId: string) => usernameById.get(userId) ?? userId
 
+  const query = filter.trim().toLowerCase()
+  const shown = query
+    ? apiKeys.filter((key) =>
+        [key.name, key.prefix, usernameFor(key.userId)].some((value) =>
+          value.toLowerCase().includes(query),
+        ),
+      )
+    : apiKeys
   return (
     <div className="settings">
-      <h1 className="settings__title">{t('page.heading')}</h1>
+      <div className="settings__heading">
+        <h1 className="settings__title">{t('page.heading')}</h1>
 
-      <div className="settings__header-actions">
-        {!loading && !ownersFailed && <CreateApiKeyButton />}
+        <div className="settings__header-actions">
+          {!loading && !ownersFailed && <CreateApiKeyButton />}
+        </div>
       </div>
-
       {(listFailed || ownersFailed) && (
         <div className="settings__notice flex-wrap" role="alert">
           <span>{t('page.loadFailed')}</span>
@@ -70,6 +81,15 @@ export default function ApiKeysManagement() {
             {t('page.retry')}
           </Button>
         </div>
+      )}
+      {apiKeys.length > 0 && (
+        <ManagementFilter
+          label={t('filter.keys', { ns: 'settings' })}
+          value={filter}
+          onChange={setFilter}
+          total={apiKeys.length}
+          matches={shown.length}
+        />
       )}
       <div className="settings__table-card management-table">
         <div className="settings__table-scroll">
@@ -104,20 +124,25 @@ export default function ApiKeysManagement() {
                   </td>
                 </tr>
               )}
-              {!loading && !listFailed && apiKeys.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="settings__table-body-message">
-                    {t('table.empty')}
-                  </td>
-                </tr>
-              )}
               {!loading &&
-                apiKeys.length > 0 &&
-                apiKeys.map((apiKey) => (
+                (!listFailed || apiKeys.length > 0) &&
+                shown.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="settings__table-body-message">
+                      {apiKeys.length
+                        ? t('filter.empty', { ns: 'settings' })
+                        : t('table.empty')}
+                    </td>
+                  </tr>
+                )}
+              {!loading &&
+                shown.map((apiKey) => (
                   <tr key={apiKey.id} className="settings__table-row">
                     <ManagementCell label={t('table.name')}>
                       <div>
-                        <span>{apiKey.name}</span>
+                        <strong className="text-foreground font-semibold">
+                          {apiKey.name}
+                        </strong>
                         <code className="text-muted block text-xs">
                           {apiKey.prefix}…
                         </code>

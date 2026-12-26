@@ -136,6 +136,8 @@ it('starts on the first edit and returns from full text to the chosen change', (
   const previous = screen.getByRole('button', { name: 'Previous change' })
   const next = screen.getByRole('button', { name: 'Next change' })
   expect(previous).toBeDisabled()
+  expect(screen.getByText('Added')).toHaveClass('sr-only', 'select-none')
+  expect(screen.getByText('Removed')).toHaveClass('sr-only', 'select-none')
   expect(screen.getByText('TWO')).toBeVisible()
   expect(screen.queryByText('one')).not.toBeInTheDocument()
   expect(screen.queryByText('FOUR')).not.toBeInTheDocument()

@@ -6,6 +6,7 @@ import { useSessionStore } from '@/stores/session'
 import { useTreeStore } from '@/stores/tree'
 import { useEffect, useMemo, useReducer, useState } from 'react'
 import { create } from 'zustand'
+import { useSearchIndex } from '../search/useSearchIndex'
 import { plainSearchText } from '../search/decodeSearchText'
 import { useViewerStore } from '../viewer/viewer'
 import {
@@ -76,6 +77,7 @@ export function useNavigationResults(query: string, active: boolean) {
   const [attempt, retry] = useReducer((n: number) => n + 1, 0)
   const [reply, setReply] = useState<{
     request: Request
+    revision: number
     data?: SearchResult
   }>()
   // Identity changes on close, retry and account changes, even if the same
@@ -87,6 +89,13 @@ export function useNavigationResults(query: string, active: boolean) {
         : null,
     [term, owner, attempt, active],
   )
+  const result = reply?.request === request ? reply : null
+  // Wait for the debounced lookup before starting the index watcher. Keep
+  // watching through a refresh, but discard hits from the previous revision.
+  const index = useSearchIndex(!!result?.data, request ?? attempt)
+  const { revision } = index
+  const current = result?.revision === revision ? result : null
+  const data = current?.data
   useEffect(() => {
     if (!request) return
     let cancelled = false
@@ -95,18 +104,16 @@ export function useNavigationResults(query: string, active: boolean) {
       if (!current()) return
       try {
         const data = await searchPages(request.term, 0, 20)
-        if (!cancelled && current()) setReply({ request, data })
+        if (!cancelled && current()) setReply({ request, revision, data })
       } catch {
-        if (!cancelled && current()) setReply({ request })
+        if (!cancelled && current()) setReply({ request, revision })
       }
     }, 250)
     return () => {
       window.clearTimeout(timer)
       cancelled = true
     }
-  }, [request])
-  const result = reply?.request === request ? reply : null
-  const data = result?.data
+  }, [request, revision])
   const byId = useMemo(() => new Map(pages.map((p) => [p.id, p])), [pages])
   const titles = useMemo(
     () => (active && term ? searchQuickSwitcherItems(pages, term) : []),
@@ -166,8 +173,9 @@ export function useNavigationResults(query: string, active: boolean) {
   }, [active, term, byId, owner, recent, favorites, pages, titles, data])
   return {
     groups,
-    pending: !!request && !result,
-    failed: !!result && !data,
+    index,
+    pending: !!request && (!current || (data?.count === 0 && index.pending)),
+    failed: !!current && !data,
     retry,
     total: data?.count ?? 0,
   }

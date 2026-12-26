@@ -6,7 +6,7 @@ import { normalizeWikiRoutePath } from '@/lib/wikiPath'
 import { forwardRef, type MouseEventHandler } from 'react'
 import { Link, useLocation } from 'react-router'
 import { usePageEditorStore } from '../editor/pageEditorStore'
-import { FileText, Folder } from 'lucide-react'
+import { BookOpen, FileText, Folder, FolderOpen } from 'lucide-react'
 import { useTreeStore } from '@/stores/tree'
 import { SearchResultText } from './SearchResultText'
 
@@ -37,7 +37,7 @@ const SearchResultCard = forwardRef<HTMLAnchorElement, SearchResultCardProps>(
     const resultUrl = `${resultPath}${location.search}`
     const isRouteActive = currentViewPath === resultPath
     const isEditorActive = currentEditorPageId === item.page_id
-    const isActive = isRouteActive || isEditorActive || isSelected
+    const isCurrent = isRouteActive || isEditorActive
     const parent = useTreeStore((s) =>
       s
         .getAncestors(item.page_id)
@@ -46,7 +46,9 @@ const SearchResultCard = forwardRef<HTMLAnchorElement, SearchResultCardProps>(
         .filter(Boolean)
         .join(' / '),
     )
-    const Icon = item.kind === 'section' ? Folder : FileText
+    const FolderIcon = isCurrent ? FolderOpen : Folder
+    const PageIcon = isCurrent ? BookOpen : FileText
+    const Icon = item.kind === 'section' ? FolderIcon : PageIcon
     const kindLabel =
       item.kind === 'section'
         ? t('resultCard.kindSection')
@@ -65,9 +67,11 @@ const SearchResultCard = forwardRef<HTMLAnchorElement, SearchResultCardProps>(
         data-testid={`search-result-card-${item.page_id}`}
         aria-current={isRouteActive ? 'page' : undefined}
         onFocus={onFocus}
-        className={`list-view__item search-result-card ${
-          isActive ? 'list-view__item--active search-result-card--selected' : ''
-        } ${isRouteActive ? 'search-result-card--route-active' : ''}`.trim()}
+        className={`list-view__item search-result-card search-entry ${
+          isSelected
+            ? 'list-view__item--active search-result-card--selected'
+            : ''
+        } ${isCurrent ? 'search-result-card--route-active' : ''}`.trim()}
       >
         <span className="flex min-w-0 items-start gap-2">
           <Icon

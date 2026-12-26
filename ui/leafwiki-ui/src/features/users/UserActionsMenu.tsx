@@ -3,6 +3,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -59,6 +60,9 @@ export function UserActionsMenu({ user }: { user: User }) {
           if (useDialogsStore.getState().isAnyDialogOpen()) e.preventDefault()
         }}
       >
+        <DropdownMenuLabel className="text-muted max-w-56 text-xs wrap-anywhere">
+          {user.username}
+        </DropdownMenuLabel>
         <DropdownMenuItem
           className="min-h-10"
           onSelect={() => showDialog(DIALOG_CHANGE_USER_PASSWORD)}

@@ -47,7 +47,12 @@ test('restore after a path conflict keeps the replacement and reopens the origin
   await addPage(page, title);
   expect(page.url()).toBe(originalURL);
   await page.goto(toAppPath('/settings/trash'));
-  await page.getByTestId('trash-search').fill(title);
+  const search = page.getByTestId('trash-search');
+  await search.fill('No such title');
+  await search.press('Escape');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await search.fill(title);
   const row = page.getByTestId(/^trash-item-/).filter({ hasText: title });
   await row.getByTestId(/^trash-restore-/).click();
   const submit = page.getByTestId('trash-confirm-restore');

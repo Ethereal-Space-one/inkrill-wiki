@@ -83,6 +83,7 @@
     "supportedInputHint": "支持的输入：单个包含 Markdown 知识库的 `.zip` 压缩包。",
     "importFromZip": "预览导入计划",
     "planOnlyHint": "确认导入前不会写入页面。",
+    "retryPreview": "未能生成预览。请检查 ZIP 后重试，或选择其他文件。",
     "invalidZip": "请选择非空的 ZIP 文件。"
   },
   "plan": {

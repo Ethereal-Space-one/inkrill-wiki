@@ -1,5 +1,6 @@
 {
   "common": {
+    "retry": "Réessayer",
     "unknown": "Inconnu",
     "unknownTime": "Heure inconnue"
   },

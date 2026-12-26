@@ -12,6 +12,7 @@ import BackupSettings from './BackupSettings'
 
 vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
+  Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
@@ -274,3 +275,26 @@ describe('BackupSettings conflict edge cases', () => {
     expect(screen.getByText('forcePushButton')).toBeInTheDocument()
   })
 })
+
+it.each([
+  'https://secret:masked@example.invalid/team/wiki.git?token=private#secret',
+  'secret@example.invalid:team/wiki.git',
+])(
+  'identifies the saved target in a force push confirmation without repeating credentials (%s)',
+  (remoteUrl) => {
+    storeState = makeState({
+      needsIntervention: true,
+      conflictKind: 'diverged',
+      config: { remoteUrl, branch: 'release', path: 'docs' },
+    })
+    render(<BackupSettings />)
+    expect(screen.getByText('example.invalid/team/wiki.git')).toBeVisible()
+    fireEvent.click(screen.getByText('forcePushButton'))
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog).toHaveAccessibleDescription(
+      /example.invalid\/team\/wiki.git.*release.*docs/,
+    )
+    expect(document.body).not.toHaveTextContent(/secret|masked|private/)
+    expect(storeState.forcePush).not.toHaveBeenCalled()
+  },
+)

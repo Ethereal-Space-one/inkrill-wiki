@@ -58,6 +58,7 @@ describe('DeleteApiKeyDialog', () => {
     await user.click(screen.getByTestId('delete-api-key-dialog-button-confirm'))
 
     await waitFor(() => expect(apiKeyAPI.deleteApiKey).toHaveBeenCalled())
+    expect(await screen.findByRole('alert')).toBeVisible()
     // Dialog stays mounted/open — no crash, no unexpected list refresh call.
     expect(apiKeyAPI.getApiKeys).not.toHaveBeenCalled()
   })

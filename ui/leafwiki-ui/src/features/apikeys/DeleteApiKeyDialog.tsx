@@ -20,9 +20,11 @@ export function DeleteApiKeyDialog({
   const { t } = useTranslation('apikeys')
   const { deleteApiKey } = useApiKeyStore()
 
+  const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
   const handleRevoke = async (): Promise<boolean> => {
+    setError('')
     setLoading(true)
     try {
       await deleteApiKey(apiKeyId)
@@ -31,7 +33,7 @@ export function DeleteApiKeyDialog({
     } catch (err) {
       console.error('Error revoking API key:', err)
       const mapped = mapApiError(err, t('delete.errorFallback'))
-      toast.error(mapped.message)
+      setError(mapped.message)
       return false // Keep the dialog open
     } finally {
       setLoading(false)
@@ -43,6 +45,7 @@ export function DeleteApiKeyDialog({
       dialogType={DIALOG_DELETE_API_KEY_CONFIRMATION}
       dialogTitle={t('delete.title')}
       dialogDescription={t('delete.description')}
+      preventDismiss={loading}
       onClose={() => true}
       onConfirm={async (): Promise<boolean> => {
         return await handleRevoke()
@@ -66,15 +69,23 @@ export function DeleteApiKeyDialog({
         },
       ]}
     >
-      <p className="text-muted text-sm">
+      <p className="text-muted bg-surface rounded-xl p-3 text-sm leading-relaxed wrap-anywhere">
         <Trans
           i18nKey="delete.body"
           ns="apikeys"
           values={{ name: apiKeyName }}
-          components={{ strong: <strong /> }}
+          components={{ strong: <strong className="text-foreground" /> }}
         />
         {apiKeyPrefix && <code className="block text-xs">{apiKeyPrefix}…</code>}
       </p>
+      {error && (
+        <p
+          role="alert"
+          className="bg-error-bg text-error rounded-xl p-3 text-sm wrap-anywhere"
+        >
+          {error}
+        </p>
+      )}
     </BaseDialog>
   )
 }

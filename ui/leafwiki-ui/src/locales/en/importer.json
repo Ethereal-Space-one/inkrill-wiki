@@ -83,6 +83,7 @@
     "supportedInputHint": "Supported input: a single `.zip` archive containing your Markdown knowledge base.",
     "importFromZip": "Preview import plan",
     "planOnlyHint": "Previewing leaves all pages unchanged until you confirm the import.",
+    "retryPreview": "Could not preview this ZIP. Check the file and try again, or choose another ZIP.",
     "invalidZip": "Select a non-empty ZIP file."
   },
   "plan": {

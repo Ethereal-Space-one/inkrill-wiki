@@ -10,9 +10,11 @@ import { useIsMobile } from '@/lib/useIsMobile'
 import { useIsReadOnly } from '@/lib/useIsReadOnly'
 import { useTreeStore } from '@/stores/tree'
 import {
+  type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -20,7 +22,14 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { FileText, History, Loader2 } from 'lucide-react'
+import {
+  Check,
+  FileText,
+  History,
+  Loader2,
+  RefreshCw,
+  Undo2,
+} from 'lucide-react'
 import { useLinkStatusStore } from '../links/linkStatusStore'
 import { useViewerStore } from '../viewer/viewer'
 import { useRevisionTime } from './useRevisionTime'
@@ -38,6 +47,8 @@ import {
   PreviewPanel,
   RawTextPanel,
 } from './RevisionDetailPanels'
+
+import './history.css'
 
 export type PageHistoryContentProps = {
   pageId: string
@@ -81,12 +92,60 @@ type RevisionGroup = {
   revisions: Array<{ revision: Revision; offset: number }>
 }
 
-function ErrorNotice({ error }: { error: ApiUiError }) {
+function ErrorNotice({
+  error,
+  onRetry,
+}: {
+  error: ApiUiError
+  onRetry?: () => void
+}) {
+  const { t } = useTranslation('history')
   return (
-    <div className="page-history__error-notice">
+    <div
+      role="alert"
+      className="page-history__error-notice flex flex-wrap items-center justify-between gap-2 wrap-anywhere"
+    >
       <div className="page-history__error-title">{error.message}</div>
+      {onRetry && (
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          <RefreshCw aria-hidden />
+          {t('common.retry')}
+        </Button>
+      )}
     </div>
   )
+}
+
+function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.altKey || event.metaKey || event.ctrlKey) return
+  const tabs = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>(
+      'button[role="tab"]',
+    ),
+  )
+  const index = tabs.findIndex((tab) => tab === event.target)
+  if (index < 0) return
+  let next: number
+  switch (event.key) {
+    case 'ArrowRight':
+      next = (index + 1) % tabs.length
+      break
+    case 'ArrowLeft':
+      next = (index + tabs.length - 1) % tabs.length
+      break
+    case 'Home':
+      next = 0
+      break
+    case 'End':
+      next = tabs.length - 1
+      break
+    default:
+      return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  tabs[next].focus()
+  tabs[next].click()
 }
 
 function RevisionBadge({
@@ -122,6 +181,8 @@ export function PageHistoryContent({
 }: PageHistoryContentProps) {
   const { t } = useTranslation('history')
   const canRestore = !useIsReadOnly()
+  const tabGroupId = useId()
+  const mobileDetailTab = useRef<HTMLButtonElement>(null)
   const { formatDateOnly } = useDateTimeFormat()
   const revisionTime = useRevisionTime()
   const navigate = useNavigate()
@@ -151,7 +212,10 @@ export function PageHistoryContent({
   const loadingMore = usePageHistoryStore((state) => state.loadingMore)
   const selectRevision = usePageHistoryStore((state) => state.selectRevision)
   const restoreBaseline = usePageHistoryStore((state) => state.restoreBaseline)
-  const restoreConflict = usePageHistoryStore((state) => state.restoreConflict)
+  const restoreConflict = usePageHistoryStore(
+    (state) => state.restoreConflictTarget,
+  )
+  const retryDetail = usePageHistoryStore((state) => state.retryDetail)
   const [restoreLoading, setRestoreLoading] = useState(false)
   const mounted = useRef(false)
   useEffect(() => {
@@ -305,7 +369,14 @@ export function PageHistoryContent({
     [],
   )
 
+  // The selected version can be on either side of a comparison.
+  const chosen = [snapshot, comparison?.base, comparison?.target].find(
+    (item) =>
+      item?.revision.pageId === pageId &&
+      item.revision.id === selectedRevisionId,
+  )
   const readyToRestore =
+    !!chosen &&
     !restoreLoading &&
     !listLoading &&
     !detailLoading &&
@@ -316,7 +387,7 @@ export function PageHistoryContent({
         comparison?.base.revision.id === selectedRevisionId &&
         comparison?.target.revision.id === latestRevisionId))
 
-  const handleRestore = async () => {
+  const handleRestore = async (trigger: HTMLButtonElement) => {
     if (!canRestore || !selectedRevision || !restoreBaseline || !readyToRestore)
       return
 
@@ -327,15 +398,18 @@ export function PageHistoryContent({
 
     setRestoreLoading(true)
     try {
-      // In a previous-version comparison the selected revision is the
-      // target, whereas in a current-version comparison it is the base.
-      const chosen = [snapshot, comparison?.base, comparison?.target].find(
-        (item) => item?.revision.id === selectedRevision.id,
-      )
       const confirmed = await confirmRestoreRevision(
         selectedRevision,
         pageSlug || '',
-        chosen?.assets.length,
+        chosen.assets.length,
+        () => {
+          if (
+            trigger.isConnected &&
+            usePageHistoryStore.getState().selectedRevisionId ===
+              selectedRevision.id
+          )
+            trigger.focus()
+        },
       )
       const history = usePageHistoryStore.getState()
       if (
@@ -445,10 +519,6 @@ export function PageHistoryContent({
       )
     }
 
-    if (listError && revisions.length === 0) {
-      return <ErrorNotice error={listError} />
-    }
-
     if (!selectedRevision) {
       return (
         <EmptyState
@@ -469,7 +539,7 @@ export function PageHistoryContent({
     }
 
     if (previewError) {
-      return <ErrorNotice error={previewError} />
+      return <ErrorNotice error={previewError} onRetry={retryDetail} />
     }
 
     if (activeTab === 'preview') {
@@ -544,14 +614,6 @@ export function PageHistoryContent({
       )
     }
 
-    if (listError && revisions.length === 0) {
-      return (
-        <div className="page-history__list-status">
-          <ErrorNotice error={listError} />
-        </div>
-      )
-    }
-
     if (revisions.length === 0) {
       return (
         <div className="page-history__list-status">
@@ -579,12 +641,14 @@ export function PageHistoryContent({
                     selectRevision(revision.id)
                     if (isMobile) {
                       setMobileListVisible(false)
+                      mobileDetailTab.current?.focus()
                     }
                   }}
                   testId={`history-sidebar-revision-${revision.id}`}
                 >
                   <div className="history-sidebar__item-heading">
-                    <div className="history-sidebar__item-title">
+                    <div className="history-sidebar__item-title flex items-center gap-1">
+                      {selected && <Check aria-hidden size={15} />}
                       <time
                         dateTime={revision.createdAt}
                         className="tabular-nums"
@@ -648,10 +712,32 @@ export function PageHistoryContent({
     )
   }
 
+  if (listError && !revisions.length) {
+    return (
+      <div className="p-4">
+        <ErrorNotice
+          error={listError}
+          onRetry={() =>
+            void reloadPageHistory(
+              pageId,
+              restoreConflict ? 'changes' : defaultTab,
+              restoreConflict ?? undefined,
+            )
+          }
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="page-history" data-testid={`${testidPrefix}-content`}>
       {isMobile && (
-        <div className="markdown-editor__tabs" role="tablist">
+        <div
+          className="markdown-editor__tabs"
+          role="tablist"
+          aria-label={t('list.title')}
+          onKeyDown={navigateTabs}
+        >
           {(
             [
               {
@@ -673,7 +759,9 @@ export function PageHistoryContent({
                 key={tab.id}
                 type="button"
                 role="tab"
+                ref={tab.id === 'detail' ? mobileDetailTab : undefined}
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
                 onClick={() => setMobileListVisible(tab.id === 'list')}
                 className={
                   active
@@ -696,12 +784,14 @@ export function PageHistoryContent({
               data-testid={`${testidPrefix}-list`}
               style={isMobile ? undefined : { width: `${listWidth}px` }}
             >
-              <div className="page-history__list-header">
-                <div className="page-history__list-title">
-                  <History className="h-4 w-4" />
-                  {t('list.title')}
+              {!isMobile && (
+                <div className="page-history__list-header">
+                  <div className="page-history__list-title">
+                    <History className="h-4 w-4" />
+                    {t('tabs.mobileRevisions')}
+                  </div>
                 </div>
-              </div>
+              )}
               <div className="page-history__list-scroll custom-scrollbar">
                 {renderRevisionList()}
               </div>
@@ -768,12 +858,12 @@ export function PageHistoryContent({
                       {!isSelectedRevisionLatest && (
                         <> · {t('list.offset', { count: selectedOffset })}</>
                       )}
-                      {snapshot && (
+                      {chosen && (
                         <>
                           {' '}
                           ·{' '}
                           {t('chips.assetsCount', {
-                            count: snapshot.assets.length,
+                            count: chosen.assets.length,
                           })}
                         </>
                       )}
@@ -801,9 +891,14 @@ export function PageHistoryContent({
                 variant="outline"
                 className="shrink-0"
                 disabled={!restoreBaseline || !readyToRestore}
-                onClick={() => void handleRestore()}
+                onClick={(event) => void handleRestore(event.currentTarget)}
                 data-testid={`${testidPrefix}-restore`}
               >
+                {restoreLoading ? (
+                  <Loader2 aria-hidden className="motion-safe:animate-spin" />
+                ) : (
+                  <Undo2 aria-hidden />
+                )}
                 {restoreLoading
                   ? t('header.restoreLoading')
                   : t('header.restore')}
@@ -820,12 +915,20 @@ export function PageHistoryContent({
               {t('errors.restoreConflict')}
             </div>
           )}
-          <div className="page-history__tabs" role="tablist">
+          <div
+            className="page-history__tabs"
+            role="tablist"
+            aria-label={t('header.details')}
+            onKeyDown={navigateTabs}
+          >
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 role="tab"
+                id={`${tabGroupId}-${tab.id}`}
+                aria-controls={`${tabGroupId}-detail`}
+                tabIndex={activeTab === tab.id ? 0 : -1}
                 aria-selected={activeTab === tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={
@@ -871,6 +974,11 @@ export function PageHistoryContent({
               activeTab,
               comparisonMode,
             ])}
+            id={`${tabGroupId}-detail`}
+            role="tabpanel"
+            tabIndex={0}
+            aria-labelledby={`${tabGroupId}-${activeTab}`}
+            aria-busy={listLoading || detailLoading}
             className="page-history__detail-content custom-scrollbar"
           >
             {renderDetailContent()}

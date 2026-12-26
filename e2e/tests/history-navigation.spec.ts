@@ -43,6 +43,25 @@ for (const [width, height] of [
           })
         ).ok(),
       ).toBeTruthy();
+      // Reproduce a click after the editor mounts but before the first live
+      // snapshot. No retry click should be needed for a clean document.
+      let release: (() => void) | undefined;
+      if (
+        width === 1280 &&
+        process.env.E2E_INLINE_EDITING === '1' &&
+        process.env.E2E_COLLABORATION === '1'
+      ) {
+        const ready = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.routeWebSocket(/\/live\?/, (client) => {
+          const server = client.connectToServer();
+          server.onMessage(async (message) => {
+            await ready;
+            client.send(message);
+          });
+        });
+      }
       await page.goto(toAppPath('/' + slug));
       // This page has an attachment, so history lives in the attachments
       // menu on narrow screens or in the right-hand panel on desktop.
@@ -50,7 +69,15 @@ for (const [width, height] of [
         await page.getByRole('button', { name: 'Attached Media', exact: true }).click();
         await page.getByTestId('toc-dropdown-version-history').click();
       } else {
+        if (release) {
+          await expect(page.locator('article .live-editor')).toBeVisible();
+          await expect(page.getByTestId('live-status')).toHaveAttribute(
+            'data-status',
+            'connecting',
+          );
+        }
         await page.getByTestId('toc-version-history').click();
+        release?.();
       }
       const drawer = page.getByTestId('page-history-drawer');
       const changed = drawer.locator('.page-history__diff-line--added .page-history__diff-content');

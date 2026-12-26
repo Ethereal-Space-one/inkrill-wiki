@@ -119,8 +119,18 @@ test('a viewer sees the missing destination without a create or repair action', 
     'create reader',
   );
   const reader = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  let join!: () => void;
+  const connection = new Promise<void>((resolve) => {
+    join = resolve;
+  });
   try {
     await new LoginPage(reader).loginViaApi(username, password);
+    // Hold the live response until the viewer has touched the first article.
+    if (inline)
+      await reader.route('**/api/pages/*/collaboration', async (route) => {
+        await connection;
+        await route.continue();
+      });
     await reader.goto(toAppPath('/' + slug));
     const article = reader.locator('article.page-viewer__content');
     const missing = article.locator('[data-broken-link]');
@@ -130,9 +140,16 @@ test('a viewer sees the missing destination without a create or repair action', 
     await expect(article.locator('button[data-broken-link]')).toHaveCount(0);
     await missing.first().tap();
     await expect(reader.getByRole('tooltip')).toContainText('/gone');
+    join();
+    if (inline) {
+      await expect(reader.getByTestId('live-status')).toHaveAttribute('data-status', 'viewer');
+      await expect(reader.getByRole('tooltip')).toContainText('/gone');
+    }
+    await expect(missing.first()).toBeFocused();
     await expect(reader.getByTestId('live-link-repair')).toHaveCount(0);
     await expect(reader.getByRole('dialog')).toHaveCount(0);
   } finally {
+    join();
     await reader.close();
     expectOk(
       await browserFetch(page, toAppPath('/api/users/' + viewer.id), { method: 'DELETE' }),

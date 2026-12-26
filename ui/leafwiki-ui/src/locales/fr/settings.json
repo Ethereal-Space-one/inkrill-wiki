@@ -1,4 +1,13 @@
 {
+  "filter": {
+    "users": "Rechercher par nom, e-mail ou rôle",
+    "keys": "Nom, propriétaire ou préfixe",
+    "links": "Page manquante ou source",
+    "clear": "Effacer le filtre",
+    "total": "{{total}} au total",
+    "matches": "{{matches}} sur {{total}}",
+    "empty": "Aucun résultat. Modifiez la recherche ou effacez le filtre."
+  },
   "exit": "Quitter les paramètres",
   "nav": {
     "title": "Paramètres",

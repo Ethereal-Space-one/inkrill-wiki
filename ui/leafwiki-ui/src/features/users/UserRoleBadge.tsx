@@ -1,11 +1,7 @@
 import type { User } from '@/lib/api/users'
 import { useTranslation } from 'react-i18next'
 
-const roleLabels = {
-  admin: 'userForm.roleAdmin',
-  editor: 'userForm.roleEditor',
-  viewer: 'userForm.roleViewer',
-} as const
+import { roleLabels } from './roleLabels'
 
 export function UserRoleBadge({ role }: { role: User['role'] }) {
   const { t } = useTranslation('users')

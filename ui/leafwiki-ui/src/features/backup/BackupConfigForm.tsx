@@ -11,7 +11,13 @@ import { Textarea } from '@/components/ui/textarea'
 import type { BackupConfigInput } from '@/lib/api/backup'
 import { mapApiError } from '@/lib/api/errors'
 import { DEFAULT_INTERVAL_MINUTES, useBackupStore } from '@/stores/backup'
-import { CheckCircle2, Loader2, TriangleAlert } from 'lucide-react'
+import {
+  CheckCircle2,
+  KeyRound,
+  Clock3,
+  Loader2,
+  TriangleAlert,
+} from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -92,7 +98,7 @@ export default function BackupConfigForm({
   const [testing, setTesting] = useState(false)
   const [saving, setSaving] = useState(false)
   const [disabling, setDisabling] = useState(false)
-  const [testResult, setTestResult] = useState<
+  const [feedback, setFeedback] = useState<
     { ok: true } | { ok: false; message: string } | null
   >(null)
 
@@ -141,7 +147,7 @@ export default function BackupConfigForm({
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
-    setTestResult(null)
+    setFeedback(null)
   }
 
   const remote = form.remoteUrl.trim()
@@ -177,12 +183,12 @@ export default function BackupConfigForm({
   const handleTest = async () => {
     onSubmitting?.(true)
     setTesting(true)
-    setTestResult(null)
+    setFeedback(null)
     try {
       await testConfig(buildInput())
-      setTestResult({ ok: true })
+      setFeedback({ ok: true })
     } catch (err) {
-      setTestResult({
+      setFeedback({
         ok: false,
         message: mapApiError(err, t('config.testFailed')).message,
       })
@@ -195,13 +201,17 @@ export default function BackupConfigForm({
   const handleSave = async () => {
     onSubmitting?.(true)
     setSaving(true)
+    setFeedback(null)
     try {
       await saveConfig(buildInput())
       toast.success(t('config.saveSuccess'))
       setForm((f) => ({ ...f, sshKey: '', httpPassword: '' }))
-      setTestResult(null)
+      setFeedback(null)
     } catch (err) {
-      toast.error(mapApiError(err, t('config.saveFailed')).message)
+      setFeedback({
+        ok: false,
+        message: mapApiError(err, t('config.saveFailed')).message,
+      })
     } finally {
       onSubmitting?.(false)
       setSaving(false)
@@ -211,11 +221,15 @@ export default function BackupConfigForm({
   const handleDisable = async () => {
     onSubmitting?.(true)
     setDisabling(true)
+    setFeedback(null)
     try {
       await disable()
       toast.success(t('config.disableSuccess'))
     } catch (err) {
-      toast.error(mapApiError(err, t('config.disableFailed')).message)
+      setFeedback({
+        ok: false,
+        message: mapApiError(err, t('config.disableFailed')).message,
+      })
     } finally {
       onSubmitting?.(false)
       setDisabling(false)
@@ -252,7 +266,8 @@ export default function BackupConfigForm({
       )}
 
       {!encryptionKeyAvailable && (
-        <p className="settings__hint">
+        <p className="text-warning mb-3 flex items-start gap-2 text-[13px] leading-5">
+          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
           {t('config.credentialsUnencryptedHint')}
         </p>
       )}
@@ -268,7 +283,12 @@ export default function BackupConfigForm({
                 {t('config.noRemote')}
               </p>
             )}
-            <p>{t('config.sectionDescription')}</p>
+            {!enabled && !bootError && config?.remoteUrl && (
+              <p className="text-interface-text mb-1 font-medium">
+                {t('config.paused')}
+              </p>
+            )}
+            <p id="backup-save-scope">{t('config.sectionDescription')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span id="backup-transport">{t('config.transport')}</span>
@@ -280,15 +300,15 @@ export default function BackupConfigForm({
               <div
                 role="group"
                 aria-labelledby="backup-transport"
-                className="flex gap-1"
+                className="bg-surface-alt flex gap-1 rounded-xl p-1"
               >
                 {(['HTTPS', 'SSH'] as const).map((method) => (
                   <Button
                     key={method}
                     type="button"
                     size="sm"
-                    variant="outline"
-                    className="aria-pressed:border-brand aria-pressed:text-brand aria-pressed:bg-brand/10 min-h-9 min-w-14"
+                    variant="ghost"
+                    className="text-muted aria-pressed:bg-surface aria-pressed:text-interface-text min-h-9 min-w-16 rounded-lg text-sm aria-pressed:shadow-xs"
                     aria-pressed={method === preferredProtocol}
                     onClick={() => setPreferredProtocol(method)}
                   >
@@ -302,6 +322,8 @@ export default function BackupConfigForm({
             <Label htmlFor="backup-remote">{t('config.remoteUrl')}</Label>
             <Input
               id="backup-remote"
+              spellCheck={false}
+              autoCapitalize="none"
               value={form.remoteUrl}
               placeholder={
                 showSsh
@@ -316,20 +338,28 @@ export default function BackupConfigForm({
             config?.remoteUrl &&
             remote !== config.remoteUrl &&
             reusesCredential && (
-              <p role="alert" className="text-warning text-sm">
+              <p
+                role="alert"
+                className="text-warning flex items-start gap-2 text-sm"
+              >
+                <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
                 {t('config.reuseWarning')}
               </p>
             )}
           <Accordion
             type="multiple"
-            className="border-surface-border rounded-md border px-3"
+            className="border-surface-border rounded-xl border px-4"
           >
             <AccordionItem
               value="credentials"
               className="border-surface-border"
             >
               <AccordionTrigger>
-                <span>
+                <span className="flex items-center gap-2">
+                  <KeyRound
+                    aria-hidden
+                    className="text-muted size-4 shrink-0"
+                  />
                   {t('config.credentials')} · {protocol}
                 </span>
               </AccordionTrigger>
@@ -457,6 +487,10 @@ export default function BackupConfigForm({
             <AccordionItem value="schedule">
               <AccordionTrigger>
                 <span>
+                  <Clock3
+                    aria-hidden
+                    className="text-muted me-2 inline size-4 shrink-0"
+                  />
                   {t('config.advanced')}
                   <span
                     id="backup-interval-preview"
@@ -550,16 +584,16 @@ export default function BackupConfigForm({
               </AccordionContent>
             </AccordionItem>
           </Accordion>
-          {testResult && (
+          {feedback && (
             <div
-              role={testResult.ok ? 'status' : 'alert'}
+              role={feedback.ok ? 'status' : 'alert'}
               className={
-                testResult.ok
+                feedback.ok
                   ? 'border-success/20 bg-success/5 flex items-center gap-2 rounded-md border p-2 text-sm'
                   : 'border-error/20 bg-error/5 flex items-center gap-2 rounded-md border p-2 text-sm'
               }
             >
-              {testResult.ok ? (
+              {feedback.ok ? (
                 <>
                   <CheckCircle2 className="text-success h-4 w-4" />
                   <span className="text-success">
@@ -569,13 +603,13 @@ export default function BackupConfigForm({
               ) : (
                 <>
                   <TriangleAlert className="text-error h-4 w-4" />
-                  <span className="text-error">{testResult.message}</span>
+                  <span className="text-error">{feedback.message}</span>
                 </>
               )}
             </div>
           )}
 
-          <div className="settings__actions flex-wrap gap-2">
+          <div className="settings__actions flex-wrap justify-start gap-2 max-sm:[&_button]:w-full">
             <Button
               variant="outline"
               onClick={handleTest}
@@ -585,6 +619,7 @@ export default function BackupConfigForm({
               {t('config.testButton')}
             </Button>
             <Button
+              aria-describedby="backup-save-scope"
               onClick={handleSave}
               disabled={!canSubmit || saving || testing}
             >
@@ -594,7 +629,7 @@ export default function BackupConfigForm({
             {enabled && (
               <Button
                 variant="ghost"
-                className="text-error hover:text-error"
+                className="text-error hover:bg-error/5 hover:text-error sm:ms-auto"
                 onClick={handleDisable}
                 disabled={disabling}
               >

@@ -173,7 +173,7 @@ test('an invited viewer can be distinguished from an active account and a failed
   await resend.click();
   await expect(row.getByRole('alert')).toHaveText(/try again/i);
   await resend.click();
-  await expect(page.getByText('Invite email resent')).toBeVisible();
+  await expect(row.getByRole('status')).toHaveText('Invite email resent');
   await expect(row.getByRole('alert')).toBeHidden();
   expect(attempts).toBe(2);
   const more = row.getByTestId('user-actions');
