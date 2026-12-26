@@ -100,6 +100,7 @@
   },
   "searchLocationUnavailable": "La page a été ouverte, mais le résultat n’a pas pu être localisé dans le texte affiché.",
   "layout": {
+    "library": "Bibliothèque",
     "toggleSidebar": "Afficher/masquer la barre latérale",
     "resizeSidebar": "Redimensionner la barre latérale",
     "closeSidebar": "Fermer la barre latérale"
@@ -179,6 +180,7 @@
     "expand": "Développer la table des matières"
   },
   "toolbar": {
+    "locateCurrentPage": "Localiser la page actuelle",
     "organizeTree": "Organiser l’arborescence",
     "nodeActions": "Actions pour « {{title}} »",
     "pageActions": "Actions de la page",
@@ -208,6 +210,7 @@
     "historyButton": "Historique de {{item}}"
   },
   "treeActions": {
+    "showDetails": "Afficher le titre complet et l’emplacement de « {{title}} »",
     "loading": "Chargement…",
     "loadErrorPrefix": "Erreur : {{error}}",
     "createNewPageTooltip": "Créer une page",

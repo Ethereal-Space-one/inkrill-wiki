@@ -100,6 +100,7 @@
   },
   "searchLocationUnavailable": "已打开页面，但未能在显示的正文中定位命中内容。",
   "layout": {
+    "library": "知识库",
     "toggleSidebar": "切换侧栏",
     "resizeSidebar": "调整侧栏宽度",
     "closeSidebar": "关闭侧栏"
@@ -179,6 +180,7 @@
     "expand": "展开目录"
   },
   "toolbar": {
+    "locateCurrentPage": "定位当前页",
     "organizeTree": "整理目录",
     "nodeActions": "“{{title}}”的操作",
     "pageActions": "当前页面操作",
@@ -208,6 +210,7 @@
     "historyButton": "{{item}}历史"
   },
   "treeActions": {
+    "showDetails": "查看“{{title}}”的位置与全名",
     "loading": "加载中…",
     "loadErrorPrefix": "错误：{{error}}",
     "createNewPageTooltip": "新建页面",

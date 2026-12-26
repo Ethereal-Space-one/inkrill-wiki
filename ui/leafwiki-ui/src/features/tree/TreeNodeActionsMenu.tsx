@@ -37,7 +37,7 @@ import {
   FilePlus,
   FolderPlus,
   List,
-  MoreVertical,
+  Ellipsis,
   Move,
   Pencil,
   Pin,
@@ -53,6 +53,7 @@ import { toast } from 'sonner'
 import { usePageEditorStore } from '../editor/pageEditorStore'
 import { usePageOrganization } from '../page/usePageOrganization'
 import { TreeViewActionButton } from './TreeViewActionButton'
+import { TreeNodeDetails } from './TreeNodeDetails'
 import { useTreeNodeActionsMenusStore } from './treeNodeActionsMenus'
 
 export type TreeNodeActionsMenuProps = {
@@ -171,11 +172,24 @@ export default function TreeNodeActionsMenu({
       >
         <TreeViewActionButton
           actionName="open-more-actions"
-          icon={<MoreVertical size={18} className="tree-node__action-icon" />}
+          icon={<Ellipsis size={17} className="tree-node__action-icon" />}
           tooltip={t('toolbar.nodeActions', { title: node.title })}
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="page-action-menu page-operation-list">
+      <DropdownMenuContent
+        className="page-action-menu page-operation-list tree-view__menu"
+        side="right"
+        sticky="always"
+        align="center"
+        collisionPadding={8}
+      >
+        <div
+          className="tree-node__menu-header"
+          data-testid={`tree-node-details-${node.id}`}
+        >
+          <TreeNodeDetails node={node} />
+        </div>
+        <DropdownMenuSeparator />
         {!readOnlyMode && (
           <>
             <DropdownMenuItem

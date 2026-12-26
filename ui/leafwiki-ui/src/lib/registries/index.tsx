@@ -45,8 +45,8 @@ panelItemRegistry.register({
   hotkey: getShortcutDefinition('sidebar.explorer.open').keyCombo,
   modes: ['view', 'edit', 'history'],
   icon: () => <FolderTree size={16} />,
-  render: () => {
-    return <TreeView />
+  render: (props) => {
+    return <TreeView {...(props as React.ComponentProps<typeof TreeView>)} />
   },
 })
 

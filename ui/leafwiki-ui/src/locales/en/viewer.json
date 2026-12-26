@@ -100,6 +100,7 @@
   },
   "searchLocationUnavailable": "Page opened, but the match could not be located in the displayed text.",
   "layout": {
+    "library": "Library",
     "toggleSidebar": "Toggle sidebar",
     "resizeSidebar": "Resize sidebar",
     "closeSidebar": "Close sidebar"
@@ -179,6 +180,7 @@
     "expand": "Expand table of contents"
   },
   "toolbar": {
+    "locateCurrentPage": "Locate current page",
     "organizeTree": "Organize tree",
     "nodeActions": "Actions for “{{title}}”",
     "pageActions": "Current page actions",
@@ -208,6 +210,7 @@
     "historyButton": "{{item}} History"
   },
   "treeActions": {
+    "showDetails": "Show full title and location of {{title}}",
     "loading": "Loading...",
     "loadErrorPrefix": "Error: {{error}}",
     "createNewPageTooltip": "Create new page",

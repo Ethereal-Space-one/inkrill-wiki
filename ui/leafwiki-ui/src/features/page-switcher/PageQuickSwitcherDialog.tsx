@@ -45,6 +45,7 @@ export function PageQuickSwitcherDialog() {
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const input = useRef<HTMLInputElement>(null)
+  const pointerSelection = useRef(false)
   const selected = useRef<HTMLButtonElement>(null)
   const origin = useRef<HTMLElement | null>(null)
   const destination = useRef<'results' | 'page' | null>(null)
@@ -59,6 +60,7 @@ export function PageQuickSwitcherDialog() {
   const term = query.trim()
 
   useEffect(() => {
+    if (pointerSelection.current) return
     selected.current?.scrollIntoView({ block: 'nearest' })
   }, [active?.id, index])
 
@@ -72,7 +74,10 @@ export function PageQuickSwitcherDialog() {
       closeDialog()
       openAncestorsForPath(item.path)
       navigate(normalizeWikiRoutePath(item.path) + params, {
-        state: createNavigationVisitState({ searchResult: isContent }),
+        state: createNavigationVisitState({
+          searchResult: isContent,
+          treeNavigation: true,
+        }),
       })
     })
   }
@@ -108,6 +113,7 @@ export function PageQuickSwitcherDialog() {
               ? document.activeElement
               : null
           destination.current = null
+          pointerSelection.current = false
           setQuery('')
           setActiveIndex(0)
           input.current?.focus()
@@ -123,6 +129,11 @@ export function PageQuickSwitcherDialog() {
             const tools = useViewerStore.getState().documentTools
             if (!tools?.focusEditor(origin.current))
               origin.current.focus({ preventScroll: true })
+          } else if (!destination.current) {
+            // A resize across the drawer breakpoint may replace the opener.
+            document
+              .querySelector<HTMLElement>('.knowledge-search')
+              ?.focus({ preventScroll: true })
           }
         }}
       >
@@ -152,6 +163,7 @@ export function PageQuickSwitcherDialog() {
             aria-autocomplete="list"
             value={query}
             onChange={(e) => {
+              pointerSelection.current = false
               setQuery(e.target.value)
               setActiveIndex(0)
             }}
@@ -159,6 +171,7 @@ export function PageQuickSwitcherDialog() {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault()
+                pointerSelection.current = false
                 setActiveIndex(
                   Math.max(
                     0,
@@ -233,7 +246,12 @@ export function PageQuickSwitcherDialog() {
                       aria-selected={isSelected}
                       tabIndex={-1}
                       className="aria-selected:bg-brand/8 flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left"
-                      onMouseMove={() => setActiveIndex(position)}
+                      onMouseMove={() => {
+                        if (!isSelected) {
+                          pointerSelection.current = true
+                          setActiveIndex(position)
+                        }
+                      }}
                       onClick={() => openResult(item)}
                     >
                       <Icon
@@ -251,12 +269,10 @@ export function PageQuickSwitcherDialog() {
                         path={item.path}
                         excerpt={item.excerpt}
                       />
-                      {isSelected && (
-                        <CornerDownLeft
-                          aria-hidden
-                          className="text-muted-foreground mt-1 size-4 shrink-0 max-sm:hidden"
-                        />
-                      )}
+                      <CornerDownLeft
+                        aria-hidden
+                        className={`text-muted-foreground mt-1 size-4 shrink-0 max-sm:hidden ${isSelected ? '' : 'invisible'}`}
+                      />
                     </button>
                   )
                 })}

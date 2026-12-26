@@ -249,3 +249,66 @@ test('the navigation shortcut returns to the editable body without losing typing
   await page.reload();
   await expect(editor).toContainText('Accounting live edit');
 });
+
+test('search has one accessible entry and returns focus across the drawer breakpoint', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { trigger, input, dialog, title, other, path } = await pages(page);
+  const sidebar = page.getByTestId('sidebar');
+  const toggle = page.getByTestId('sidebar-toggle-button');
+  await expect(trigger).toHaveCount(1);
+  await expect(sidebar.getByTestId('knowledge-search')).toBeVisible();
+  await trigger.click();
+  await input.fill(title);
+  await page.setViewportSize({ width: 767, height: 790 });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(input).toHaveValue(title);
+  await input.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(page.locator('header').getByTestId('knowledge-search')).toBeInViewport();
+  await toggle.click();
+  await expect(sidebar.getByTestId('knowledge-search')).toBeInViewport();
+  await trigger.click();
+  await input.fill(title);
+  await dialog
+    .getByRole('option')
+    .filter({ hasText: other + '/policy' })
+    .click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.app-layout__main-column')).toHaveJSProperty('inert', false);
+  await toggle.click();
+  await sidebar.locator('[data-tree-scroll] a[aria-current="page"]').click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page).toHaveURL((url) => url.pathname === path);
+  await page.setViewportSize({ width: 768, height: 790 });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(trigger).toHaveCount(1);
+  await expect(sidebar.getByTestId('knowledge-search')).toBeInViewport();
+});
+
+test('locating a folded current page keeps the article scroll position', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  const { root, warehouse, parent } = await pages(page);
+  await page.goto(toAppPath('/' + root + '/policy'));
+  const link = page.getByTestId('tree-node-link-' + warehouse);
+  const branch = page
+    .getByTestId('tree-node-' + parent)
+    .locator('button[aria-expanded]')
+    .first();
+  await expect(link).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('article')).toContainText('two signatures');
+  const scroll = page.locator('#scroll-container');
+  await scroll.evaluate((node) => {
+    node.scrollTop = 450;
+  });
+  await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await branch.click();
+  await expect(branch).toHaveAttribute('aria-expanded', 'false');
+  const before = await scroll.evaluate((node) => node.scrollTop);
+  await page.getByTestId('tree-view-action-button-locate').click();
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
+  await expect(branch).toHaveAttribute('aria-expanded', 'true');
+  expect(await scroll.evaluate((node) => node.scrollTop)).toBe(before);
+});

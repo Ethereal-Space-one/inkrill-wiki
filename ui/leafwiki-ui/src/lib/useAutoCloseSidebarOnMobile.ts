@@ -45,9 +45,11 @@ export function useAutoCloseSidebarOnMobile(isMobile: boolean) {
     if (!isMobile || printing.current) return
     // Search filters also update the URL. Close only for navigation, including
     // a search result that jumps to a match inside the current article.
-    const openedResult =
-      location.state?.searchResult === true && location.key !== last.key
-    if (last.pathname !== location.pathname || openedResult) {
+    const pickedPage =
+      (location.state?.searchResult === true ||
+        location.state?.treeNavigation === true) &&
+      location.key !== last.key
+    if (last.pathname !== location.pathname || pickedPage) {
       useSidebarStore.getState().setSidebarVisible(false)
     }
   }, [location, isMobile])

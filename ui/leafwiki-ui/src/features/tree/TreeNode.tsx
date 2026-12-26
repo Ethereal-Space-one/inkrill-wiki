@@ -1,4 +1,9 @@
 import { SubpageCount } from '@/components/SubpageCount'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { TreeViewActionButton } from '@/features/tree/TreeViewActionButton'
 import { NODE_KIND_SECTION, PageNode } from '@/lib/api/pages'
 import {
@@ -14,7 +19,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import clsx from 'clsx'
 import {
   ChevronUp,
-  FilePlus,
+  Plus,
   FileText,
   Folder,
   FolderOpen,
@@ -26,6 +31,7 @@ import { Link } from 'react-router'
 import { useTreeDndStore } from './treeDndStore'
 import { useTreeNodeActionsMenusStore } from './treeNodeActionsMenus'
 import TreeNodeActionsMenu from './TreeNodeActionsMenu'
+import { TreeNodeDetails, TreeNodeInfo } from './TreeNodeDetails'
 
 type Props = {
   node: PageNode
@@ -109,45 +115,43 @@ export const TreeNode = React.memo(function TreeNode({
     setDropRef(el)
   }
 
-  const linkText = (
-    <div className={clsx('flex', 'tree-node__tooltip-parent')}>
-      <Link
-        to={`/${node.path}`}
-        state={createNavigationVisitState()}
-        className="tree-node__link"
-        title={title}
-        data-testid={`tree-node-link-${node.id}`}
-        aria-current={isActive ? 'page' : undefined}
-        draggable={false}
-        onClick={handleLinkClick}
+  const link = (
+    <Link
+      to={`/${node.path}`}
+      state={createNavigationVisitState({ treeNavigation: true })}
+      className="tree-node__link"
+      data-testid={`tree-node-link-${node.id}`}
+      aria-current={isActive ? 'page' : undefined}
+      draggable={false}
+      onClick={handleLinkClick}
+    >
+      <Icon
+        className="tree-node__kind"
+        size={16}
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
+      <span
+        className={clsx('tree-node__title', {
+          'tree-node__title--active': isActive,
+          'tree-node__title--delete-target': isDeleteTarget,
+        })}
       >
-        <Icon
-          className="tree-node__kind"
-          size={16}
-          strokeWidth={1.75}
-          aria-hidden="true"
+        {title}
+      </span>
+      {node.kind === NODE_KIND_SECTION && (
+        <SubpageCount
+          count={node.children?.length ?? 0}
+          testId={`tree-node-subpage-count-${node.id}`}
         />
-        <span
-          className={clsx('tree-node__title', {
-            'tree-node__title--active': isActive,
-            'tree-node__title--delete-target': isDeleteTarget,
-          })}
-        >
-          {title}
-        </span>
-        {node.kind === NODE_KIND_SECTION && (
-          <SubpageCount
-            count={node.children?.length ?? 0}
-            testId={`tree-node-subpage-count-${node.id}`}
-          />
-        )}
-      </Link>
-    </div>
+      )}
+    </Link>
   )
 
+  const hasMenu = !readOnlyMode || isLoggedIn
   const showActions =
     !inClosedBranch &&
-    (!readOnlyMode || isLoggedIn) &&
+    hasMenu &&
     (touchActions || hovered || focused || isActionsMenuOpen)
 
   return (
@@ -206,23 +210,51 @@ export const TreeNode = React.memo(function TreeNode({
           ) : (
             <div className="tree-node__toggle-spacer" aria-hidden="true" />
           )}
-          {linkText}
-          {showActions && (
-            <div className="tree-node__actions">
-              {/* On touch screens the same action lives in the row menu. */}
-              {!readOnlyMode && !touchActions && (
-                <TreeViewActionButton
-                  actionName="add"
-                  icon={
-                    <FilePlus size={16} className="tree-node__action-icon" />
-                  }
-                  tooltip={t('treeActions.createNewPageTooltip')}
-                  onClick={() =>
-                    openDialog(DIALOG_ADD_PAGE, { parentId: node.id })
-                  }
-                />
+          <div className="tree-node__tooltip-parent flex">
+            {inClosedBranch ? (
+              link
+            ) : (
+              <Tooltip delayDuration={450}>
+                <TooltipTrigger asChild>{link}</TooltipTrigger>
+                <TooltipContent
+                  side="right"
+                  sideOffset={hasMenu ? 72 : 10}
+                  collisionPadding={10}
+                  data-testid={`tree-node-details-${node.id}`}
+                  className="tree-node__hint"
+                >
+                  <TreeNodeDetails node={node} />
+                </TooltipContent>
+              </Tooltip>
+            )}
+          </div>
+          {(hasMenu || touchActions) && !inClosedBranch && (
+            <div
+              className={clsx('tree-node__actions', {
+                'tree-node__actions--compact': readOnlyMode || touchActions,
+              })}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+            >
+              {showActions && (
+                <>
+                  {/* On touch screens the same action lives in the row menu. */}
+                  {!readOnlyMode && !touchActions && (
+                    <TreeViewActionButton
+                      actionName="add"
+                      icon={
+                        <Plus size={16} className="tree-node__action-icon" />
+                      }
+                      tooltip={t('treeActions.createNewPageTooltip')}
+                      onClick={() =>
+                        openDialog(DIALOG_ADD_PAGE, { parentId: node.id })
+                      }
+                    />
+                  )}
+                  <TreeNodeActionsMenu node={node} />
+                </>
               )}
-              <TreeNodeActionsMenu node={node} />
+              {!hasMenu && touchActions && <TreeNodeInfo node={node} />}
             </div>
           )}
         </div>

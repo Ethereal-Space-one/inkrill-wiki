@@ -58,11 +58,16 @@ test('section overview keeps its actions in the heading and names aligned at 0, 
     await page.goto(toAppPath('/' + root));
     await expect(action).toBeVisible();
     await expect(links).toHaveCount(count);
-    const titleBox = await heading.boundingBox();
-    const actionBox = await action.boundingBox();
-    expect(
-      Math.abs(titleBox!.y + titleBox!.height / 2 - actionBox!.y - actionBox!.height / 2),
-    ).toBeLessThan(3);
+    // The live editor can finish mounting above the overview between two
+    // browser calls. Compare both controls in the same layout frame.
+    await expect(heading).toBeVisible();
+    const [titleY, actionY] = await heading.or(action).evaluateAll((elements) =>
+      elements.map((element) => {
+        const box = element.getBoundingClientRect();
+        return box.y + box.height / 2;
+      }),
+    );
+    expect(Math.abs(titleY - actionY)).toBeLessThan(3);
     if (count) {
       const left = await links.evaluateAll((items) =>
         items.map((el) => el.querySelector('span')!.getBoundingClientRect().left),

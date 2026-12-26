@@ -25,18 +25,19 @@ import { useTreeStore } from '@/stores/tree'
 import {
   ChevronsDown,
   ChevronsUp,
-  FilePlus,
   FolderPlus,
   CloudDownload,
   ScanSearch,
   List,
   Loader2,
-  ListTree,
+  LocateFixed,
+  Ellipsis,
+  Plus,
   Pin,
   RefreshCw,
   Star,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useLayoutEffect, useRef, useReducer } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { toast } from 'sonner'
@@ -93,7 +94,7 @@ function GitPullItem({
   )
 }
 
-export default function TreeView() {
+export default function TreeView({ active = true }: { active?: boolean }) {
   const { t } = useTranslation('viewer')
   // Detect touch once per tree, including tablets wider than the mobile drawer.
   const [touchActions, setTouchActions] = useState(false)
@@ -142,34 +143,68 @@ export default function TreeView() {
   const [refreshing, setRefreshing] = useState(false)
   const { busy, rebuild } = useIndexRebuild()
 
-  useEffect(() => {
-    if (!tree || !currentPath) return
-    openAncestorsForPath(currentPath)
-  }, [tree, currentPath, openAncestorsForPath])
+  const editingId = appMode === 'edit' ? currentEditorPageId : null
+  const currentId = useTreeStore(
+    (s) => editingId || (currentPath && s.byPath[currentPath]?.id) || null,
+  )
+  const targetPath = useTreeStore((s) => currentId && s.byId[currentId]?.path)
+  const nodes = useRef<HTMLDivElement>(null)
+  const [locateRequest, requestLocate] = useReducer((n) => n + 1, 0)
+  const lastRequest = useRef(0)
+  const lastRevealed = useRef<string | null>(null)
+  const pagesOpen = openSections.includes('pages')
 
-  useEffect(() => {
-    if (!tree) return
-    if (appMode === 'edit' && currentEditorPageId) {
-      openNode(currentEditorPageId)
-      setActiveNodeId(currentEditorPageId)
-      return
-    }
-
-    if (!currentPath) {
-      setActiveNodeId(null)
-      return
-    }
-
-    const node = useTreeStore.getState().getPageByPath(currentPath)
-    setActiveNodeId(node?.id ?? null)
+  // Reloading an unchanged tree must respect branches the user folded.
+  useLayoutEffect(() => {
+    if (targetPath) openAncestorsForPath(targetPath)
+    if (editingId) openNode(editingId)
+    setActiveNodeId(currentId)
   }, [
-    tree,
-    appMode,
-    currentEditorPageId,
-    currentPath,
+    targetPath,
+    currentId,
+    editingId,
+    openAncestorsForPath,
     openNode,
     setActiveNodeId,
   ])
+
+  function locateCurrentPage() {
+    if (!targetPath) return
+    if (!pagesOpen) setOpenSections([...openSections, 'pages'])
+    openAncestorsForPath(targetPath)
+    requestLocate()
+  }
+
+  // Scroll the tree alone, never the article. Only an explicit locate
+  // transfers keyboard focus. Sidebar toggles preserve manual scrolling.
+  useLayoutEffect(() => {
+    const explicit = locateRequest !== lastRequest.current
+    if (!targetPath) {
+      lastRevealed.current = null
+      return
+    }
+    if (!active || !pagesOpen || loading || error) return
+    if (!explicit && lastRevealed.current === targetPath) return
+    const frame = requestAnimationFrame(() => {
+      const link = nodes.current?.querySelector<HTMLAnchorElement>(
+        'a[aria-current="page"]',
+      )
+      const panel = link?.closest<HTMLElement>('[data-tree-scroll]')
+      if (!link || !panel || !link.getClientRects().length) return
+      const header = panel.querySelector(
+        '.tree-view__pages > .sidebar-accordion-section__header',
+      )
+      const bounds = panel.getBoundingClientRect()
+      const top = bounds.top + (header?.clientHeight ?? 0)
+      const row = link.getBoundingClientRect()
+      if (row.top < top || row.bottom > bounds.bottom)
+        panel.scrollTop += (row.top + row.bottom - top - bounds.bottom) / 2
+      if (explicit) link.focus({ preventScroll: true })
+      lastRevealed.current = targetPath
+      lastRequest.current = locateRequest
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [active, pagesOpen, targetPath, locateRequest, loading, error])
 
   useEffect(() => {
     if (tree === null) {
@@ -218,70 +253,71 @@ export default function TreeView() {
 
   const pagesToolbar = (
     <>
-      {!readOnlyMode && (
-        <>
-          <TreeViewActionButton
-            actionName="add"
-            icon={
-              <FilePlus
-                className="tree-view__action-icon text-brand/70!"
-                size={18}
-              />
-            }
-            tooltip={t('treeActions.createNewPageTooltip')}
-            onClick={() =>
-              openDialog(DIALOG_ADD_PAGE, {
-                parentId: '',
-                nodeKind: NODE_KIND_PAGE,
-              })
-            }
-          />
-          <TreeViewActionButton
-            actionName="add-section"
-            icon={
-              <FolderPlus
-                className="tree-view__action-icon text-brand/70!"
-                size={18}
-              />
-            }
-            tooltip={t('treeActions.createNewSectionTooltip')}
-            onClick={() =>
-              openDialog(DIALOG_ADD_PAGE, {
-                parentId: '',
-                nodeKind: NODE_KIND_SECTION,
-              })
-            }
-          />
-        </>
+      {targetPath && (
+        <TreeViewActionButton
+          actionName="locate"
+          icon={<LocateFixed className="tree-view__action-icon" size={16} />}
+          tooltip={t('toolbar.locateCurrentPage')}
+          onClick={locateCurrentPage}
+        />
       )}
-      <TreeViewActionButton
-        actionName="refresh"
-        icon={
-          refreshing || busy ? (
-            <Loader2
-              className="tree-view__action-icon animate-spin"
-              size={18}
-            />
-          ) : (
-            <RefreshCw className="tree-view__action-icon" size={18} />
-          )
-        }
-        tooltip={t('toolbar.refresh')}
-        onClick={handleRefresh}
-        disabled={refreshing || busy}
-      />
+      {!readOnlyMode && (
+        <TreeViewActionButton
+          actionName="add"
+          icon={<Plus className="tree-view__action-icon" size={18} />}
+          tooltip={t('treeActions.createNewPageTooltip')}
+          onClick={() =>
+            openDialog(DIALOG_ADD_PAGE, {
+              parentId: '',
+              nodeKind: NODE_KIND_PAGE,
+            })
+          }
+        />
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <TreeViewActionButton
             actionName="tree-overflow"
-            icon={<ListTree className="tree-view__action-icon" size={18} />}
+            icon={
+              refreshing || busy ? (
+                <Loader2
+                  className="tree-view__action-icon motion-safe:animate-spin"
+                  size={16}
+                />
+              ) : (
+                <Ellipsis className="tree-view__action-icon" size={18} />
+              )
+            }
             tooltip={t('toolbar.organizeTree')}
           />
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          align="start"
-          className="max-w-[min(18rem,90vw)] min-w-44"
+          align="end"
+          className="page-action-menu tree-view__menu max-w-[min(18rem,90vw)] min-w-44"
         >
+          {!readOnlyMode && (
+            <DropdownMenuItem
+              data-testid="tree-view-action-button-add-section"
+              onClick={() =>
+                openDialog(DIALOG_ADD_PAGE, {
+                  parentId: '',
+                  nodeKind: NODE_KIND_SECTION,
+                })
+              }
+            >
+              <FolderPlus aria-hidden="true" size={16} />
+              {t('treeActions.createNewSectionTooltip')}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            data-testid="tree-view-action-button-refresh"
+            onClick={handleRefresh}
+            disabled={refreshing || busy}
+          >
+            <RefreshCw aria-hidden="true" size={16} />
+            {t('toolbar.refresh')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem
             className="cursor-pointer gap-2"
             onClick={expandAll}
@@ -359,13 +395,14 @@ export default function TreeView() {
         </SidebarAccordionSection>
       )}
       <SidebarAccordionSection
+        className="tree-view__pages"
         value="pages"
         title={t('pinned.pagesSectionTitle')}
         collapseToggleLabel={t('pinned.togglePagesSection')}
         actions={pagesToolbar}
       >
         <TreeDndProvider enabled={!readOnlyMode}>
-          <div className="tree-view__nodes">
+          <div ref={nodes} className="tree-view__nodes">
             {tree?.children?.map((node) => (
               <TreeNode key={node.id} node={node} touchActions={touchActions} />
             ))}

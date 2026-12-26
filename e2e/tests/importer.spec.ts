@@ -151,8 +151,21 @@ test.describe('Importer', () => {
     await page.goBack();
     await expect(open).toBeVisible();
     await expect(page.getByText(/Imported pages and attachments are kept/)).toBeVisible();
+    // The library root immediately redirects to its first document. Verify
+    // the settled destination, not the transient URL between renders.
+    const tree = expectOk(
+      await browserFetch<{ children: { id: string; path: string }[] }>(page, '/api/tree'),
+      'read library after import',
+    );
+    const first = tree.children[0];
     await importerPage.closeAndClear();
-    await expect(page).toHaveURL((url) => url.pathname === toAppPath('/'));
+    await expect(page).toHaveURL(
+      (url) => decodeURIComponent(url.pathname) === toAppPath('/' + first.path),
+    );
+    await expect(page.getByTestId('tree-node-link-' + first.id)).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     expect((await browserFetch(page, pageByPathUrl(renamed))).status).toBe(200);
   });
 

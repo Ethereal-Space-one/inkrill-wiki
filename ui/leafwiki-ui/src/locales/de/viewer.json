@@ -100,6 +100,7 @@
   },
   "searchLocationUnavailable": "Die Seite wurde geöffnet, aber der Treffer konnte im angezeigten Text nicht gefunden werden.",
   "layout": {
+    "library": "Bibliothek",
     "toggleSidebar": "Seitenleiste umschalten",
     "resizeSidebar": "Seitenleiste anpassen",
     "closeSidebar": "Seitenleiste schließen"
@@ -179,6 +180,7 @@
     "expand": "Inhaltsverzeichnis ausklappen"
   },
   "toolbar": {
+    "locateCurrentPage": "Aktuelle Seite anzeigen",
     "organizeTree": "Baum organisieren",
     "nodeActions": "Aktionen für „{{title}}“",
     "pageActions": "Aktionen für diese Seite",
@@ -208,6 +210,7 @@
     "historyButton": "{{item}}-Verlauf"
   },
   "treeActions": {
+    "showDetails": "Vollständigen Titel und Pfad von „{{title}}“ anzeigen",
     "loading": "Wird geladen...",
     "loadErrorPrefix": "Fehler: {{error}}",
     "createNewPageTooltip": "Neue Seite erstellen",

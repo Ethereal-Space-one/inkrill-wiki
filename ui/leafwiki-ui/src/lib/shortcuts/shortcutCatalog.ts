@@ -332,6 +332,7 @@ export function getShortcutDefinition(id: ShortcutId): ShortcutDefinition {
 export const SIDEBAR_OPEN_HOTKEYS = [
   getShortcutDefinition('sidebar.explorer.open').keyCombo,
   getShortcutDefinition('sidebar.search.open').keyCombo,
+  getShortcutDefinition('page.quickSwitcher.open').keyCombo,
 ].join(' ')
 
 export function getVisibleShortcutsForMode(

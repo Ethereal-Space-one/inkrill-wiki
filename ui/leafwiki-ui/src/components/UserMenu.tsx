@@ -39,7 +39,7 @@ const shortcutsDialogHotkeyLabel = getShortcutDisplayLabel(
   isMacOS,
 )
 
-export default function UserMenu() {
+export default function UserMenu({ showName = false }: { showName?: boolean }) {
   const { t } = useTranslation('auth')
   const [menuOpen, setMenuOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -136,6 +136,7 @@ export default function UserMenu() {
       <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger
           ref={trigger}
+          tabIndex={0}
           className="user-menu__dropdown-trigger"
           aria-label={t('userMenu.account', { name: user?.username })}
         >
@@ -147,9 +148,10 @@ export default function UserMenu() {
               {user?.username[0].toUpperCase()}
             </AvatarFallback>
           </Avatar>
+          {showName && <span className="truncate">{user?.username}</span>}
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          align="end"
+          align={showName ? 'start' : 'end'}
           className="print:hidden"
           onKeyDown={(event) => {
             // Radix menus normally consume Tab. Close this non-modal menu

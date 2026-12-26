@@ -13,6 +13,7 @@ import { asApiLocalizedError, mapApiError } from '@/lib/api/errors'
 import { RetryIndexButton } from '@/features/tree/RetryIndexButton'
 import { SearchFiltersPanel } from './SearchFiltersPanel'
 import { useSearchIndex } from './useSearchIndex'
+import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { useSearchReturn } from './useSearchReturn'
 import {
   readSearchFilters,
@@ -116,8 +117,9 @@ function SearchPanel({ active = false }: SearchProps) {
   const [syntaxHelpOpen, setSyntaxHelpOpen] = useState(false)
   const syntaxHelpPanelId = useId()
   const syntaxHelpButtonRef = useRef<HTMLButtonElement | null>(null)
+  const documentFocused = useLayoutPortalsStore((s) => s.documentFocused)
   useCloseSyntaxHelpOnEscape({
-    enabled: syntaxHelpOpen && active,
+    enabled: syntaxHelpOpen && active && !documentFocused,
     setOpen: setSyntaxHelpOpen,
     buttonRef: syntaxHelpButtonRef,
   })
@@ -449,6 +451,8 @@ function SearchPanel({ active = false }: SearchProps) {
           />
           {inputQuery && (
             <button
+              type="button"
+              tabIndex={0}
               onClick={clearSearch}
               className="search__clear-button"
               aria-label={t('input.clearButton')}

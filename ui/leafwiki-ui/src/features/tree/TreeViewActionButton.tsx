@@ -15,7 +15,7 @@ export const TreeViewActionButton = forwardRef<
   ref,
 ) {
   return (
-    <div className="group mr-2 flex">
+    <div className="group mr-2 flex" data-tree-action={actionName}>
       <TooltipWrapper label={tooltip} side="top" align="start">
         <button
           {...props}
