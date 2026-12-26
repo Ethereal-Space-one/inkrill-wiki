@@ -6,7 +6,10 @@ export function isProtected(node: Node) {
   return node.type === visualSchema.nodes.protected_block
 }
 
-function sameSources(before: readonly Node[], after: readonly Node[]) {
+export function sameProtectedSources(
+  before: readonly Node[],
+  after: readonly Node[],
+) {
   return (
     before.length === after.length &&
     before.every(
@@ -24,7 +27,7 @@ export function sameProtectedBlocks(...sources: string[]) {
     const [first, ...others] = sources.map((source) =>
       readVisualDraft(source).doc.children.filter(isProtected),
     )
-    return others.every((blocks) => sameSources(first, blocks))
+    return others.every((blocks) => sameProtectedSources(first, blocks))
   } catch {
     return false
   }
@@ -36,7 +39,7 @@ export function readLiveDraft(markdown: string, previous?: Node) {
   const retained = previous.children.filter(isProtected)
   if (
     !retained.length ||
-    !sameSources(retained, draft.doc.children.filter(isProtected))
+    !sameProtectedSources(retained, draft.doc.children.filter(isProtected))
   )
     return draft
 

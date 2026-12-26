@@ -1,6 +1,7 @@
 import '@/lib/i18n'
+import { useSessionStore } from '@/stores/session'
 import { useUserSettingsStore } from '@/stores/userSettings'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PreferencesPanel } from './PreferencesPanel'
@@ -23,6 +24,7 @@ describe('PreferencesPanel', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    useSessionStore.setState({ user: null })
     useUserSettingsStore.setState({
       autoSave: true,
       language: 'en',
@@ -34,6 +36,36 @@ describe('PreferencesPanel', () => {
       setDateFormat,
       setTimeFormat,
     })
+  })
+
+  it('keeps personal preferences and preserves auto-save across role changes', () => {
+    const user = {
+      id: 'account',
+      username: 'account',
+      role: 'editor' as const,
+      email: 'account@example.com',
+      totpEnabled: false,
+    }
+    useUserSettingsStore.setState({ autoSave: false })
+    useSessionStore.setState({ user })
+    render(<PreferencesPanel />)
+    expect(
+      screen.getByTestId('preferences-autosave-checkbox'),
+    ).not.toBeChecked()
+    expect(screen.getByRole('checkbox')).toHaveAccessibleDescription(
+      /local draft/i,
+    )
+    act(() => useSessionStore.setState({ user: { ...user, role: 'viewer' } }))
+    expect(screen.getByText(/read-only access/i)).toBeVisible()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByText(/local draft/)).not.toBeInTheDocument()
+    expect(screen.getAllByRole('combobox')).toHaveLength(3)
+    act(() => useSessionStore.setState({ user: { ...user, role: 'admin' } }))
+    expect(
+      screen.getByTestId('preferences-autosave-checkbox'),
+    ).not.toBeChecked()
+    expect(toggleAutoSave).not.toHaveBeenCalled()
+    expect(useUserSettingsStore.getState().autoSave).toBe(false)
   })
 
   it('shows the currently selected language', () => {

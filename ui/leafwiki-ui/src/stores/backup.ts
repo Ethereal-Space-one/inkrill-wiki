@@ -17,6 +17,7 @@ import i18next from '@/lib/i18n'
 
 const DEFAULT_INTERVAL_MINUTES = 60
 let statusRequest: symbol | undefined
+let configRequest: symbol | undefined
 
 interface BackupState {
   enabled: boolean
@@ -138,9 +139,14 @@ export const useBackupStore = create<BackupState>((set, get) => ({
   },
 
   loadConfig: async () => {
+    // A late response from an earlier visit must never replace the target
+    // shown in the form or the force-push confirmation.
+    const request = Symbol()
+    configRequest = request
     set({ configLoading: true, configError: '' })
     try {
       const res = await fetchBackupConfig()
+      if (request !== configRequest) return
       set({
         configLoading: false,
         configAvailable: res.available,
@@ -153,6 +159,7 @@ export const useBackupStore = create<BackupState>((set, get) => ({
         config: res.config ?? null,
       })
     } catch (err) {
+      if (request !== configRequest) return
       set({
         configLoading: false,
         configError: mapApiError(
@@ -169,7 +176,10 @@ export const useBackupStore = create<BackupState>((set, get) => ({
 
   saveConfig: async (input: BackupConfigInput) => {
     const res = await saveBackupConfig(input)
+    configRequest = undefined
     set({
+      configLoading: false,
+      configError: '',
       configAvailable: res.available,
       enabled: res.enabled ?? true,
       encryptionKeyAvailable: res.encryptionKeyAvailable ?? true,

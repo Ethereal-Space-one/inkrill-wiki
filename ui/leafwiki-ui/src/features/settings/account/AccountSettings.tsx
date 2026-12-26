@@ -1,5 +1,6 @@
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
+import { ChevronDown, KeyRound, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useSetTitle } from '../../viewer/setTitle'
 import { AvatarPanel } from './AvatarPanel'
@@ -19,63 +20,73 @@ export default function AccountSettings() {
   useSetTitle({ title: t('account.pageTitle') })
 
   return (
-    <div className="settings" key={userID}>
+    <div className="settings settings--personal" key={userID}>
       <h1 className="settings__title">{t('account.pageTitle')}</h1>
+      <AvatarPanel />
+      <section className="border-surface-border @container my-6 border-t pt-6 sm:my-8 sm:pt-8">
+        <h2 className="settings__section-title">
+          {t('account.preferences.sectionTitle')}
+        </h2>
+        <PreferencesPanel />
+      </section>
+
       {externalLogin ? (
         <p role="status" className="settings__notice mb-6">
           {t('account.externalLogin')}
         </p>
       ) : (
-        <>
-          <div className="settings__section">
-            <h2 className="settings__section-title">
+        <div className="bg-surface divide-surface-border divide-y rounded-2xl">
+          <details name="account-security" className="group">
+            <summary
+              className="hover:bg-hover flex cursor-pointer items-center gap-3 rounded-xl p-4 text-sm font-medium sm:px-5 [&::-webkit-details-marker]:hidden"
+              data-testid="account-password-toggle"
+            >
+              <KeyRound aria-hidden className="text-muted size-4 shrink-0" />
               {t('account.passwordSectionTitle')}
-            </h2>
-            <p className="settings__section-description">
-              {t('account.passwordSectionDescription')}
-            </p>
-            <ChangeOwnPasswordPanel />
-          </div>
-
+              <ChevronDown
+                aria-hidden
+                className="text-muted ml-auto size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform"
+              />
+            </summary>
+            <div className="max-w-xl px-4 pb-4 sm:px-5 sm:pb-5">
+              <p className="settings__section-description">
+                {t('account.passwordSectionDescription')}
+              </p>
+              <ChangeOwnPasswordPanel />
+            </div>
+          </details>
           {(totpAvailable || totpEnabled) && (
-            <div className="settings__section">
-              <h2 className="settings__section-title">
+            <details name="account-security" className="group">
+              <summary
+                className="hover:bg-hover flex cursor-pointer items-center gap-3 rounded-xl p-4 text-sm font-medium sm:px-5 [&::-webkit-details-marker]:hidden"
+                data-testid="account-totp-toggle"
+              >
+                <ShieldCheck
+                  aria-hidden
+                  className="text-muted size-4 shrink-0"
+                />
                 {t('account.twoFactorSectionTitle')}
                 <span
-                  className="text-muted ml-2 text-sm font-normal"
+                  className="text-muted ml-auto text-sm font-normal"
                   data-testid="totp-status"
                 >
                   {t(totpEnabled ? 'account.enabled' : 'account.disabled')}
                 </span>
-              </h2>
-              <p className="settings__section-description">
-                {t('account.twoFactorSectionDescription')}
-              </p>
-              <TotpPanel />
-            </div>
+                <ChevronDown
+                  aria-hidden
+                  className="text-muted size-4 shrink-0 group-open:rotate-180 motion-safe:transition-transform"
+                />
+              </summary>
+              <div className="max-w-xl px-4 pb-4 sm:px-5 sm:pb-5">
+                <p className="settings__section-description">
+                  {t('account.twoFactorSectionDescription')}
+                </p>
+                <TotpPanel />
+              </div>
+            </details>
           )}
-        </>
+        </div>
       )}
-
-      <div className="settings__section">
-        <h2 className="settings__section-title">
-          {t('account.avatar.sectionTitle')}
-        </h2>
-        <p className="settings__section-description">
-          {t('account.avatar.sectionDescription')}
-        </p>
-        <AvatarPanel />
-      </div>
-
-      <div className="settings__section">
-        <h2 className="settings__section-title">
-          {t('account.preferences.sectionTitle')}
-        </h2>
-        <p className="settings__section-description">
-          {t('account.preferences.sectionDescription')}
-        </p>
-        <PreferencesPanel />
-      </div>
     </div>
   )
 }

@@ -47,7 +47,12 @@ test('restore after a path conflict keeps the replacement and reopens the origin
   await addPage(page, title);
   expect(page.url()).toBe(originalURL);
   await page.goto(toAppPath('/settings/trash'));
-  await page.getByTestId('trash-search').fill(title);
+  const search = page.getByTestId('trash-search');
+  await search.fill('No such title');
+  await search.press('Escape');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await search.fill(title);
   const row = page.getByTestId(/^trash-item-/).filter({ hasText: title });
   await row.getByTestId(/^trash-restore-/).click();
   const submit = page.getByTestId('trash-confirm-restore');
@@ -136,5 +141,85 @@ test('a new child attachment invalidates confirmation before a full subtree rest
     expect(await (await api.get(asset)).text()).toBe('hello');
   } finally {
     await api.dispose();
+  }
+});
+
+test('search by the deleting account, its new name and its ID survives account removal', async ({
+  page,
+}) => {
+  const admin = await loggedIn();
+  const headers = await csrfHeader(admin);
+  const suffix = Date.now().toString(36);
+  const username = 'sam' + suffix;
+  const renamed = 'alex' + suffix;
+  const password = 'test-pass-' + suffix;
+  const email = username + '@example.org';
+  const slug = 'case-' + suffix;
+  const title = 'Archived memo ' + suffix;
+  let account = '';
+  try {
+    const added = await admin.post(toAppPath('/api/users'), {
+      headers,
+      data: { username, email, password, role: 'editor' },
+    });
+    expect(added.status()).toBe(201);
+    const { id } = await added.json();
+    account = toAppPath('/api/users/' + id);
+    const editor = await loggedIn(username, password);
+    try {
+      const editorHeaders = await csrfHeader(editor);
+      const created = await editor.post(toAppPath('/api/pages'), {
+        headers: editorHeaders,
+        data: { title, slug, kind: 'page' },
+      });
+      expect(created.status()).toBe(201);
+      const document = await created.json();
+      const response = await editor.delete(toAppPath('/api/pages/' + document.id), {
+        params: { version: document.version },
+        headers: editorHeaders,
+      });
+      expect(response.status()).toBe(200);
+    } finally {
+      await editor.dispose();
+    }
+
+    await page.goto(toAppPath('/settings/trash'));
+    const search = page.getByTestId('trash-search');
+    const row = page.getByTestId(/^trash-item-/).filter({ hasText: title });
+    const actor = row.getByTestId('trash-actor');
+    await expect(actor).toContainText('Deleted by ' + username);
+    await actor.locator('summary').click();
+    await expect(actor.locator('code')).toHaveText(id);
+    const entryID = await row.getAttribute('data-testid');
+    const change = await admin.put(account, {
+      headers,
+      data: { username: renamed, email, role: 'editor' },
+    });
+    expect(change.ok()).toBeTruthy();
+    await page.getByTestId('trash-refresh').click();
+    await expect(actor).toContainText('Now ' + renamed);
+    for (const value of [username.toUpperCase(), renamed, id, title, '/' + slug]) {
+      await search.fill(value);
+      await expect(row).toHaveAttribute('data-testid', entryID!);
+    }
+    await search.fill('not-matched-' + suffix);
+    await expect(row).toHaveCount(0);
+    expect((await admin.delete(account, { headers })).status()).toBe(204);
+    account = '';
+    await page.getByTestId('trash-refresh').click();
+    await search.fill(username);
+    await expect(actor).toContainText('Account no longer exists');
+    await search.fill(id);
+    await expect(row).toHaveAttribute('data-testid', entryID!);
+    await row.getByTestId(/^trash-restore-/).click();
+    await page.getByTestId('trash-confirm-restore').click();
+    await expect(page.getByTestId('trash-open-restored')).toHaveAttribute(
+      'href',
+      toAppPath('/' + slug),
+    );
+    await expect(row).toHaveCount(0);
+  } finally {
+    if (account) await admin.delete(account, { headers });
+    await admin.dispose();
   }
 });

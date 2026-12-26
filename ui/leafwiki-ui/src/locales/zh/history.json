@@ -1,5 +1,6 @@
 {
   "common": {
+    "retry": "重试",
     "unknown": "未知",
     "unknownTime": "未知时间"
   },
@@ -13,12 +14,15 @@
     "restoreFailed": "恢复失败。请先检查当前页面和附件，再重试。"
   },
   "trigger": {
-    "contentUpdate": "内容更新后保存",
-    "assetUpdate": "附件更新后保存",
-    "structureUpdate": "结构更新后保存",
-    "restore": "恢复后保存",
+    "contentUpdate": "编辑正文",
+    "assetUpdate": "更新附件",
+    "structureUpdate": "调整结构",
+    "restore": "恢复版本",
     "delete": "删除前保存",
-    "generic": "保存为 {{type}}"
+    "generic": "保存为 {{type}}",
+    "created": "创建页面",
+    "copied": "复制页面",
+    "properties": "更新属性"
   },
   "assetChange": {
     "added": "新增",
@@ -37,23 +41,24 @@
   "diff": {
     "noTextDifference": "此版本与当前版本无文本差异。",
     "noPreviousTextDifference": "此版本与上一保留版本无文本差异。",
-    "tooLarge": "变更范围过大，无法在此显示逐行差异。可切到原始文本查看版本内容。"
+    "tooLarge": "变更范围过大，无法在此显示逐行差异。可切到原始文本查看版本内容。",
+    "previousChange": "上一处改动",
+    "nextChange": "下一处改动",
+    "position": "{{position}} / {{total}}",
+    "full": "查看全文",
+    "returnToChange": "返回改动"
   },
   "changes": {
     "summaryHeading": "变更摘要",
     "linesAdded": "新增行",
     "linesRemoved": "删除行",
-    "assetsChanged": "附件变更",
-    "diffHeading": "差异",
-    "diffNote": "与当前版本相比",
     "assetsDetails": "附件（{{count}}）",
     "assetAdded": "新增 {{count}}",
     "assetReplaced": "替换 {{count}}",
     "assetRemoved": "移除 {{count}}",
     "compareLabel": "比较范围",
-    "comparePrevious": "与上一版本比较",
-    "compareCurrent": "与当前版本比较",
-    "previousDiffNote": "以上一保留版本为基准",
+    "comparePrevious": "上一版 → 所选版",
+    "compareCurrent": "所选版 → 当前版",
     "propertiesChanged": "属性差异"
   },
   "rawText": {
@@ -96,7 +101,9 @@
     "loadMoreLoading": "加载中…",
     "loadMore": "加载更多",
     "resizeAriaLabel": "调整版本列表大小",
-    "title": "版本历史"
+    "title": "版本历史",
+    "offset_one": "前 {{count}} 版",
+    "offset_other": "前 {{count}} 版"
   },
   "header": {
     "revisionBy": "版本由 {{author}} · {{time}}",
@@ -110,10 +117,12 @@
     "kinds": {
       "page": "页面",
       "section": "分区"
-    }
+    },
+    "details": "版本详情",
+    "path": "历史路径 {{path}}",
+    "id": "版本编号"
   },
   "chips": {
-    "revisionSlug": "版本路径：{{slug}}",
     "currentSlug": "当前路径：{{slug}}",
     "assetChangesCount_one": "附件变更 {{count}} 处",
     "assetChangesCount_other": "附件变更 {{count}} 处",

@@ -1,0 +1,279 @@
+/* The document bar occupies the space between navigation and page actions.
+   It never inherits the article's max width or the outline's right inset. */
+@media screen {
+  .app-layout__document-bar {
+    min-width: 0;
+    .document-title-button .breadcrumbs-nav__current {
+      color: inherit;
+      font-weight: inherit;
+    }
+
+    flex: 1;
+    &:empty,
+    &[inert] {
+      display: none;
+    }
+    .page-viewer__subheader[data-document] {
+      container: document / inline-size;
+      min-height: 0;
+      background: transparent;
+      backdrop-filter: none;
+      border: 0;
+      padding: 0;
+      transition: none;
+    }
+    .page-viewer__subheader[data-document] .page-viewer__subheader-inner {
+      display: flex;
+      flex-flow: row nowrap;
+      align-items: center;
+      justify-content: flex-start;
+      min-height: 0;
+      inline-size: 100%;
+      max-inline-size: none;
+      gap: 0.125rem;
+      padding: 0;
+    }
+    .document-title-button {
+      font-size: 0.84375rem;
+      font-weight: 550;
+      color: var(--color-interface-text);
+    }
+    .workspace-location {
+      max-inline-size: 38cqi;
+      margin-inline-start: 0.5rem;
+      &::after {
+        content: '›';
+        color: var(--color-muted-foreground);
+      }
+    }
+    .inline-bar {
+      min-width: 0;
+    }
+    .inline-status .inline-command-trigger b {
+      font-weight: 500;
+    }
+    .page-viewer__subheader-main > .flex {
+      flex: none;
+    }
+    .inline-status [role='status'] {
+      max-inline-size: min(22cqi, 13rem);
+    }
+    .inline-status [role='status'] svg.text-brand {
+      color: inherit;
+    }
+    .page-viewer__toc-button button span {
+      display: none;
+    }
+    .page-viewer__subheader[data-document]:not(html[data-inline-keyboard] *)
+      :is(
+        .document-focus,
+        .page-viewer__toc-button button,
+        .inline-command-trigger,
+        .page-viewer__favorite-toggle
+      ) {
+      padding: 0;
+      inline-size: var(--tool-size);
+      block-size: var(--tool-size);
+      min-inline-size: var(--tool-size);
+      border-radius: 50%;
+      flex: none;
+    }
+    .inline-command-trigger {
+      color: var(--color-foreground);
+    }
+    .inline-status [role='status'] + .inline-command-trigger {
+      margin-inline-start: 0.375rem;
+    }
+  }
+  .app-layout__workspace[data-document-bar] {
+    --tool-size: 2.125rem;
+    .app-layout__header-inner {
+      gap: 0.125rem;
+    }
+    .app-layout__header {
+      border-bottom: 1px solid
+        color-mix(in srgb, var(--color-border) 50%, transparent);
+    }
+    .app-layout__editor-title-bar-container {
+      gap: 0.25rem;
+    }
+    .app-layout__sidebar-toggle-button,
+    .app-layout__header .knowledge-search {
+      flex-shrink: 0;
+      border-radius: 50%;
+    }
+    .app-layout__page-actions {
+      box-shadow: none;
+      padding: 0;
+    }
+    .app-layout__page-actions [role='toolbar'] {
+      gap: 0.125rem;
+    }
+    .app-layout__page-actions [role='toolbar'] button {
+      width: var(--tool-size);
+      height: var(--tool-size);
+      color: var(--color-interface-text);
+    }
+    .app-layout__page-actions [role='toolbar']:has([data-permalink])::before {
+      content: '';
+      height: 1rem;
+      width: 1px;
+      margin-inline: 0.375rem;
+      background: var(--color-border);
+    }
+    .app-layout__header[data-document-focused]
+      :is(
+        .app-layout__home,
+        .knowledge-search,
+        .user-menu,
+        .app-layout__page-actions > :not([role='toolbar'])
+      ) {
+      display: none;
+    }
+    .app-layout__header-inner[data-drawer] [role='toolbar'] {
+      display: none;
+    }
+    @media (min-width: 768px) {
+      --workspace-header: 56px;
+      .app-layout__header .app-layout__logo-n-title {
+        display: none;
+      }
+    }
+    @media (pointer: coarse), (max-width: 767px) {
+      --tool-size: 2.5rem;
+      .app-layout__document-bar .document-title-button {
+        min-block-size: var(--tool-size);
+      }
+    }
+    @media (max-width: 767px) {
+      .app-layout__header-inner:not([data-drawer])
+        :is(
+          .app-layout__logo-n-title,
+          .user-menu:has(.user-menu__avatar),
+          .app-layout__page-actions > :not([role='toolbar'])
+        ) {
+        display: none;
+      }
+      .app-layout__header-inner {
+        gap: 0;
+      }
+      .app-layout__editor-title-bar-container {
+        gap: 0;
+      }
+      .app-layout__header
+        :is(.app-layout__sidebar-toggle-button, .knowledge-search) {
+        width: var(--tool-size);
+        height: var(--tool-size);
+      }
+    }
+    @media (max-width: 383px) {
+      --tool-size: 38px;
+      .app-layout__header {
+        padding-inline: 4px;
+      }
+    }
+  }
+
+  html:not([data-inline-keyboard])
+    .app-layout__workspace[data-library][data-document-bar] {
+    @media (max-width: 767px) {
+      .app-layout__header,
+      .app-layout__header-spacer {
+        height: 52px;
+      }
+      .app-layout__content-wrapper,
+      .app-layout__sidebar-container,
+      .app-layout__sidebar-overlay-mobile {
+        height: calc(100dvh - 52px);
+      }
+      .app-layout__sidebar-overlay-mobile {
+        top: 52px;
+      }
+    }
+  }
+  /* A single title button opens the full, clickable path even when its
+     ancestors no longer fit. The saved state always belongs to this page. */
+  @container document (width < 38rem) {
+    .workspace-location {
+      display: none;
+    }
+  }
+  @container document (width < 30rem) {
+    .app-layout__document-bar
+      .inline-status
+      [role='status']
+      + .inline-command-trigger {
+      margin: 0;
+    }
+    .app-layout__document-bar
+      .page-viewer__subheader[data-document]
+      .page-viewer__subheader-inner,
+    .app-layout__document-bar .inline-status {
+      gap: 0;
+    }
+    .document-title-button {
+      gap: 2px;
+    }
+    .inline-status [data-testid='live-save'] {
+      width: var(--tool-size);
+      height: var(--tool-size);
+    }
+  }
+}
+
+/* The title and its save result share a column on a phone. Keep the full
+   row as a touch target. Moving status visually does not move the live
+   region or rebuild the editor's portal when collaborators arrive. */
+@media screen {
+  @container document (width < 23rem) {
+    .app-layout__document-bar
+      .page-viewer__subheader[data-document]
+      .page-viewer__subheader-inner:has(.inline-status) {
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-auto-columns: max-content;
+      grid-auto-flow: column;
+      grid-template-rows: 44px;
+      .page-viewer__subheader-main,
+      .inline-bar,
+      .inline-status {
+        display: contents;
+      }
+      .page-viewer__subheader-copy {
+        grid-area: 1 / 1;
+      }
+      .page-viewer__toc-button {
+        align-self: center;
+      }
+      .document-title-button {
+        min-block-size: 44px;
+        padding: 0 2px 16px;
+      }
+      .inline-status [role='status'] {
+        grid-area: 1 / 1;
+        place-self: end start;
+        margin: 0 2px 2px;
+        height: 16px;
+        max-inline-size: calc(100% - 4px);
+        font-size: 11px;
+        line-height: 16px;
+        pointer-events: none;
+      }
+      .inline-save-summary {
+        display: block;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .inline-status [role='status'] svg {
+        width: 0.8125rem;
+        height: 0.8125rem;
+      }
+      .inline-return {
+        top: calc(100% + 6px);
+      }
+    }
+  }
+}

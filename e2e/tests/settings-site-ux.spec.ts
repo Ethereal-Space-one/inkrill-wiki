@@ -174,7 +174,8 @@ test('the display preview follows confirmed page width and groups without changi
     await width.click();
     await page.getByRole('option', { name: 'Wide', exact: true }).click();
     await expect(sample).toHaveAttribute('data-width', 'wide');
-    expect(await sample.evaluate((node) => node.clientWidth)).toBeGreaterThan(initial);
+    // The width preview animates after the server confirms the new value.
+    await expect.poll(() => sample.evaluate((node) => node.clientWidth)).toBeGreaterThan(initial);
     await page.getByTestId('display-panel-section-attachments-checkbox').click();
     await expect(preview.getByText('Attached Media')).toHaveCount(0);
     await expect(preview.getByText('Highlights')).toBeVisible();

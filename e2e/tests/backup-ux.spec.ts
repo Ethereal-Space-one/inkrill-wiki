@@ -10,6 +10,45 @@ test.beforeEach(async ({ page }) => {
   await new ViewPage(page).expectUserLoggedIn();
 });
 
+test('unconfigured Git backup explains sync and keeps credentials and schedule optional to view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  const writes: string[] = [];
+  await page.route('**/api/admin/backup/**', async (route) => {
+    if (route.request().method() !== 'GET') writes.push(route.request().url());
+    await route.fulfill({ json: { enabled: false, available: true } });
+  });
+  await page.goto(toAppPath('/settings/backup'));
+  const form = page.locator('.settings');
+  await expect(form.getByRole('heading', { name: 'Git Content Backup' })).toHaveCount(1);
+  await expect(form.getByText('Disabled', { exact: true })).toBeVisible();
+  await expect(form.getByText('No repository selected yet.')).toBeVisible();
+  await expect(form.getByText(/Git backs up pages and attachments/)).toBeVisible();
+  await expect(form.getByText(/Saving starts a sync immediately/)).toBeVisible();
+  const remote = form.getByLabel('Remote repository URL');
+  const auth = form.getByRole('button', { name: /Authentication/ });
+  const schedule = form.getByRole('button', { name: /Schedule and advanced settings/ });
+  await expect(auth).toHaveAttribute('aria-expanded', 'false');
+  await expect(schedule).toHaveAttribute('aria-expanded', 'false');
+  await expect(form.getByRole('button', { name: 'Save and apply' })).toBeDisabled();
+  await form.getByRole('button', { name: 'SSH', exact: true }).click();
+  await expect(remote).toHaveValue('');
+  await expect(remote).toHaveAttribute('placeholder', /^git@/);
+  await auth.click();
+  await expect(form.locator('#backup-ssh-key')).toBeVisible();
+  await remote.fill('https://example.invalid/wiki.git');
+  await expect(form.locator('#backup-ssh-key')).toHaveCount(0);
+  await expect(form.locator('#backup-http-pass')).toBeVisible();
+  await schedule.click();
+  await form.locator('#backup-interval').fill('1');
+  await schedule.click();
+  await expect(schedule).toContainText(/between 2 and 1440/);
+  await expect(form.getByRole('button', { name: 'Save and apply' })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(writes).toEqual([]);
+});
+
 test('Git status refresh, connection retry and force push cancellation are separate operations', async ({
   page,
 }) => {
@@ -157,7 +196,9 @@ test('broken-link retry opens the source, and only an explicit local scan rebuil
   const group = panel.locator('section').filter({ hasText: missing });
   const link = group.getByRole('link', { name: slug, exact: true });
   await expect(link).toBeVisible();
-  await expect(panel.getByText(/No scan completed/)).toBeVisible();
+  await expect(panel.getByTestId('broken-index-read')).toContainText('Index read');
+  await expect(panel.getByText(/Last successful scan/)).toHaveCount(0);
+  await panel.getByTestId('broken-maintenance').locator('summary').click();
   expect(writes).toEqual([]);
   await panel.getByRole('button', { name: 'Rescan files and rebuild index' }).click();
   await expect(panel.getByText(/Last successful scan/)).toBeVisible();

@@ -76,7 +76,10 @@ test('Escape cancels an unapplied filter before help and applying a filter keeps
 
 test('Tab and Shift+Tab dismiss the account menu and return to the page tab order', async ({
   page,
+  browserName,
 }) => {
+  // Option+Tab includes buttons in macOS WebKit's native tab order.
+  const prefix = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+' : '';
   const account = page.locator('.user-menu__dropdown-trigger');
   for (const key of ['Tab', 'Shift+Tab']) {
     await account.press('Enter');
@@ -85,9 +88,9 @@ test('Tab and Shift+Tab dismiss the account menu and return to the page tab orde
     await page.keyboard.press(key);
     await expect(account).toHaveAttribute('aria-expanded', 'false');
     await expect(account).toBeFocused();
-    await page.keyboard.press(key);
+    await page.keyboard.press(prefix + key);
     await expect(account).not.toBeFocused();
-    await page.keyboard.press(key === 'Tab' ? 'Shift+Tab' : 'Tab');
+    await page.keyboard.press(prefix + (key === 'Tab' ? 'Shift+Tab' : 'Tab'));
     await expect(account).toBeFocused();
   }
 });

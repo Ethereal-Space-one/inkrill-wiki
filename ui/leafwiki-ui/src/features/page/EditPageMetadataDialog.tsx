@@ -9,12 +9,13 @@ import { useConfigStore } from '@/stores/config'
 import { useTreeStore } from '@/stores/tree'
 import { CalendarDays } from 'lucide-react'
 import { useCallback, useState } from 'react'
-import { SlugInputWithSuggestion } from './SlugInputWithSuggestion'
+import { PageAddress } from './PageAddress'
 
 const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
 
 type EditPageMetadataDialogProps = {
   parentId: string
+  onCloseAutoFocus?: (event: Event) => void
   currentId?: string
   itemKind?: Page['kind']
   title: string
@@ -24,6 +25,7 @@ type EditPageMetadataDialogProps = {
 
 export function EditPageMetadataDialog({
   parentId,
+  onCloseAutoFocus,
   currentId,
   itemKind = NODE_KIND_PAGE,
   title: propTitle,
@@ -76,6 +78,8 @@ export function EditPageMetadataDialog({
 
   return (
     <BaseDialog
+      onCloseAutoFocus={onCloseAutoFocus}
+      contentClassName="max-h-[95dvh] grid-cols-1 overflow-y-auto"
       dialogType={DIALOG_EDIT_PAGE_METADATA}
       dialogTitle={i18next.t('editPageMetadataDialog.dialogTitle', {
         ns: 'editor',
@@ -121,6 +125,7 @@ export function EditPageMetadataDialog({
           <FormInput
             autoFocus
             label={i18next.t('editPageMetadataDialog.titleLabel', {
+              item: itemLabelCapitalized,
               ns: 'editor',
             })}
             value={title}
@@ -147,7 +152,9 @@ export function EditPageMetadataDialog({
           </Button>
         </div>
 
-        <SlugInputWithSuggestion
+        <PageAddress
+          prefix="edit-page-metadata-dialog"
+          pending={!slugTouched && (slugLoading || title !== lastSlugTitle)}
           title={title}
           slug={slug}
           currentId={currentId}
@@ -171,14 +178,6 @@ export function EditPageMetadataDialog({
           {propSlug}
         </span>
       )}
-      <span
-        className="dialog__path break-all"
-        data-testid="edit-page-metadata-dialog-path-display"
-      >
-        {i18next.t('editPageMetadataDialog.pathPrefix', { ns: 'editor' })}{' '}
-        {parentPath !== '' && `${parentPath}/`}
-        {slug && `${slug}`}
-      </span>
       {currentId && slug !== propSlug && !enableLinkRefactor && (
         <p className="text-muted text-sm">
           {i18next.t('moveDialog.keepAssets', { ns: 'page' })}{' '}

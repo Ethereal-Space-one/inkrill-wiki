@@ -12,6 +12,7 @@ import BackupSettings from './BackupSettings'
 
 vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
+  Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
@@ -72,6 +73,17 @@ function confirmForcePush() {
 describe('BackupSettings', () => {
   beforeEach(() => {
     storeState = makeState()
+  })
+
+  it('keeps the disabled status next to the page title without a second status section', () => {
+    storeState = makeState({ enabled: false })
+    render(<BackupSettings />)
+    expect(
+      screen.getByRole('heading', { name: 'pageTitle' }).parentElement,
+    ).toHaveTextContent('statusDisabled')
+    expect(screen.queryByText('sectionTitle')).toBeNull()
+    expect(screen.getByText('pageDescription')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'refreshStatus' })).toBeEnabled()
   })
 
   it('renders the configuration form when the backup is settings-managed', () => {
@@ -263,3 +275,46 @@ describe('BackupSettings conflict edge cases', () => {
     expect(screen.getByText('forcePushButton')).toBeInTheDocument()
   })
 })
+
+it.each([
+  'https://secret:masked@example.invalid/team/wiki.git?token=private#secret',
+  'secret@example.invalid:team/wiki.git',
+])(
+  'identifies the saved target in a force push confirmation without repeating credentials (%s)',
+  (remoteUrl) => {
+    storeState = makeState({
+      needsIntervention: true,
+      conflictKind: 'diverged',
+      config: { remoteUrl, branch: 'release', path: 'docs' },
+    })
+    render(<BackupSettings />)
+    expect(screen.getByText('example.invalid/team/wiki.git')).toBeVisible()
+    fireEvent.click(screen.getByText('forcePushButton'))
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog).toHaveAccessibleDescription(
+      /example.invalid\/team\/wiki.git.*release.*docs/,
+    )
+    expect(document.body).not.toHaveTextContent(/secret|masked|private/)
+    expect(storeState.forcePush).not.toHaveBeenCalled()
+  },
+)
+
+it.each([false, true])(
+  'blocks push until failed configuration is reloaded (envManaged = %s)',
+  (envManaged) => {
+    storeState = makeState({
+      envManaged,
+      configError: 'Repository unavailable',
+      config: { remoteUrl: 'https://example.invalid/old.git' },
+    })
+    const { rerender } = render(<BackupSettings />)
+    expect(screen.getByText('pushNow')).toBeDisabled()
+    expect(document.body).not.toHaveTextContent('example.invalid/old.git')
+    storeState.needsIntervention = true
+    storeState.conflictKind = 'diverged'
+    rerender(<BackupSettings />)
+    expect(screen.getByText('forcePushButton')).toBeDisabled()
+    fireEvent.click(screen.getByText('refreshStatus'))
+    expect(storeState.loadConfig).toHaveBeenCalledTimes(2)
+  },
+)

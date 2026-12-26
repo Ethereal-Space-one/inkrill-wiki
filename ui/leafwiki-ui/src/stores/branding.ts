@@ -187,7 +187,20 @@ function applyFavicon(faviconFile: string, version: number) {
     ? withBasePath(`/branding/${faviconFile}`)
     : withBasePath('/favicon.svg')
 
-  link.href = `${faviconPath}?v=${version}`
+  const href = `${faviconPath}?v=${version}`
+  link.href = href
+
+  if (faviconFile) {
+    // Browser tab icons do not reliably emit link error events. Check
+    // decoding separately and ignore failures from an older upload.
+    const image = new Image()
+    image.onerror = () => {
+      if (link.getAttribute('href') === href) {
+        link.href = withBasePath('/favicon.svg')
+      }
+    }
+    image.src = href
+  }
 }
 
 function getOrCreateFaviconLink(): HTMLLinkElement {

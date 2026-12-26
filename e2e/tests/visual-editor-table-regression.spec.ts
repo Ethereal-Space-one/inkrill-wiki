@@ -719,12 +719,32 @@ test.describe('Visual editor table regression', () => {
 
     await placeCaret(editor.locator(':scope > p').nth(1), 0);
     await paste(editor, clipboard);
-    await dialog.getByRole('button', { name: /^(Paste as values|以纯文本值粘贴)$/ }).click();
+    await dialog.getByRole('button', { name: /^(Paste as table|转为普通表格)$/ }).click();
     await expectTableSize(table, 2, 2);
     await expect(table.locator('th')).toHaveText(['Merged title', '']);
     await expect(table.locator('td')).toHaveText(['Left', 'Right']);
     await expect(table.locator('[colspan], [rowspan]')).toHaveCount(0);
     await expect(editor.locator(':scope > p')).toHaveText(['Before', 'After']);
+  });
+
+  test('E05 the original text option for a merged clipboard keeps literal text and allows undo', async ({
+    page,
+  }) => {
+    const { editor } = await openFixture(page, 'Before');
+    await placeCaret(editor.locator('p'));
+    await paste(editor, {
+      'text/html':
+        '<table><tr><td colspan="2">Header</td></tr><tr><td>Batch</td><td>0042</td></tr></table>',
+      'text/plain': '**Header**\nBatch\t0042',
+    });
+    const dialog = page.getByRole('alertdialog');
+    await dialog.getByRole('button', { name: /^(Paste original text|粘贴原文)$/ }).click();
+    await expect(dialog).toBeHidden();
+    await expect(editor.locator('table,strong')).toHaveCount(0);
+    await expect(editor).toContainText('**Header**');
+    await expect(editor).toContainText('0042');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(editor).toHaveText('Before');
   });
 
   test('E05 deleting a table requires confirmation and preserves both adjacent paragraphs', async ({

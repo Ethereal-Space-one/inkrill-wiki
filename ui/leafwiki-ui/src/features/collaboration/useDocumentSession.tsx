@@ -9,10 +9,16 @@ import { useTreeStore } from '@/stores/tree'
 import { useViewerStore } from '../viewer/viewer'
 import { joinDocument, type LiveState, type Snapshot } from './session'
 import { useInlineBlocks } from './InlineBlocksViews'
+import type { TablePasteChoice } from './liveEditor'
+import { VisualTableConfirmation } from '../editor/visual/VisualTableControls'
 
 function offerPasteUndo(action: () => void) {
   const id = toast(i18next.t('collaboration.pasted', { ns: 'viewer' }), {
     duration: 6000,
+    // Leave the undo action reachable above an overlay keyboard.
+    position: window.matchMedia?.('(pointer: coarse)').matches
+      ? 'top-center'
+      : undefined,
     action: {
       label: i18next.t('visual.command.undo', { ns: 'editor' }),
       onClick: action,
@@ -57,6 +63,7 @@ function useConfirmedPage(snapshot: Snapshot | undefined, inline: boolean) {
     useViewerStore.setState({
       page: {
         ...current,
+        welcomeTemplate: undefined,
         title: snapshot.title,
         path,
         slug: snapshot.slug,
@@ -92,6 +99,8 @@ export function useDocumentSession(
   externalDirty?: { current: boolean },
 ) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
+  const { t: table } = useTranslation('editor', { keyPrefix: 'visual.table' })
+  const [paste, setPaste] = useState<TablePasteChoice | null>(null)
   const label = t('body')
   const rejected = t('rejected')
   const host = useRef<HTMLDivElement>(null)
@@ -136,12 +145,18 @@ export function useDocumentSession(
         composing.current = !!s.composing
         setState(s)
       },
-      () => toast.error(messages.current.rejected),
+      (error) =>
+        toast.error(
+          error
+            ? i18next.t(`visual.table.pasteError.${error}`, { ns: 'editor' })
+            : messages.current.rejected,
+        ),
       {
         inline,
         autoSave: autoSave(),
         onBlock: inline ? onBlock : undefined,
         offerPasteUndo: inline ? offerPasteUndo : undefined,
+        onTablePaste: setPaste,
         onSelectionTools: inline ? setTools : undefined,
       },
     )
@@ -160,5 +175,27 @@ export function useDocumentSession(
     state.status === 'unavailable' ||
     state.status === 'restored'
 
-  return { state, session, host, tools, blocks, dirty, composing, denied }
+  const pasteDialog = paste && (
+    <VisualTableConfirmation
+      testIdPrefix="live-table"
+      title={table('pasteTitle')}
+      description={table('pasteConvert.mergedCells')}
+      confirmLabel={table('pasteTable')}
+      onConfirm={paste.values}
+      onPasteText={paste.plain}
+      onClose={paste.cancel}
+      onFocusEditor={paste.focus}
+    />
+  )
+  return {
+    state,
+    session,
+    host,
+    tools,
+    blocks,
+    dirty,
+    composing,
+    denied,
+    pasteDialog,
+  }
 }

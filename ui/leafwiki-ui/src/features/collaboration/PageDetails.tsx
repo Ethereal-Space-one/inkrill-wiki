@@ -21,7 +21,7 @@ import {
   type EditorPropertyField,
 } from '@/features/editor/typedFrontmatter'
 import { confirmPageRefactor } from '@/features/page/pageRefactorDialogState'
-import { SlugInputWithSuggestion } from '@/features/page/SlugInputWithSuggestion'
+import { PageAddress } from '@/features/page/PageAddress'
 import {
   isApiValidationErrorResponse,
   mapApiError,
@@ -316,9 +316,7 @@ export function PageDetails({
         data-tag-suggestions-host=""
       >
         <DialogHeader>
-          <DialogTitle>
-            {t('editPageMetadataDialog.dialogTitle', { item })}
-          </DialogTitle>
+          <DialogTitle>{live('details')}</DialogTitle>
           <DialogDescription className="sr-only">
             {t('editPageMetadataDialog.dialogDescription', { item })}
           </DialogDescription>
@@ -344,7 +342,14 @@ export function PageDetails({
               <div className="page-dialog__title-row">
                 <FormInput
                   autoFocus
-                  label={t('editPageMetadataDialog.titleLabel')}
+                  label={t('editPageMetadataDialog.titleLabel', {
+                    item: t(
+                      kind === 'section'
+                        ? 'common.sectionCapitalized'
+                        : 'common.pageCapitalized',
+                      { ns: 'page' },
+                    ),
+                  })}
                   value={title}
                   onChange={setTitle}
                   error={errors.title}
@@ -363,7 +368,12 @@ export function PageDetails({
                   <CalendarDays size={15} />
                 </Button>
               </div>
-              <SlugInputWithSuggestion
+              <PageAddress
+                prefix="edit-page-metadata-dialog"
+                pending={
+                  !slugTouched && (slugLoading || title !== lastSlugTitle)
+                }
+                fallbackPath={parentPath}
                 title={title}
                 slug={slug}
                 currentId={id}
@@ -377,14 +387,6 @@ export function PageDetails({
                 error={errors.slug}
                 testid="edit-page-metadata-dialog-slug-input"
               />
-              <p
-                className="dialog__path break-all"
-                data-testid="edit-page-metadata-dialog-path-display"
-              >
-                {t('editPageMetadataDialog.pathPrefix')}{' '}
-                {parentPath && parentPath + '/'}
-                {slug}
-              </p>
               <PageFrontmatterPanel
                 defaultExpanded
                 onPendingTagChange={setPendingTag}

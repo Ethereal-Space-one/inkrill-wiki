@@ -27,6 +27,7 @@ export function buildAttachmentsSection(
         return {
           ...entry,
           kind: 'anchor',
+          thumbnail: src,
           testId: `preview-${file.name}`,
           onSelect: () =>
             openDialog(DIALOG_IMAGE_PREVIEW, {

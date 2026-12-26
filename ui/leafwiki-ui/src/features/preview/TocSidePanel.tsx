@@ -181,6 +181,14 @@ function SidePanelItem({
       data-testid={`toc-${item.testId}`}
       tabIndex={tabIndex}
     >
+      {item.thumbnail && (
+        <img
+          loading="lazy"
+          src={item.thumbnail}
+          alt=""
+          className="me-2 inline-block size-6 rounded object-cover"
+        />
+      )}
       {item.label}
     </button>
   )

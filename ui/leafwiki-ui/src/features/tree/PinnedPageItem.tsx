@@ -1,5 +1,6 @@
 import { NODE_KIND_SECTION, PageNode } from '@/lib/api/pages'
 import { buildViewUrl } from '@/lib/routePath'
+import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { useIsReadOnly } from '@/lib/useIsReadOnly'
 import { useTreeStore } from '@/stores/tree'
 import clsx from 'clsx'
@@ -29,6 +30,7 @@ export function PinnedPageItem({ node, showPath, onUnpin }: Props) {
     >
       <Link
         to={buildViewUrl(`/${node.path}`)}
+        state={createNavigationVisitState({ treeNavigation: true })}
         title={`${node.title}\n${node.path}`}
         aria-current={isActive ? 'page' : undefined}
         className="tree-view__pinned-item-link"

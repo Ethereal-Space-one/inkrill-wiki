@@ -78,19 +78,23 @@ test('a failed attachment preview can retry and returns focus to the same item',
       },
     });
     expect(upload.status()).toBe(201);
+    // The sidebar may fetch a thumbnail before the dialog opens. Keep the
+    // image unavailable through both requests, then recover only on retry.
+    let unavailable = true;
+    await page.route('**/assets/**/upload-test.png*', (route) =>
+      unavailable
+        ? route.fulfill({ status: 404, headers: { 'Cache-Control': 'no-store' }, body: '' })
+        : route.continue(),
+    );
     await loginEditor(page);
     await page.goto(toAppPath('/' + slug));
     const trigger = page.getByTestId('toc-preview-upload-test.png');
     await expect(trigger).toBeVisible();
-    await page.route(
-      '**/assets/**/upload-test.png*',
-      (route) => route.fulfill({ status: 404, body: '' }),
-      { times: 1 },
-    );
     await trigger.focus();
     await trigger.press('Enter');
     const preview = page.getByRole('dialog');
     await expect(preview.getByRole('alert')).toContainText('Image unavailable');
+    unavailable = false;
     await preview.getByRole('button', { name: 'Retry' }).click();
     await expect
       .poll(() =>

@@ -92,6 +92,37 @@ afterEach(() => {
 })
 
 describe('inline document details', () => {
+  it('previews a nested address without a loaded tree, preserves manual edits and keeps custom fields separate', async () => {
+    const { slug } = await setup()
+    const toggle = screen.getByTestId(
+      'edit-page-metadata-dialog-address-toggle',
+    )
+    expect(toggle).toHaveTextContent('/guides/manual')
+    expect(slug).not.toBeVisible()
+    fireEvent.click(toggle)
+    expect(slug).toBeVisible()
+    change(slug, 'manual-alias')
+    fireEvent.click(toggle)
+    expect(slug).not.toBeVisible()
+    expect(toggle).toHaveTextContent('/guides/manual-alias')
+    expect(field(0)).toHaveValue('1')
+    expect(field(2)).toHaveValue('literal')
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('shows property guidance only when needed, separately from the document name', async () => {
+    const { title, slug } = await setup({ ...fresh, frontmatterFields: [] })
+    expect(screen.getByText('Tags and properties')).toBeVisible()
+    expect(screen.queryByText('seo.title')).toBeNull()
+    fireEvent.click(screen.getByTestId('page-frontmatter-add-field'))
+    expect(screen.getByText('seo.title')).toBeVisible()
+    change(screen.getByTestId('page-frontmatter-field-key-0'), 'title')
+    change(field(0), 'Private note')
+    expect(title).toHaveValue('Manual')
+    expect(slug).toHaveValue('manual')
+    expect(writes()).toHaveLength(0)
+  })
+
   it('blocks navigation while editing and clears the guard before following a rename', async () => {
     const { slug, dirtyRef, onClose, onSaved } = await setup()
     change(slug, 'new-path')

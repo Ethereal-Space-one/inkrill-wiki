@@ -10,18 +10,9 @@ const password = process.env.E2E_ADMIN_PASSWORD || 'admin';
 const paragraph =
   'A paragraph that fills the available width so the page is long enough to scroll. '.repeat(8);
 
-interface ViewerLayout {
-  scrollbarWidth: number;
-  reservedWidth: number;
-  offset: number;
-}
-
-// The subheader is a sibling of #scroll-container, so a scrollbar that takes up
-// layout space narrows <main> but not the bar. In Safari that pushed the
-// breadcrumbs half a scrollbar to the right of the article (#1549); the bar now
-// reserves the width as its transparent right border. Keep the two boxes tied
-// together.
-test('breadcrumbs stay aligned with the article when a scrollbar takes up space', async ({
+// Scrolling metadata and article share one column. The single toolbar
+// above that column must stay stationary when a scrollbar appears.
+test('scrollbar gutters never shift the toolbar or misalign the reading column', async ({
   page,
 }) => {
   const api = await loggedIn();
@@ -41,7 +32,7 @@ test('breadcrumbs stay aligned with the article when a scrollbar takes up space'
   await page.goto(toAppPath(`/${slug}`));
   await expect(page.locator('article>h1')).toHaveText('Scrollbar Alignment');
 
-  // The TOC pane and the subheader's reserved padding animate their width
+  // The TOC pane animates its width
   // (index.css); measuring mid-transition compares two different frames.
   await page.waitForFunction(() =>
     document
@@ -52,48 +43,25 @@ test('breadcrumbs stay aligned with the article when a scrollbar takes up space'
   );
 
   const measure = () =>
-    page.evaluate((): ViewerLayout => {
-      const scroller = document.querySelector('#scroll-container') as HTMLElement | null;
-      const subheader = document.querySelector('.page-viewer__subheader');
-      const inner = document.querySelector('.page-viewer__subheader-inner');
-      const content = document.querySelector('.page-viewer__content');
-      if (!scroller || !subheader || !inner || !content) {
-        throw new Error('the viewer is not rendered');
-      }
+    page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const scroller = document.querySelector('#scroll-container')!;
       return {
-        scrollbarWidth: scroller.offsetWidth - scroller.clientWidth,
-        reservedWidth: parseFloat(getComputedStyle(subheader).borderRightWidth),
-        offset: content.getBoundingClientRect().x - inner.getBoundingClientRect().x,
+        gutter: box('#scroll-container').width - scroller.clientWidth,
+        title: box('.document-title-button').x,
+        offset: box('.page-viewer__metadata-bar-inner').x - box('.page-viewer__content').x,
+        article: box('.page-viewer__content').x,
       };
     });
-
-  const layout = await measure();
-
-  if (layout.scrollbarWidth > 0) {
-    // The real case: a scrollbar that takes up space must be reserved by the
-    // subheader, or the two boxes drift apart by half its width.
-    expect(layout.reservedWidth, 'the subheader reserves the scrollbar width').toBe(
-      layout.scrollbarWidth,
-    );
-    expect(Math.abs(layout.offset), 'breadcrumbs and article start at the same x').toBeLessThan(1);
-  } else {
-    // Chromium and WebKit paint overlay scrollbars on macOS, which take no
-    // space and never exercise the reservation. Drive the property the same way
-    // AppLayout does, so the CSS half is still covered here.
-    const before = await page.evaluate(
-      () => document.querySelector('.page-viewer__subheader-inner')!.getBoundingClientRect().x,
-    );
-    await page.evaluate(() =>
-      document.documentElement.style.setProperty('--content-scrollbar-width', '16px'),
-    );
-    const after = await page.evaluate(() => ({
-      reservedWidth: parseFloat(
-        getComputedStyle(document.querySelector('.page-viewer__subheader')!).borderRightWidth,
-      ),
-      x: document.querySelector('.page-viewer__subheader-inner')!.getBoundingClientRect().x,
-    }));
-
-    expect(after.reservedWidth, 'the subheader reserves the reserved width').toBe(16);
-    expect(before - after.x, 'the inner row moves by half the reserved width').toBeCloseTo(8, 1);
-  }
+  const before = await measure();
+  expect(Math.abs(before.offset)).toBeLessThan(1);
+  // Force a second gutter even on machines with overlay scrollbars.
+  await page.locator('#scroll-container').evaluate((el) => {
+    el.style.borderInlineEnd = '16px solid transparent';
+  });
+  const after = await measure();
+  expect(after.gutter - before.gutter).toBeCloseTo(16, 1);
+  expect(after.title).toBeCloseTo(before.title, 1);
+  expect(before.article - after.article).toBeCloseTo(8, 1);
+  expect(Math.abs(after.offset)).toBeLessThan(1);
 });

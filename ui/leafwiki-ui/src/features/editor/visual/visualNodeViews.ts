@@ -95,13 +95,30 @@ export function taskItem(
   checkbox.addEventListener('change', () => {
     const position = getPos()
     if (position === undefined) return
-    dispatchFormat(
+    const accepted = dispatchFormat(
       view.state.tr.setNodeMarkup(position, undefined, {
         ...node.attrs,
         checked: checkbox.checked,
       }),
     )
     render(node)
+    // Only a successful local completion pulses, never a reload or peer edit.
+    if (
+      accepted &&
+      checkbox.checked &&
+      window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches
+    ) {
+      checkbox.animate?.(
+        [
+          {
+            boxShadow:
+              '0 0 0 1px color-mix(in srgb, var(--color-brand) 32%, transparent)',
+          },
+          { boxShadow: '0 0 0 6px transparent' },
+        ],
+        { duration: 230, easing: 'ease-out' },
+      )
+    }
   })
   // The editable text alongside the checkbox is its accessible label.
   const label = `visual-task-${nextTaskId++}`

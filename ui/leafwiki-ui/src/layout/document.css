@@ -1,14 +1,10 @@
 /* Use the available column, including split views with a wide sidebar. */
 @media screen {
-  .app-layout__header[data-document-focused],
-  .app-layout__header[data-document-focused] + .app-layout__header-spacer,
   .app-layout__content-wrapper[data-document-focused]
     > .app-layout__sidebar-container {
     display: none;
   }
-  .app-layout__content-wrapper[data-document-focused] {
-    height: 100dvh;
-  }
+
   .page-viewer__metadata-bar-inner:empty {
     padding-block: 0;
   }
@@ -18,33 +14,46 @@
   .page-viewer[data-inline] .page-viewer__content {
     margin-block-start: 1rem;
   }
-  .inline-document .live-editor > :is(h1, h2, h3, h4, h5, h6) {
-    margin-block: 1.25em 0.6em;
-  }
-  .inline-document .live-editor > p {
-    margin-block: 0.85em;
-  }
-  .inline-document .live-editor > :first-child {
-    margin-block-start: 0;
-  }
-  .page-viewer__subheader[data-inline] {
-    min-height: 0;
-    container-type: inline-size;
-  }
-  .page-viewer__subheader[data-inline] .page-viewer__subheader-inner {
-    min-height: 2.625rem;
-    flex-flow: row nowrap;
-    align-items: center;
-    gap: 0.25rem;
-    padding-block: 0.1875rem;
+  @media (min-width: 48rem) {
+    .page-viewer[data-inline] .document-identity,
+    .page-viewer[data-inline] .page-viewer__content:first-child {
+      margin-block-start: clamp(1.5rem, 2.5vw, 2.5rem);
+    }
   }
 }
 
 body:has(.inline-document) .dialog-overlay {
   background: rgb(0 0 0 / 38%);
 }
+.inline-read-only,
+.inline-save-summary {
+  display: none;
+}
+.page-viewer__body:has(> .document-identity) {
+  row-gap: 0;
+}
+.document-identity {
+  margin-block-start: 1rem;
+  overflow-wrap: anywhere;
+}
+.document-identity__name[data-distinct-heading] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.55rem;
+  color: var(--color-muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.document-identity__name strong {
+  color: var(--color-foreground);
+  font-weight: 600;
+}
+.document-identity__name[data-distinct-heading] strong {
+  color: var(--color-brand);
+  font-size: 0.9375rem;
+}
 .document-title,
-.document-parent,
 .document-title-button {
   display: flex;
   align-items: center;
@@ -52,21 +61,12 @@ body:has(.inline-document) .dialog-overlay {
   gap: 0.375rem;
   font-size: 0.8125rem;
 }
-.document-parent {
-  max-width: min(11rem, 30cqi);
-  color: var(--color-muted-foreground);
-}
-.document-parent a {
-  color: inherit;
-}
-.document-parent a:hover {
-  color: var(--color-brand);
-}
 .document-title-button {
+  font-size: 0.875rem;
   font-weight: 600;
   padding: 0.25rem;
   min-height: 2rem;
-  border-radius: 0.375rem;
+  border-radius: 0.625rem;
   cursor: pointer;
 }
 .document-title-button svg {
@@ -95,10 +95,10 @@ body:has(.inline-document) .dialog-overlay {
   max-width: 100%;
   white-space: normal;
 }
-.page-viewer__subheader[data-inline] .page-viewer__toc-button {
+.page-viewer__subheader[data-document] .page-viewer__toc-button {
   align-self: center;
 }
-.page-viewer__subheader[data-inline]
+.page-viewer__subheader[data-document]
   :is(
     .document-focus,
     .page-viewer__favorite-toggle,
@@ -115,19 +115,19 @@ body:has(.inline-document) .dialog-overlay {
   padding-inline: 0.45rem;
   margin: 0;
   border: 0;
-  border-radius: 0.4rem;
+  border-radius: 0.625rem;
   box-shadow: none;
   font-size: 0.8rem;
   background: transparent;
 }
-.page-viewer__subheader[data-inline]
+.page-viewer__subheader[data-document]
   :is(.page-viewer__toc-button button, .document-focus, [data-page-actions]) {
   color: var(--color-muted-foreground);
 }
-.page-viewer__subheader[data-inline] .document-focus {
+.page-viewer__subheader[data-document] .document-focus {
   width: 2rem;
 }
-.page-viewer__subheader[data-inline]
+.page-viewer__subheader[data-document]
   :is(
     button:hover,
     button[data-state='open'],
@@ -137,23 +137,12 @@ body:has(.inline-document) .dialog-overlay {
   color: var(--color-brand);
   background: color-mix(in srgb, var(--color-brand) 9%, transparent);
 }
-.page-viewer__subheader[data-inline] button:focus-visible {
+.page-viewer__subheader[data-document] button:focus-visible {
   outline: 2px solid var(--color-ring);
   outline-offset: -2px;
 }
 .inline-participant-count {
   display: none;
-}
-@container (width < 38rem) {
-  .document-parent,
-  .page-viewer__toc-button button span,
-  .inline-bar .inline-status .inline-command-trigger span {
-    display: none;
-  }
-  .inline-bar .inline-status .inline-command-trigger {
-    padding: 0;
-    width: 2rem;
-  }
 }
 @container (width < 30rem) {
   /* Compact the indicator rather than hiding the save result on touch
@@ -182,16 +171,28 @@ body:has(.inline-document) .dialog-overlay {
     clip-path: inset(50%);
     overflow: hidden;
   }
+  .inline-read-only {
+    display: inline;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
   .inline-bar .inline-status {
     gap: 0.25rem;
+  }
+  .inline-status .inline-participants {
+    margin-inline-end: 0;
+    padding-inline: 0;
   }
   .inline-participants > span:not(.inline-participant-count) {
     display: none;
   }
   .inline-participants .inline-participant-count {
-    display: grid;
-    place-items: center;
-    min-width: 1.5rem;
+    display: flex;
+    gap: 0.2rem;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
     height: 1.5rem;
     padding-inline: 0.25rem;
     background: var(--color-surface-alt);
@@ -199,23 +200,31 @@ body:has(.inline-document) .dialog-overlay {
     border-radius: 1rem;
   }
 }
-@container (width < 24rem) {
-  .page-viewer__subheader[data-inline] .page-viewer__subheader-inner {
-    inline-size: calc(100% - 1rem);
-    padding-inline: 0;
-    gap: 0;
-  }
-  .document-title-button {
-    gap: 0.125rem;
-  }
+/* Release the menu's focus scope immediately when switching to a dialog.
+   Otherwise a fast close and reopen can reuse the exiting, inert menu. */
+.page-action-menu[data-state='closed'] {
+  animation: none;
 }
+
 .page-action-menu [role='menuitem'] {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
 @media (pointer: coarse) {
-  .page-viewer__subheader[data-inline] button {
+  .page-viewer__subheader[data-document] button {
     min-height: 2.375rem;
+  }
+  .page-viewer__subheader[data-document]
+    :is(
+      .inline-command-trigger,
+      .document-focus,
+      [data-page-actions],
+      .page-viewer__toc-button button
+    ) {
+    min-width: 2.375rem;
+  }
+  .page-action-menu {
+    overscroll-behavior: contain;
   }
   .page-action-menu [role='menuitem'] {
     min-height: 2.625rem;
@@ -224,7 +233,7 @@ body:has(.inline-document) .dialog-overlay {
 @media (prefers-reduced-motion: no-preference) {
   :is(
       .app-layout__page-actions,
-      .page-viewer__subheader[data-inline],
+      .page-viewer__subheader[data-document],
       .inline-find,
       .inline-document,
       .visual-editor__selection,
@@ -239,7 +248,7 @@ body:has(.inline-document) .dialog-overlay {
   }
   :is(
       .app-layout__page-actions,
-      .page-viewer__subheader[data-inline],
+      .page-viewer__subheader[data-document],
       .inline-find,
       .inline-document,
       .visual-editor__selection,
@@ -276,5 +285,236 @@ body:has(.inline-document) .dialog-overlay {
   .dialog-overlay {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Keep a non-colour cue even in the live editor, including nested marks. */
+.page-viewer__content [data-broken-link],
+.page-viewer__content .live-editor [data-broken-link],
+.page-viewer__content .live-editor [data-visual-link]:has([data-broken-link]),
+.page-viewer__content [data-broken-link] [data-visual-link],
+.visual-editor__selection [data-broken-link] {
+  color: var(--color-error);
+  text-decoration: underline dashed currentColor;
+  text-underline-offset: 0.21em;
+  text-decoration-thickness: 1.5px;
+}
+.page-viewer__content button[data-broken-link] {
+  display: inline;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+
+/* Keep the return action out of the flex row even when following several
+   people. The page, not the whole browser window, is the reference area. */
+/* The scrolling article creates its own stacking context. Both the peer
+   hint and keyboard tools must win hit testing over editable text. */
+html[data-inline-keyboard] .app-layout__find-root {
+  position: relative;
+  z-index: 10;
+}
+.inline-bar {
+  position: relative;
+}
+.inline-return {
+  position: absolute;
+  top: calc(100% + 0.625rem);
+  right: 0;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--color-surface-border);
+  background: var(--color-background);
+  color: var(--color-brand);
+  box-shadow: 0 3px 12px rgb(0 0 0 / 10%);
+  border-radius: 1.25rem;
+  overflow: hidden;
+  white-space: nowrap;
+  z-index: 2;
+}
+@container document (width >= 43rem) {
+  .inline-return {
+    position: static;
+    box-shadow: none;
+    margin-inline-end: 0.25rem;
+  }
+}
+.inline-return button {
+  border-radius: 0;
+}
+.inline-return button + button {
+  color: var(--color-muted-foreground);
+}
+@container (width < 30rem) {
+  .page-viewer__subheader-inner {
+    position: relative;
+  }
+  .inline-bar {
+    position: static;
+  }
+  .inline-return {
+    right: 0;
+  }
+  .inline-status .inline-participants {
+    min-height: 2.5rem;
+  }
+}
+.page-operation-list {
+  --scroll-shadow: color-mix(in srgb, var(--color-foreground) 12%, transparent);
+  background:
+    linear-gradient(var(--color-popover) 40%, transparent) center top / 100%
+      24px local,
+    linear-gradient(transparent, var(--color-popover) 60%) center bottom / 100%
+      24px local,
+    linear-gradient(var(--scroll-shadow), transparent) center top / 100% 9px
+      scroll,
+    linear-gradient(transparent, var(--scroll-shadow)) center bottom / 100% 9px
+      scroll;
+  background-repeat: no-repeat;
+  background-color: var(--color-popover);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: var(--radix-dropdown-menu-content-available-height);
+}
+.page-operation-list [role='menuitem'] {
+  white-space: normal;
+}
+.page-menu-keys {
+  white-space: nowrap;
+}
+@media (pointer: coarse) and (hover: none) {
+  .page-operation-list:not([data-keyboard]) .page-menu-keys {
+    display: none;
+  }
+}
+
+.inline-status :is(.inline-dismiss-keyboard, .inline-insert-trigger) {
+  display: none;
+}
+@media screen {
+  html[data-inline-keyboard] {
+    .app-layout__header-spacer,
+    .page-viewer__subheader[data-document]
+      :is(
+        .document-focus,
+        .page-viewer__favorite-toggle,
+        .page-viewer__toc-button,
+        .inline-participants,
+        .inline-return
+      ) {
+      display: none;
+    }
+    .app-layout__content-wrapper {
+      height: 100dvh;
+      padding-top: calc(var(--writing-top) + 44px);
+    }
+    /* Keep the footer inside the column's clipping bounds. Only shorten
+       the scrolling article, including when the keyboard overlays it. */
+    .app-layout__content-row {
+      margin-bottom: max(48px, calc(100dvh - var(--writing-bottom) + 48px));
+    }
+    .app-layout__header::before {
+      content: '';
+      position: fixed;
+      top: calc(var(--writing-bottom) - 48px);
+      inset-inline: 0;
+      border-top: 1px solid var(--color-surface-border);
+      pointer-events: none;
+    }
+    .app-layout__header {
+      top: var(--writing-top);
+      height: 44px;
+      padding-inline: 6px;
+    }
+
+    .app-layout__sidebar-container,
+    .app-layout__header
+      :is(
+        .app-layout__home,
+        .knowledge-search,
+        .user-menu,
+        .app-layout__page-actions > :not([role='toolbar'])
+      ) {
+      display: none;
+    }
+    .inline-status .inline-dismiss-keyboard {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      color: var(--color-muted-foreground);
+    }
+    .inline-bar
+      .inline-status
+      :is(.inline-command-trigger, .inline-insert-trigger) {
+      position: fixed;
+      z-index: 5;
+      display: flex;
+      top: calc(var(--writing-bottom) - 44px);
+      width: min(8rem, 45vw);
+      height: 40px;
+      align-items: center;
+      justify-content: center;
+      padding-inline: 0.5rem;
+      gap: 0.375rem;
+      background: var(--color-background);
+      color: var(--color-interface-text);
+      border-radius: 0.5rem;
+      font-size: 0.875rem;
+    }
+    .inline-bar .inline-status .inline-command-trigger {
+      right: calc(50% + 3px);
+    }
+    .inline-bar .inline-status .inline-command-trigger span {
+      display: inline;
+    }
+    .inline-bar .inline-insert-trigger {
+      left: calc(50% + 3px);
+    }
+    &:has(.visual-editor__selection[data-docked]:not([hidden])) {
+      .inline-bar
+        .inline-status
+        :is(.inline-command-trigger, .inline-insert-trigger) {
+        width: 40px;
+        padding: 0;
+        left: auto;
+      }
+      .inline-bar .inline-status .inline-command-trigger {
+        right: 47px;
+      }
+      .inline-bar .inline-status .inline-insert-trigger {
+        right: 4px;
+      }
+      .inline-bar
+        .inline-status
+        :is(.inline-command-trigger, .inline-insert-trigger)
+        span {
+        display: none;
+      }
+    }
+    .visual-editor__selection[data-docked]:not([hidden]) {
+      height: 40px;
+      width: min(20rem, calc(100vw - 96px));
+      box-shadow: none;
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+      gap: 0;
+      flex-wrap: nowrap;
+      border-inline-end: 1px solid var(--color-surface-border);
+      background: var(--color-background);
+    }
+    .visual-editor__selection[data-docked] button {
+      padding-inline: 0;
+      flex: 1;
+      min-width: 0;
+      height: 40px;
+    }
+    .inline-bar .inline-status button[data-state='open'] {
+      background: var(--color-surface-alt);
+      color: var(--color-brand);
+    }
   }
 }

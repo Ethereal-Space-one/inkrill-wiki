@@ -3,16 +3,36 @@ import {
   MAX_MARKDOWN_TABLE_WIDTH,
   MIN_MARKDOWN_TABLE_WIDTH,
 } from '@/lib/markdownTableWidths'
+import { observeTableScroll } from '@/lib/tableScroll'
 import type { Node } from 'prosemirror-model'
 import type { Transaction } from 'prosemirror-state'
 import {
   columnResizing,
   columnResizingPluginKey,
   TableMap,
+  TableView,
   updateColumnsOnResize,
 } from 'prosemirror-tables'
 import { ReplaceAroundStep } from 'prosemirror-transform'
-import type { EditorView } from 'prosemirror-view'
+import type { EditorView, ViewMutationRecord } from 'prosemirror-view'
+
+// Keep scrolling hints on the wrapper, outside the editable table cells.
+class ScrollingTable extends TableView {
+  private readonly stop = observeTableScroll(this.dom)
+
+  ignoreMutation(record: ViewMutationRecord) {
+    return (
+      (record.type === 'attributes' &&
+        record.target === this.dom &&
+        record.attributeName === 'style') ||
+      super.ignoreMutation(record)
+    )
+  }
+
+  destroy() {
+    this.stop?.()
+  }
+}
 
 function boundedWidth(width: number) {
   return Math.max(
@@ -82,6 +102,7 @@ function keepAdjacentWidths(layout: Layout) {
 
 export function createVisualTableResizing() {
   const plugin = columnResizing({
+    View: ScrollingTable,
     handleWidth: 6,
     cellMinWidth: MIN_MARKDOWN_TABLE_WIDTH,
     defaultCellMinWidth: DEFAULT_MARKDOWN_TABLE_WIDTH,

@@ -9,6 +9,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useViewerStore } from '@/features/viewer/viewer'
 import { avatarUrl } from '@/lib/api/avatar'
 import * as authAPI from '@/lib/api/auth'
 import i18next from '@/lib/i18n'
@@ -19,7 +20,6 @@ import {
   createHotkeyDefinition,
   getShortcutDisplayLabel,
 } from '@/lib/shortcuts/shortcutCatalog'
-import { useIsReadOnly } from '@/lib/useIsReadOnly'
 import { useAvatarStore } from '@/stores/avatar'
 import { useConfigStore } from '@/stores/config'
 import { useDialogsStore } from '@/stores/dialogs'
@@ -39,7 +39,7 @@ const shortcutsDialogHotkeyLabel = getShortcutDisplayLabel(
   isMacOS,
 )
 
-export default function UserMenu() {
+export default function UserMenu({ showName = false }: { showName?: boolean }) {
   const { t } = useTranslation('auth')
   const [menuOpen, setMenuOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -51,7 +51,6 @@ export default function UserMenu() {
   const navigate = useNavigate()
   const openDialog = useDialogsStore((state) => state.openDialog)
   const authDisabled = useConfigStore((s) => s.authDisabled)
-  const readOnly = useIsReadOnly()
   const httpRemoteUserEnabled = useConfigStore((s) => s.httpRemoteUserEnabled)
   const registerHotkey = useHotKeysStore((state) => state.registerHotkey)
   const unregisterHotkey = useHotKeysStore((state) => state.unregisterHotkey)
@@ -59,24 +58,31 @@ export default function UserMenu() {
   const loginUrl = useConfigStore((s) => s.loginUrl)
 
   useEffect(() => {
-    if (!authDisabled && (!user || readOnly)) {
+    if (!authDisabled && !user) {
       return
     }
 
-    const hotkey = createHotkeyDefinition('shortcuts.help.open', () =>
-      openDialog(DIALOG_SHORTCUTS_HELP),
-    )
+    const hotkey = createHotkeyDefinition('shortcuts.help.open', () => {
+      const origin = document.activeElement
+      openDialog(DIALOG_SHORTCUTS_HELP, {
+        onCloseAutoFocus(event: Event) {
+          if (
+            !(origin instanceof HTMLElement) ||
+            !origin.isConnected ||
+            origin === document.body
+          )
+            return
+          event.preventDefault()
+          if (useDialogsStore.getState().isAnyDialogOpen()) return
+          const tools = useViewerStore.getState().documentTools
+          if (!tools?.focusEditor(origin)) origin.focus({ preventScroll: true })
+        },
+      })
+    })
 
     registerHotkey(hotkey)
     return () => unregisterHotkey(hotkey)
-  }, [
-    authDisabled,
-    openDialog,
-    readOnly,
-    registerHotkey,
-    unregisterHotkey,
-    user,
-  ])
+  }, [authDisabled, openDialog, registerHotkey, unregisterHotkey, user])
 
   if (!user && !authDisabled) {
     return (
@@ -130,6 +136,7 @@ export default function UserMenu() {
       <DropdownMenu modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger
           ref={trigger}
+          tabIndex={0}
           className="user-menu__dropdown-trigger"
           aria-label={t('userMenu.account', { name: user?.username })}
         >
@@ -141,9 +148,10 @@ export default function UserMenu() {
               {user?.username[0].toUpperCase()}
             </AvatarFallback>
           </Avatar>
+          {showName && <span className="truncate">{user?.username}</span>}
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          align="end"
+          align={showName ? 'start' : 'end'}
           className="print:hidden"
           onKeyDown={(event) => {
             // Radix menus normally consume Tab. Close this non-modal menu
@@ -165,30 +173,28 @@ export default function UserMenu() {
           <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
             {t('userMenu.version', { version: __APP_VERSION__ })}
           </DropdownMenuLabel>
-          <RoleGuard roles={['admin', 'editor']}>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="cursor-pointer"
-              onSelect={() =>
-                openDialog(DIALOG_SHORTCUTS_HELP, {
-                  onCloseAutoFocus(event: Event) {
-                    if (
-                      !trigger.current ||
-                      useDialogsStore.getState().isAnyDialogOpen()
-                    )
-                      return
-                    event.preventDefault()
-                    trigger.current.focus({ preventScroll: true })
-                  },
-                })
-              }
-            >
-              {i18next.t('shortcutsHelp.menuItem', { ns: 'viewer' })}
-              <DropdownMenuShortcut>
-                {shortcutsDialogHotkeyLabel}
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
-          </RoleGuard>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="cursor-pointer"
+            onSelect={() =>
+              openDialog(DIALOG_SHORTCUTS_HELP, {
+                onCloseAutoFocus(event: Event) {
+                  if (
+                    !trigger.current ||
+                    useDialogsStore.getState().isAnyDialogOpen()
+                  )
+                    return
+                  event.preventDefault()
+                  trigger.current.focus({ preventScroll: true })
+                },
+              })
+            }
+          >
+            {i18next.t('shortcutsHelp.menuItem', { ns: 'viewer' })}
+            <DropdownMenuShortcut>
+              {shortcutsDialogHotkeyLabel}
+            </DropdownMenuShortcut>
+          </DropdownMenuItem>
           {(!httpRemoteUserEnabled || logoutUrl) && (
             <DropdownMenuItem
               className="cursor-pointer"

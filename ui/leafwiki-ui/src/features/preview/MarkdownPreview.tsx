@@ -1,5 +1,7 @@
 import { useResolvedDesignMode } from '@/useApplyDesignMode'
 import { normalizeAssetSrc } from '@/lib/assetSrc'
+import { observeTableScroll } from '@/lib/tableScroll'
+import { DEFAULT_MARKDOWN_TABLE_WIDTH } from '@/lib/markdownTableWidths'
 import {
   buildWikiTitleIndex,
   preprocessWikilinks,
@@ -363,9 +365,19 @@ export default function MarkdownPreview({
       }: MarkdownNodeProp &
         ClassAttributes<HTMLTableElement> &
         HTMLAttributes<HTMLTableElement>) => {
-        void node
+        const columns = Number(node?.properties.dataMarkdownColumns)
         return (
-          <div className="table-wrapper custom-scrollbar">
+          <div
+            ref={observeTableScroll}
+            className="table-wrapper custom-scrollbar"
+            style={
+              columns
+                ? ({
+                    '--table-minimum': `${columns * DEFAULT_MARKDOWN_TABLE_WIDTH}px`,
+                  } as React.CSSProperties)
+                : undefined
+            }
+          >
             <table
               {...props}
               className={`custom-scrollbar ${props.className ?? ''}`.trim()}

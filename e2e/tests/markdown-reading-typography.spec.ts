@@ -97,24 +97,50 @@ for (const surface of surfaces) {
   }
 }
 
+// Include a long name even on desktop. Only the name may truncate, and
+// opening the outline must not subtract a second inset from the toolbar.
+const longTitle = 'A long current page title with several related details '.repeat(10);
+const header = `<header class="app-layout__header">
+  <div class="app-layout__header-inner" data-mode="view">
+    <div class="app-layout__home">
+      <button class="app-layout__sidebar-toggle-button" aria-label="Sidebar"></button>
+    </div>
+    <div class="app-layout__editor-title-bar-container">
+      <div class="app-layout__document-bar">
+        <div class="page-viewer__subheader" data-document>
+          <div class="page-viewer__subheader-inner">
+            <div class="page-viewer__subheader-main">
+              <div class="page-viewer__subheader-copy">
+                <div class="document-title">
+                  <nav class="workspace-location" data-parent><span><a href="/">Reading</a></span></nav>
+                  <button class="document-title-button" title="${longTitle}">
+                    <span class="breadcrumbs-nav__current truncate">${longTitle}</span>
+                    <svg width="13" height="13" aria-hidden="true"></svg>
+                  </button>
+                </div>
+              </div>
+              <button class="page-viewer__favorite-toggle" aria-label="Favorite">☆</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="app-layout__editor-toolbar-container">
+      <div class="app-layout__page-actions">
+        <div role="toolbar"><button aria-label="Page actions">…</button></div>
+      </div>
+    </div>
+  </div>
+</header><div class="app-layout__header-spacer"></div>`;
+
 for (const scenario of [
-  { name: 'desktop', width: 1600, reserved: 0, className: '' },
-  {
-    name: 'desktop with TOC',
-    width: 1600,
-    reserved: 256,
-    className: 'page-viewer__subheader--toc-reserved',
-  },
-  {
-    name: 'desktop with collapsed TOC',
-    width: 1600,
-    reserved: 48,
-    className: 'page-viewer__subheader--toc-reserved-collapsed',
-  },
-  { name: 'tablet', width: 768, reserved: 0, className: '' },
-  { name: 'phone', width: 375, reserved: 0, className: '' },
+  { name: 'desktop', width: 1600, toc: 0 },
+  { name: 'desktop with TOC', width: 1600, toc: 256 },
+  { name: 'desktop with collapsed TOC', width: 1600, toc: 48 },
+  { name: 'tablet', width: 768, toc: 0 },
+  { name: 'phone', width: 375, toc: 0 },
 ]) {
-  test(`viewer ${scenario.name}: chrome and nested content share the centered reading column`, async ({
+  test(`viewer ${scenario.name}: full-width controls above centered metadata and prose`, async ({
     page,
   }) => {
     const styles = await productionStyles(page);
@@ -123,8 +149,13 @@ for (const scenario of [
       route.fulfill({
         contentType: 'text/html',
         body: `<!doctype html><html><head>${styles}</head><body>
-      <div class="page-viewer__subheader ${scenario.className}"><div class="page-viewer__subheader-inner"><div class="page-viewer__subheader-main"><div class="page-viewer__subheader-copy"><nav class="breadcrumbs-nav"><ol class="breadcrumbs-nav__list"><li class="breadcrumbs-nav__item">Reading /</li><li class="breadcrumbs-nav__item"><span class="breadcrumbs-nav__current">${'A long current page title with several related details '.repeat(3)}</span></li></ol></nav><div class="page-viewer__metadata">Updated recently</div></div><button class="page-viewer__favorite-toggle">Favorite</button></div></div></div>
-      <main style="width:calc(100% - ${scenario.reserved}px)">
+      <!-- Match the portal marker set by attachDocumentBar on real pages. -->
+      <div class="app-layout__workspace" data-library data-document-bar>
+      ${header}
+      <div class="app-layout__content-wrapper"><div class="app-layout__main-column">
+      <div class="app-layout__content-row" id="scroll-container">
+      <main class="app-layout__main-content-area">
+      <!-- Keep metadata visible even at phone width to check its wrapping rules. -->
       <div class="page-viewer__metadata-bar"><div class="page-viewer__metadata-bar-inner"><div class="page-metadata page-metadata--two-col"><div class="page-metadata__tags"><div class="page-metadata__tags-list"><button class="page-metadata__tag-chip">reading</button></div></div><div class="page-metadata__properties"><button class="page-metadata__props-toggle" aria-expanded="true">Properties</button><dl class="page-metadata__props-list"><div class="page-metadata__prop-row"><dt class="page-metadata__prop-key">description</dt><dd class="page-metadata__prop-value">${paragraph}</dd></div><div class="page-metadata__prop-row"><dt class="page-metadata__prop-key">url</dt><dd class="page-metadata__prop-value">https://example.com/${'LongUnbrokenValue'.repeat(12)}</dd></div></dl></div></div></div></div>
       <div class="page-viewer"><div class="page-viewer__body"><article class="page-viewer__content">${content}
       <div id="mixed"><p id="mixed-prose">Raw HTML prose</p><img alt="Mixed illustration" width="960" height="60" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='60'/%3E"></div>
@@ -132,7 +163,9 @@ for (const scenario of [
       <ul id="nested-list"><li><p id="list-paragraph">${paragraph}</p><ul id="inner-list"><li>Nested item</li></ul></li></ul>
       <blockquote id="nested-quote"><p id="quote-paragraph">A short quotation.</p></blockquote>
       <aside class="markdown-shoutout markdown-shoutout--info" id="callout"><p class="markdown-shoutout__title">Note</p><div class="markdown-shoutout__content"><p id="callout-paragraph">A short note.</p></div></aside>
-      </article><div class="backlinks__pane"><div class="backlinks__content"><div class="backlinks__group"><div class="backlinks__group-title">Referenced by <span class="backlinks__badge">1</span></div><ul><li class="backlinks__item"><a href="#">Related page</a></li></ul></div></div></div></div></div></main></body></html>`,
+      </article><div class="backlinks__pane"><div class="backlinks__content"><div class="backlinks__group"><div class="backlinks__group-title">Referenced by <span class="backlinks__badge">1</span></div><ul><li class="backlinks__item"><a href="#">Related page</a></li></ul></div></div></div></div></div></main>
+      <div class="app-layout__toc-pane ${scenario.toc === 48 ? 'app-layout__toc-pane--collapsed' : ''}">${scenario.toc ? '<nav>TOC</nav>' : ''}</div>
+      </div></div></div></div></body></html>`,
       }),
     );
     await page.goto('/__markdown-centered-viewer');
@@ -151,8 +184,28 @@ for (const scenario of [
           parseFloat(style.borderLeftWidth)
         );
       };
+      const header = document.querySelector('header')!.getBoundingClientRect();
+      const title = document.querySelector('.breadcrumbs-nav__current')!;
+      const buttons = Array.from(document.querySelectorAll('header button'), (button) =>
+        button.getBoundingClientRect(),
+      );
+      const bar = box('.app-layout__document-bar');
+      const row = box('.page-viewer__subheader-inner');
       return {
         main: box('main'),
+        header: { width: header.width, height: header.height },
+        tocWidth: box('.app-layout__toc-pane').width,
+        rowInset: Math.max(Math.abs(row.left - bar.left), Math.abs(row.right - bar.right)),
+        titleTruncates: title.clientWidth > 0 && title.scrollWidth > title.clientWidth,
+        controlsFit: buttons.every(
+          (button, index) =>
+            button.width >= 32 &&
+            button.top >= header.top &&
+            button.bottom <= header.bottom &&
+            button.left >= (buttons[index - 1]?.right ?? header.left) &&
+            button.right <= header.right &&
+            Math.abs(button.top + button.height / 2 - header.top - header.height / 2) <= 1,
+        ),
         prose: [
           '#first',
           '#heading',
@@ -162,11 +215,9 @@ for (const scenario of [
           '#nested-quote',
           '#callout',
         ].map(box),
-        chrome: [
-          '.page-viewer__subheader-main',
-          '.page-viewer__metadata-bar-inner',
-          '.page-viewer__body > .backlinks__pane',
-        ].map(box),
+        chrome: ['.page-viewer__metadata-bar-inner', '.page-viewer__body > .backlinks__pane'].map(
+          box,
+        ),
         metadataValuesFit: Array.from(
           document.querySelectorAll('.page-metadata__prop-value'),
         ).every(
@@ -177,11 +228,8 @@ for (const scenario of [
             element.getBoundingClientRect().right <=
               box('.page-viewer__metadata-bar-inner').right + 1,
         ),
-        headerFits:
-          document.querySelector('.page-viewer__metadata')!.getBoundingClientRect().bottom <=
-          document.querySelector('.page-viewer__subheader')!.getBoundingClientRect().bottom - 4,
         headerClearsMetadata:
-          document.querySelector('.page-viewer__subheader')!.getBoundingClientRect().bottom <=
+          header.bottom <=
           document.querySelector('.page-viewer__metadata-bar-inner')!.getBoundingClientRect().top,
         wide: ['#code', '#table', '#media', '#mixed', '#mixed-figure'].map(box),
         mixedProse: ['#mixed-prose', '#figure-prose'].map(box),
@@ -194,9 +242,14 @@ for (const scenario of [
         overflow: document.documentElement.scrollWidth,
       };
     });
-    expect
-      .soft(layout.headerFits, 'Wrapped breadcrumbs and timestamp fit above the header border')
-      .toBe(true);
+    expect(layout.tocWidth).toBe(scenario.toc);
+    expect(layout.header.width).toBe(scenario.width);
+    expect(layout.header.height).toBeLessThanOrEqual(62);
+    expect(layout.rowInset).toBeLessThan(1);
+    expect(layout.titleTruncates).toBe(true);
+    expect(layout.controlsFit, 'Controls stay in one row without clipping or overlapping').toBe(
+      true,
+    );
     expect.soft(layout.headerClearsMetadata, 'Metadata starts below the header').toBe(true);
     expect
       .soft(layout.metadataValuesFit, 'Expanded property values wrap inside the metadata column')
@@ -220,24 +273,20 @@ for (const scenario of [
     }
     for (const inset of layout.nestedInsets) expect(Math.abs(inset)).toBeLessThan(1);
     expect(layout.overflow).toBeLessThanOrEqual(scenario.width);
-    await expect(page.locator('.breadcrumbs-nav')).toHaveCSS('font-size', '12px');
-    await expect(page.locator('.page-viewer__metadata')).toHaveCSS('font-size', '11px');
-    if (scenario.width >= 768) {
-      const shortHeader = await page.evaluate(() => {
-        document.querySelector('.breadcrumbs-nav__current')!.textContent = 'Current page';
-        const header = document.querySelector('.page-viewer__subheader')!.getBoundingClientRect();
-        const copy = document
-          .querySelector('.page-viewer__subheader-copy')!
-          .getBoundingClientRect();
-        return {
-          height: header.height,
-          centerOffset: (copy.top + copy.bottom - header.top - header.bottom) / 2,
-        };
-      });
-      expect(shortHeader.height).toBeGreaterThanOrEqual(48);
-      expect(Math.abs(shortHeader.centerOffset)).toBeLessThan(1);
-    }
+    await expect(page.locator('.breadcrumbs-nav__current')).toHaveCSS('text-overflow', 'ellipsis');
+    const shortHeader = await page.evaluate(() => {
+      document.querySelector('.breadcrumbs-nav__current')!.textContent = 'Current page';
+      const header = document.querySelector('header')!.getBoundingClientRect();
+      const copy = document.querySelector('.page-viewer__subheader-copy')!.getBoundingClientRect();
+      return {
+        height: header.height,
+        centerOffset: (copy.top + copy.bottom - header.top - header.bottom) / 2,
+      };
+    });
+    expect(shortHeader.height).toBe(layout.header.height);
+    expect(Math.abs(shortHeader.centerOffset)).toBeLessThan(1);
     await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('header')).toBeHidden();
     const printed = await page.locator('#first').boundingBox();
     const article = await page.locator('article').boundingBox();
     expect(Math.abs(printed!.x - article!.x)).toBeLessThan(1);

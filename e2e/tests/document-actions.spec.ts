@@ -46,6 +46,134 @@ test.describe('inline document actions', () => {
     'Enable inline editing and collaboration',
   );
 
+  test('keeps a single bar, stable text and reachable actions across breakpoints', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { id } = await openDocument(page);
+    const readVersion = async () =>
+      expectOk(
+        await browserFetch<{ version: string }>(page, toAppPath('/api/pages/' + id)),
+        'read document',
+      ).version;
+    const version = await readVersion();
+    const more = page.getByTestId('toolbar-overflow-button');
+    const header = page.locator('header.app-layout__header');
+    const text = page.locator('article .live-editor > p').first();
+    const title = header.getByTestId('document-info');
+    const format = header.getByTestId('live-commands');
+    await expect(header.getByRole('toolbar')).toHaveCount(1);
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [1440, 1280, 820, 768, 767, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      const share = page.getByTestId('page-permalink-button');
+      if (width === 1280) {
+        await share.focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(page.getByTestId('live-find-button')).toBeFocused();
+        await page.setViewportSize({ width: 390, height: 800 });
+        await expect(more).toBeFocused();
+        await page.setViewportSize({ width, height: 800 });
+        await expect(share).toBeVisible();
+      }
+      for (const target of [title, format, more]) await expect(target).toBeInViewport({ ratio: 1 });
+      const start = await text.boundingBox();
+      expect(start).not.toBeNull();
+      expect(
+        await page.locator('#scroll-container').evaluate((el) => el.getBoundingClientRect().top),
+      ).toBeLessThanOrEqual(width < 768 ? 52 : 56);
+      expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await format.click();
+      await expect(page.getByTestId('live-command-menu')).toBeVisible();
+      expect(await text.boundingBox()).toEqual(start);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('live-command-menu')).toBeHidden();
+      await more.click();
+      await expect(page.getByTestId('live-preview-menu-item')).toBeVisible();
+      for (const action of ['page-permalink', 'live-find']) {
+        await expect(
+          page.getByTestId(action + '-button').or(page.getByTestId(action + '-menu-item')),
+        ).toHaveCount(1);
+      }
+      expect(await text.boundingBox()).toEqual(start);
+      await page.keyboard.press('Escape');
+      await expect(more).toBeFocused();
+      expect(await text.boundingBox()).toEqual(start);
+    }
+    expect(await readVersion()).toBe(version);
+  });
+
+  test('returns to More between preview, source and organization dialogs', async ({ page }) => {
+    const { id } = await openDocument(page);
+    expectOk(
+      await browserFetch(page, toAppPath('/api/pages'), {
+        method: 'POST',
+        body: { parentId: id, kind: 'page', title: 'Child', slug: 'child' },
+      }),
+      'create child to enable sorting',
+    );
+    await page.reload();
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    const trigger = page.getByTestId('toolbar-overflow-button');
+    for (const action of [
+      'live-preview',
+      'live-source',
+      'rename-page',
+      'move-page',
+      'sort-children',
+    ]) {
+      await trigger.press('Enter');
+      await page.getByTestId(action + '-menu-item').press('Enter');
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    }
+  });
+
+  test('keeps the title and folded controls when the tree is unavailable', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    const { id, slug } = await openDocument(page);
+    await page.route('**/api/tree', (route) =>
+      route.fulfill({ status: 503, json: { error: 'offline' } }),
+    );
+    await page.reload();
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    const title = page.getByTestId('document-info');
+    await expect(title).toContainText(slug);
+    await title.click();
+    await expect(page.getByTestId('favorite-toggle-' + id)).toBeVisible();
+    await expect(page.getByTestId('document-focus')).toBeVisible();
+    await expect(page.locator('.document-info-panel nav')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(title).toBeFocused();
+  });
+
+  test('returns focus to the title when controls fold into document info', async ({ page }) => {
+    const { id } = await openDocument(page);
+    const info = page.getByTestId('document-info');
+    const focus = page.getByTestId('document-focus');
+    await page
+      .locator('header')
+      .getByTestId('favorite-toggle-' + id)
+      .focus();
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expect(info).toBeFocused();
+    await expect(focus).toBeHidden();
+    await info.press('Enter');
+    await focus.press('Enter');
+    await expect(focus).toHaveAttribute('aria-pressed', 'true');
+    await focus.press('Enter');
+    await expect(focus).toBeHidden();
+    await expect(info).toBeFocused();
+  });
+
   test('returns keyboard focus to the menu trigger and previews the current draft', async ({
     page,
   }) => {
@@ -178,7 +306,7 @@ test.describe('inline document actions', () => {
     for (const id of [
       'document-info',
       'live-commands',
-      'document-focus',
+      'toolbar-overflow-button',
       'toc-dropdown-version-history',
     ])
       await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
@@ -190,6 +318,8 @@ test.describe('inline document actions', () => {
     await page.getByTestId('document-info').click();
     const info = page.locator('.document-info-panel');
     await expect(info.getByRole('heading')).toHaveText(slug);
+    await expect(info.getByTestId('document-focus')).toBeInViewport();
+    await expect(info.locator('.favorite-toggle-button')).toBeInViewport();
     await info.locator('.page-metadata__props-toggle').click();
     await expect(info.locator('dd')).toHaveText('Research');
     expect(await info.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
@@ -308,7 +438,8 @@ test.describe('inline document actions', () => {
       await last.tap();
       await expect(page.getByTestId('live-command-menu')).toHaveCount(0);
       await page.keyboard.press('Escape');
-      await page.getByTestId('live-find-button').tap();
+      await page.getByTestId('toolbar-overflow-button').tap();
+      await page.getByTestId('live-find-menu-item').tap();
       await page.getByTestId('live-find-expand').tap();
       const panel = await page.getByTestId('live-find').boundingBox();
       expect(panel && panel.y + panel.height).toBeLessThan((await p.boundingBox())!.y);

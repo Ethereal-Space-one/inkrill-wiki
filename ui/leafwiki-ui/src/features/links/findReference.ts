@@ -35,3 +35,17 @@ export function findReference(
   }
   return null
 }
+
+// Match the indexed destination, never a repeated link caption. A stale
+// entry must not send an editor to a different link or an invisible editor.
+export function findMissingReference(root: HTMLElement, target: string) {
+  for (const link of root.querySelectorAll<HTMLElement>('[data-broken-link]')) {
+    if (link.closest('[hidden]')) continue
+    const dest = link.dataset.brokenLink
+    if (dest !== target) continue
+    const range = document.createRange()
+    range.selectNodeContents(link)
+    return range
+  }
+  return null
+}

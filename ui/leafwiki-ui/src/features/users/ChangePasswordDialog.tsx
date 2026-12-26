@@ -1,3 +1,4 @@
+import { restoreUserActionFocus } from './restoreUserActionFocus'
 import BaseDialog from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
@@ -12,11 +13,13 @@ const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
 type ChangePasswordDialogProps = {
   userId: string
   username: string
+  trigger?: HTMLButtonElement
 }
 
 export function ChangePasswordDialog({
   userId,
   username,
+  trigger,
 }: ChangePasswordDialogProps) {
   const { t } = useTranslation('users')
   const [password, setPassword] = useState('')
@@ -82,6 +85,7 @@ export function ChangePasswordDialog({
 
   return (
     <BaseDialog
+      onCloseAutoFocus={restoreUserActionFocus(trigger)}
       dialogType={DIALOG_CHANGE_USER_PASSWORD}
       dialogTitle={t('changePasswordDialog.title', { username })}
       dialogDescription={
@@ -124,6 +128,7 @@ export function ChangePasswordDialog({
           value={username}
         />
         <FormInput
+          readOnly={loading}
           autoFocus={true}
           label={t('changePasswordDialog.newPasswordLabel')}
           name="new-password"
@@ -136,6 +141,7 @@ export function ChangePasswordDialog({
           allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
         />
         <FormInput
+          readOnly={loading}
           label={t('changePasswordDialog.confirmPasswordLabel')}
           name="confirm-new-password"
           type="password"

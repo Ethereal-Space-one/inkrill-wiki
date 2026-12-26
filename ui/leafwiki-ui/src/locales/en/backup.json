@@ -1,7 +1,7 @@
 {
   "pageTitle": "Git Content Backup",
   "loadStatusErrorFallback": "Failed to load backup status",
-  "pageDescription": "Git backs up pages and attachments. To restore accounts, revision history and settings as well, use a full backup.",
+  "pageDescription": "Git backs up pages and attachments. To restore accounts, revision history and settings as well, use a <full>full backup</full>.",
   "sectionTitle": "Git Content Backup",
   "sectionDescription": "Automatically pushes wiki changes to the configured remote Git repository. Configure the target repository and credentials in your server settings.",
   "statusLabel": "Status",
@@ -32,6 +32,8 @@
     "editorFailure": "Last git backup failed — contact an administrator."
   },
   "config": {
+    "savedTarget": "Current repository",
+    "paused": "Sync is paused. The repository settings are saved.",
     "sectionTitle": "Repository & Schedule",
     "sectionDescription": "Testing the connection does not save settings. Saving starts a sync immediately, then repeats it at the selected interval.",
     "envManagedHint": "Git backup is configured through environment variables on this server. To change it, update the server configuration; it cannot be edited here.",
@@ -75,7 +77,14 @@
     "disableSuccess": "Git backup disabled",
     "disableFailed": "Failed to disable git backup",
     "retry": "Retry loading settings",
-    "unavailable": "This server does not provide Git configuration."
+    "unavailable": "This server does not provide Git configuration.",
+    "noRemote": "No repository selected yet.",
+    "transport": "Connection method",
+    "detected": "Detected from URL",
+    "credentials": "Authentication",
+    "reuseWarning": "Repository URL changed. Testing or saving will reuse stored credentials. Verify the new address or change credentials first.",
+    "advanced": "Schedule and advanced settings",
+    "schedulePreview": "{{branch}} · {{path}} · every {{minutes}} min"
   },
   "toast": {
     "backupFailed": "Backup failed: {{message}}",

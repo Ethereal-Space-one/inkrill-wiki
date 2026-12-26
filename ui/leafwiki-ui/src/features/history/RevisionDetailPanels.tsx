@@ -7,12 +7,21 @@ import {
   type RevisionSnapshot,
 } from '@/lib/api/revisions'
 import { withBasePath } from '@/lib/routePath'
-import { Download, ExternalLink, FileText } from 'lucide-react'
-import { useCallback, useMemo } from 'react'
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  ExternalLink,
+  FileText,
+  Minus,
+  Plus,
+} from 'lucide-react'
+import { type ReactNode, useCallback, useMemo, useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AssetPreviewTooltip } from '../assets/AssetPreviewTooltip'
 import MarkdownPreview from '../preview/MarkdownPreview'
-import { buildLineDiff } from './lineDiff'
+import { buildLineDiff, changedRanges } from './lineDiff'
 import type { ComparisonMode } from './pageHistory'
 
 // Detail panels for a selected revision: changes (summary + line diff),
@@ -105,29 +114,6 @@ function MetadataChanges({ comparison }: { comparison: RevisionComparison }) {
   )
 }
 
-function SummaryStat({
-  label,
-  value,
-  emphasized = false,
-  tone = 'default',
-}: {
-  label: string
-  value: string
-  emphasized?: boolean
-  tone?: 'default' | 'added' | 'removed'
-}) {
-  return (
-    <div
-      className={`page-history__summary-stat page-history__summary-stat--${tone} ${
-        emphasized ? 'page-history__summary-stat--emphasized' : ''
-      }`.trim()}
-    >
-      <div className="page-history__summary-stat-value">{value}</div>
-      <div className="page-history__summary-stat-label">{label}</div>
-    </div>
-  )
-}
-
 function DiffView({
   comparison,
   diff,
@@ -139,6 +125,17 @@ function DiffView({
 }) {
   const { t } = useTranslation('history')
 
+  const ranges = useMemo(() => changedRanges(diff.lines), [diff.lines])
+  const [position, setPosition] = useState(0)
+  const [full, setFull] = useState(false)
+  const controls = useRef<HTMLDivElement>(null)
+  function show(index: number, expand = false) {
+    // Scroll only the history pane, never the document behind the drawer.
+    const scroller = controls.current?.closest('.page-history__detail-content')
+    if (scroller) scroller.scrollTop = 0
+    setPosition(index)
+    setFull(expand)
+  }
   if (diff.tooLarge)
     return (
       <div className="page-history__empty-message">{t('diff.tooLarge')}</div>
@@ -156,37 +153,104 @@ function DiffView({
     )
   }
 
+  // Render only the active change by default: even a huge unchanged
+  // paragraph immediately above it cannot push the edit below the fold.
+  const current = ranges[position]
+  const lines =
+    !full && current ? diff.lines.slice(current.start, current.end) : diff.lines
   return (
-    <div className="page-history__diff">
-      {diff.lines.map((line, index) => (
-        <div
-          key={`${line.kind}-${line.oldLineNumber}-${line.newLineNumber}-${index}`}
-          className={`page-history__diff-line page-history__diff-line--${line.kind}`}
-        >
-          <span className="page-history__diff-gutter">
-            {line.oldLineNumber ?? ''}
+    <>
+      <div className="page-history__diff-tools" ref={controls}>
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t('diff.previousChange')}
+            data-testid="history-previous-change"
+            disabled={position === 0}
+            onClick={() => show(position - 1)}
+          >
+            <ChevronUp aria-hidden />
+          </Button>
+          <span
+            className="text-muted-foreground text-xs tabular-nums"
+            role="status"
+            data-testid="history-change-count"
+          >
+            {t('diff.position', {
+              position: position + 1,
+              total: ranges.length,
+            })}
           </span>
-          <span className="page-history__diff-gutter">
-            {line.newLineNumber ?? ''}
-          </span>
-          <span className="page-history__diff-marker">
-            {line.kind === 'added' ? '+' : line.kind === 'removed' ? '-' : ' '}
-          </span>
-          <code className="page-history__diff-content">
-            {line.value || ' '}
-          </code>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t('diff.nextChange')}
+            data-testid="history-next-change"
+            disabled={position >= ranges.length - 1}
+            onClick={() => show(position + 1)}
+          >
+            <ChevronDown aria-hidden />
+          </Button>
         </div>
-      ))}
-    </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          data-testid="history-toggle-full"
+          onClick={() => show(position, !full)}
+        >
+          {full ? t('diff.returnToChange') : t('diff.full')}
+        </Button>
+      </div>
+      <div className="page-history__diff">
+        {lines.map((line, index) => (
+          <div
+            key={`${line.kind}-${line.oldLineNumber}-${line.newLineNumber}-${index}`}
+            className={`page-history__diff-line page-history__diff-line--${line.kind}`}
+          >
+            <span className="page-history__diff-gutter">
+              {line.oldLineNumber ?? ''}
+            </span>
+            <span className="page-history__diff-gutter">
+              {line.newLineNumber ?? ''}
+            </span>
+            <span className="page-history__diff-marker" aria-hidden>
+              {line.kind === 'added'
+                ? '+'
+                : line.kind === 'removed'
+                  ? '-'
+                  : ' '}
+            </span>
+            {line.kind !== 'context' && (
+              <span className="sr-only select-none">
+                {t(
+                  line.kind === 'added'
+                    ? 'assetChange.added'
+                    : 'assetChange.removed',
+                )}
+              </span>
+            )}
+            <code className="page-history__diff-content">
+              {line.value || ' '}
+            </code>
+          </div>
+        ))}
+      </div>
+    </>
   )
 }
 
 export function ChangesPanel({
   comparison,
+  children,
   mode = 'current',
 }: {
   comparison: RevisionComparison
   mode?: ComparisonMode
+  children?: ReactNode
 }) {
   const { t } = useTranslation('history')
 
@@ -236,60 +300,58 @@ export function ChangesPanel({
   }, [comparison.assetChanges])
 
   return (
-    <div className="page-history__detail-stack">
-      <section className="page-history__summary">
-        <div className="page-history__section-heading">
-          {t('changes.summaryHeading')}
-        </div>
-        <div className="page-history__summary-grid">
-          {!diff.tooLarge && (
-            <>
-              <SummaryStat
-                label={t('changes.linesAdded')}
-                value={String(diff.summary.addedLines)}
-                emphasized={diff.summary.addedLines > 0}
-                tone="added"
-              />
-              <SummaryStat
-                label={t('changes.linesRemoved')}
-                value={String(diff.summary.removedLines)}
-                emphasized={diff.summary.removedLines > 0}
-                tone="removed"
-              />
-            </>
-          )}
-          <SummaryStat
-            label={t('changes.assetsChanged')}
-            value={String(comparison.assetChanges.length)}
-            emphasized={comparison.assetChanges.length > 0}
-          />
-          <SummaryStat
-            label={t('changes.propertiesChanged')}
-            value={propertyCount}
-            emphasized={Boolean(properties?.changes.length)}
-          />
-        </div>
-      </section>
-
-      <section className="page-history__section">
-        <div className="page-history__section-heading">
-          {t('changes.diffHeading')}{' '}
-          <span className="page-history__section-heading-note">
-            {t(
-              mode === 'previous'
-                ? 'changes.previousDiffNote'
-                : 'changes.diffNote',
-            )}
+    <div className="page-history__detail-stack page-history__changes">
+      <div
+        className="page-history__counts"
+        role="group"
+        aria-label={t('changes.summaryHeading')}
+      >
+        {!diff.tooLarge && comparison.contentChanged && (
+          <>
+            <span
+              className="text-success font-semibold"
+              title={t('changes.linesAdded')}
+            >
+              <span className="page-history__line-label">
+                {t('changes.linesAdded')}{' '}
+              </span>
+              +{diff.summary.addedLines}
+            </span>
+            <span
+              className="text-error font-semibold"
+              title={t('changes.linesRemoved')}
+            >
+              <span className="page-history__line-label">
+                {t('changes.linesRemoved')}{' '}
+              </span>
+              −{diff.summary.removedLines}
+            </span>
+          </>
+        )}
+        {comparison.assetChanges.length > 0 && (
+          <span>
+            {t('chips.assetChangesCount', {
+              count: comparison.assetChanges.length,
+            })}
           </span>
-        </div>
-        <DiffView comparison={comparison} diff={diff} mode={mode} />
-      </section>
-
+        )}
+        {(properties?.truncated || !!properties?.changes.length) && (
+          <span>
+            <span>{t('changes.propertiesChanged')}</span> {propertyCount}
+          </span>
+        )}
+      </div>
+      <DiffView comparison={comparison} diff={diff} mode={mode} />
+      {children}
       <MetadataChanges comparison={comparison} />
 
       {comparison.assetChanges.length > 0 ? (
-        <details className="page-history__asset-details">
+        <details
+          className="page-history__asset-details"
+          open={!comparison.contentChanged}
+        >
           <summary className="page-history__asset-summary">
+            <ChevronDown aria-hidden size={16} />
             {t('changes.assetsDetails', {
               count: comparison.assetChanges.length,
             })}
@@ -301,7 +363,14 @@ export function ChangesPanel({
                 className="page-history__asset-change"
               >
                 <span className="page-history__asset-name">{change.name}</span>
-                <span className="page-history__asset-meta">
+                <span className="page-history__asset-meta flex shrink-0 items-center gap-1">
+                  {change.status === 'added' ? (
+                    <Plus aria-hidden size={14} className="text-success" />
+                  ) : change.status === 'removed' ? (
+                    <Minus aria-hidden size={14} className="text-error" />
+                  ) : (
+                    <ArrowLeftRight aria-hidden size={14} />
+                  )}
                   {assetChangeLabel(change.status)}
                 </span>
               </div>
@@ -417,7 +486,9 @@ function HistoryAssetItem({
         </AssetPreviewTooltip>
 
         <div className="page-history__asset-copy">
-          <span className="asset-item__filename">{baseName}</span>
+          <span className="asset-item__filename" title={asset.name}>
+            {baseName}
+          </span>
           <span className="page-history__asset-copy-meta">
             {asset.mimeType || t('assetsPanel.octetStream')} ·{' '}
             {new Intl.NumberFormat(i18n.language, {
@@ -440,6 +511,7 @@ function HistoryAssetItem({
           target="_blank"
           rel="noreferrer"
           title={t('assetsPanel.openAsset')}
+          aria-label={`${t('assetsPanel.openAsset')} ${asset.name}`}
           data-testid={`history-asset-open-${baseName}`}
         >
           <ExternalLink size={16} />
@@ -455,6 +527,7 @@ function HistoryAssetItem({
           href={assetUrl}
           download={baseName}
           title={t('assetsPanel.downloadAsset')}
+          aria-label={`${t('assetsPanel.downloadAsset')} ${asset.name}`}
           data-testid={`history-asset-download-${baseName}`}
         >
           <Download size={16} />

@@ -81,8 +81,9 @@
     "noZipSelected": "No zip file selected",
     "selectZipFile": "Select Zip File",
     "supportedInputHint": "Supported input: a single `.zip` archive containing your Markdown knowledge base.",
-    "importFromZip": "Import from Zip",
-    "planOnlyHint": "This only creates the review plan. No pages are imported until you click `Execute Import Plan`.",
+    "importFromZip": "Preview import plan",
+    "planOnlyHint": "Previewing leaves all pages unchanged until you confirm the import.",
+    "retryPreview": "Could not preview this ZIP. Check the file and try again, or choose another ZIP.",
     "invalidZip": "Select a non-empty ZIP file."
   },
   "plan": {
@@ -113,7 +114,7 @@
     "startedAtLabel": "Started At:",
     "finishedAtLabel": "Finished At:",
     "startNewImport": "Start New Import",
-    "closeAndClear": "Close and Clear",
+    "closeAndClear": "Close and clear report",
     "slugHint": "Use letters a–z, digits and underscores. Separate words with a single hyphen. The names assets and index are reserved.",
     "details": "Plan details"
   },
@@ -130,15 +131,18 @@
   },
   "run": {
     "title": "Run Import",
-    "descriptionPlan": "Start the import once the plan looks correct. You can also clear the current plan and begin again with a different package.",
+    "descriptionPlan": "Check the destinations and actions. Clearing the plan returns to ZIP selection and leaves pages unchanged.",
     "descriptionRunning": "The importer is currently working through the generated plan. You can stay on this page to monitor progress or request cancellation.",
     "currentStatus": "Current Status",
     "importRunning": "Import Running",
-    "executeImportPlan": "Execute Import Plan",
     "cancelRequested": "Cancel Requested",
     "cancelImport": "Cancel Import",
     "clearImportPlan": "Clear Import Plan",
-    "checkStatus": "Check import status"
+    "checkStatus": "Check import status",
+    "confirm": "Confirm import",
+    "executeImportPlan_one": "Confirm import of {{count}} page",
+    "executeImportPlan_other": "Confirm import of {{count}} pages",
+    "executeImportPlan_zero": "Confirm import (skip all)"
   },
   "result": {
     "writeFailures": "Failed writes",
@@ -154,7 +158,8 @@
     "no": "No",
     "importedCount": "Imported Count:",
     "updatedCount": "Updated Count:",
-    "skippedCount": "Skipped Count:"
+    "skippedCount": "Skipped Count:",
+    "cleanupHint": "Closing or starting a new import clears this plan, report and temporary files. Imported pages and attachments are kept."
   },
   "resultItems": {
     "title": "Result Items ({{filtered}}/{{total}})",

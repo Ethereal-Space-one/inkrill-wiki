@@ -39,6 +39,7 @@ type Node struct {
 
 // Page is the HTTP representation of a full page (node + content).
 type Page struct {
+	WelcomeTemplate string `json:"welcomeTemplate,omitempty"`
 	*Node
 	Content           string             `json:"content"`
 	Tags              []string           `json:"tags"`

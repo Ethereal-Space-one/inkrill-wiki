@@ -104,6 +104,7 @@ test.describe('page details on the document route', () => {
     await dialog.getByTestId('tag-suggestion-metadata-release').click();
     await expect(dialog.locator('.page-frontmatter-panel__chip')).toContainText('release');
     const renamed = slug + '-new';
+    await page.getByTestId('edit-page-metadata-dialog-address-toggle').click();
     await page.getByTestId('edit-page-metadata-dialog-slug-input').fill(renamed);
     await page.getByTestId('edit-page-metadata-dialog-title-input').fill('New operations');
     await page.getByTestId('page-details-save').click();

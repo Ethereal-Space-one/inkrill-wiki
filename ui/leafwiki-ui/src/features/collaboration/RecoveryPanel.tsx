@@ -33,14 +33,16 @@ export function RecoveryPanel({
               {new Date(d.savedAt).toLocaleString()}
             </span>
             {d.inMemory && <p role="alert">{t('noStorage')}</p>}
-            {state.snapshot && d.original !== state.snapshot.content && (
-              <p
-                data-testid="live-draft-changed"
-                className="text-muted-foreground text-xs"
-              >
-                {t('draftNewer')}
-              </p>
-            )}
+            {state.snapshot &&
+              d.content !== state.snapshot.content &&
+              d.original !== state.snapshot.content && (
+                <p
+                  data-testid="live-draft-changed"
+                  className="text-muted-foreground text-xs"
+                >
+                  {t('draftNewer')}
+                </p>
+              )}
             <details data-testid="live-draft-preview" className="mt-1">
               <summary className="text-brand w-fit cursor-pointer">
                 {t('draftPreview')}

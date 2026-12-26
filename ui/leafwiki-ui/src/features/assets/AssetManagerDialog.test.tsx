@@ -12,6 +12,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AssetReferences } from './AssetManager'
 import { AssetManagerDialog } from './AssetManagerDialog'
 
 vi.mock('@/lib/api/assets', async (importOriginal) => ({
@@ -32,11 +33,15 @@ vi.mock('sonner', () => ({
   },
 }))
 
-function setup(mode?: 'image' | 'attachment') {
+function setup(
+  mode?: 'image' | 'attachment' | 'files',
+  references?: AssetReferences,
+) {
   const onInsert = vi.fn(() => true)
   const props = {
     pageId: 'p1',
     mode,
+    references,
     onInsert,
     isRenamingRef: { current: false },
   }
@@ -176,7 +181,7 @@ describe('AssetManagerDialog', () => {
     })
     expect(toast.dismiss).toHaveBeenCalledWith('upload-toast')
     expect(onInsert).toHaveBeenCalledWith(
-      '[report.pdf](/assets/p1/report-1.pdf)\n',
+      '[report-1.pdf](/assets/p1/report-1.pdf)\n',
     )
   })
 
@@ -282,10 +287,58 @@ describe('AssetManagerDialog', () => {
       expect(uploadAsset).toHaveBeenCalledWith('p1', file, expect.any(Function))
       expect(onInsert).not.toHaveBeenCalled()
       expect(toast.info).toHaveBeenCalledWith(
-        'photo.png was uploaded to the original page’s attachments.',
+        'photo-1.png was uploaded to the original page’s attachments.',
       )
     },
   )
+
+  it('warns before deleting when not all references can be counted', async () => {
+    const { user } = setup('files', {
+      partial: true,
+      count: () => 0,
+      isCurrent: () => true,
+      apply: () => false,
+    })
+    const [button] = await screen.findAllByTestId('asset-delete-button')
+    expect(screen.queryByText('Not inserted')).toBeNull()
+    expect(screen.getAllByText('Usage unconfirmed')).toHaveLength(2)
+    await user.click(button)
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'Other content may still use this file.',
+    )
+    expect(deleteAsset).not.toHaveBeenCalled()
+  })
+
+  it('summarises a batch once and retries only the failed file', async () => {
+    const { user, onInsert } = setup()
+    await screen.findByText('report.pdf')
+    vi.mocked(uploadAsset)
+      .mockResolvedValueOnce({ file: '/assets/p1/photo-1.png' })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ file: '/assets/p1/photo-2.png' })
+      .mockResolvedValueOnce({ file: '/assets/p1/another.png' })
+    const first = new File(['a'], 'photo.png')
+    const failed = new File(['b'], 'another.png')
+    await act(async () => {
+      fireEvent.drop(screen.getByTestId('asset-upload-dropzone'), {
+        dataTransfer: { files: [first, failed, first] },
+      })
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('Uploaded 2 files')
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.loading).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('another.png')
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(uploadAsset).toHaveBeenCalledTimes(4)
+    expect(uploadAsset).toHaveBeenLastCalledWith(
+      'p1',
+      failed,
+      expect.any(Function),
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Uploaded 3 files')
+    expect(onInsert).not.toHaveBeenCalled()
+  })
 
   it('keeps upload separate from insertion in the general asset manager', async () => {
     const { onInsert, user } = setup()

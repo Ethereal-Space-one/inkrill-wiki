@@ -101,6 +101,118 @@ test.describe('draft protection on the document page', () => {
     'Enable inline editing and collaboration',
   );
 
+  for (const peer of [false, true]) {
+    const result = peer ? 'applies a queued peer edit' : 'keeps the original version';
+    test('cancelling a partial link replacement ' + result, async ({ page, doc, browserName }) => {
+      test.skip(browserName !== 'chromium', 'Needs native IME composition');
+      const source = '[春季说明](/guide "春")';
+      await doc.updateElsewhere(source);
+      const link = editor(page).locator('a');
+      await expect(link).toHaveText('春季说明');
+      const writes: string[] = [];
+      page.on('request', (req) => {
+        if (req.method() === 'PUT' && new URL(req.url()).pathname.endsWith('/collaboration'))
+          writes.push(req.postDataJSON().content);
+      });
+      const label = editor(page).locator('[data-inline-link]');
+      await placeCaret(label, 2);
+      for (let i = 0; i < 2; i++) await page.keyboard.press('Shift+ArrowLeft');
+      const selected = () => page.evaluate(() => getSelection()?.toString());
+      await expect.poll(selected).toBe('春季');
+      const cdp = await page.context().newCDPSession(page);
+      const compose = (text: string) =>
+        cdp.send('Input.imeSetComposition', {
+          text,
+          selectionStart: text.length,
+          selectionEnd: text.length,
+        });
+      try {
+        await compose('x');
+        await compose('xia');
+        await expect(editor(page)).toContainText('xia');
+        if (peer) await doc.updateElsewhere(source + '\n\n协作者补充');
+        await compose('');
+      } finally {
+        await cdp.detach();
+      }
+      await expect(link).toHaveText('春季说明');
+      if (peer) await expect(editor(page)).toContainText('协作者补充');
+      else await expect.poll(selected).toBe('春季');
+      // Wait past the autosave delay to catch a spurious deletion or revision.
+      await page.waitForTimeout(1000);
+      await status(page, 'saved');
+      expect(writes).toEqual([]);
+      const expected = peer ? source + '\n\n协作者补充' : source;
+      expect((await doc.read()).content).toBe(expected);
+      await page.reload();
+      await status(page, 'saved');
+      await expect(label).toHaveAttribute('data-inline-link', '/guide');
+      await expect(link).toHaveAttribute('title', '春');
+      await expect(page.getByTestId('live-draft-preview')).toHaveCount(0);
+    });
+  }
+
+  for (const newer of [false, true]) {
+    const result = newer ? 'preserves newer typing' : 'does not offer the saved text as a draft';
+    test('reloading before the save response ' + result, async ({ page, doc }) => {
+      const committed = initial + ' committed';
+      const pending = committed + ' pending';
+      let release!: () => void;
+      const paused = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let responseStatus = 0;
+      await page.route(
+        '**/api/pages/*/collaboration',
+        async (route) => {
+          if (route.request().method() !== 'PUT') return route.continue();
+          // Let the real server commit the change, but withhold its reply until reload.
+          const response = await route.fetch();
+          responseStatus = response.status();
+          await paused;
+          await route.fulfill({ response });
+        },
+        { times: 1 },
+      );
+      let saved: StoredPage;
+      try {
+        await placeCaret(editor(page).locator('p').last());
+        await page.keyboard.insertText(' committed');
+        await expect.poll(() => responseStatus).toBe(200);
+        saved = await doc.read();
+        expect(saved.content).toBe(committed);
+        await status(page, 'saving');
+        if (newer) {
+          await page.keyboard.insertText(' pending');
+          await expect(editor(page)).toHaveText(pending);
+        }
+        await page.reload();
+      } finally {
+        release();
+      }
+      await status(page, 'saved');
+      await expect(editor(page)).toHaveText(committed);
+      const preview = page.getByTestId('live-draft-preview');
+      const resume = page.getByTestId('live-resume');
+      if (newer) {
+        await expect(resume).toBeEnabled();
+        await preview.locator('summary').click();
+        await expect(preview.locator('pre')).toHaveText([pending, committed]);
+      } else {
+        await expect(preview).toHaveCount(0);
+        await expect(page.getByTestId('live-draft-changed')).toHaveCount(0);
+        await expect(resume).toHaveCount(0);
+      }
+      expect(await doc.read()).toMatchObject({ version: saved.version, content: committed });
+      if (newer) {
+        await expect(page.getByTestId('live-draft-changed')).toHaveCount(0);
+        await resume.click();
+        await expect(editor(page)).toHaveText(pending);
+        await expect.poll(async () => (await doc.read()).content).toBe(pending);
+      }
+    });
+  }
+
   test('manual mode survives reload, reconnect and navigation without publishing pending edits', async ({
     page,
     doc,

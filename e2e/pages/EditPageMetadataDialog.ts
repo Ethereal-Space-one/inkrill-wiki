@@ -22,11 +22,13 @@ export default class EditPageMetadataDialog {
 
   async fillSlug(slug: string) {
     const input = await this.slugInput();
+    const toggle = this.page.getByTestId('edit-page-metadata-dialog-address-toggle');
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
     await input.fill(slug);
   }
 
   async expectPath(path: string) {
-    await expect(await this.pathDisplay()).toHaveText(`Path: ${path}`);
+    await expect(await this.pathDisplay()).toHaveText(`Path: /${path}`);
   }
 
   async expectSlug(slug: string) {

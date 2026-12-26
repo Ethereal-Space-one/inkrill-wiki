@@ -10,6 +10,7 @@ export default class TotpDialog {
 
   private async gotoAccountSettings() {
     await this.page.goto(toAppPath('/settings/account'));
+    await this.page.getByTestId('account-totp-toggle').click();
   }
 
   async openEnableDialog() {
@@ -65,10 +66,9 @@ export default class TotpDialog {
       .filter(Boolean);
   }
 
-  // Final step of setup: no explicit "done" action needed — the recovery
-  // codes panel has no further confirm button, unlike the old dialog.
+  // Confirm that the one-time codes have been saved before leaving setup.
   async finishSetup() {
-    await this.page.getByTestId('totp-setup-recovery-codes').waitFor({ state: 'visible' });
+    await this.page.getByTestId('totp-recovery-done').click();
   }
 
   // Disable flow: password + a TOTP or recovery code in one step.

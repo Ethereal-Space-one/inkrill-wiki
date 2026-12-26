@@ -1,10 +1,19 @@
 import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
 import { useLayoutPortalsStore } from '@/stores/layoutPortals'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
-import { useBlocker } from 'react-router'
+import { focusDocumentBody } from '../editor/visual/bodyCaret'
+import { useBlocker, useLocation, useNavigationType } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { sessionMatches } from '@/features/editor/editorSession'
 import { fetchMe } from '@/lib/api/auth'
 import type { Page } from '@/lib/api/pages'
 import { useSessionStore } from '@/stores/session'
@@ -24,10 +33,14 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogDescription,
+  DialogTrigger,
+  DialogClose,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { InlineBlocks } from './InlineBlocks'
 import type { BlockSourceTarget } from './InlineBlocksViews'
+import { alignPreview, readingLine } from './readingLine'
 import { InlineFind } from './InlineFind'
 import { InlineCommands } from './InlineCommands'
 import { LegacyDrafts } from './LegacyDrafts'
@@ -112,9 +125,128 @@ function useConfirmedRole(
   }, [connected, role, userId, snapshot, canEdit])
 }
 
-type Props = { page: Page; userId: string; bar: HTMLDivElement | null }
+// History entries keep their state on reload and Back/Forward. Only the
+// initial creation navigation may request focus, once the live view is ready.
+function useCreatedBodyFocus(pageId: string, { session, state }: Connection) {
+  const { state: navigation } = useLocation()
+  const action = useNavigationType()
+  const pending = useRef(
+    action === 'PUSH' && navigation?.leafwikiCreatedPageId === pageId,
+  )
+  const { snapshot, canEdit, review, drafts, dirty } = state
+  useEffect(() => {
+    if (!pending.current || !snapshot) return
+    pending.current = false
+    if (snapshot.id !== pageId || !canEdit || review || dirty || drafts.length)
+      return
+    // A search field or another dialog may have opened during the handshake.
+    // The create dialog can still own focus during its exit animation.
+    const active = document.activeElement
+    if (
+      active !== document.body &&
+      !active?.closest('[role="dialog"][data-state="closed"]')
+    )
+      return
+    const view = session.current?.commandView()
+    if (view) focusDocumentBody(view)
+  }, [pageId, session, snapshot, canEdit, review, drafts, dirty])
+}
 
-export default function InlineDocument({ page, userId, bar }: Props) {
+type Props = {
+  page: Page
+  userId: string
+  bar: HTMLDivElement | null
+  onReadingChange: (
+    value: Pick<Page, 'content' | 'path'> | null | undefined,
+  ) => void
+}
+
+// Only an administrator reading the untouched previous starter page gets
+// this suggestion. Apply through the same checked editor as source changes.
+function WelcomeUpdate({
+  page,
+  userId,
+  connection,
+}: {
+  page: Page
+  userId: string
+  connection: Connection
+}) {
+  const { t } = useTranslation('viewer', { keyPrefix: 'document' })
+  const admin = useSessionStore(
+    (s) => s.user?.id === userId && s.user.role === 'admin',
+  )
+  const { session, state } = connection
+  const { snapshot } = state
+  const template = page.welcomeTemplate
+  if (
+    !template ||
+    !admin ||
+    !snapshot ||
+    snapshot.id !== page.id ||
+    snapshot.pageVersion !== page.version ||
+    snapshot.content !== page.content ||
+    state.dirty ||
+    state.drafts.length ||
+    !state.connected
+  )
+    return null
+  function apply() {
+    if (
+      !sessionMatches(userId) ||
+      !template ||
+      !snapshot ||
+      !session.current?.applySource(snapshot, template)
+    )
+      toast.info(t('welcomeChanged'))
+  }
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mb-3"
+          data-testid="welcome-preview"
+        >
+          {t('welcomePreview')}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[88dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t('welcomePreview')}</DialogTitle>
+          <DialogDescription>{t('welcomeNote')}</DialogDescription>
+        </DialogHeader>
+        <div className="page-viewer__content">
+          <MarkdownPreview
+            content={template}
+            path={page.path}
+            enableHeadlineLinks={false}
+          />
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <DialogClose asChild>
+            <Button variant="outline" data-testid="welcome-keep">
+              {t('welcomeKeep')}
+            </Button>
+          </DialogClose>
+          <DialogClose asChild>
+            <Button onClick={apply} data-testid="welcome-apply">
+              {t('welcomeApply')}
+            </Button>
+          </DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export default function InlineDocument({
+  page,
+  userId,
+  bar,
+  onReadingChange,
+}: Props) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
   const connection = useDocumentSession(
     { id: page.id, title: page.title, userId },
@@ -122,8 +254,9 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   )
   const { state, session, host, tools, denied, composing } = connection
   const { snapshot, canEdit, status, storageFailed } = state
-  const [preview, setPreview] = useState(false)
-  const subheader = useLayoutPortalsStore((s) => s.subheaderRoot)
+  const [preview, setPreview] = useState<number>()
+  const previewBody = useRef<HTMLElement>(null)
+  const findRoot = useLayoutPortalsStore((s) => s.findRoot)
   const [finding, setFinding] = useState(false)
   const recovery = useRef<HTMLDivElement>(null)
   const { picker, ...fileHandlers } = useInlineAssets(page.id, session)
@@ -132,19 +265,23 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   const toolDirtyRef = useRef(false)
   useSaveBeforeLeave(connection, toolDirtyRef)
   useConfirmedRole(connection, userId)
+  useCreatedBodyFocus(page.id, connection)
   useEffect(() => {
     if (!canEdit) return
     // Page actions may originate from either the tree or the viewer.
-    async function beforePageAction(id: string) {
+    async function beforePageAction(id: string, action?: 'history') {
       if (id !== page.id) return true
       const current = session.current
       if (
         current &&
         !composing.current &&
         !toolDirtyRef.current &&
-        (!current.dirty() || (await current.flush())) &&
+        (current.dirty()
+          ? await current.flush()
+          : action !== 'history' || (await current.readyForHistory())) &&
         current === session.current &&
         !current.dirty() &&
+        !toolDirtyRef.current &&
         !composing.current
       ) {
         // The acknowledgement can precede React's effect that refreshes the page.
@@ -156,6 +293,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
           return true
         }
       }
+      if (current !== session.current) return false
       toast.info(
         t(current?.manualSave() && current.dirty() ? 'saveFirst' : 'waitSave'),
       )
@@ -179,6 +317,13 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   ].includes(status)
   const notice =
     state.review || state.drafts.length > 0 || warning || storageFailed
+
+  // Keep the initial article through reconnects. Hide it before paint
+  // once the editor takes over or access has been denied.
+  const reading = editing || denied ? null : snapshot
+  useLayoutEffect(() => {
+    onReadingChange(reading)
+  }, [onReadingChange, reading])
 
   const { session: sessionRef, composing: composingRef } = connection
   const openTool = useCallback(
@@ -216,8 +361,12 @@ export default function InlineDocument({ page, userId, bar }: Props) {
       }
       const base = current.sourceSnapshot()
       if (!base) return toast.info(t('waitSave'))
-      if (tool === 'preview') setPreview(true)
-      else setForm({ kind: tool, base, target })
+      const line =
+        !target && (tool === 'source' || tool === 'preview')
+          ? readingLine(current.commandView(), base.content)
+          : undefined
+      if (tool === 'preview') setPreview(line)
+      else setForm({ kind: tool, base, target, line })
     },
     [sessionRef, t, composingRef, page.slug, form],
   )
@@ -239,9 +388,18 @@ export default function InlineDocument({ page, userId, bar }: Props) {
     const documentTools = {
       id: page.id,
       open: openTool,
-      focusEditor: (origin: HTMLElement) => {
+      focusEditor: (origin?: HTMLElement) => {
         const view = session.current?.commandView()
-        if (!view || view.dom !== origin) return false
+        if (!view || (origin && view.dom !== origin)) return false
+        // Mod+E on a freshly loaded page should skip the leading heading.
+        // The switcher passes its origin and must restore the exact selection.
+        if (
+          !origin &&
+          !view.hasFocus() &&
+          view.state.selection.empty &&
+          view.state.selection.from === 1
+        )
+          return focusDocumentBody(view)
         // Restore the mapped selection synchronously, before the next input.
         view.focus()
         return true
@@ -296,18 +454,30 @@ export default function InlineDocument({ page, userId, bar }: Props) {
       {editing &&
         !conflict &&
         finding &&
-        subheader &&
+        findRoot &&
         createPortal(
           <InlineFind
             revision={snapshot.version}
             session={session}
             onClose={() => setFinding(false)}
           />,
-          subheader,
+          findRoot,
         )}
       {editing && !conflict && preview && (
-        <Dialog open onOpenChange={setPreview}>
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setPreview(undefined)
+          }}
+        >
           <DialogContent
+            onOpenAutoFocus={(event) => {
+              const article = previewBody.current
+              if (!article) return
+              event.preventDefault()
+              article.focus({ preventScroll: true })
+              alignPreview(article, preview)
+            }}
             onCloseAutoFocus={returnToPageActions}
             data-testid="live-preview"
             aria-describedby={undefined}
@@ -318,7 +488,11 @@ export default function InlineDocument({ page, userId, bar }: Props) {
                 {t('pagePreview')} · {page.title}
               </DialogTitle>
             </DialogHeader>
-            <article className="page-viewer__content overflow-auto">
+            <article
+              ref={previewBody}
+              tabIndex={-1}
+              className="page-viewer__content inline-preview overflow-auto outline-none"
+            >
               <MarkdownPreview
                 enableHeadlineLinks={false}
                 content={snapshot.content}
@@ -327,6 +501,9 @@ export default function InlineDocument({ page, userId, bar }: Props) {
             </article>
           </DialogContent>
         </Dialog>
+      )}
+      {editing && !notice && page.welcomeTemplate && (
+        <WelcomeUpdate page={page} userId={userId} connection={connection} />
       )}
       {canEdit && <LegacyDrafts page={page} userId={userId} />}
       {form && (
@@ -360,18 +537,18 @@ export default function InlineDocument({ page, userId, bar }: Props) {
           </div>
         </div>
       )}
-      {!editing && !denied && (
-        <MarkdownPreview
-          content={snapshot?.content ?? page.content}
-          path={snapshot?.path ?? page.path}
-        />
-      )}
       <div
         {...fileHandlers}
         ref={host}
         hidden={!editing}
         data-testid="inline-document"
+        data-link-source={snapshot?.path ?? page.path}
         className="inline-document"
+        style={
+          {
+            '--body-hint': JSON.stringify(t('startWriting')),
+          } as React.CSSProperties
+        }
         data-section={page.kind === 'section' || undefined}
         data-placeholder={
           page.kind === 'section' ? t('sectionPlaceholder') : t('placeholder')
@@ -408,6 +585,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
         />
       )}
       {editing && !conflict && !finding && !preview && !form && tools}
+      {editing && !conflict && connection.pasteDialog}
     </>
   )
 }

@@ -1,7 +1,7 @@
 import BaseDialog from '@/components/BaseDialog'
 import { type Revision } from '@/lib/api/revisions'
 import { DIALOG_RESTORE_REVISION_CONFIRMATION } from '@/lib/registries'
-import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
+import { useRevisionTime } from './useRevisionTime'
 import { useRef } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 
@@ -9,6 +9,7 @@ export type RestoreRevisionDialogProps = {
   revision: Revision
   currentSlug: string
   assetCount?: number
+  returnFocus?: () => void
   onResolve: (confirmed: boolean | null) => void
 }
 
@@ -16,10 +17,11 @@ export function RestoreRevisionDialog({
   revision,
   currentSlug,
   assetCount,
+  returnFocus,
   onResolve,
 }: RestoreRevisionDialogProps) {
   const { t } = useTranslation('history')
-  const { formatDateTime } = useDateTimeFormat()
+  const revisionTime = useRevisionTime()
   // The dialog remains mounted briefly for its exit animation. A new
   // confirmation in that interval has its own resolver.
   const resolved = useRef<RestoreRevisionDialogProps['onResolve'] | null>(null)
@@ -48,6 +50,13 @@ export function RestoreRevisionDialog({
         }
         return false
       }}
+      contentClassName="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto wrap-anywhere"
+      onCloseAutoFocus={(event) => {
+        if (returnFocus) {
+          event.preventDefault()
+          returnFocus()
+        }
+      }}
       defaultAction="cancel"
       testidPrefix="restore-revision-dialog"
       cancelButton={{
@@ -67,37 +76,40 @@ export function RestoreRevisionDialog({
       <div className="space-y-3 text-sm [overflow-wrap:anywhere]">
         <div
           data-testid="restore-revision-dialog-target"
-          className="bg-muted/40 rounded-md p-3"
+          className="bg-surface-alt space-y-1 rounded-xl p-3"
         >
-          <div className="font-medium">{t('restoreDialog.target')}</div>
-          <div>
+          <div className="text-muted-foreground text-[13px]">
+            {t('restoreDialog.target')}
+          </div>
+          <div className="font-medium">
+            <span className="sr-only">
+              {t('restoreDialog.restoredTitleLabel')}{' '}
+            </span>
+            <span data-testid="restore-revision-dialog-title">
+              {revision.title}
+            </span>
+          </div>
+          <div className="text-[13px] tabular-nums">
             {t('header.revisionBy', {
               author:
                 revision.author?.username ||
                 revision.authorId ||
                 t('common.unknown'),
-              time:
-                formatDateTime(revision.createdAt) ||
-                revision.createdAt ||
-                t('common.unknownTime'),
+              time: revisionTime(revision.createdAt, true),
             })}
           </div>
-          <code className="text-xs">{revision.id}</code>
           {assetCount !== undefined && (
-            <div>{t('chips.assetsCount', { count: assetCount })}</div>
+            <div className="font-medium">
+              {t('chips.assetsCount', { count: assetCount })}
+            </div>
           )}
-        </div>
-        <div>
-          <span className="font-medium">
-            {t('restoreDialog.restoredTitleLabel')}
-          </span>{' '}
-          <span data-testid="restore-revision-dialog-title">
-            {revision.title}
-          </span>
+          <div className="text-muted-foreground text-xs">
+            {t('header.id')} <code className="select-all">{revision.id}</code>
+          </div>
         </div>
         {showRevisionSlug ? (
           <div
-            className="rounded border border-amber-300 bg-amber-50 p-3 text-amber-950"
+            className="border-warning bg-warning-bg border-l-2 p-3"
             data-testid="restore-revision-dialog-slug-note"
           >
             <Trans

@@ -6,6 +6,7 @@ export function confirmRestoreRevision(
   revision: Revision,
   currentSlug: string,
   assetCount?: number,
+  returnFocus?: () => void,
 ): Promise<boolean | null> {
   return new Promise((resolve) => {
     useDialogsStore
@@ -14,6 +15,7 @@ export function confirmRestoreRevision(
         revision,
         currentSlug,
         assetCount,
+        returnFocus,
         onResolve: (confirmed: boolean | null) => {
           resolve(confirmed)
         },

@@ -58,6 +58,9 @@ test.describe('Importer', () => {
 
     await importerPage.expectPlanStatus('Planned');
     await importerPage.expectPlanItemCount(3);
+    await expect(page.locator('.importer dl dd')).toHaveCount(3);
+    await expect(page.locator('.importer tbody tr').first()).toBeInViewport();
+    await expect(page.getByRole('cell', { name: 'Page', exact: true }).first()).toBeVisible();
     await importerPage.expectPlanContainsSourcePath('home.md');
     await importerPage.expectPlanContainsSourcePath('features/index.md');
     await importerPage.expectPlanContainsSourcePath('features/mermaind.md');
@@ -73,7 +76,7 @@ test.describe('Importer', () => {
     await importerPage.clearImportPlanIfPresent();
     const zip = path.resolve(__dirname, '../../internal/importer/fixtures/import-partial.zip');
     await importerPage.uploadZip(zip, 'import-partial.zip');
-    await page.getByRole('button', { name: 'Import from Zip' }).click();
+    await page.getByRole('button', { name: 'Preview import plan' }).click();
     const warning = page.locator('.importer [role="alert"]');
     await expect(warning).toContainText('!!!/a.md');
     await expect(warning).toContainText('Invalid page path');
@@ -95,17 +98,17 @@ test.describe('Importer', () => {
     await importerPage.clearImportPlanIfPresent();
     const zip = path.resolve(__dirname, '../../internal/importer/fixtures/import-conflict.zip');
     await importerPage.uploadZip(zip, 'import-conflict.zip');
-    await page.getByRole('button', { name: 'Import from Zip' }).click();
+    await page.getByRole('button', { name: 'Preview import plan' }).click();
     const warning = page.locator('.importer [role="alert"]');
     await expect(warning).toContainText('Review Page.md');
     await expect(warning).toContainText('review-page.md');
     await expect(warning.locator('code')).toHaveText('review-page');
-    await expect(page.getByRole('button', { name: 'Execute Import Plan' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /^Confirm import/ })).toBeDisabled();
     const execution = await browserFetch(page, '/api/import/execute', { method: 'POST' });
     expect(execution.status).toBe(409);
     expect((await browserFetch(page, pageByPathUrl('review-page'))).status).toBe(404);
     await importerPage.clearImportPlan();
-    await expect(page.getByRole('button', { name: 'Import from Zip' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Preview import plan' })).toBeDisabled();
   });
 
   test('a reviewed plan can rename a page and skip the other colliding file', async ({ page }) => {
@@ -114,13 +117,17 @@ test.describe('Importer', () => {
     await importerPage.clearImportPlanIfPresent();
     const zip = path.resolve(__dirname, '../../internal/importer/fixtures/import-conflict.zip');
     await importerPage.uploadZip(zip, 'import-conflict.zip');
-    await page.getByRole('button', { name: 'Import from Zip' }).click();
+    await page.getByRole('button', { name: 'Preview import plan' }).click();
     const slug = page.getByRole('textbox', { name: 'Page slug for Review Page.md', exact: true });
     await slug.fill('../invalid');
-    await expect(page.getByRole('button', { name: 'Execute Import Plan' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /^Confirm import/ })).toBeDisabled();
     const renamed = 'review-renamed-' + Date.now();
     await slug.fill(renamed);
+    await expect(page.getByRole('button', { name: 'Confirm import of 2 pages' })).toBeEnabled();
     await page.getByRole('checkbox', { name: 'Skip review-page.md', exact: true }).check();
+    await expect(
+      page.getByRole('button', { name: 'Confirm import of 1 page', exact: true }),
+    ).toBeEnabled();
     await importerPage.executeImportPlan();
     expect((await browserFetch(page, pageByPathUrl(renamed))).status).toBe(200);
     expect((await browserFetch(page, pageByPathUrl('review-page'))).status).toBe(404);
@@ -143,7 +150,23 @@ test.describe('Importer', () => {
     await expect(page.locator('.page-viewer__content')).toContainText('First body');
     await page.goBack();
     await expect(open).toBeVisible();
-    await importerPage.startNewImport();
+    await expect(page.getByText(/Imported pages and attachments are kept/)).toBeVisible();
+    // The library root immediately redirects to its first document. Verify
+    // the settled destination, not the transient URL between renders.
+    const tree = expectOk(
+      await browserFetch<{ children: { id: string; path: string }[] }>(page, '/api/tree'),
+      'read library after import',
+    );
+    const first = tree.children[0];
+    await importerPage.closeAndClear();
+    await expect(page).toHaveURL(
+      (url) => decodeURIComponent(url.pathname) === toAppPath('/' + first.path),
+    );
+    await expect(page.getByTestId('tree-node-link-' + first.id)).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect((await browserFetch(page, pageByPathUrl(renamed))).status).toBe(200);
   });
 
   test('can-start-a-new-import-after-successful-import', async ({ page }) => {

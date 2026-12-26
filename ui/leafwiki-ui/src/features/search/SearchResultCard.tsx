@@ -6,13 +6,16 @@ import { normalizeWikiRoutePath } from '@/lib/wikiPath'
 import { forwardRef, type MouseEventHandler } from 'react'
 import { Link, useLocation } from 'react-router'
 import { usePageEditorStore } from '../editor/pageEditorStore'
-import HighlightedSearchTitle from './HighlightedSearchTitle'
+import { BookOpen, FileText, Folder, FolderOpen } from 'lucide-react'
+import { useTreeStore } from '@/stores/tree'
+import { SearchResultText } from './SearchResultText'
 
 const t = (key: string, opts?: Record<string, unknown>) =>
   i18next.t(key, { ...opts, ns: 'search' })
 
 type SearchResultCardProps = {
   item: SearchResultItem
+  query: string
   isSelected?: boolean
   onClick?: MouseEventHandler<HTMLAnchorElement>
   onFocus?: () => void
@@ -20,7 +23,7 @@ type SearchResultCardProps = {
 
 const SearchResultCard = forwardRef<HTMLAnchorElement, SearchResultCardProps>(
   function SearchResultCard(
-    { item, isSelected = false, onClick, onFocus },
+    { item, query, isSelected = false, onClick, onFocus },
     ref,
   ) {
     const location = useLocation()
@@ -34,7 +37,18 @@ const SearchResultCard = forwardRef<HTMLAnchorElement, SearchResultCardProps>(
     const resultUrl = `${resultPath}${location.search}`
     const isRouteActive = currentViewPath === resultPath
     const isEditorActive = currentEditorPageId === item.page_id
-    const isActive = isRouteActive || isEditorActive || isSelected
+    const isCurrent = isRouteActive || isEditorActive
+    const parent = useTreeStore((s) =>
+      s
+        .getAncestors(item.page_id)
+        .filter((id) => id !== 'root')
+        .map((id) => s.byId[id]?.title)
+        .filter(Boolean)
+        .join(' / '),
+    )
+    const FolderIcon = isCurrent ? FolderOpen : Folder
+    const PageIcon = isCurrent ? BookOpen : FileText
+    const Icon = item.kind === 'section' ? FolderIcon : PageIcon
     const kindLabel =
       item.kind === 'section'
         ? t('resultCard.kindSection')
@@ -53,25 +67,28 @@ const SearchResultCard = forwardRef<HTMLAnchorElement, SearchResultCardProps>(
         data-testid={`search-result-card-${item.page_id}`}
         aria-current={isRouteActive ? 'page' : undefined}
         onFocus={onFocus}
-        className={`list-view__item search-result-card ${
-          isActive ? 'list-view__item--active search-result-card--selected' : ''
-        } ${isRouteActive ? 'search-result-card--route-active' : ''}`.trim()}
+        className={`list-view__item search-result-card search-entry ${
+          isSelected
+            ? 'list-view__item--active search-result-card--selected'
+            : ''
+        } ${isCurrent ? 'search-result-card--route-active' : ''}`.trim()}
       >
-        <div
-          className="search-result-card__title"
-          data-testid={`search-result-card-title-${item.page_id}`}
-        >
-          <HighlightedSearchTitle text={item.title} />
-        </div>
-        <div className="search-result-card__excerpt">
-          <HighlightedSearchTitle text={item.excerpt} />
-        </div>
-        <div className="search-result-card__meta">
-          <span className="search-result-card__badge">{kindLabel}</span>
-        </div>
-        <div className="search-result-card__path wrap-anywhere">
-          {item.path.split('/').join(' / ')}
-        </div>
+        <span className="flex min-w-0 items-start gap-2">
+          <Icon
+            aria-hidden
+            className="text-muted-foreground mt-0.5 size-4 shrink-0"
+          />
+          <SearchResultText
+            titleTestId={`search-result-card-title-${item.page_id}`}
+            query={query}
+            title={item.title}
+            highlightedTitle={item.title}
+            parent={parent}
+            path={item.path}
+            excerpt={item.excerpt}
+          />
+          <span className="sr-only">{kindLabel}</span>
+        </span>
       </Link>
     )
   },

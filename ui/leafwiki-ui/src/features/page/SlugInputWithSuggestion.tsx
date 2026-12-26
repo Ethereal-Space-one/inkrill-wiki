@@ -26,6 +26,7 @@ type Props = {
   onLastSlugTitleChange?: (title: string) => void
   error?: string
   allowedHotkeys?: string
+  readOnly?: boolean
 }
 
 export function SlugInputWithSuggestion({
@@ -42,6 +43,7 @@ export function SlugInputWithSuggestion({
   onLastSlugTitleChange,
   error,
   allowedHotkeys,
+  readOnly,
 }: Props) {
   const [slugTouched, setSlugTouched] = useState(false)
   const debouncedTitle = useDebounce(title, 300)
@@ -148,6 +150,7 @@ export function SlugInputWithSuggestion({
       testid={testid}
       error={error}
       allowedHotkeys={allowedHotkeys}
+      readOnly={readOnly}
     />
   )
 }

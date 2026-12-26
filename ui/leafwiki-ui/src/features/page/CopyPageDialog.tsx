@@ -2,7 +2,13 @@ import { useDialogsStore } from '@/stores/dialogs'
 import { openCreatedPage } from './openCreatedPage'
 import BaseDialog from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
-import { copyPage, NODE_KIND_PAGE, PageNode } from '@/lib/api/pages'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  copyPage,
+  getPageById,
+  NODE_KIND_PAGE,
+  PageNode,
+} from '@/lib/api/pages'
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_COPY_PAGE } from '@/lib/registries'
 import { useViewerStore } from '../viewer/viewer'
@@ -12,9 +18,15 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { PageSelect } from './PageSelect'
-import { SlugInputWithSuggestion } from './SlugInputWithSuggestion'
+import { PageAddress } from './PageAddress'
 
 const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
+
+// The server checks the same conservative rule and the reviewed version.
+// Do not offer to rewrite hand-authored Markdown, even on an explicit copy.
+function plainHeading(title: string) {
+  return title === title.trim() && /^[\p{L}\p{N}\p{M} .()（）·-]+$/u.test(title)
+}
 
 type CopyPageSource = Pick<PageNode, 'id' | 'title' | 'kind'>
 
@@ -34,7 +46,42 @@ export function CopyPageDialog({
   const [slugTouched, setSlugTouched] = useState<boolean>(false)
   const [lastSlugTitle, setLastSlugTitle] = useState<string>('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  const parentPath = useTreeStore((s) => s.getPathById(targetParentID) || '')
+  const [heading, setHeading] = useState<{
+    id: string
+    version: string
+  } | null>(null)
+  const [syncHeading, setSyncHeading] = useState(false)
+  const canSync =
+    heading?.id === sourcePage.id &&
+    plainHeading(title) &&
+    title !== sourcePage.title
+
+  useEffect(() => {
+    setHeading(null)
+    setSyncHeading(false)
+    if (sourcePage.kind !== NODE_KIND_PAGE || !plainHeading(sourcePage.title))
+      return
+    const controller = new AbortController()
+    const { signal } = controller
+    void getPageById(sourcePage.id, signal).then(
+      (page) => {
+        if (
+          !signal.aborted &&
+          page.id === sourcePage.id &&
+          page.kind === NODE_KIND_PAGE &&
+          page.version &&
+          page.title === sourcePage.title &&
+          page.content.split(/\r?\n/, 1)[0] === '# ' + page.title
+        )
+          setHeading({ id: page.id, version: page.version })
+      },
+      () => {
+        /* A failed optional preview must never block a plain copy. */
+      },
+    )
+    return () => controller.abort()
+  }, [sourcePage.id, sourcePage.kind, sourcePage.title])
+
   const navigate = useNavigate()
   const itemLabel =
     sourcePage.kind === NODE_KIND_PAGE ? t('common.page') : t('common.section')
@@ -49,6 +96,7 @@ export function CopyPageDialog({
 
   const handleTitleChange = (val: string) => {
     setTitle(val)
+    if (!plainHeading(val) || val === sourcePage.title) setSyncHeading(false)
     setFieldErrors((prev) => ({ ...prev, title: '' }))
   }
 
@@ -101,7 +149,7 @@ export function CopyPageDialog({
     return true
   }
 
-  const handleCopy = async (redirect: boolean): Promise<boolean> => {
+  const handleCopy = async (): Promise<boolean> => {
     if (!target || conflict || loading || !title.trim()) return false
 
     if (!slug.trim()) {
@@ -120,10 +168,23 @@ export function CopyPageDialog({
     try {
       const prepare = useViewerStore.getState().beforePageAction
       if (prepare && !(await prepare(sourcePage.id))) return false
-      const created = await copyPage(sourcePage.id, targetParentID, title, slug)
+      const active = useDialogsStore.getState()
+      if (
+        active.instanceId !== instanceId ||
+        active.dialogType !== DIALOG_COPY_PAGE
+      )
+        return false
+      const created = await copyPage(
+        sourcePage.id,
+        targetParentID,
+        title,
+        slug,
+        undefined,
+        syncHeading && canSync ? heading.version : undefined,
+      )
       toast.success(t('copyDialog.copiedToast', { item: itemLabelCapitalized }))
       await reloadTree()
-      if (redirect) openCreatedPage(created, instanceId, navigate)
+      openCreatedPage(created, instanceId, navigate, false)
       resetForm()
       return true
     } catch (err: unknown) {
@@ -151,14 +212,13 @@ export function CopyPageDialog({
 
   return (
     <BaseDialog
+      contentClassName="max-h-[95dvh] grid-cols-1 overflow-y-auto"
       onCloseAutoFocus={onCloseAutoFocus}
       dialogTitle={t('copyDialog.title', { item: itemLabelCapitalized })}
       dialogDescription={t('copyDialog.description', { item: itemLabel })}
       dialogType={DIALOG_COPY_PAGE}
       onClose={handleCancel}
-      onConfirm={async (): Promise<boolean> => {
-        return await handleCopy(true)
-      }}
+      onConfirm={handleCopy}
       testidPrefix="copy-page-dialog"
       cancelButton={{
         label: t('common.cancel'),
@@ -182,7 +242,8 @@ export function CopyPageDialog({
       <FormInput
         testid="copy-page-dialog-title-input"
         autoFocus={true}
-        label={t('copyDialog.titleLabel')}
+        readOnly={loading}
+        label={t('copyDialog.titleLabel', { item: itemLabelCapitalized })}
         value={title}
         onChange={(val) => {
           handleTitleChange(val)
@@ -193,7 +254,27 @@ export function CopyPageDialog({
         error={fieldErrors.title}
         allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
       />
-      <SlugInputWithSuggestion
+      {canSync && (
+        <label className="flex items-start gap-2 text-sm break-words">
+          <Checkbox
+            className="mt-1 shrink-0"
+            data-testid="copy-page-sync-heading"
+            checked={syncHeading}
+            disabled={loading}
+            onCheckedChange={(value) => setSyncHeading(value === true)}
+          />
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {t('copyDialog.syncHeading')}
+            <span className="text-muted block text-xs">
+              {sourcePage.title} → {title}
+            </span>
+          </span>
+        </label>
+      )}
+      <PageAddress
+        prefix="copy-page"
+        pending={!slugTouched && (slugLoading || title !== lastSlugTitle)}
+        readOnly={loading}
         testid="copy-page-dialog-slug-input"
         title={title}
         slug={slug}
@@ -208,13 +289,6 @@ export function CopyPageDialog({
         allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
       />
       <PageSelect pageID={targetParentID} onChange={setTargetParentID} />
-      <span
-        className="dialog__path break-all"
-        data-testid="copy-page-path-display"
-      >
-        {t('copyDialog.pathPrefix')} /{parentPath && `${parentPath}/`}
-        {slug}
-      </span>
     </BaseDialog>
   )
 }

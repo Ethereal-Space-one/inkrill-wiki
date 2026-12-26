@@ -54,7 +54,13 @@ export function createVisualDraftWriter(draft: VisualDraft) {
   let previous = draft
   return (doc: Node) => {
     const result = compose(draft, doc, previous)
-    previous = { ...result, doc }
+    // Enter at the end creates a temporary paragraph with no source range.
+    // Keep the last aligned snapshot until that paragraph gets its first text.
+    if (
+      doc.childCount === result.blocks.length ||
+      result.markdown !== previous.markdown
+    )
+      previous = { ...result, doc }
     return result.markdown
   }
 }
@@ -99,28 +105,31 @@ function isTransientParagraph(node: Node): boolean {
   )
 }
 
-// A standalone line of prose cannot affect the surrounding Markdown when
-// both blank-line boundaries and every byte outside it are unchanged. Reparse
-// that line only. References, multiline syntax and structural edits still
-// require a complete document parse.
-function recheckParagraph(
+// Restrict local validation to one standalone line of prose, or a split
+// or join of two such lines. Markdown syntax (even inline "==") can affect
+// other blocks, so check both the old and new bytes before parsing locally.
+const prose = /^\p{L}[\p{L}\p{M}\p{N} ,.!?;:，。！？、；：“”‘’（）《》…—-]*$/u
+
+function recheckParagraphs(
   previous: VisualDraft,
   edited: readonly Node[],
   markdown: string,
 ): SourceBlock[] | undefined {
   const { doc, blocks, markdown: before } = previous
-  if (doc.childCount !== blocks.length || edited.length !== blocks.length)
-    return
-  const index = edited.findIndex((node, i) => node !== doc.child(i))
-  if (
-    index < 0 ||
-    edited[index].type !== nodes.paragraph ||
-    blocks[index].node.type !== nodes.paragraph ||
-    edited.some((node, i) => i !== index && node !== doc.child(i))
-  )
-    return
+  const change = edited.length - blocks.length
+  if (doc.childCount !== blocks.length || Math.abs(change) > 1) return
 
-  const { from, to } = blocks[index]
+  const index = edited.findIndex((node, i) => node !== doc.maybeChild(i))
+  if (index < 0) return
+  const oldEnd = index + (change < 0 ? 2 : 1)
+  const newEnd = oldEnd + change
+  if (oldEnd > blocks.length || newEnd > edited.length) return
+  for (let i = newEnd; i < edited.length; i++) {
+    if (edited[i] !== doc.child(i - change)) return
+  }
+
+  const from = blocks[index].from
+  const to = blocks[oldEnd - 1].to
   const delta = markdown.length - before.length
   const end = to + delta
   const prefix = before.slice(0, from)
@@ -134,20 +143,50 @@ function recheckParagraph(
   )
     return
 
+  for (let i = index; i < oldEnd; i++) {
+    const block = blocks[i]
+    if (
+      block.node.type !== nodes.paragraph ||
+      !prose.test(before.slice(block.from, block.to))
+    )
+      return
+  }
   const text = markdown.slice(from, end)
-  // Even inline syntax can have document-wide effects. For example, "=="
-  // enables highlight parsing in other blocks, including protected source.
-  const prose = /^\p{L}[\p{L}\p{M}\p{N} ,.!?;:，。！？、；：“”‘’（）《》…—-]*$/u
-  if (!prose.test(before.slice(from, to)) || !prose.test(text)) return
+  const lines = text.split(/\r?\n\r?\n/)
+  if (
+    lines.length !== newEnd - index ||
+    !lines.every((line) => prose.test(line))
+  )
+    return
   const parsed = readMarkdown(text, String).blocks
-  if (parsed.length !== 1 || !sameBlock(edited[index], parsed[0].node)) return
-  return blocks.map((block, i) => {
-    if (i < index || (i > index && !delta)) return block
-    if (i === index) return { node: parsed[0].node, from, to: end }
+  if (
+    parsed.length !== lines.length ||
+    parsed.some(
+      ({ node }, i) =>
+        node.type !== nodes.paragraph || !sameBlock(edited[index + i], node),
+    )
+  )
+    return
+
+  const result = blocks.slice(0, index)
+  for (const block of parsed) {
+    result.push({
+      node: block.node,
+      from: from + block.from,
+      to: from + block.to,
+    })
+  }
+  for (let i = oldEnd; i < blocks.length; i++) {
+    const block = blocks[i]
+    if (!delta) {
+      result.push(block)
+      continue
+    }
     const shifted = { ...block, from: block.from + delta, to: block.to + delta }
     if (block.tableEnd !== undefined) shifted.tableEnd = block.tableEnd + delta
-    return shifted
-  })
+    result.push(shifted)
+  }
+  return result
 }
 
 function compose(
@@ -200,7 +239,7 @@ function compose(
       )
       const local =
         previous && !widen && !alignLists
-          ? recheckParagraph(previous, edited, markdown)
+          ? recheckParagraphs(previous, edited, markdown)
           : undefined
       if (local) return { markdown, blocks: local }
       const { blocks } = readMarkdown(markdown, String)

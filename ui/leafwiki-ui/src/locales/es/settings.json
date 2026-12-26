@@ -1,4 +1,13 @@
 {
+  "filter": {
+    "users": "Buscar por usuario, correo o rol",
+    "keys": "Buscar por nombre, titular o prefijo",
+    "links": "Buscar página ausente u origen",
+    "clear": "Quitar filtro",
+    "total": "{{total}} en total",
+    "matches": "{{matches}} de {{total}}",
+    "empty": "Sin coincidencias. Prueba otra búsqueda o quita el filtro."
+  },
   "exit": "Salir de la configuración",
   "nav": {
     "title": "Configuración",
@@ -34,6 +43,7 @@
     "preferences": {
       "sectionTitle": "Preferencias",
       "sectionDescription": "Preferencias de edición sincronizadas en tus dispositivos.",
+      "readOnlyDescription": "Tu cuenta tiene acceso de solo lectura. Las preferencias de idioma, fecha y hora se sincronizan entre dispositivos.",
       "autoSaveLabel": "Activar autoguardado",
       "autoSaveDescription": "Al desactivar esta opción, los cambios quedan en un borrador local. Usa Guardar o Ctrl / ⌘ + S para compartirlos.",
       "savedToast": "Preferencia guardada",

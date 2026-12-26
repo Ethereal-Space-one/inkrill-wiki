@@ -9,6 +9,7 @@ import {
 } from 'vitest'
 import {
   findSearchQueryRange,
+  revealTableHit,
   scrollToSearchQuery,
   SEARCH_QUERY_HIGHLIGHT,
 } from './scrollToSearchQuery'
@@ -207,6 +208,26 @@ describe('scrollToSearchQuery', () => {
     expect(document.documentElement.scrollLeft).toBe(0)
   })
 
+  it('keeps table matches out from behind a pinned row label', () => {
+    content().innerHTML =
+      '<div class="tableWrapper" style="--table-inset:80px"><table><tbody><tr><td>row</td><td>target</td></tr></tbody></table></div>'
+    const wrapper = content().querySelector<HTMLElement>('.tableWrapper')!
+    wrapper.scrollLeft = 420
+    vi.spyOn(wrapper, 'scrollWidth', 'get').mockReturnValue(900)
+    vi.spyOn(wrapper, 'clientWidth', 'get').mockReturnValue(300)
+    vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(10, 100, 300, 80),
+    )
+    const range = document.createRange()
+    const cells = wrapper.querySelectorAll('td')
+    range.selectNodeContents(cells[0].firstChild!)
+    revealTableHit(range, new DOMRect(20, 105, 30, 20))
+    expect(wrapper.scrollLeft).toBe(420)
+    range.selectNodeContents(cells[1].firstChild!)
+    revealTableHit(range, new DOMRect(40, 105, 60, 20))
+    expect(wrapper.scrollLeft).toBe(290)
+  })
+
   it('corrects late media displacement only while the reader has not taken over', () => {
     vi.useFakeTimers()
     try {
@@ -245,6 +266,40 @@ describe('scrollToSearchQuery', () => {
       vi.useRealTimers()
     }
   })
+
+  it.each(['replace', 'wheel', 'cancel'])(
+    'tracks the preview-to-editor handoff once, unless the reader took over (%s)',
+    async (mode) => {
+      vi.useFakeTimers()
+      try {
+        const sc = document.getElementById('scroll-container')!
+        const viewer = document.createElement('div')
+        viewer.className = 'page-viewer'
+        viewer.dataset.inline = 'true'
+        viewer.append(content())
+        sc.append(viewer)
+        const cancel = scrollToSearchQuery('keyword')
+        vi.runAllTimers()
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+        if (mode === 'wheel') sc.dispatchEvent(new Event('wheel'))
+        if (mode === 'cancel') cancel()
+        content().innerHTML = `<div class="inline-document"><div class="live-editor">${CONTENT_HTML}</div></div>`
+        await Promise.resolve()
+        if (mode === 'replace') {
+          expect(highlightedTexts()).toEqual(['keyword'])
+          expect(scrollTo).toHaveBeenCalledTimes(2)
+          content().append(document.createElement('div'))
+          await Promise.resolve()
+          expect(scrollTo).toHaveBeenCalledTimes(2)
+        } else {
+          expect(scrollTo).toHaveBeenCalledTimes(1)
+        }
+        cancel()
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
 
   it('does not undo a manual scroll while the page is still settling', () => {
     vi.useFakeTimers()

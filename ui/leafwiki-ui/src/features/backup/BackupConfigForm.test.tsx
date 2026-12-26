@@ -48,17 +48,70 @@ function makeState(overrides: Partial<Record<string, unknown>> = {}) {
   }
 }
 
+function toggleCredentials() {
+  fireEvent.click(screen.getByRole('button', { name: /config.credentials/ }))
+}
+
+function toggleSchedule() {
+  fireEvent.click(screen.getByRole('button', { name: /config.advanced/ }))
+}
+
 describe('BackupConfigForm', () => {
   beforeEach(() => {
     storeState = makeState()
   })
 
+  it('lets an empty repository choose a method without sending a request, then follows the entered URL', () => {
+    storeState = makeState({ enabled: false, config: null })
+    render(<BackupConfigForm />)
+    expect(screen.getByText('config.noRemote')).toBeVisible()
+    expect(screen.queryByLabelText('config.httpUsername')).toBeNull()
+    expect(screen.queryByLabelText('config.intervalMinutes')).toBeNull()
+    const remote = screen.getByLabelText('config.remoteUrl')
+    fireEvent.click(screen.getByRole('button', { name: 'SSH' }))
+    expect(remote).toHaveValue('')
+    expect(remote).toHaveAttribute(
+      'placeholder',
+      expect.stringMatching(/^git@/),
+    )
+    toggleCredentials()
+    expect(screen.getByLabelText('config.sshKey')).toBeVisible()
+    fireEvent.change(screen.getByLabelText('config.sshKey'), {
+      target: { value: 'dummy' },
+    })
+    fireEvent.change(remote, {
+      target: { value: 'https://example.invalid/wiki.git' },
+    })
+    expect(screen.queryByLabelText('config.sshKey')).toBeNull()
+    expect(screen.getByLabelText('config.httpUsername')).toBeVisible()
+    expect(storeState.testConfig).not.toHaveBeenCalled()
+    expect(storeState.saveConfig).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'config.testButton' }))
+    expect(storeState.testConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ sshKey: '' }),
+    )
+  })
+
+  it('warns about credential reuse on a changed remote even with authentication collapsed', () => {
+    render(<BackupConfigForm />)
+    const remote = screen.getByLabelText('config.remoteUrl')
+    expect(screen.queryByText('config.reuseWarning')).toBeNull()
+    fireEvent.change(remote, {
+      target: { value: 'https://example.invalid/wiki.git' },
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent('config.reuseWarning')
+    fireEvent.change(remote, { target: { value: baseConfig.remoteUrl } })
+    expect(screen.queryByText('config.reuseWarning')).toBeNull()
+  })
+
   it('rejects an interval below the minimum and disables Save', () => {
     render(<BackupConfigForm />)
+    toggleSchedule()
     fireEvent.change(screen.getByLabelText('config.intervalMinutes'), {
       target: { value: '1' },
     })
-    expect(screen.getByText('config.intervalOutOfRange')).toBeInTheDocument()
+    toggleSchedule()
+    expect(screen.getByText(/config.intervalOutOfRange/)).toBeVisible()
     expect(
       screen.getByRole('button', { name: 'config.saveButton' }),
     ).toBeDisabled()
@@ -66,6 +119,7 @@ describe('BackupConfigForm', () => {
 
   it('accepts an interval within range', () => {
     render(<BackupConfigForm />)
+    toggleSchedule()
     fireEvent.change(screen.getByLabelText('config.intervalMinutes'), {
       target: { value: '120' },
     })
@@ -82,6 +136,7 @@ describe('BackupConfigForm', () => {
       config: { ...baseConfig, remoteUrl: 'https://example.com/wiki.git' },
     })
     render(<BackupConfigForm />)
+    toggleCredentials()
     expect(screen.getByText('config.httpUsername')).toBeInTheDocument()
     expect(screen.queryByLabelText('config.sshKey')).not.toBeInTheDocument()
   })
@@ -91,6 +146,7 @@ describe('BackupConfigForm', () => {
       config: { ...baseConfig, remoteUrl: 'git@github.com:acme/wiki.git' },
     })
     render(<BackupConfigForm />)
+    toggleCredentials()
     expect(screen.getByLabelText('config.sshKey')).toBeInTheDocument()
     expect(screen.queryByText('config.httpUsername')).not.toBeInTheDocument()
   })
@@ -100,6 +156,7 @@ describe('BackupConfigForm', () => {
       config: { ...baseConfig, remoteUrl: 'https://example.com/wiki.git' },
     })
     render(<BackupConfigForm />)
+    toggleCredentials()
     expect(screen.getByText('config.httpUsername')).toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('config.remoteUrl'), {
@@ -112,6 +169,7 @@ describe('BackupConfigForm', () => {
   it('seeds the repository path field from the loaded config and submits a trimmed value', async () => {
     storeState = makeState({ config: { ...baseConfig, path: 'docs/wiki' } })
     render(<BackupConfigForm />)
+    toggleSchedule()
     const pathInput = screen.getByLabelText('config.path') as HTMLInputElement
     expect(pathInput.value).toBe('docs/wiki')
 
@@ -129,6 +187,7 @@ describe('BackupConfigForm', () => {
       config: { ...baseConfig, remoteUrl: 'git@github.com:acme/wiki.git' },
     })
     render(<BackupConfigForm />)
+    toggleCredentials()
     expect(
       screen.getByText('config.credentialsUnencryptedHint'),
     ).toBeInTheDocument()
@@ -140,6 +199,7 @@ describe('BackupConfigForm', () => {
       config: { ...baseConfig, remoteUrl: 'https://example.com/wiki.git' },
     })
     render(<BackupConfigForm />)
+    toggleCredentials()
     expect(
       screen.queryByLabelText('config.httpUsername'),
     ).not.toBeInTheDocument()
@@ -155,6 +215,7 @@ describe('BackupConfigForm', () => {
       config: { ...baseConfig, remoteUrl: 'https://example.com/wiki.git' },
     })
     render(<BackupConfigForm />)
+    toggleCredentials()
     fireEvent.click(
       screen.getAllByRole('button', { name: 'config.changeSecretButton' })[0],
     )
@@ -172,6 +233,7 @@ describe('BackupConfigForm', () => {
       },
     })
     render(<BackupConfigForm />)
+    toggleCredentials()
     expect(screen.getByLabelText('config.httpUsername')).toBeInTheDocument()
   })
 
@@ -180,6 +242,7 @@ describe('BackupConfigForm', () => {
       config: { ...baseConfig, remoteUrl: 'https://example.com/wiki.git' },
     })
     render(<BackupConfigForm />)
+    toggleCredentials()
     expect(
       screen.queryByLabelText('config.httpPassword'),
     ).not.toBeInTheDocument()
@@ -199,6 +262,7 @@ describe('BackupConfigForm', () => {
       config: { ...baseConfig, remoteUrl: 'https://example.com/wiki.git' },
     })
     render(<BackupConfigForm />)
+    toggleCredentials()
     const passwordSection = screen
       .getByText('config.httpPassword')
       .closest('div')!
@@ -222,6 +286,7 @@ describe('BackupConfigForm', () => {
       },
     })
     render(<BackupConfigForm />)
+    toggleCredentials()
     expect(screen.getByLabelText('config.httpPassword')).toBeInTheDocument()
     expect(
       screen.queryByText('config.secretStoredLabel'),
@@ -237,6 +302,7 @@ describe('BackupConfigForm', () => {
       },
     })
     render(<BackupConfigForm />)
+    toggleCredentials()
     expect(screen.queryByLabelText('config.sshKey')).not.toBeInTheDocument()
     expect(screen.getByText('config.secretStoredLabel')).toBeInTheDocument()
 
@@ -299,4 +365,32 @@ it('locks the tested URL and save action until connection testing finishes', asy
   )
   expect(onSubmitting).toHaveBeenLastCalledWith(false)
   expect(screen.getByLabelText('config.remoteUrl')).toBeEnabled()
+})
+
+it('replaces a successful connection check with a persistent save error and keeps edits for retry', async () => {
+  const saveConfig = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('Save blocked'))
+    .mockResolvedValueOnce(undefined)
+  storeState = makeState({ saveConfig })
+  render(<BackupConfigForm />)
+  const remote = screen.getByLabelText('config.remoteUrl')
+  const changed = 'https://example.invalid/acme/other.git'
+  fireEvent.change(remote, { target: { value: changed } })
+  fireEvent.click(screen.getByRole('button', { name: 'config.testButton' }))
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'config.testSuccess',
+  )
+  const save = screen.getByRole('button', { name: 'config.saveButton' })
+  fireEvent.click(save)
+  expect(await screen.findByText('Save blocked')).toBeVisible()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(remote).toHaveValue(changed)
+  expect(save).toBeEnabled()
+  fireEvent.click(save)
+  await vi.waitFor(() => expect(screen.queryByText('Save blocked')).toBeNull())
+  expect(saveConfig).toHaveBeenCalledTimes(2)
+  expect(saveConfig).toHaveBeenLastCalledWith(
+    expect.objectContaining({ remoteUrl: changed }),
+  )
 })

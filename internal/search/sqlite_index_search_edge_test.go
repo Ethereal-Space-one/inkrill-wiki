@@ -383,6 +383,22 @@ func TestSubstringExcerpt_Window_ShowsWordsAroundTheFirstHit(t *testing.T) {
 	}
 }
 
+func TestSubstringExcerptKeepsMatchedWordAtWindowEdges(t *testing.T) {
+	const phrase = "本周的评审时间有调整"
+	for _, tc := range []struct{ before, match, after string }{
+		{strings.Repeat("原文", 100), phrase, " 后续段落"},
+		{"a few words ", phrase, strings.Repeat("后续", 200)},
+		{strings.Repeat("原文", 60), strings.Repeat("评", 256), " 结束"},
+		{strings.Repeat("原文", 12000), phrase, " 尾声"},
+		{strings.Repeat("a", substringScanBytes-4), "scheduled", " later"},
+	} {
+		got := substringExcerpt(tc.before+tc.match+tc.after, []string{tc.match})
+		if !strings.Contains(got, "<b>"+tc.match+"</b>") || !utf8.ValidString(got) {
+			t.Errorf("missing complete hit in %q", got)
+		}
+	}
+}
+
 func TestSQLiteIndex_Search_SubstringResultsAreValidUTF8(t *testing.T) {
 	index := newSubstringIndex(t,
 		substringTestPage{id: "a", title: "日本語ページ", body: strings.Repeat("日本語のテキスト ", 40)},
@@ -470,5 +486,44 @@ func TestSQLiteIndex_Search_SubstringQueryOverEveryPageIsFast(t *testing.T) {
 		if elapsed > budget {
 			t.Errorf("SearchPageIDs(%q) took %v, want under %v", tc.query, elapsed, budget)
 		}
+	}
+}
+
+func TestSQLiteIndex_Search_LateSubstringUsesSameFoldingAsIndex(t *testing.T) {
+	index := newSubstringIndex(t, substringTestPage{
+		id: "late", title: "Notes", body: strings.Repeat("介绍", 12000) + " InventoryReScHeDuLeD ÜberÖffnung",
+	})
+	for _, tc := range []struct{ query, match string }{
+		{"scheduled", "ScHeDuLeD"},
+		{"offnung", "Öffnung"},
+	} {
+		result, err := index.Search(t.Context(), tc.query, nil, 0, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Items) != 1 {
+			t.Fatalf("%s returned %d results, want one", tc.query, len(result.Items))
+		}
+		if got := result.Items[0].Excerpt; !strings.Contains(got, "<b>"+tc.match+"</b>") || !utf8.ValidString(got) {
+			t.Errorf("%s: expected the original spelling %q in the highlighted excerpt, got %.60q", tc.query, tc.match, got)
+		}
+	}
+}
+
+func TestSubstringExcerptKeepsFirstFoldedHitAcrossBoundary(t *testing.T) {
+	// Each Ö shrinks to a single byte. The first occurrence spans chunks.
+	prefix := strings.Repeat("Ö", substringScanBytes-2)
+	got := substringExcerpt(prefix+"ScHeDuLeD"+strings.Repeat("中", 600)+"scheduled", []string{"scheduled"})
+	if !strings.Contains(got, "<b>ScHeDuLeD</b>") || !utf8.ValidString(got) {
+		t.Fatalf("missing first folded hit in %.60q", got)
+	}
+}
+
+func TestFirstSubstringHitDefersPartialOverlap(t *testing.T) {
+	// Only the shorter term fits entirely in the first chunk's overlap.
+	prefix := strings.Repeat("a", substringScanBytes+35)
+	got := firstSubstringHit(prefix+"ABCDEFGHIJ", foldTerms([]string{"cde", "abcdefghij"}))
+	if want := (byteRange{len(prefix), len(prefix) + 10}); got != want {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }

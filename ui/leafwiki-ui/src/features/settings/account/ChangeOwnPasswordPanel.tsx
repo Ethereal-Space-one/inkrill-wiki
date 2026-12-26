@@ -96,6 +96,7 @@ export function ChangeOwnPasswordPanel() {
         value={user.username}
       />
       <FormInput
+        readOnly={loading}
         label={t('changeOwnPassword.oldPasswordLabel')}
         name="current-password"
         type="password"
@@ -107,6 +108,7 @@ export function ChangeOwnPasswordPanel() {
         testid="change-own-password-old"
       />
       <FormInput
+        readOnly={loading}
         label={t('changeOwnPassword.newPasswordLabel')}
         name="new-password"
         type="password"
@@ -118,6 +120,7 @@ export function ChangeOwnPasswordPanel() {
         testid="change-own-password-new"
       />
       <FormInput
+        readOnly={loading}
         label={t('changeOwnPassword.confirmPasswordLabel')}
         name="confirm-new-password"
         type="password"

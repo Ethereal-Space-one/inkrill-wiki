@@ -39,6 +39,8 @@
     "error": "搜索暂不可用，已保留筛选条件。",
     "retry": "重试",
     "loading": "正在加载结果…",
+    "clearConditions": "清除所有筛选条件",
+    "tryAgain": "清空并换个关键词",
     "noResults": "未找到结果。",
     "resultSummary_one": "找到 <bold>{{count}}</bold> 条结果",
     "resultSummary_other": "找到 <bold>{{count}}</bold> 条结果",

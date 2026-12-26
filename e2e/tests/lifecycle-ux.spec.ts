@@ -45,6 +45,7 @@ test('creation waits for a title and rechecks a missing path after a failed look
   const writes = trackMutations(page);
   await tree.clickRootAddButton();
   await page.getByTestId('add-page-title-input').fill('   ');
+  await page.getByTestId('add-page-address-toggle').click();
   await page.getByTestId('add-page-slug-input').fill(slug);
   await expect(page.getByTestId('add-page-path-display')).toContainText('/' + slug);
   await expect(page.getByTestId('add-page-dialog-button-confirm')).toBeDisabled();
@@ -111,6 +112,7 @@ test('moving, copying, sorting and deleting show the destination and cancel with
   await cancel();
 
   await new ViewPage(page).clickCopyPageButton();
+  await page.getByTestId('copy-page-address-toggle').click();
   const copySlug = page.getByTestId('copy-page-dialog-slug-input');
   await copySlug.fill('ledger');
   const copy = page.getByTestId('copy-page-dialog-button-confirm');

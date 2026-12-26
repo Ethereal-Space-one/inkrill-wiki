@@ -1,0 +1,37 @@
+/* Float only alongside the first line, leaving wrapped lines, nested tasks,
+   and embedded tables at their normal width. No text node enters a selection. */
+@media screen {
+  article.page-viewer__content li[data-task-progress]::before {
+    content: attr(data-task-progress);
+    content: attr(data-task-progress) / '';
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    float: inline-end;
+    margin-inline-start: 0.625rem;
+    block-size: 1.8125rem;
+    inline-size: calc(var(--task-width) + 1.25rem);
+    max-inline-size: 100%;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted-foreground);
+    background-image:
+      radial-gradient(
+        circle closest-side,
+        var(--color-page-bg) 62%,
+        transparent 70% 90%,
+        var(--color-page-bg) 99%
+      ),
+      conic-gradient(
+        var(--color-interface-text) var(--task-progress),
+        var(--color-surface-border) 0%
+      );
+    background-size: 0.9375rem 0.9375rem;
+    background-repeat: no-repeat;
+    background-position: left center;
+    pointer-events: none;
+    user-select: none;
+  }
+}

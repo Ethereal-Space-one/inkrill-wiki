@@ -5,6 +5,9 @@ import { Button } from '../../components/ui/button'
 export type ToolbarButtonProps = {
   permalink?: boolean
   testId?: string
+  ref?: React.Ref<HTMLButtonElement>
+  tabIndex?: number
+  onFocus?: () => void
   label: string
   hotkey: string
   variant?: 'outline' | 'ghost' | 'link' | 'destructive' | 'default'
@@ -17,6 +20,9 @@ export type ToolbarButtonProps = {
 
 export function ToolbarButton({
   testId,
+  ref,
+  tabIndex,
+  onFocus,
   permalink,
   label,
   hotkey,
@@ -41,6 +47,9 @@ export function ToolbarButton({
       align="center"
     >
       <Button
+        ref={ref}
+        tabIndex={tabIndex}
+        onFocus={onFocus}
         className={combinedClassName}
         variant={variant}
         size="icon"

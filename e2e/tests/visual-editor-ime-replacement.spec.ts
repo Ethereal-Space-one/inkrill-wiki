@@ -25,13 +25,13 @@ async function selectLabel(page: Page) {
   await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('待办');
 }
 
-for (const visual of [true, false])
+for (const kind of ['link', 'partial link', 'source'])
   test(
-    'cancelling a Chinese replacement restores the selected ' +
-      (visual ? 'link' : 'source') +
-      ' without creating an edit',
+    'cancelling a Chinese replacement restores the selected ' + kind + ' without creating an edit',
     async ({ page }) => {
-      const initial = visual ? '前[**待办**](/guide "说明")后' : '前待办后';
+      const visual = kind !== 'source';
+      const prefix = kind === 'partial link' ? '本周' : '';
+      const initial = visual ? '前[**' + prefix + '待办**](/guide "说明")后' : '前待办后';
       const { editor } = await openFixture(page, initial);
       if (visual) await placeCaret(editor.locator('strong'));
       else {
@@ -57,10 +57,12 @@ for (const visual of [true, false])
       await expect(page.getByTestId('save-page-button')).toBeDisabled();
       await typeChineseCharacter(page);
       await expect(visual ? editor.locator('a strong') : page.locator('.cm-content')).toHaveText(
-        visual ? '改' : '前改后',
+        visual ? prefix + '改' : '前改后',
       );
       await page.keyboard.press('ControlOrMeta+z');
-      await expect(visual ? editor : page.locator('.cm-content')).toHaveText('前待办后');
+      await expect(visual ? editor : page.locator('.cm-content')).toHaveText(
+        '前' + prefix + '待办后',
+      );
       await expect(page.getByTestId('save-page-button')).toBeDisabled();
       if (visual) expect(await source(page)).toBe(initial);
     },

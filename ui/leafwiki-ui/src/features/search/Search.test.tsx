@@ -4,6 +4,7 @@ import i18next from '@/lib/i18n'
 import { ApiLocalizedError } from '@/lib/api/errors'
 import { getSearchStatus, searchPages } from '@/lib/api/search'
 import { fetchTags } from '@/lib/api/tags'
+import { useTreeStore } from '@/stores/tree'
 import { useResyncStore } from '@/stores/resync'
 import { useHotKeysStore } from '@/stores/hotkeys'
 import { act, fireEvent, render, screen } from '@testing-library/react'
@@ -124,6 +125,81 @@ describe('Search', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('shows an empty result once and broadens the search without dropping the query', async () => {
+    const { container } = renderSearch(
+      '/?q=manual&owner=Alice&tags=review&status=todo',
+    )
+    await act(async () => {
+      vi.advanceTimersByTime(PAST_DEBOUNCE_MS)
+    })
+    expect(screen.getAllByText('No results found.')).toHaveLength(1)
+    expect(container.querySelector('.browse-results__summary-count')).toBeNull()
+    expect(screen.getByTestId('search-index-time')).not.toBeVisible()
+    fireEvent.click(screen.getByTestId('search-syntax-help-button'))
+    expect(screen.getByTestId('search-index-time')).toBeVisible()
+    expect(screen.getByTestId('search-syntax-help')).toHaveTextContent(
+      'review_date',
+    )
+    fireEvent.click(screen.getByTestId('search-start-over'))
+    await act(async () => {
+      vi.advanceTimersByTime(PAST_DEBOUNCE_MS)
+    })
+    expect(searchPagesMock).toHaveBeenLastCalledWith('manual', 0, 10, [], {})
+    expect(screen.getByTestId('search-input')).toHaveFocus()
+    fireEvent.click(screen.getByTestId('search-start-over'))
+    await act(async () => {
+      vi.advanceTimersByTime(PAST_DEBOUNCE_MS)
+    })
+    expect(screen.getByTestId('search-input')).toHaveValue('')
+    expect(screen.queryByText('No results found.')).toBeNull()
+  })
+
+  it('shows the parent name, canonical route, title and matching body text together', async () => {
+    const previous = useTreeStore.getState().byId
+    const item = {
+      ...twoResults.items[0],
+      title: '<b>采购</b>计划',
+      excerpt: '年度<b>采购</b>安排',
+    }
+    const docs = {
+      id: 'docs',
+      slug: 'docs',
+      path: 'docs',
+      version: 'v1',
+      kind: 'section' as const,
+      title: '项目资料',
+      children: null,
+    }
+    useTreeStore.setState({
+      byId: {
+        docs,
+        p1: {
+          ...docs,
+          id: 'p1',
+          kind: 'page',
+          parentId: 'docs',
+          path: item.path,
+          title: '采购计划',
+        },
+      },
+    })
+    onTestFinished(() => {
+      useTreeStore.setState({ byId: previous })
+    })
+    searchPagesMock.mockResolvedValue({
+      ...twoResults,
+      count: 1,
+      items: [item],
+    })
+    renderSearch()
+    await typeQuery('采购')
+    const result = screen.getByTestId('search-result-card-p1')
+    expect(result).toHaveTextContent('项目资料 · /docs/pi')
+    expect([...result.querySelectorAll('b')].map((b) => b.textContent)).toEqual(
+      ['采购', '采购'],
+    )
   })
 
   it.each([
@@ -407,6 +483,7 @@ describe('Search', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('search-tags-retry'))
     })
+    expect(screen.getByTestId('search-input')).toHaveFocus()
     expect(screen.queryByTestId('tags-available-error')).toBeNull()
     expect(screen.getByTestId('tags-filter-ops')).toHaveTextContent('ops')
   })
@@ -425,9 +502,9 @@ describe('Search', () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
   })
 
-  it('moves the selection with ArrowDown from the input', async () => {
+  it('moves the selection with ArrowDown without marking the open page as a second selection', async () => {
     searchPagesMock.mockResolvedValue(twoResults)
-    renderSearch()
+    renderSearch('/docs/pi')
 
     await typeQuery('Pi')
     fireEvent.keyDown(screen.getByTestId('search-input'), {
@@ -436,6 +513,10 @@ describe('Search', () => {
 
     expect(screen.getByTestId('search-result-card-p2')).toHaveClass(
       'search-result-card--selected',
+    )
+    expect(screen.getByTestId('search-result-card-p1')).toHaveAttribute(
+      'aria-current',
+      'page',
     )
     expect(screen.getByTestId('search-result-card-p1')).not.toHaveClass(
       'search-result-card--selected',

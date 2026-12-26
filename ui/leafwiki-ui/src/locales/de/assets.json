@@ -19,7 +19,10 @@
     "retry": "Erneut versuchen",
     "pickerDropzone": "Dateien ablegen oder klicken, um sie hochzuladen und einzufügen",
     "manageHint": "Hochgeladene Dateien gehören zu dieser Seite. Fügen Sie sie separat ein. Um die Datei zu behalten, entfernen Sie nur den Link oder das Bild im Text.",
-    "insertMissed": "Einfügen hier nicht möglich. Wählen Sie die Stelle im Dokument erneut aus."
+    "insertMissed": "Einfügen hier nicht möglich. Wählen Sie die Stelle im Dokument erneut aus.",
+    "batchProgress": "{{current}} von {{total}} wird hochgeladen…",
+    "batchUploaded": "{{count}} Dateien hochgeladen",
+    "batchNotInserted": "{{count}} Dateien auf die ursprüngliche Seite hochgeladen. Aus den Anhängen einfügen."
   },
   "item": {
     "renameSuccess": "Datei umbenannt",
@@ -40,7 +43,17 @@
     "insertAttachment": "Link zum Anhang einfügen",
     "deleteTitle": "„{{name}}“ von dieser Seite löschen?",
     "deleteImpact": "Die Datei wird sofort gelöscht, auch wenn Sie die Bearbeitung abbrechen. Verweise und Bilder funktionieren dann nicht mehr. Um die Datei zu behalten, brechen Sie ab und entfernen nur den Verweis im Text.",
-    "deleteFile": "Datei löschen"
+    "deleteFile": "Datei löschen",
+    "unused": "Nicht eingefügt",
+    "references_one": "Ein Verweis im Text",
+    "references_other": "{{count}} Verweise im Text",
+    "chooseReference": "Verweis auswählen",
+    "locate": "Anzeigen",
+    "remove": "Verweis entfernen",
+    "removed": "Verweis entfernt. Die Datei bleibt in den Anhängen.",
+    "outdated": "Das Dokument wurde geändert. Öffnen Sie die Anhänge erneut.",
+    "unknown": "Verwendung unklar",
+    "partialWarning": "Nur bearbeitbare Links und Bilder werden gezählt. Andere Inhalte können diese Datei weiterhin verwenden."
   },
   "dialog": {
     "title": "Dateiverwaltung",

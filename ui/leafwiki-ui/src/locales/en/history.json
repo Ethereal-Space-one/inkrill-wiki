@@ -1,5 +1,6 @@
 {
   "common": {
+    "retry": "Retry",
     "unknown": "Unknown",
     "unknownTime": "Unknown time"
   },
@@ -13,12 +14,15 @@
     "restoreFailed": "Restore failed. Check the current page and attachments before retrying."
   },
   "trigger": {
-    "contentUpdate": "Saved after content update",
-    "assetUpdate": "Saved after asset update",
-    "structureUpdate": "Saved after structure update",
-    "restore": "Saved after restore",
+    "contentUpdate": "Text edited",
+    "assetUpdate": "Assets updated",
+    "structureUpdate": "Structure updated",
+    "restore": "Version restored",
     "delete": "Saved before delete",
-    "generic": "Saved as {{type}}"
+    "generic": "Saved as {{type}}",
+    "created": "Page created",
+    "copied": "Page copied",
+    "properties": "Properties updated"
   },
   "assetChange": {
     "added": "Added",
@@ -37,23 +41,24 @@
   "diff": {
     "noTextDifference": "No text difference between this revision and the active version.",
     "noPreviousTextDifference": "No text differences from the previous retained version.",
-    "tooLarge": "This change is too large for an inline line diff. Open Raw Text to inspect each version."
+    "tooLarge": "This change is too large for an inline line diff. Open Raw Text to inspect each version.",
+    "previousChange": "Previous change",
+    "nextChange": "Next change",
+    "position": "{{position}} / {{total}}",
+    "full": "Full text",
+    "returnToChange": "Back to change"
   },
   "changes": {
     "summaryHeading": "Change Summary",
-    "linesAdded": "Lines added since",
-    "linesRemoved": "Lines removed since",
-    "assetsChanged": "Assets changed",
-    "diffHeading": "Diff",
-    "diffNote": "compared to the active version",
+    "linesAdded": "Lines added",
+    "linesRemoved": "Lines removed",
     "assetsDetails": "Assets ({{count}})",
     "assetAdded": "{{count}} added",
     "assetReplaced": "{{count}} replaced",
     "assetRemoved": "{{count}} removed",
     "compareLabel": "Comparison range",
-    "comparePrevious": "Compare with previous",
-    "compareCurrent": "Compare with current",
-    "previousDiffNote": "compared to the previous saved version",
+    "comparePrevious": "Previous → selected",
+    "compareCurrent": "Selected → current",
     "propertiesChanged": "Property changes"
   },
   "rawText": {
@@ -96,7 +101,9 @@
     "loadMoreLoading": "Loading...",
     "loadMore": "Load more",
     "resizeAriaLabel": "Resize revision list",
-    "title": "Revision History"
+    "title": "Revision History",
+    "offset_one": "{{count}} version ago",
+    "offset_other": "{{count}} versions ago"
   },
   "header": {
     "revisionBy": "Revision by {{author}} · {{time}}",
@@ -110,10 +117,12 @@
     "kinds": {
       "page": "Page",
       "section": "Section"
-    }
+    },
+    "details": "Revision details",
+    "path": "Revision path {{path}}",
+    "id": "Revision ID"
   },
   "chips": {
-    "revisionSlug": "Revision slug: {{slug}}",
     "currentSlug": "Current slug: {{slug}}",
     "assetChangesCount_one": "{{count}} asset changed",
     "assetChangesCount_other": "{{count}} assets changed",

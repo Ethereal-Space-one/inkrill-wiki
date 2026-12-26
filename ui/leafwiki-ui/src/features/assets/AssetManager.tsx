@@ -1,6 +1,5 @@
 import { Button } from '@/components/ui/button'
 import { getAssets } from '@/lib/api/assets'
-import { mapApiError } from '@/lib/api/errors'
 import { formatAssetMarkdown, isImageAsset } from '@/lib/assetMarkdown'
 import { formatBytes } from '@/lib/config'
 import { useConfigStore } from '@/stores/config'
@@ -9,11 +8,24 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AssetItem } from './AssetItem'
-import { uploadAssetWithProgress } from './uploadAssetWithProgress'
+import {
+  notifyUploaded,
+  uploadAssetBatch,
+  type UploadFailure,
+  type UploadSummary,
+} from './assetBatch'
 
 export type AssetPickerMode = 'image' | 'attachment' | 'files'
 
+export type AssetReferences = {
+  partial: boolean
+  count: (path: string) => number
+  isCurrent: () => boolean
+  apply: (path: string, index: number, action: 'locate' | 'remove') => boolean
+}
+
 type Props = {
+  references?: AssetReferences
   pageId: string
   mode?: AssetPickerMode
   onInsert: (md: string) => boolean
@@ -23,6 +35,7 @@ type Props = {
 }
 
 export function AssetManager({
+  references,
   pageId,
   mode,
   onInsert,
@@ -39,7 +52,17 @@ export function AssetManager({
   const [isDragging, setIsDragging] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
   const [editingFilename, setEditingFilename] = useState<string | null>(null)
+  const [failed, setFailed] = useState<UploadFailure[]>([])
+  const summary = useRef<UploadSummary | undefined>(undefined)
   const [uploadCount, setUploadCount] = useState(0)
+  const [progress, setProgress] = useState(0)
+  const [notice, setNotice] = useState('')
+  const inserting = !!mode && mode !== 'files'
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   const maxAssetUploadSizeBytes = useConfigStore(
     (s) => s.maxAssetUploadSizeBytes,
   )
@@ -74,57 +97,43 @@ export function AssetManager({
     }
   }, [pageId, loadAssets])
 
-  const handleUploadFile = async (file: File) => {
-    if (mode === 'image' && !isImageAsset(file.name, file.type)) {
-      toast.error(t('manager.imageOnly'))
-      return
-    }
-    if (maxAssetUploadSizeBytes > 0 && file.size > maxAssetUploadSizeBytes) {
-      toast.error(
-        t('manager.fileTooLarge', {
-          maxSize: formatBytes(maxAssetUploadSizeBytes),
-        }),
-      )
-      return
-    }
-
-    setUploadCount((count) => count + 1)
-
-    try {
-      const result = await uploadAssetWithProgress(pageId, file)
-      toast.success(t('manager.fileUploaded', { filename: file.name }))
-      return { name: file.name, path: result.file }
-    } catch (err) {
-      console.error('Upload failed', err)
-      toast.error(mapApiError(err, t('manager.uploadErrorFallback')).message)
-    } finally {
-      setUploadCount((count) => count - 1)
-    }
-  }
-
-  const uploadFiles = async (files: File[]) => {
-    const uploaded = (await Promise.all(files.map(handleUploadFile))).filter(
-      (file) => file !== undefined,
+  const uploadFiles = async (files: File[], otherFailures = failed.length) => {
+    setNotice('')
+    setProgress(0)
+    setUploadCount((count) => count + files.length)
+    const failures: UploadFailure[] = []
+    const uploaded = await uploadAssetBatch(
+      pageId,
+      files,
+      maxAssetUploadSizeBytes,
+      mode === 'image',
+      (failure) => failures.push(failure),
+      inserting ? undefined : setProgress,
     )
+    setUploadCount((count) => count - files.length)
+    if (failures.length) setFailed((list) => [...list, ...failures])
     if (!uploaded.length) return
 
     onAssetVersionChange?.()
-    if (!mode || mode === 'files') {
-      await loadAssets(false)
-      return
+    let inserted = false
+    // Keep the picker and its per-file retry controls open on partial failure.
+    if (inserting && !failures.length && !otherFailures) {
+      const markdown = uploaded
+        .map(({ path, name }) =>
+          formatAssetMarkdown(path, name, mode === 'image'),
+        )
+        .join('')
+      inserted = onInsert(markdown)
     }
-
-    const markdown = uploaded
-      .map(({ path, name }) =>
-        formatAssetMarkdown(path, name, mode === 'image'),
-      )
-      .join('')
-    if (!onInsert(markdown)) {
-      for (const { name: filename } of uploaded) {
-        toast.info(t('manager.uploadedWithoutInsert', { filename }))
-      }
-      await loadAssets(false)
-    }
+    summary.current = notifyUploaded(
+      uploaded,
+      inserting && !inserted,
+      summary.current,
+      // A toast obscures the first row and its destructive confirmation on
+      // short screens. Keep late completions visible if the picker has closed.
+      !inserting && fileInput.current?.isConnected ? setNotice : undefined,
+    )
+    if (!inserted) await loadAssets(false)
   }
 
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -140,7 +149,7 @@ export function AssetManager({
   }
 
   const dropzoneClassName = [
-    'asset-manager__dropzone',
+    'asset-manager__dropzone max-sm:p-2!',
     isDragging
       ? 'asset-manager__dropzone--dragging'
       : isHovered
@@ -153,8 +162,18 @@ export function AssetManager({
   const choices =
     mode === 'image' ? assets.filter((path) => isImageAsset(path)) : assets
 
+  const uploading = uploadCount
+    ? t('manager.uploading', { count: uploadCount })
+    : ''
+  const feedback = uploading ? `${uploading} ${progress}%` : notice
+
   return (
     <div className="asset-manager">
+      {!inserting && (
+        <span role="status" aria-atomic="true" className="sr-only">
+          {uploading || notice}
+        </span>
+      )}
       {!mode && (
         <div className="asset-manager__title">{t('manager.title')}</div>
       )}
@@ -186,7 +205,17 @@ export function AssetManager({
         }}
         className={dropzoneClassName}
       >
-        <UploadCloud className="asset-manager__dropzone-icon" size={20} />
+        {!inserting && feedback ? (
+          <span
+            aria-hidden="true"
+            title={feedback}
+            className="text-brand mb-2 h-5 max-w-full truncate text-xs font-medium"
+          >
+            {feedback}
+          </span>
+        ) : (
+          <UploadCloud className="asset-manager__dropzone-icon" size={20} />
+        )}
         <p className="asset-manager__dropzone-text">
           {t(
             mode && mode !== 'files'
@@ -209,13 +238,39 @@ export function AssetManager({
           accept={mode === 'image' ? 'image/*' : undefined}
           multiple
         />
-        {uploadCount > 0 && (
+        {inserting && uploadCount > 0 && (
           <div role="status" className="asset-manager__dropzone-uploading">
-            {t('manager.uploading', { count: uploadCount })}
+            {uploading}
           </div>
         )}
       </div>
 
+      {failed.map((failure, index) => (
+        <div
+          className="flex items-center gap-2 text-xs"
+          role="alert"
+          key={index}
+        >
+          <span className="text-error flex-1 [overflow-wrap:anywhere]">
+            {failure.file.name} · {failure.message}
+          </span>
+          <Button
+            size="sm"
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setFailed((list) => list.filter((item) => item !== failure))
+              if (failure.retry)
+                void uploadFiles([failure.file], failed.length - 1)
+            }}
+          >
+            {failure.retry ? t('manager.retry') : t('item.cancel')}
+          </Button>
+        </div>
+      ))}
+      {references?.partial && (
+        <p className="text-muted text-xs">{t('item.partialWarning')}</p>
+      )}
       <div className="asset-manager__list-container max-h-[45dvh]">
         {loading ? (
           <p className="asset-manager__loading">{t('manager.loading')}</p>
@@ -245,6 +300,7 @@ export function AssetManager({
               <AssetItem
                 key={filename}
                 filename={filename}
+                references={references}
                 mode={mode}
                 editingFilename={editingFilename}
                 setEditingFilename={handleSetEditingFilename}

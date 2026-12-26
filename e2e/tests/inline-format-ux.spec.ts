@@ -129,8 +129,173 @@ test('in-document find reveals the off-screen last column without widening the p
   );
   const cell = body.locator('td').last();
   await expect(cell).not.toBeInViewport();
-  await page.getByTestId('live-find-button').click();
+  await page.getByTestId('toolbar-overflow-button').click();
+  await page.getByTestId('live-find-menu-item').click();
   await page.getByTestId('live-find-query').fill('Needle');
   await expect(cell).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('the block picker reflects the current format and keeps advanced headings reachable', async ({
+  page,
+}) => {
+  const { body, read } = await fixture(page, '## Review');
+  await placeCaret(body.locator('h2'));
+  const open = page.getByTestId('live-commands');
+  await open.click();
+  const current = page.getByTestId('live-command-block');
+  await expect(current).toHaveText('Heading 2');
+  await expect(page.getByTestId('live-command-heading5')).toBeHidden();
+  await expect(page.getByTestId('live-command-taskList')).toBeInViewport();
+  await current.click();
+  await page.getByTestId('live-command-heading5').click();
+  await expect(body.locator('h5')).toHaveText('Review');
+  await expect.poll(read).toBe('##### Review');
+  await open.click();
+  await expect(current).toHaveText('Heading 5');
+  await current.click();
+  await page.getByTestId('live-command-paragraph').click();
+  await expect.poll(read).toBe('Review');
+});
+
+test('pending and cancelled commands never reach a peer, the file or the revision list', async ({
+  page,
+}) => {
+  const { body, slug, read } = await fixture(page, '');
+  const { id } = expectOk(
+    await browserFetch<{ id: string }>(page, pageByPathUrl(slug)),
+    'read page',
+  );
+  const revisions = async () =>
+    expectOk(
+      await browserFetch<{ revisions: { id: string }[] }>(
+        page,
+        toAppPath('/api/pages/' + id + '/revisions'),
+      ),
+      'read revisions',
+    ).revisions.map((r) => r.id);
+  const before = await revisions();
+  const peer = await page.context().newPage();
+  try {
+    await peer.goto(page.url());
+    await expect(peer.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    const remote = peer.locator('article .live-editor');
+    await expect(remote).toHaveAttribute('contenteditable', 'true');
+    await body.locator('p').first().click();
+    await page.keyboard.type('/h2');
+    const query = page.getByTestId('live-slash-query');
+    await expect(query).toHaveValue('h2');
+    // Hold the query past the 650 ms autosave interval.
+    await page.waitForTimeout(1000);
+    await expect(query).toBeFocused();
+    await expect(remote).not.toContainText('/');
+    expect(await read()).toBe('');
+    expect(await revisions()).toEqual(before);
+    await page.keyboard.press('Escape');
+    await expect(query).toBeHidden();
+    await expect(body).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    expect(await revisions()).toEqual(before);
+    await page.keyboard.insertText('/h4');
+    await page.getByRole('option', { name: 'Heading 4' }).click();
+    await page.keyboard.insertText('Review');
+    await expect.poll(read).toBe('#### Review');
+    await expect(remote.locator('h4')).toHaveText('Review');
+    await expect(remote).not.toContainText('/');
+  } finally {
+    await peer.close();
+  }
+});
+
+test('ordinary paths, code and division signs remain text', async ({ page }) => {
+  const { body, read } = await fixture(page, '8\n\n```\npath\n```');
+  await placeCaret(body.locator('pre code'));
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/h2');
+  await expect(body.locator('pre')).toContainText('/h2');
+  await placeCaret(body.locator('p').first());
+  await page.keyboard.type('/2');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/tmp/file.md');
+  await expect(page.getByTestId('live-slash-query')).toBeHidden();
+  await expect.poll(read).toContain('8/2\n\n/tmp/file.md');
+  expect(await read()).toContain('path\n/h2');
+});
+
+for (const width of [320, 1280]) {
+  test(
+    'selection tools leave nearby tasks and table text visible at ' + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 660 });
+      const { body } = await fixture(
+        page,
+        '- [x] 整理反馈\n- [ ] 时间复核\n- [ ] 安排交接\n\n|名称|状态|\n|---|---|\n|甲|待复核|',
+      );
+      const tools = page.getByTestId('live-selection-tools');
+      for (const line of [body.locator('li p').nth(1), body.locator('td p').last()]) {
+        await selectLastTwo(page, line);
+        await expect(tools).toBeInViewport({ ratio: 0.99 });
+        await expect
+          .poll(() =>
+            tools.evaluate((panel) => {
+              const controls = panel.getBoundingClientRect();
+              const range = document.createRange();
+              return Array.from(
+                document.querySelectorAll('article .live-editor :is(li, td, th) p'),
+              ).every((el) => {
+                range.selectNodeContents(el);
+                const text = range.getBoundingClientRect();
+                return (
+                  controls.top >= text.bottom ||
+                  controls.bottom <= text.top ||
+                  controls.left >= text.right ||
+                  controls.right <= text.left
+                );
+              });
+            }),
+          )
+          .toBe(true);
+      }
+    },
+  );
+}
+
+test.describe('touch command query', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 640 } });
+  test('a slash typed immediately below a lone title uses the tapped paragraph', async ({
+    page,
+  }) => {
+    const { body, read } = await fixture(page, '# Weekly');
+    await body.locator('p').first().tap();
+    // Do not wait for selectionchange. The native caret already moved.
+    await page.keyboard.insertText('/');
+    await expect(page.getByTestId('live-slash-query')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(body.locator('p')).toHaveText('');
+    await expect.poll(read).toBe('# Weekly');
+    await page.keyboard.insertText('Feedback');
+    await expect.poll(read).toBe('# Weekly\n\nFeedback');
+  });
+
+  test('the visible query accepts taps above a short keyboard and keeps literal text on request', async ({
+    page,
+  }) => {
+    const { body, read } = await fixture(page, '');
+    await body.locator('p').first().tap();
+    await page.setViewportSize({ width: 320, height: 310 });
+    await expect(page.getByTestId('live-insert')).toBeInViewport();
+    await page.keyboard.insertText('/h2');
+    const option = page.getByRole('option', { name: 'Heading 2' });
+    await expect(option).toBeInViewport({ ratio: 0.99 });
+    await option.tap();
+    await page.keyboard.insertText('Notes');
+    await expect(body.locator('h2')).toHaveText('Notes');
+    await page.keyboard.press('Enter');
+    await page.keyboard.insertText('/');
+    const literal = page.getByTestId('live-slash-literal');
+    await expect(literal).toBeInViewport({ ratio: 0.99 });
+    await literal.tap();
+    await expect.poll(read).toBe('## Notes\n\n/');
+  });
 });

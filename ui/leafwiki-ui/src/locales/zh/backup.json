@@ -1,7 +1,7 @@
 {
   "pageTitle": "Git 内容备份",
   "loadStatusErrorFallback": "加载备份状态失败",
-  "pageDescription": "Git 备份页面和附件。如需同时恢复账号、版本历史和站点设置，请使用完整备份。",
+  "pageDescription": "Git 备份页面和附件。如需同时恢复账号、版本历史和站点设置，请使用<full>完整备份</full>。",
   "sectionTitle": "Git 内容备份",
   "sectionDescription": "自动将 Wiki 变更推送到配置的远端 Git 仓库。请在服务器设置中配置目标仓库与凭据。",
   "statusLabel": "状态",
@@ -32,6 +32,8 @@
     "editorFailure": "上次 Git 备份失败——请联系管理员。"
   },
   "config": {
+    "savedTarget": "当前仓库",
+    "paused": "同步已暂停，仓库配置已保留。",
     "sectionTitle": "仓库与计划",
     "sectionDescription": "测试连接不会保存配置。保存后立即开始首次同步，之后按设定间隔运行。",
     "envManagedHint": "Git 备份通过本机环境变量配置。如需修改，请更新服务器配置，无法在此编辑。",
@@ -75,7 +77,14 @@
     "disableSuccess": "Git 备份已关闭",
     "disableFailed": "关闭 Git 备份失败",
     "retry": "重新加载配置",
-    "unavailable": "此服务器未提供 Git 配置。"
+    "unavailable": "此服务器未提供 Git 配置。",
+    "noRemote": "尚未指定仓库。",
+    "transport": "连接方式",
+    "detected": "由仓库地址识别",
+    "credentials": "身份验证",
+    "reuseWarning": "仓库地址已更改。测试连接或保存时将沿用已存的凭据，请先确认新地址可信或更换凭据。",
+    "advanced": "同步计划与高级设置",
+    "schedulePreview": "{{branch}} · {{path}} · 每 {{minutes}} 分钟"
   },
   "toast": {
     "backupFailed": "备份失败：{{message}}",

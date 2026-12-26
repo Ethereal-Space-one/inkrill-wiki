@@ -13,13 +13,14 @@ import {
   VIDEO_EXTENSIONS,
 } from '@/lib/config'
 import { withBasePath } from '@/lib/routePath'
+import { useDialogsStore } from '@/stores/dialogs'
 import { createHotkeyDefinition } from '@/lib/shortcuts/shortcutCatalog'
 import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
 import { Check, FileText, Link2, Pencil, Play, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import type { AssetPickerMode } from './AssetManager'
+import type { AssetPickerMode, AssetReferences } from './AssetManager'
 import { AssetPreviewTooltip } from './AssetPreviewTooltip'
 import { DeleteAssetButton } from './DeleteAssetButton'
 
@@ -27,6 +28,7 @@ type Props = {
   pageId: string
   filename: string
   mode?: AssetPickerMode
+  references?: AssetReferences
   editingFilename: string | null
   setEditingFilename: (filename: string | null) => void
   onAssetVersionChange?: () => void
@@ -39,6 +41,7 @@ export function AssetItem({
   pageId,
   filename,
   mode,
+  references,
   editingFilename,
   setEditingFilename,
   onReload,
@@ -100,7 +103,22 @@ export function AssetItem({
     t,
   ])
 
+  const count = references?.count(assetPath) ?? 0
+  const [selected, setSelected] = useState(0)
+  function applyReference(action: 'locate' | 'remove') {
+    if (!references?.apply(assetPath, selected, action)) {
+      toast.error(t('item.outdated'))
+      return
+    }
+    useDialogsStore.getState().closeDialog()
+    if (action === 'remove') toast.success(t('item.removed'))
+  }
+
   const handleDelete = async () => {
+    if (references && !references.isCurrent()) {
+      toast.error(t('item.outdated'))
+      return false
+    }
     try {
       await deleteAsset(pageId, baseName)
       toast.success(t('item.deleteSuccess'))
@@ -168,20 +186,31 @@ export function AssetItem({
 
   return (
     <li
-      className="group asset-item"
+      className={
+        references
+          ? 'group asset-item flex-wrap! gap-y-1! py-2!'
+          : 'group asset-item'
+      }
       onDoubleClick={(event) => {
         if (
           event.target instanceof Element &&
-          !event.target.closest('button,input,[role="alertdialog"]')
+          !event.target.closest('button,input,select,[role="alertdialog"]')
         )
           handleInsertMarkdown()
       }}
       data-testid="asset-item"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-1">
+      <div
+        className={
+          references
+            ? 'flex min-w-0 flex-1 basis-40 items-center gap-2'
+            : 'flex min-w-0 flex-1 items-center gap-1'
+        }
+      >
         {isImage ? (
           <AssetPreviewTooltip url={assetUrl} name={baseName}>
             <img
+              loading="lazy"
               src={assetUrl}
               alt={baseName}
               className="asset-item__preview-image"
@@ -205,15 +234,71 @@ export function AssetItem({
             className="asset-item__filename--editing-input"
           />
         ) : (
-          <span title={baseName} className="asset-item__filename">
-            {baseName}
-          </span>
+          <div className="min-w-0">
+            <span title={baseName} className="asset-item__filename block">
+              {baseName}
+            </span>
+            {references && (
+              <div
+                data-testid="asset-reference-count"
+                className="text-muted text-xs"
+              >
+                {count
+                  ? t('item.references', { count })
+                  : t(references.partial ? 'item.unknown' : 'item.unused')}
+              </div>
+            )}
+          </div>
         )}
       </div>
 
-      <div className="asset-item__actions">
+      <div
+        className={
+          references
+            ? 'asset-item__actions ml-auto max-w-full flex-wrap! gap-1!'
+            : 'asset-item__actions'
+        }
+      >
         {mode ? (
           <>
+            {mode === 'files' && count > 0 && (
+              <div className="flex flex-wrap items-center justify-end gap-1">
+                {count > 1 && (
+                  <select
+                    aria-label={t('item.chooseReference')}
+                    className="bg-surface border-surface-border h-8 rounded border text-sm"
+                    value={selected}
+                    onChange={(event) =>
+                      setSelected(Number(event.currentTarget.value))
+                    }
+                  >
+                    {Array.from({ length: count }, (_, i) => (
+                      <option key={i} value={i}>
+                        {i + 1}/{count}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-testid="asset-locate-reference"
+                  onClick={() => applyReference('locate')}
+                >
+                  {t('item.locate')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-testid="asset-remove-reference"
+                  onClick={() => applyReference('remove')}
+                >
+                  {t('item.remove')}
+                </Button>
+              </div>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -225,7 +310,12 @@ export function AssetItem({
               )}
             </Button>
             {mode === 'files' && (
-              <DeleteAssetButton name={baseName} onDelete={handleDelete} />
+              <DeleteAssetButton
+                name={baseName}
+                references={count}
+                partial={references?.partial}
+                onDelete={handleDelete}
+              />
             )}
           </>
         ) : isEditing ? (

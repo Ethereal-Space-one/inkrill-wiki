@@ -83,14 +83,16 @@ test('refreshing the list and rescanning local files are separate admin actions'
     )
       calls.push(new URL(request.url()).pathname);
   });
+  const menu = page.getByTestId('tree-view-action-button-tree-overflow');
+  await menu.click();
   const refresh = page.getByTestId('tree-view-action-button-refresh');
   await expect(refresh).toHaveAccessibleName('Refresh list');
   const reloaded = page.waitForResponse((resp) => resp.url().endsWith('/api/tree') && resp.ok());
   await refresh.click();
   await reloaded;
+  await menu.click();
   await expect(refresh).toBeEnabled();
   expect(calls).toEqual([]);
-  await page.getByTestId('tree-view-action-button-tree-overflow').click();
   await expect(page.getByTestId('tree-view-action-button-pull')).toHaveCount(0);
   const done = page.waitForResponse(
     async (resp) =>
@@ -100,6 +102,7 @@ test('refreshing the list and rescanning local files are separate admin actions'
   );
   await page.getByRole('menuitem', { name: 'Rescan files and rebuild index' }).click();
   await done;
+  await menu.click();
   await expect(refresh).toBeEnabled();
   expect(calls).toEqual([toAppPath('/api/admin/resync')]);
 });

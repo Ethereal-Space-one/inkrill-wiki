@@ -2,7 +2,8 @@ import type { ReactNode } from 'react'
 import { fetchWithAuth, ApiError } from '@/lib/api/auth'
 import { API_BASE_URL } from '@/lib/config'
 import { draftStore, hasVolatileDraft, type Draft } from './draft'
-import { openLiveEditor } from './liveEditor'
+import { openLiveEditor, type TablePasteChoice } from './liveEditor'
+import type { VisualTablePasteError } from '../editor/visual/visualTablePaste'
 import { planMerge, type Choice, type MergePlan } from './merge'
 import { sameProtectedBlocks } from './protectedMarkdown'
 import type { RegisterInlineBlock } from './InlineBlocksViews'
@@ -39,6 +40,70 @@ type Update = {
   previousVersion?: string
   username?: string
 }
+type PendingUpdates = {
+  latest: Update
+  earlier: Update[] | null
+  size: number
+}
+
+// Keep only a short, ordered series during composition or an in-flight PUT.
+// Once a link is missing, later broadcasts cannot re-establish the old base.
+function enqueue(
+  pending: PendingUpdates | undefined,
+  latest: Update,
+): PendingUpdates {
+  if (!pending) return { latest, earlier: [], size: latest.page.content.length }
+  const last = pending.latest
+  if (
+    last.page.version === latest.page.version &&
+    last.page.content === latest.page.content
+  )
+    return pending
+  const size = pending.size + latest.page.content.length
+  if (
+    !pending.earlier ||
+    !latest.previousVersion ||
+    latest.previousVersion !== last.page.version ||
+    pending.earlier.length >= 15 ||
+    size > 2_000_000
+  )
+    return { latest, earlier: null, size: 0 }
+  return { latest, earlier: [...pending.earlier, last], size }
+}
+
+// Plan against each successive base without changing the editor or backup.
+// A failed step must leave the entire original local draft available for review.
+function rebase(base: Snapshot, local: string, updates: Update[]) {
+  const original = base.content
+  const draft = local
+  let verifySharedEdit = false
+  const steps: string[] = []
+  for (const update of updates) {
+    if (!update.previousVersion || update.previousVersion !== base.version)
+      return null
+    const next = update.page
+    if (base.content !== next.content) {
+      const plan = planMerge(base.content, local, next.content)
+      if (!plan) return null
+      if (plan.sharedEdit && update !== updates.at(-1)) verifySharedEdit = true
+      const merged = plan.resolve([])
+      if (merged == null) return null
+      if (merged !== local) steps.push(merged)
+      local = merged
+    }
+    base = next
+  }
+  // Matching an intermediate peer edit is not an acknowledgement. It can
+  // disappear from the next step's diff and then be silently overwritten.
+  // Verify against the original intent only when that overlap occurred.
+  if (
+    verifySharedEdit &&
+    planMerge(original, draft, base.content)?.resolve([]) !== local
+  )
+    return null
+  return steps
+}
+
 type LiveEvent = Update | { type: 'presence'; members: Member[] }
 export type Review = {
   version: string
@@ -115,12 +180,13 @@ export function joinDocument(
   userId: string,
   label: string,
   render: (state: LiveState) => void,
-  rejected: () => void,
+  rejected: (reason?: VisualTablePasteError) => void,
   options: {
     inline?: boolean
     autoSave?: boolean
     onBlock?: RegisterInlineBlock
     offerPasteUndo?: (action: () => void) => () => void
+    onTablePaste?: (choice: TablePasteChoice | null) => void
     onSelectionTools?: (tools: ReactNode) => void
   } = {},
 ) {
@@ -134,7 +200,7 @@ export function joinDocument(
   let content = ''
   let editable = false
   let online = false
-  let writing = false
+  let writing: { sent: string; confirmed?: Snapshot } | undefined
   let composing = false
   let stopped = false
   let conflict: Snapshot | undefined
@@ -143,7 +209,7 @@ export function joinDocument(
   // Even an undo back to the old base must survive until the next handshake.
   let uncertain = false
   let handshakeTimer: number | undefined
-  let buffered: Update | undefined
+  let buffered: PendingUpdates | undefined
   let fatal: 'denied' | 'unavailable' | 'invalid' | 'restored' | undefined
   let failed = false
   let storageFailed = false
@@ -161,10 +227,32 @@ export function joinDocument(
   let generation = 0
   let editorVisit = 0
   const flushes = new Set<(ok: boolean) => void>()
+  const historyWaiters = new Set<(ready: boolean) => void>()
+
+  // The initial GET can mount the editor before the first socket snapshot.
+  // Only wait on this clean handoff. A reconnect, draft or change of session
+  // must never replay an earlier click or request a save.
+  function joining() {
+    return generation === 1 && !!socket && !online
+  }
+  function readyForHistory() {
+    if (online) return true
+    if (!joining() || dirty() || composing || !editable) return false
+    return new Promise<boolean>((resolve) => {
+      function finish(ready: boolean) {
+        window.clearTimeout(timeout)
+        historyWaiters.delete(finish)
+        resolve(ready)
+      }
+      const timeout = window.setTimeout(() => finish(false), 2000)
+      historyWaiters.add(finish)
+    })
+  }
 
   function dirty() {
     return (
-      !!base && (content !== base.content || writing || uncertain || !!conflict)
+      !!base &&
+      (content !== base.content || !!writing || uncertain || !!conflict)
     )
   }
   function manualSave() {
@@ -174,7 +262,8 @@ export function joinDocument(
     if (fatal) return fatal
     if (conflict) return 'conflict'
     if (failed) return 'failed'
-    if (!online) return !base && attempt === 0 ? 'connecting' : 'offline'
+    if (!online)
+      return joining() || (!base && attempt === 0) ? 'connecting' : 'offline'
     if (!editable) return 'viewer'
     if (writing) return 'saving'
     if (dirty()) return 'pending'
@@ -183,16 +272,20 @@ export function joinDocument(
   function refresh() {
     if (stopped) return
     if (!dirty()) requireSave = false
+    if (historyWaiters.size && (online || dirty() || composing)) {
+      for (const finish of historyWaiters) finish(canFlush() && !dirty())
+    }
     if (flushes.size) {
       if (!canFlush()) settleFlushes(false)
       else if (!dirty()) settleFlushes(true)
     }
+    // Never expose a draft, composition or an unconfirmed PUT as a
+    // reading snapshot. A recovered draft can carry an older base.
+    const snapshot = fatal ? undefined : (conflict ?? base)
     render({
       clientId,
       canEdit: editable && !fatal,
-      // Never expose a draft, composition or an unconfirmed PUT as a
-      // reading snapshot. A recovered draft can carry an older base.
-      snapshot: fatal ? undefined : (conflict ?? base),
+      snapshot,
       composing,
       title: base?.title ?? '',
       status: status(),
@@ -203,16 +296,22 @@ export function joinDocument(
       connected: online,
       review,
       conflict: conflict?.content,
-      drafts: previous,
+      // The initial read can race a save. Compare with the current snapshot
+      // without deleting an unconfirmed backup or another tab's text.
+      drafts: previous.filter(
+        (draft) => draft.manualSave || draft.content !== snapshot?.content,
+      ),
     })
   }
   function backup() {
     if (!base || !drafts) return
-    if (dirty())
+    const confirmed = writing?.confirmed
+    const origin = confirmed ?? base
+    if (confirmed ? content !== confirmed.content : dirty())
       storageFailed = !drafts.write(
         content,
-        base.version,
-        base.content,
+        origin.version,
+        origin.content,
         manualSave(),
       )
     else {
@@ -286,6 +385,7 @@ export function joinDocument(
     }, 60)
   }
   function disconnect() {
+    for (const finish of historyWaiters) finish(false)
     settleFlushes(false)
     generation++
     online = false
@@ -353,6 +453,7 @@ export function joinDocument(
         onBlock: options.onBlock,
         onSelectionTools: options.onSelectionTools,
         offerPasteUndo: options.offerPasteUndo,
+        onTablePaste: options.onTablePaste,
         onChange(value) {
           if (!current() || !editable || conflict) return
           content = value
@@ -390,7 +491,7 @@ export function joinDocument(
     editor?.setEditable(false)
     backup()
   }
-  function receive(event: Update) {
+  function receive(event: Update, earlier: Update[] | null = []) {
     if (stopped || fatal || !base || event.page.id !== id) return
     const next = event.page
     if (next.generation !== base.generation) {
@@ -407,7 +508,22 @@ export function joinDocument(
       return
     }
     if (writing || composing) {
-      buffered = event
+      // The room broadcasts a successful write before the PUT can return.
+      // Advance only this tab's backup, leaving the HTTP identity and history
+      // checks in place. A later keystroke or undo still needs its own copy.
+      if (
+        writing &&
+        !manualSave() &&
+        event.clientId === clientId &&
+        event.previousVersion === base.version &&
+        typeof next.version === 'string' &&
+        next.version &&
+        next.content === writing.sent
+      ) {
+        writing.confirmed = next
+        backup()
+      }
+      buffered = enqueue(buffered, event)
       return
     }
     if (conflict?.version === next.version) return
@@ -420,36 +536,54 @@ export function joinDocument(
       return
     }
     const localChanges = dirty()
+    const ordered =
+      earlier && (earlier[0] ?? event).previousVersion === base.version
     // A rename or tag edit can change the version without changing a
     // single byte of the base Markdown. Retain typing during the refresh.
     const metadataOnly =
-      localChanges && !uncertain && !conflict && next.content === base.content
-    uncertain = false
+      localChanges &&
+      !uncertain &&
+      !conflict &&
+      earlier?.length === 0 &&
+      (!event.previousVersion || ordered) &&
+      next.content === base.content
     if (!metadataOnly && localChanges && content !== next.content) {
-      const plan = planMerge(base.content, content, next.content)
       // A new connection, a history restore, or a missed event requires a
       // human decision, even if all visible changes are in different blocks.
-      const candidate =
-        !conflict && event.previousVersion === base.version
-          ? plan?.resolve([])
+      const steps =
+        !conflict && !uncertain && ordered
+          ? rebase(base, content, [...earlier, event])
           : null
+      const candidate = steps?.pop() ?? content
+      uncertain = false
       if (
-        candidate == null ||
-        (candidate !== content && !editor.applyRemote(candidate))
+        !steps ||
+        (candidate !== content && !editor.applyRemote(candidate, steps))
       ) {
-        pauseForReview(next, plan, event.username)
+        pauseForReview(
+          next,
+          planMerge(base.content, content, next.content),
+          event.username,
+        )
         presence()
         schedule()
         return
       }
       content = candidate
     } else if (!metadataOnly && next.content !== content) {
-      if (!editor.applyRemote(next.content)) {
+      // Even a cancelled composition can leave a caret between two edits.
+      // With no local changes the latest valid snapshot is authoritative.
+      const via = ordered ? earlier.map(({ page }) => page.content) : []
+      if (
+        !editor.applyRemote(next.content, via) &&
+        (!via.length || !editor.applyRemote(next.content))
+      ) {
         freeze('invalid')
         return
       }
       content = next.content
     }
+    uncertain = false
     conflict = undefined
     review = undefined
     base = next
@@ -464,9 +598,17 @@ export function joinDocument(
   }
   function drain() {
     if (!buffered || composing || writing) return
-    const update = buffered
+    const { latest, earlier } = buffered
     buffered = undefined
-    receive(update)
+    // A successful PUT has already advanced the base past its own broadcast.
+    // A 409 has not. Only skip the exact acknowledged snapshot.
+    if (
+      base &&
+      earlier?.[0]?.page.version === base.version &&
+      earlier[0].page.content === base.content
+    )
+      earlier.shift()
+    receive(latest, earlier)
   }
   function canFlush() {
     return (
@@ -536,8 +678,8 @@ export function joinDocument(
   async function save() {
     if (!canFlush() || !base || writing || !dirty()) return
     firstChange = undefined
-    writing = true
     const sent = content
+    writing = { sent }
     const ticket = generation
     refresh()
     try {
@@ -574,7 +716,7 @@ export function joinDocument(
       }
       uncertain = false
       base = response.page
-      writing = false
+      writing = undefined
       backup()
       drain()
       sendCursor()
@@ -595,18 +737,18 @@ export function joinDocument(
         if (!buffered)
           await new Promise((resolve) => window.setTimeout(resolve, 250))
         if (stopped || fatal || ticket !== generation) return
-        if (buffered && buffered.page.version !== base.version) {
-          writing = false
+        if (buffered && buffered.latest.page.version !== base.version) {
+          writing = undefined
           drain()
           return
         }
       }
-      writing = false
+      writing = undefined
       buffered = undefined
       uncertain = !(error instanceof ApiError) || error.status >= 500
       handleError(error)
     } finally {
-      writing = false
+      writing = undefined
       if (!stopped && !fatal && !online && reconnectTimer === undefined)
         reconnect(navigator.onLine !== false)
     }
@@ -750,6 +892,7 @@ export function joinDocument(
   return {
     retry,
     flush,
+    readyForHistory,
     manualSave,
     setAutoSave(enabled: boolean) {
       if (stopped || autoSave === enabled) return
@@ -790,7 +933,7 @@ export function joinDocument(
       if (!editable || !editor) return false
       const peer = members.find((member) => member.clientId === peerId)
       const cursor = peer && currentCursor(peer)
-      return cursor ? editor.locate(cursor.head) : false
+      return cursor ? editor.locate(cursor.head, peerId) : false
     },
     text: () => content,
     dirty,

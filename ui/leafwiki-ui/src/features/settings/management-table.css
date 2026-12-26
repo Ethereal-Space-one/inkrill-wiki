@@ -3,6 +3,37 @@
   container-type: inline-size;
 }
 
+.management-table .settings__table-head {
+  background: var(--color-surface);
+}
+
+.management-table th {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.management-table th:last-child {
+  text-align: right;
+  padding-right: 1.25rem;
+}
+
+@container (width > 48rem) {
+  .management-table :is(td, th):first-child {
+    padding-left: 1rem;
+  }
+}
+
+.management-table .settings__table-row:is(:focus-within, :hover) {
+  background: var(--color-surface);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .management-table .settings__table-row {
+    transition: background-color 140ms ease-out;
+  }
+}
+
 .management-table .settings__actions {
   flex-wrap: wrap;
   align-items: center;
@@ -31,13 +62,13 @@
 
   .management-table .settings__table-row {
     display: grid;
-    padding: 0.75rem;
+    padding: 1rem;
     gap: 0.5rem;
   }
 
-  .management-table .settings__table-cell {
+  .management-table td.settings__table-cell {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     gap: 0.5rem;
     justify-items: start;
     align-items: baseline;
@@ -52,7 +83,12 @@
     padding: 0.25rem 0 0;
   }
 
-  .management-table .settings__actions {
-    justify-content: flex-start;
+  .management-table tr:first-child {
+    border-top: 0;
+  }
+
+  .management-table .settings__actions > button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
   }
 }

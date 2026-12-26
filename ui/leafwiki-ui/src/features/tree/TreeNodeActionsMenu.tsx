@@ -6,24 +6,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
-  applyPageRefactor,
   convertPage,
-  getPageByPath,
   NODE_KIND_PAGE,
   NODE_KIND_SECTION,
   pinPage,
-  previewPageRefactor,
-  updatePage,
 } from '@/lib/api/pages'
-import type { Page, PageNode } from '@/lib/api/pages'
+import type { PageNode } from '@/lib/api/pages'
 import { asApiLocalizedError, mapApiError } from '@/lib/api/errors'
 import {
   DIALOG_ADD_PAGE,
   DIALOG_COPY_PAGE,
   DIALOG_DELETE_PAGE_CONFIRMATION,
-  DIALOG_EDIT_PAGE_METADATA,
-  DIALOG_MOVE_PAGE,
-  DIALOG_SORT_PAGES,
 } from '@/lib/registries'
 import i18next from '@/lib/i18n'
 import { stripBasePath } from '@/lib/routePath'
@@ -37,14 +30,14 @@ import {
   preparePageVersion,
   refreshPageMetadata,
 } from '../viewer/preparePageVersion'
-import { canApplyPageUpdate, useViewerStore } from '@/features/viewer/viewer'
+import { useViewerStore } from '@/features/viewer/viewer'
 import { useTreeStore } from '@/stores/tree'
 import {
   Copy,
   FilePlus,
   FolderPlus,
   List,
-  MoreVertical,
+  Ellipsis,
   Move,
   Pencil,
   Pin,
@@ -58,8 +51,9 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { usePageEditorStore } from '../editor/pageEditorStore'
-import { confirmPageRefactor } from '../page/pageRefactorDialogState'
+import { usePageOrganization } from '../page/usePageOrganization'
 import { TreeViewActionButton } from './TreeViewActionButton'
+import { TreeNodeDetails } from './TreeNodeDetails'
 import { useTreeNodeActionsMenusStore } from './treeNodeActionsMenus'
 
 export type TreeNodeActionsMenuProps = {
@@ -74,7 +68,7 @@ export default function TreeNodeActionsMenu({
   const currentEditorPageId = usePageEditorStore((state) => state.page?.id)
   const pinned = useTreeStore((s) => s.byId[nodeId]?.pinned ?? node.pinned)
   const inline = useConfigStore((s) => s.enableInlineEditing)
-  const enableLinkRefactor = useConfigStore((s) => s.enableLinkRefactor)
+  const { rename, move, sort } = usePageOrganization(node)
   const openDialog = useDialogsStore((state) => state.openDialog)
   const reloadTree = useTreeStore((state) => state.reloadTree)
   const readOnlyMode = useIsReadOnly()
@@ -167,122 +161,35 @@ export default function TreeNodeActionsMenu({
     }
   }, [isFavorited, addFavorite, removeFavorite, nodeId, t])
 
-  const handleRenamePage = useCallback(
-    async (title: string, slug: string) => {
-      if (currentEditorPageId === nodeId) {
-        toast.warning(
-          t('treeActions.renameEditingWarning', { item: itemLabel }),
-        )
-        return
-      }
-
-      try {
-        const prepare = useViewerStore.getState().beforePageAction
-        if (prepare && !(await prepare(nodeId))) return
-        const page = await getPageByPath(node.path)
-        if (page.id !== nodeId) {
-          await reloadTree()
-          toast.error(t('treeActions.conflictRetryMessage'))
-          return
-        }
-        const titleChanged = page.title !== title
-        const slugChanged = page.slug !== slug
-
-        if (!titleChanged && !slugChanged) {
-          return
-        }
-
-        let updatedPage: Page | null
-
-        if (slugChanged && enableLinkRefactor) {
-          const preview = await previewPageRefactor(page.id, {
-            kind: 'rename',
-            title,
-            slug,
-          })
-          const rewriteLinks = await confirmPageRefactor(preview, {
-            allowSkipRewrite: true,
-          })
-
-          if (rewriteLinks === null) {
-            return
-          }
-
-          updatedPage = await applyPageRefactor(page.id, {
-            kind: 'rename',
-            version: page.version,
-            title,
-            slug,
-            content: page.content,
-            rewriteLinks,
-          })
-        } else {
-          updatedPage = await updatePage(
-            page.id,
-            page.version,
-            title,
-            slug,
-            page.content,
-          )
-        }
-
-        await reloadTree()
-
-        const viewerPage = useViewerStore.getState().page
-        if (updatedPage && canApplyPageUpdate(viewerPage, page, updatedPage)) {
-          refreshPageMetadata(nodeId)
-          useViewerStore.setState({
-            page: {
-              ...viewerPage,
-              ...updatedPage,
-              tags: updatedPage.tags ?? page.tags ?? [],
-              properties: updatedPage.properties ?? page.properties ?? {},
-            },
-            notFound: false,
-            error: null,
-          })
-        }
-
-        toast.success(
-          t('treeActions.renamedToast', { item: itemLabelCapitalized }),
-        )
-      } catch (err) {
-        const localized = asApiLocalizedError(err)
-        if (localized?.code === 'page_version_conflict') {
-          await reloadTree()
-          toast.error(t('treeActions.conflictRetryMessage'))
-          return
-        }
-
-        const mapped = mapApiError(err, t('treeActions.renameErrorFallback'))
-        toast.error(mapped.message)
-      }
-    },
-    [
-      currentEditorPageId,
-      enableLinkRefactor,
-      node.path,
-      nodeId,
-      reloadTree,
-      t,
-      itemLabel,
-      itemLabelCapitalized,
-    ],
-  )
-
   return (
     <DropdownMenu
       open={open}
       onOpenChange={(nextOpen) => setOpenMenuNodeId(nextOpen ? node.id : null)}
     >
-      <DropdownMenuTrigger asChild aria-label={t('toolbar.moreActions')}>
+      <DropdownMenuTrigger
+        asChild
+        aria-label={t('toolbar.nodeActions', { title: node.title })}
+      >
         <TreeViewActionButton
           actionName="open-more-actions"
-          icon={<MoreVertical size={18} className="tree-node__action-icon" />}
-          tooltip={t('toolbar.moreActions')}
+          icon={<Ellipsis size={17} className="tree-node__action-icon" />}
+          tooltip={t('toolbar.nodeActions', { title: node.title })}
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent>
+      <DropdownMenuContent
+        className="page-action-menu page-operation-list tree-view__menu"
+        side="right"
+        sticky="always"
+        align="center"
+        collisionPadding={8}
+      >
+        <div
+          className="tree-node__menu-header"
+          data-testid={`tree-node-details-${node.id}`}
+        >
+          <TreeNodeDetails node={node} />
+        </div>
+        <DropdownMenuSeparator />
         {!readOnlyMode && (
           <>
             <DropdownMenuItem
@@ -324,16 +231,7 @@ export default function TreeNodeActionsMenu({
             <DropdownMenuItem
               className="cursor-pointer"
               data-testid="tree-view-action-button-rename"
-              onClick={() => {
-                openDialog(DIALOG_EDIT_PAGE_METADATA, {
-                  parentId: node.parentId ?? '',
-                  currentId: node.id,
-                  itemKind: node.kind,
-                  title: node.title,
-                  slug: node.slug,
-                  onChange: handleRenamePage,
-                })
-              }}
+              onClick={() => rename?.()}
             >
               <Pencil size={18} className="tree-node__action-icon" />{' '}
               {t('treeActions.menuRename', { item: itemLabelCapitalized })}
@@ -349,11 +247,19 @@ export default function TreeNodeActionsMenu({
                 {t('treeActions.menuCopyPage')}
               </DropdownMenuItem>
             )}
+            <DropdownMenuItem
+              className="cursor-pointer"
+              data-testid="tree-view-action-button-move"
+              onClick={() => move?.()}
+            >
+              <Move size={18} className="tree-node__action-icon" />{' '}
+              {t('treeActions.menuMove', { item: itemLabelCapitalized })}
+            </DropdownMenuItem>
             {hasChildren && (
               <DropdownMenuItem
                 className="cursor-pointer"
                 data-testid="tree-view-action-button-sort"
-                onClick={() => openDialog(DIALOG_SORT_PAGES, { parent: node })}
+                onClick={() => sort?.()}
               >
                 <List size={18} className="tree-node__action-icon" />{' '}
                 {t('treeActions.menuSortChildren', {
@@ -361,14 +267,6 @@ export default function TreeNodeActionsMenu({
                 })}
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem
-              className="cursor-pointer"
-              data-testid="tree-view-action-button-move"
-              onClick={() => openDialog(DIALOG_MOVE_PAGE, { pageId: node.id })}
-            >
-              <Move size={18} className="tree-node__action-icon" />{' '}
-              {t('treeActions.menuMove', { item: itemLabelCapitalized })}
-            </DropdownMenuItem>
             {nodeKind === NODE_KIND_SECTION && !hasChildren && (
               <DropdownMenuItem
                 className="cursor-pointer"

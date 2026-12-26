@@ -19,7 +19,10 @@
     "retry": "重试",
     "pickerDropzone": "拖放或点击上传，完成后插入正文",
     "manageHint": "上传只会将文件添加到本页。需要时再插入正文。要保留文件，只需从正文移除链接或图片。",
-    "insertMissed": "无法在当前位置插入。请返回正文重新选择插入位置。"
+    "insertMissed": "无法在当前位置插入。请返回正文重新选择插入位置。",
+    "batchProgress": "正在上传 {{current}} / {{total}}…",
+    "batchUploaded": "已上传 {{count}} 个文件",
+    "batchNotInserted": "已上传 {{count}} 个文件，请从原页面的附件中插入。"
   },
   "item": {
     "renameSuccess": "附件已重命名",
@@ -40,7 +43,17 @@
     "insertAttachment": "插入附件链接",
     "deleteTitle": "从本页删除文件“{{name}}”？",
     "deleteImpact": "文件会立即删除，取消编辑也无法撤销。引用该文件的链接和图片将失效。要保留文件，请取消并只移除正文里的引用。",
-    "deleteFile": "删除文件"
+    "deleteFile": "删除文件",
+    "unused": "未插入",
+    "references_one": "正文引用 {{count}} 次",
+    "references_other": "正文引用 {{count}} 次",
+    "chooseReference": "选择第几处引用",
+    "locate": "定位",
+    "remove": "移除引用",
+    "removed": "已移除正文引用，文件仍保留在附件中。",
+    "outdated": "正文已变更，请重新打开附件管理器后再试。",
+    "unknown": "引用情况未确认",
+    "partialWarning": "仅统计可编辑的链接和图片。其他内容中可能仍有引用，删除前请先核对。"
   },
   "dialog": {
     "title": "附件管理器",

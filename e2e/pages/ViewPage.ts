@@ -80,11 +80,29 @@ export default class ViewPage {
   }
 
   async expectUserLoggedIn() {
-    await this.page.getByTestId('user-menu-avatar').waitFor({ state: 'visible' });
+    const avatar = this.page.getByTestId('user-menu-avatar');
+    await avatar.waitFor({ state: 'attached' });
+    // On narrow document routes the avatar lives in the navigation drawer.
+    if (
+      (await this.page
+        .locator('header .app-layout__header-inner:not([data-drawer]) .app-layout__document-bar')
+        .isVisible()) &&
+      (await this.page.evaluate(() => matchMedia('(max-width: 767px)').matches))
+    )
+      return;
+    await expect(avatar).toBeVisible();
   }
 
   async clickUserMenuAvatar() {
     const avatar = this.page.getByTestId('user-menu-avatar');
+    if (
+      (await this.page.locator('header .app-layout__document-bar').isVisible()) &&
+      (await this.page.evaluate(() => matchMedia('(max-width: 767px)').matches)) &&
+      (await this.page.getByTestId('sidebar-toggle-button').getAttribute('aria-expanded')) ===
+        'false'
+    ) {
+      await this.page.getByTestId('sidebar-toggle-button').click();
+    }
     await avatar.waitFor({ state: 'visible' });
     await avatar.click();
   }

@@ -18,7 +18,7 @@ interface ViewerState {
   documentTools?: {
     id: string
     open: (tool: DocumentTool) => void
-    focusEditor: (origin: HTMLElement) => boolean
+    focusEditor: (origin?: HTMLElement) => boolean
     refreshMetadata: () => void
   }
   error: string | null
@@ -26,7 +26,7 @@ interface ViewerState {
   notFound: boolean
   lookupPath: string | null
   page: Page | null
-  beforePageAction?: (id: string) => Promise<boolean>
+  beforePageAction?: (id: string, action?: 'history') => Promise<boolean>
   setError: (error: string | null) => void
   clear: () => void
   loadPageData: (target: LoadTarget) => Promise<void>

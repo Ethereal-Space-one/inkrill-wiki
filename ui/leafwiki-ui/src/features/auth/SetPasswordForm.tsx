@@ -1,5 +1,6 @@
+import { roleLabels } from '../users/roleLabels'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PasswordInput } from './PasswordInput'
 import {
   acceptInvite,
   confirmPasswordReset,
@@ -36,11 +37,6 @@ export function SetPasswordForm({ mode }: SetPasswordFormProps) {
   return <PasswordEntry key={mode + token} mode={mode} token={token} />
 }
 
-const roleKeys = {
-  viewer: 'userForm.roleViewer',
-  editor: 'userForm.roleEditor',
-  admin: 'userForm.roleAdmin',
-} as const
 type LinkState = 'checking' | 'invalid' | 'offline' | EmailLinkPreview
 
 function PasswordEntry({
@@ -74,7 +70,9 @@ function PasswordEntry({
         if (controller.signal.aborted) return
         if (
           mode === 'invite' &&
-          (!info.username || !info.role || !Object.hasOwn(roleKeys, info.role))
+          (!info.username ||
+            !info.role ||
+            !Object.hasOwn(roleLabels, info.role))
         ) {
           setLink('offline')
           return
@@ -217,7 +215,7 @@ function PasswordEntry({
                 className="mb-2 font-medium wrap-anywhere"
                 data-testid="invite-identity"
               >
-                {link.username} · {tUsers(roleKeys[link.role])}
+                {link.username} · {tUsers(roleLabels[link.role])}
               </p>
               <p className="login__totp-description">
                 {t('acceptInvite.description')}
@@ -226,15 +224,13 @@ function PasswordEntry({
           )}
 
           <div className="login__field">
-            <Input
-              type="password"
-              aria-label={t(`${ns}.newPasswordPlaceholder`)}
+            <PasswordInput
+              label={t(`${ns}.newPasswordPlaceholder`)}
               readOnly={loading}
               aria-invalid={!!fieldErrors.newPassword}
               aria-describedby={
                 fieldErrors.newPassword ? 'error-newPassword' : undefined
               }
-              placeholder={t(`${ns}.newPasswordPlaceholder`)}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               required
@@ -255,9 +251,8 @@ function PasswordEntry({
             )}
           </div>
           <div className="login__field">
-            <Input
-              type="password"
-              aria-label={t(`${ns}.confirmPasswordPlaceholder`)}
+            <PasswordInput
+              label={t(`${ns}.confirmPasswordPlaceholder`)}
               readOnly={loading}
               aria-invalid={!!fieldErrors.confirmPassword}
               aria-describedby={
@@ -265,7 +260,6 @@ function PasswordEntry({
                   ? 'error-confirmPassword'
                   : undefined
               }
-              placeholder={t(`${ns}.confirmPasswordPlaceholder`)}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               required

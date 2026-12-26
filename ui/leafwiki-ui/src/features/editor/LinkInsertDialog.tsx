@@ -135,7 +135,11 @@ export function LinkInsertDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{t('linkInsertDialog.dialogTitle')}</DialogTitle>
+          <DialogTitle>
+            {selectedHref
+              ? t('repair', { ns: 'brokenLinks' })
+              : t('linkInsertDialog.dialogTitle')}
+          </DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
@@ -274,12 +278,25 @@ export function LinkInsertDialog({
             )}
           </div>
         </div>
-        <DialogFooter>
+        {/* WebKit can send a null blur target for buttons. Keep suggestions
+            and both actions in place until the click has been delivered. */}
+        <DialogFooter
+          onMouseDown={(event) => {
+            if (
+              event.button === 0 &&
+              event.target instanceof Element &&
+              event.target.closest('button')
+            )
+              event.preventDefault()
+          }}
+        >
           <Button variant="outline" onClick={closeDialog}>
             {t('linkInsertDialog.cancelButton')}
           </Button>
-          <Button onClick={handleConfirm}>
-            {t('linkInsertDialog.insertButton')}
+          <Button data-testid="link-apply" onClick={handleConfirm}>
+            {selectedHref
+              ? t('applyLink', { ns: 'brokenLinks' })
+              : t('linkInsertDialog.insertButton')}
           </Button>
         </DialogFooter>
       </DialogContent>

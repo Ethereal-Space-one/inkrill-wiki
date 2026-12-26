@@ -1,18 +1,24 @@
 import { TooltipWrapper } from '@/components/TooltipWrapper'
 import { useFavoritesStore } from '@/stores/favorites'
 import clsx from 'clsx'
-import { useState } from 'react'
+import { type Ref, useState } from 'react'
 import { Star } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 type Props = {
+  ref?: Ref<HTMLButtonElement>
   pageId: string
   size?: number
   className?: string
 }
 
-export function FavoriteToggleButton({ pageId, size = 13, className }: Props) {
+export function FavoriteToggleButton({
+  ref,
+  pageId,
+  size = 13,
+  className,
+}: Props) {
   const { t } = useTranslation('viewer')
   const isFavorited = useFavoritesStore((s) => s.favoritePageIds.has(pageId))
   const addFavorite = useFavoritesStore((s) => s.addFavorite)
@@ -54,6 +60,7 @@ export function FavoriteToggleButton({ pageId, size = 13, className }: Props) {
   return (
     <TooltipWrapper label={label} side="top" align="start">
       <button
+        ref={ref}
         type="button"
         className={clsx('favorite-toggle-button', className, {
           'favorite-toggle-button--active': isFavorited,

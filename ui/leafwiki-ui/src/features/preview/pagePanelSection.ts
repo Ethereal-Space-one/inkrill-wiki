@@ -10,6 +10,7 @@ export type PagePanelItem =
       label: string
       // Heading depth, drives the indentation; 1 when omitted.
       level?: number
+      thumbnail?: string
       active?: boolean
       // Undefined renders the item as a non-interactive entry.
       onSelect?: () => void

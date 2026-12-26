@@ -5,12 +5,14 @@ import { htmlToMarkdown } from '../editor/htmlToMarkdown'
 import { visualSchema } from '../editor/visual/model'
 import {
   clipboardFormat,
+  convertedTablePaste,
   isPortable,
   markdownSlice,
-  safeVisualUrl,
+  readPastedTable,
 } from '../editor/visual/visualInput'
 import {
-  readHTMLTableClipboard,
+  hasTableSpans,
+  maximumClipboardLength,
   readTextTableClipboard,
   tableFromClipboardSlice,
   tablePasteTransaction,
@@ -130,14 +132,26 @@ function inlineSpacing(slice: Slice, text: string) {
   return new Slice(content, 0, 0)
 }
 
+function pastePlain(state: EditorState, text: string) {
+  if (
+    !isInTable(state) &&
+    markdownSlice(text).content.content.some(isProtected)
+  )
+    return state.tr.replaceSelectionWith(sourceBlock(text), false)
+  return literal(state, text)
+}
+
 export function livePaste(
   state: EditorState,
   data: DataTransfer,
   plain: boolean,
   inline: boolean,
 ) {
+  const html = data.getData?.('text/html') ?? ''
+  const hasSpan = hasTableSpans(html)
   if (
     data.files?.length &&
+    !hasSpan &&
     (!inline || !data.types?.some((type) => type.startsWith('text/')))
   )
     return
@@ -154,40 +168,59 @@ export function livePaste(
   )
     return literal(state, text)
 
-  if (plain) {
-    if (
-      !isInTable(state) &&
-      markdownSlice(text).content.content.some(isProtected)
-    )
-      return state.tr.replaceSelectionWith(sourceBlock(text), false)
-    return literal(state, text)
+  if (plain) return pastePlain(state, text)
+
+  // Our own lossless clipboard representation takes precedence. A third-party
+  // Markdown flavor, however, may already have lost the merged coordinates.
+  if (data.types?.includes(clipboardFormat)) {
+    const own = markdownSlice(data.getData(clipboardFormat))
+    if (own.size && isPortable(own.content)) return insert(state, own)
   }
 
-  // A Markdown copy may also include a syntax-highlighted HTML wrapper.
-  // Prefer its explicit source over guessing formatting from that wrapper.
-  for (const type of [clipboardFormat, 'text/markdown']) {
-    if (!data.types?.includes(type)) continue
-    const custom = markdownSlice(data.getData(type))
+  // The plain clipboard flavor cannot distinguish a row break from a line
+  // break inside a merged cell. Read the HTML grid before interpreting text.
+  let cleaned: string | undefined
+  let tableData: ReturnType<typeof readPastedTable> = null
+  if (hasSpan || (inline && /<table\b/i.test(html))) {
+    if (html.length > maximumClipboardLength)
+      return { error: 'unsupportedSize' as const }
+    cleaned = fromHTML(html)
+    tableData = readPastedTable(cleaned)
+    if (tableData && 'error' in tableData) {
+      if (tableData.error === 'mergedCells') {
+        const values = convertedTablePaste(state, tableData)
+        if (!values) return { error: 'outOfBounds' as const }
+        return {
+          values,
+          plain:
+            text && !(state.selection instanceof CellSelection)
+              ? () => pastePlain(state, text)
+              : undefined,
+        }
+      }
+      if (hasSpan || tableData.error === 'unsupportedSize')
+        return { error: tableData.error }
+    }
+  }
+  if (data.types?.includes('text/markdown')) {
+    const custom = markdownSlice(data.getData('text/markdown'))
     if (custom.size && isPortable(custom.content)) return insert(state, custom)
   }
-
+  if (tableData && inline)
+    return 'table' in tableData
+      ? tablePasteTransaction(state, tableData.table)
+      : literal(state, text)
   const slice = markdownSlice(text)
   const formatted = hasFormatting(slice)
-  const html = inline && data.getData('text/html')
   // Rendered answers can contain numbered lines or indented source that
   // look like Markdown in text/plain. Preserve their actual document tree.
   if (
+    inline &&
     html &&
     (!formatted || /<(?:h[1-6]|blockquote|table|[uo]l)\b/i.test(html))
   ) {
     try {
-      const cleaned = fromHTML(html)
-      const table = readHTMLTableClipboard(cleaned, safeVisualUrl)
-      if (table)
-        return 'table' in table
-          ? tablePasteTransaction(state, table.table)
-          : literal(state, text)
-      const rich = markdownSlice(htmlToMarkdown(cleaned))
+      const rich = markdownSlice(htmlToMarkdown(cleaned ?? fromHTML(html)))
       if (
         rich.size &&
         isPortable(rich.content) &&

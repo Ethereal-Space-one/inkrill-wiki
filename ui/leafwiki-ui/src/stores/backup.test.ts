@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const fetchBackupStatus = vi.fn()
+const fetchBackupConfig = vi.fn()
+const saveBackupConfig = vi.fn()
 const triggerBackupPush = vi.fn()
 
 vi.mock('@/lib/api/backup', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/backup')>()),
   fetchBackupStatus: () => fetchBackupStatus(),
+  fetchBackupConfig: () => fetchBackupConfig(),
+  saveBackupConfig: () => saveBackupConfig(),
   triggerBackupPush: () => triggerBackupPush(),
 }))
 
@@ -154,5 +158,84 @@ describe('manual backup retry', () => {
     slow({ enabled: true, status: { lastBackupAt: 'after' } })
     await poll
     expect(useBackupStore.getState().lastBackupAt).toBe('after')
+  })
+})
+
+it.each(['success', 'error'])(
+  'ignores a late config %s from a previous visit',
+  async (result) => {
+    useBackupStore.setState(useBackupStore.getInitialState(), true)
+    const current = {
+      remoteUrl: 'https://example.invalid/current.git',
+      branch: 'main',
+    }
+    let finish!: () => void
+    fetchBackupConfig
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            finish = () => {
+              if (result === 'error') reject(new Error('stale'))
+              else
+                resolve({
+                  available: true,
+                  config: { remoteUrl: 'https://example.invalid/stale.git' },
+                })
+            }
+          }),
+      )
+      .mockResolvedValueOnce({ available: true, config: current })
+    const earlier = useBackupStore.getState().loadConfig()
+    await useBackupStore.getState().loadConfig()
+    finish()
+    await earlier
+    expect(useBackupStore.getState()).toMatchObject({
+      config: current,
+      configLoading: false,
+      configError: '',
+    })
+  },
+)
+
+it('keeps the saved target if a configuration read started before the save finished', async () => {
+  useBackupStore.setState(useBackupStore.getInitialState(), true)
+  const target = {
+    remoteUrl: 'https://example.invalid/current.git',
+    branch: 'release',
+  }
+  let finish!: () => void
+  fetchBackupConfig.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({
+            available: true,
+            config: { remoteUrl: 'https://example.invalid/stale.git' },
+          })
+      }),
+  )
+  saveBackupConfig.mockResolvedValueOnce({ available: true, config: target })
+  fetchBackupStatus.mockResolvedValueOnce({ enabled: true })
+  const { loadConfig, saveConfig } = useBackupStore.getState()
+  const saving = saveConfig({
+    ...target,
+    path: '',
+    authorName: '',
+    authorEmail: '',
+    sshKey: '',
+    sshKeyPath: '',
+    sshKnownHostsPath: '',
+    httpUsername: '',
+    httpPassword: '',
+    intervalMinutes: 60,
+  })
+  const pending = loadConfig()
+  await saving
+  finish()
+  await pending
+  expect(useBackupStore.getState()).toMatchObject({
+    config: target,
+    configLoading: false,
+    configError: '',
   })
 })

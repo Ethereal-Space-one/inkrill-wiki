@@ -115,12 +115,14 @@ export async function uploadAsset(
   return res
 }
 
+const naturalOrder = new Intl.Collator(undefined, { numeric: true })
+
 export async function getAssets(pageId: string): Promise<string[]> {
   const typedData = await fetchWithAuth<{ files: string[] }>(
     `/api/pages/${pageId}/assets`,
     {},
   )
-  return typedData.files
+  return typedData.files.slice().sort(naturalOrder.compare)
 }
 
 export async function deleteAsset(pageId: string, filename: string) {

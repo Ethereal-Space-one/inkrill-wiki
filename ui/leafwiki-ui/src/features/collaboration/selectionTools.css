@@ -1,0 +1,68 @@
+/* The keyboard dock already supplies a background and a fixed touch row.
+   Only the free-floating panel gets elevation and an entrance transition. */
+@media screen {
+  .visual-editor__selection[data-inline-selection] {
+    .live-format-button {
+      border-radius: 0.5rem;
+      color: var(--color-interface-text);
+      &[aria-pressed='true'] {
+        color: var(--color-background);
+        background: var(--color-foreground);
+      }
+      &[aria-pressed='mixed']::after {
+        bottom: 0.2rem;
+      }
+    }
+    &:not([hidden], [data-docked]) {
+      padding: 0.25rem;
+      gap: 0.0625rem;
+      background: var(--color-popover);
+      border: 1px solid var(--color-surface-border);
+      border-radius: 0.8125rem;
+      box-shadow:
+        0 2px 5px rgb(0 0 0 / 6%),
+        0 7px 24px rgb(0 0 0 / 11%);
+      .live-format-button[data-divider] {
+        position: relative;
+        margin-inline-start: 0.4375rem;
+        &::before {
+          content: '';
+          position: absolute;
+          inset-inline-start: -0.3125rem;
+          height: 1rem;
+          border-inline-start: 1px solid var(--color-border);
+        }
+      }
+      @media (pointer: coarse), (max-width: 767px) {
+        gap: 0;
+        padding-inline: 0.1875rem;
+        .live-format-button[data-divider] {
+          margin-inline-start: 0.125rem;
+          &::before {
+            inset-inline-start: -0.125rem;
+          }
+        }
+        .live-format-button {
+          width: min(2.75rem, 14vw);
+          height: 2.75rem;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        animation: inline-selection-in 160ms ease-out;
+      }
+    }
+  }
+}
+@keyframes inline-selection-in {
+  from {
+    opacity: 0;
+    translate: 0 2px;
+  }
+}
+@media (forced-colors: active) {
+  .visual-editor__selection[data-inline-selection]
+    .live-format-button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}
