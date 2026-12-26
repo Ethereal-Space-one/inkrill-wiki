@@ -1064,7 +1064,7 @@ it('jump targets must be active editors with a cursor on the confirmed local ver
     expect(connection.locate(id)).toBe(false)
   }
   expect(connection.locate(peer.clientId)).toBe(true)
-  expect(locate).toHaveBeenCalledExactlyOnceWith(4)
+  expect(locate).toHaveBeenCalledExactlyOnceWith(4, peer.clientId)
   update('rebase required')
   expect(connection.locate(peer.clientId)).toBe(false)
   expect(locate).toHaveBeenCalledTimes(1)

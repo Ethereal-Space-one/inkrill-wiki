@@ -892,7 +892,7 @@ export function joinDocument(
       if (!editable || !editor) return false
       const peer = members.find((member) => member.clientId === peerId)
       const cursor = peer && currentCursor(peer)
-      return cursor ? editor.locate(cursor.head) : false
+      return cursor ? editor.locate(cursor.head, peerId) : false
     },
     text: () => content,
     dirty,

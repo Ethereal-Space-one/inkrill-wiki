@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { EditorView } from 'prosemirror-view'
+import { inlineSelectionPosition } from './inlineSelectionPosition'
 import type { trackSelectionPointer } from './visualSelectionPointer'
 
 type Props = {
@@ -17,37 +18,6 @@ type Props = {
   avoidContext?: boolean
   testId?: string
   onOutsidePointerDown?: () => void
-}
-
-// Measure just the selected row and its immediate neighbours. Short lines
-// (especially adjacent tasks) usually have a clear strip on the right.
-// Avoid querying a whole list or measuring text across a large document.
-function blankBesideText(
-  view: EditorView,
-  selection: Selection,
-  rowTop: number,
-  height: number,
-) {
-  const { $from, $to } = selection
-  if (!$from.sameParent($to) || !$from.depth) return
-  const node = view.nodeDOM($from.before())
-  if (!(node instanceof HTMLElement) || node.closest('table')) return
-  const row = node.closest('li') ?? node
-  const range = node.ownerDocument.createRange()
-  let edge = 0
-  for (const el of [row.previousElementSibling, row, row.nextElementSibling]) {
-    if (!el) continue
-    const box = el.getBoundingClientRect()
-    if (box.bottom < rowTop || box.top > rowTop + height) continue
-    if (box.height > height * 3) return
-    const line = el.matches('li')
-      ? el.querySelector(':scope > div > p:only-child')
-      : el
-    if (!line?.matches('p,h1,h2,h3,h4,h5,h6')) return
-    range.selectNodeContents(line)
-    edge = Math.max(edge, range.getBoundingClientRect().right)
-  }
-  return edge || undefined
 }
 
 // Keep the tools outside contenteditable and outside the clipping scroll area.
@@ -131,30 +101,29 @@ export function VisualSelectionTools({
       const above = start.top - height - gap
       const below = end.bottom + gap
       const center = (start.left + end.left) / 2
-      let column = Math.max(left, Math.min(center - width / 2, right - width))
-      let row = above >= top ? above : below
+      const column = Math.max(left, Math.min(center - width / 2, right - width))
       if (avoidContext) {
-        const beside = (start.top + end.bottom - height) / 2
-        const editor = view.dom.getBoundingClientRect()
-        const edge =
-          editor.width >= width + 180 &&
-          beside >= top &&
-          beside + height <= bottom
-            ? blankBesideText(view, selection, beside, height)
-            : undefined
-        if (
-          edge &&
-          edge + 20 >= left &&
-          edge + 20 + width <= Math.min(right, editor.right)
-        ) {
-          row = beside
-          column = edge + 20
-        } else if (above >= top || below + height <= bottom) {
-          // Dock on the farther side of the visible document. A keyboard
-          // can occupy the bottom of the layout without shrinking the page.
-          row = start.top - top > bottom - end.bottom ? top : bottom - height
+        const anchor = inlineSelectionPosition(view, selection, {
+          left,
+          top,
+          right,
+          bottom,
+          column,
+          width,
+          height,
+          gap,
+          start: start.top,
+          end: end.bottom,
+        })
+        if (!anchor) {
+          panel.hidden = true
+          return
         }
+        panel.style.left = anchor.column + 'px'
+        panel.style.top = anchor.row + 'px'
+        return
       }
+      const row = above >= top ? above : below
       if (row + height > bottom || right - left < width) {
         panel.hidden = true
         return
@@ -170,6 +139,15 @@ export function VisualSelectionTools({
       dismissed = panel.hidden = true
       session.handle.focus()
       return true
+    }
+    function tabStop() {
+      if (!avoidContext) return
+      const controls = Array.from(panel.querySelectorAll('button'))
+      const active =
+        controls.find((el) => el === owner.activeElement && !el.disabled) ??
+        controls.find((el) => !el.disabled)
+      for (const button of controls)
+        button.tabIndex = button === active ? 0 : -1
     }
     function keyboard(event: KeyboardEvent) {
       if (
@@ -211,6 +189,8 @@ export function VisualSelectionTools({
       event.stopPropagation()
       controls[index].focus({ preventScroll: true })
     }
+    tabStop()
+    panel.addEventListener('focusin', tabStop)
     session.onSelectionEscape(dismiss)
     function outside(event: PointerEvent) {
       if (event.target instanceof Node && !panel.contains(event.target))
@@ -224,6 +204,7 @@ export function VisualSelectionTools({
         : new ResizeObserver(schedule)
     resize?.observe(scroller)
     resize?.observe(view.dom)
+    resize?.observe(panel)
     view.dom.addEventListener('keydown', keyboard)
     panel.addEventListener('keydown', keyboard)
     selectionPointer?.onChange(schedule)
@@ -234,6 +215,7 @@ export function VisualSelectionTools({
     window.visualViewport?.addEventListener('resize', schedule)
     window.visualViewport?.addEventListener('scroll', schedule)
     return () => {
+      panel.removeEventListener('focusin', tabStop)
       session.onSelectionEscape(undefined)
       cancelAnimationFrame(frame)
       resize?.disconnect()
@@ -261,7 +243,8 @@ export function VisualSelectionTools({
       ref={ref}
       data-testid={testId}
       hidden
-      role="group"
+      role={avoidContext ? 'toolbar' : 'group'}
+      data-inline-selection={avoidContext || undefined}
       data-allow-hotkeys="Escape"
       aria-label={t('visual.selectionFormats')}
       aria-keyshortcuts="Alt+F10"

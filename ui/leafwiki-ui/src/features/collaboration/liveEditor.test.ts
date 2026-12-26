@@ -180,6 +180,34 @@ describe('live Markdown editor', () => {
     expect(live.focusedSelection()).toBeUndefined()
   })
 
+  it('distinguishes peers sharing the same caret and removes labels with their widgets', () => {
+    const { live, onChange } = start('一行正文', true, { inline: true })
+    const base = { head: 2, anchor: 2, color: '#1d4ed8' }
+    live.setPeers([
+      { ...base, clientId: 'a', username: '阿明' },
+      { ...base, clientId: 'b', username: '小林' },
+    ])
+    const [alice, bob] =
+      view.dom.querySelectorAll<HTMLElement>('.live-peer-caret')
+    alice.scrollIntoView = vi.fn()
+    bob.scrollIntoView = vi.fn()
+    expect(live.locate(2, 'absent')).toBe(false)
+    expect(live.locate(2, 'a')).toBe(true)
+    expect(alice).toHaveAttribute('data-located')
+    expect(live.locate(2, 'b')).toBe(true)
+    expect(alice).not.toHaveAttribute('data-located')
+    expect(bob).toHaveAttribute('data-located')
+    expect(alice.scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(bob.scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(view.dom.querySelector('.live-peer-label')).toBeNull()
+    expect(document.querySelectorAll('.live-peer-label')).toHaveLength(2)
+    expect(view.dom.textContent).toBe('一行正文')
+    expect(onChange).not.toHaveBeenCalled()
+    live.setPeers([])
+    expect(document.querySelector('.live-peer-label')).toBeNull()
+    expect(document.body).not.toHaveClass('live-peer-host')
+  })
+
   it('locates a displayed peer without replacing the local selection or focus', () => {
     const { live, onChange, onSelection } = start('第一段\n\n第二段', true, {
       inline: true,

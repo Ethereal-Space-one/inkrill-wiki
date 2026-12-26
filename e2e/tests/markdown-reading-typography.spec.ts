@@ -149,7 +149,8 @@ for (const scenario of [
       route.fulfill({
         contentType: 'text/html',
         body: `<!doctype html><html><head>${styles}</head><body>
-      <div class="app-layout__workspace" data-library>
+      <!-- Match the portal marker set by attachDocumentBar on real pages. -->
+      <div class="app-layout__workspace" data-library data-document-bar>
       ${header}
       <div class="app-layout__content-wrapper"><div class="app-layout__main-column">
       <div class="app-layout__content-row" id="scroll-container">

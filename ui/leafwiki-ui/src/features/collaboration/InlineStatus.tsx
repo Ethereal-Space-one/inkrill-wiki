@@ -11,7 +11,7 @@ import {
   KeyboardOff,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import {
@@ -36,7 +36,7 @@ function Avatar({ member }: { member: LiveState['members'][number] }) {
     <span
       aria-hidden
       className="inline-participant"
-      style={{ backgroundColor: member.color }}
+      style={{ '--member-color': member.color } as CSSProperties}
     >
       {Array.from(member.username.trim())[0]?.toUpperCase()}
     </span>
@@ -45,16 +45,27 @@ function Avatar({ member }: { member: LiveState['members'][number] }) {
 
 export function InlineStatus({ state, locate, children, onSave }: Props) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
+  const trigger = useRef<HTMLButtonElement>(null)
   const [origin, setOrigin] = useState<number | null>(null)
   const { members, status, clientId, canEdit, dirty, connected, snapshot } =
     state
+  function leaveLocation() {
+    setOrigin(null)
+    const focus =
+      trigger.current ??
+      document.querySelector<HTMLElement>('.document-title-button')
+    focus?.focus({ preventScroll: true })
+  }
   const canLocate = (m: LiveState['members'][number]) =>
     !!canEdit &&
     connected &&
     !dirty &&
+    !state.composing &&
+    !state.review &&
     m.clientId !== clientId &&
     m.canEdit &&
     m.version === snapshot?.version &&
+    m.anchor !== undefined &&
     m.head !== undefined
   const alert =
     state.storageFailed ||
@@ -85,37 +96,43 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
       : t(status)
   return (
     <div className="inline-status not-prose print:hidden">
-      <span
-        role="status"
-        aria-live="polite"
-        data-testid="live-status"
-        data-status={status}
-        className={alert ? 'text-destructive' : 'text-muted-foreground'}
-        title={status === 'viewer' ? t('readerHelp') : description}
-      >
-        <Indicator
-          size={15}
-          aria-hidden
-          className={
-            status === 'saved'
-              ? 'text-brand'
-              : status === 'saving' || status === 'connecting'
-                ? 'motion-safe:animate-spin'
-                : ''
-          }
-        />
-        <span className="truncate">{description}</span>
-        {status === 'viewer' && !alert && (
-          <b className="inline-read-only" aria-hidden>
-            {t('readOnly')}
-          </b>
-        )}
-      </span>
-      <ManualSave state={state} onSave={onSave} compact />
+      {origin !== null && canEdit && (
+        <div className="inline-return">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="gap-1.5 px-3 text-xs"
+            aria-label={t('returnToPosition')}
+            title={t('returnToPosition')}
+            data-testid="live-back"
+            onClick={() => {
+              document
+                .getElementById('scroll-container')
+                ?.scrollTo({ top: origin })
+              leaveLocation()
+            }}
+          >
+            <CornerUpLeft aria-hidden />
+            {t('returnToPosition')}
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="size-8"
+            aria-label={t('dismissReturn')}
+            onClick={leaveLocation}
+          >
+            <X aria-hidden />
+          </Button>
+        </div>
+      )}
       {members.length > 1 && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <button
+              ref={trigger}
               type="button"
               aria-label={t('members', { count: members.length })}
               title={t('members', { count: members.length })}
@@ -137,14 +154,16 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
                 </span>
               ))}
               {members.length > 3 && (
-                <span className="ml-1 text-xs">+{members.length - 3}</span>
+                <span className="inline-extra-members">
+                  +{members.length - 3}
+                </span>
               )}
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
             collisionPadding={8}
-            className="page-action-menu max-h-[min(65dvh,24rem,var(--radix-dropdown-menu-content-available-height))] max-w-[min(18rem,90vw)] min-w-52 overflow-y-auto"
+            className="page-action-menu inline-member-menu"
           >
             <DropdownMenuLabel className="text-muted-foreground text-xs">
               {t('members', { count: members.length })}
@@ -160,19 +179,29 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
                   if (locate(m.clientId) && previous !== undefined)
                     setOrigin(origin ?? previous)
                 }}
-                className="flex gap-2 data-disabled:opacity-100"
+                className="inline-member-row data-disabled:opacity-100"
+                textValue={m.username}
               >
                 <Avatar member={m} />
-                <span className="truncate">{m.username}</span>
-                <span className="text-muted-foreground ml-auto flex shrink-0 items-center gap-1 text-xs">
-                  {m.clientId === clientId ? t('you') : null}
+                <bdi className="truncate" title={m.username}>
+                  {m.username}
+                </bdi>
+                <span className="inline-member-action">
+                  {m.clientId === clientId && <span>{t('you')}</span>}
                   {!m.canEdit ? (
-                    t('readOnly')
+                    <>
+                      <Eye aria-hidden />
+                      {t('readOnly')}
+                    </>
                   ) : canLocate(m) ? (
                     <>
-                      <MapPin size={13} aria-hidden />
+                      <MapPin aria-hidden />
                       {t('locate')}
                     </>
+                  ) : m.clientId !== clientId ? (
+                    <span title={dirty ? t('saveFirst') : undefined}>
+                      {t('noCursor')}
+                    </span>
                   ) : null}
                 </span>
               </DropdownMenuItem>
@@ -180,38 +209,38 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {origin !== null && canEdit && (
-        <div className="inline-return">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="gap-1.5 px-3 text-xs"
-            aria-label={t('returnToPosition')}
-            title={t('returnToPosition')}
-            data-testid="live-back"
-            onClick={() => {
-              document
-                .getElementById('scroll-container')
-                ?.scrollTo({ top: origin })
-              setOrigin(null)
-            }}
-          >
-            <CornerUpLeft aria-hidden />
-            {t('returnToPosition')}
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="size-8"
-            aria-label={t('dismissReturn')}
-            onClick={() => setOrigin(null)}
-          >
-            <X aria-hidden />
-          </Button>
-        </div>
-      )}
+      <span
+        role="status"
+        aria-live="polite"
+        data-testid="live-status"
+        data-status={status}
+        className={alert ? 'text-destructive' : 'text-muted-foreground'}
+        title={status === 'viewer' ? t('readerHelp') : description}
+      >
+        <Indicator
+          size={15}
+          aria-hidden
+          className={
+            status === 'saved'
+              ? 'text-brand'
+              : status === 'saving' || status === 'connecting'
+                ? 'motion-safe:animate-spin'
+                : ''
+          }
+        />
+        <span className="truncate">{description}</span>
+        {!alert && (status === 'pending' || status === 'offline') && (
+          <b className="inline-save-summary" aria-hidden>
+            {status === 'pending' ? t('unsavedShort') : t('offlineShort')}
+          </b>
+        )}
+        {status === 'viewer' && !alert && (
+          <b className="inline-read-only" aria-hidden>
+            {t('readOnly')}
+          </b>
+        )}
+      </span>
+      <ManualSave state={state} onSave={onSave} compact />
       {canEdit && (
         <button
           type="button"

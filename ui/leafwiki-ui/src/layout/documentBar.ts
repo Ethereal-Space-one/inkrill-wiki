@@ -6,6 +6,15 @@ type Density = 'full' | 'compact' | 'narrow' | 'small'
 
 export const DocumentBar = createContext<Density>('full')
 
+// The portal mounts only while a document is open. Mark its workspace
+// directly so changing a paragraph never invalidates the whole workspace.
+export function attachDocumentBar(node: HTMLDivElement | null) {
+  const workspace = node?.closest('.app-layout__workspace')
+  if (!workspace) return
+  workspace.setAttribute('data-document-bar', '')
+  return () => workspace.removeAttribute('data-document-bar')
+}
+
 export function useBarDensity(header: RefObject<HTMLElement | null>) {
   const [density, setDensity] = useState<Density>('full')
   useLayoutEffect(() => {

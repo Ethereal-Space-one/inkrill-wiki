@@ -6,7 +6,7 @@ import { visualSchema } from '../editor/visual/model'
 import { closeHistory } from 'prosemirror-history'
 import { TextSelection, type EditorState } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
-import type { ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { VisualSelectionTools } from '../editor/visual/VisualSelectionTools'
 import { trackSelectionPointer } from '../editor/visual/visualSelectionPointer'
 import {
@@ -17,6 +17,7 @@ import {
 import { visualFormatState } from '../editor/visual/visualFormatState'
 import { MarkdownLink } from '../preview/MarkdownLink'
 import '../editor/visual/visualEditor.css'
+import './selectionTools.css'
 
 const formats = [
   'bold',
@@ -30,7 +31,7 @@ type Format = (typeof formats)[number]
 function formatButtons(
   state: EditorState,
   pressed: ReturnType<typeof visualFormatState>['pressed'],
-  run: (format: Format) => void,
+  command: (format: Format) => ButtonHTMLAttributes<HTMLButtonElement>,
 ) {
   return formats.map((format) => {
     const Icon = formatIcons[format]
@@ -41,14 +42,14 @@ function formatButtons(
         key={format}
         data-testid={`live-format-${format}`}
         className="live-format-button"
+        data-divider={format === 'link' || undefined}
         variant="ghost"
         size="icon"
         aria-label={label}
         title={label}
         aria-pressed={pressed[format]}
         disabled={!isVisualActionAvailable(state, format)}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => run(format)}
+        {...command(format)}
       >
         <Icon size={17} aria-hidden="true" />
       </Button>
@@ -76,7 +77,42 @@ export function createSelectionTools(
     },
   }
 
+  // React may reuse a button across a remote edit. In that case the click
+  // receives the *new* handler, even though the press targeted old text.
+  let pressedState: EditorState | null = null
+  function protect(run: () => void): ButtonHTMLAttributes<HTMLButtonElement> {
+    const expected = current
+    return {
+      onPointerDown() {
+        pressedState = expected
+      },
+      onPointerCancel() {
+        pressedState = null
+      },
+      onMouseDown(event) {
+        event.preventDefault()
+      },
+      onKeyDown(event) {
+        if (event.key === ' ' || event.key === 'Enter') pressedState = expected
+      },
+      onClick() {
+        const stale = pressedState && pressedState !== expected
+        pressedState = null
+        if (
+          stale ||
+          !expected ||
+          current !== expected ||
+          view.state !== expected ||
+          commandView() !== view
+        )
+          return
+        run()
+      },
+    }
+  }
+
   function hide() {
+    pressedState = null
     link = undefined
     if (!current) return
     current = null
@@ -162,8 +198,7 @@ export function createSelectionTools(
             variant="ghost"
             size="sm"
             className="live-link-repair text-brand shrink-0 px-2"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={repairLink}
+            {...protect(repairLink)}
           >
             {i18n.t('repair', { ns: 'brokenLinks' })}
           </Button>
@@ -243,10 +278,6 @@ export function createSelectionTools(
       const styles = [strong, em, strike, code, highlight, text_color]
       const clearLabel = i18n.t('visual.clearStyles', { ns: 'editor' })
       function run(format: Format | 'clear') {
-        // A remote update, IME start or permission change may have
-        // invalidated the selection between pointer-down and click.
-        if (commandView() !== view || current !== state || view.state !== state)
-          return
         if (format === 'link') {
           return openInlineLink(
             commandView,
@@ -268,7 +299,9 @@ export function createSelectionTools(
           testId="live-selection-tools"
           avoidContext
         >
-          {formatButtons(state, pressed, run)}
+          {formatButtons(state, pressed, (format) =>
+            protect(() => run(format)),
+          )}
           {styles.some((mark) => state.doc.rangeHasMark(from, to, mark)) && (
             <Button
               type="button"
@@ -278,8 +311,7 @@ export function createSelectionTools(
               data-testid="live-format-clear"
               aria-label={clearLabel}
               title={clearLabel}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => run('clear')}
+              {...protect(() => run('clear'))}
             >
               <RemoveFormatting size={17} aria-hidden />
             </Button>

@@ -1,6 +1,7 @@
 import type { Node } from 'prosemirror-model'
 import { Plugin } from 'prosemirror-state'
 import { Decoration, DecorationSet } from 'prosemirror-view'
+import { TaskProgress } from '../../preview/taskProgress'
 import { visualSchema } from './model'
 
 const { ordered_list: orderedList, bullet_list: bulletList } =
@@ -9,7 +10,16 @@ const { ordered_list: orderedList, bullet_list: bulletList } =
 function blockDecorations(doc: Node) {
   const decorations: Decoration[] = []
 
-  function visit(node: Node, contentStart: number, prefix: string) {
+  function visit(
+    node: Node,
+    contentStart: number,
+    prefix: string,
+    parentTasks?: TaskProgress<{ from: number; to: number }>,
+  ) {
+    const list = node.type === orderedList || node.type === bulletList
+    const tasks =
+      parentTasks ??
+      (list ? new TaskProgress<{ from: number; to: number }>() : undefined)
     node.forEach((child, offset, index) => {
       const position = contentStart + offset
       // Previews have source line attributes. Mark just the blocks that need
@@ -26,6 +36,12 @@ function blockDecorations(doc: Node) {
         )
       }
       if (child.isLeaf || child.isTextblock) return
+      if (list && typeof child.attrs.checked === 'boolean') {
+        tasks?.add(
+          { from: position, to: position + child.nodeSize },
+          child.attrs.checked,
+        )
+      }
       let childPrefix = node.type === bulletList ? '' : prefix
 
       if (node.type === orderedList) {
@@ -38,8 +54,12 @@ function blockDecorations(doc: Node) {
         childPrefix += '.'
       }
 
-      visit(child, position + 1, childPrefix)
+      visit(child, position + 1, childPrefix, tasks)
     })
+    if (!parentTasks && tasks?.first) {
+      const { from, to } = tasks.first
+      decorations.push(Decoration.node(from, to, tasks.attributes()))
+    }
   }
 
   visit(doc, 0, '')

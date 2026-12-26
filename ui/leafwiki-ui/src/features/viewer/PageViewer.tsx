@@ -1,5 +1,5 @@
 import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
-import { DocumentBar } from '@/layout/documentBar'
+import { attachDocumentBar, DocumentBar } from '@/layout/documentBar'
 import { useDocumentFocus } from './useDocumentFocus'
 import { Maximize2, Minimize2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -478,6 +478,7 @@ export default function PageViewer() {
           <div
             className="page-viewer__subheader print:hidden"
             data-inline={inline || undefined}
+            ref={attachDocumentBar}
             data-document=""
           >
             <div className="page-viewer__subheader-inner">

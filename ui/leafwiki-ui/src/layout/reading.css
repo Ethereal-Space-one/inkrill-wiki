@@ -21,6 +21,7 @@
   /* Keep the built-in Markdown palette consistent with the paper and its
      previews. Inline user colors and syntax highlighting take precedence. */
   .page-viewer__content,
+  .inline-document .live-editor,
   .markdown-editor__preview,
   .page-history__preview-body {
     --tw-prose-headings: var(--color-foreground);
@@ -31,18 +32,93 @@
     --tw-prose-bullets: var(--color-muted-foreground);
   }
 
-  /* Read-only Markdown renders directly under the article. Match its rhythm
-     to the live document while retaining the original disabled inputs. */
-  .page-viewer[data-inline]
-    article.page-viewer__content
-    > :is(h1, h2, h3, h4, h5, h6) {
-    margin-block: 1.25em 0.6em;
+  /* The editable body and the Markdown renderer share one type scale.
+     Only style top-level blocks. A nested paragraph may belong to a list,
+     a cell, a callout, or a protected fragment with its own spacing. */
+  .page-viewer[data-inline] .document-identity,
+  .page-viewer[data-inline] article.page-viewer__content,
+  article.inline-preview {
+    container-type: inline-size;
   }
-  .page-viewer[data-inline] article.page-viewer__content > p {
-    margin-block: 0.85em;
+
+  .page-viewer[data-inline] article.page-viewer__content,
+  article.inline-preview {
+    font-size: 1rem;
+    line-height: 1.875;
+    @media (width < 48rem) {
+      line-height: 1.8;
+    }
   }
-  .page-viewer[data-inline] article.page-viewer__content > :first-child {
+  article.inline-preview {
     margin-block-start: 0;
+    scroll-padding-block: 0.75rem;
+  }
+
+  :is(
+    .page-viewer[data-inline] article.page-viewer__content,
+    .inline-document .live-editor,
+    article.inline-preview
+  ) {
+    > :is(h1, h2, h3, h4, h5, h6) {
+      color: var(--color-foreground);
+      font-weight: 600;
+      line-height: 1.45;
+      margin-block: 1.5rem 0.5rem;
+      overflow-wrap: anywhere;
+    }
+    > h1 {
+      font-size: 1.5rem;
+      font-weight: 650;
+      margin-block-start: 2rem;
+    }
+    > h2 {
+      font-size: 1.25rem;
+      font-weight: 650;
+      margin-block-start: 2rem;
+    }
+    > h3 {
+      font-size: 1.0625rem;
+    }
+    > :is(h4, h5, h6) {
+      font-size: 1rem;
+    }
+    > p,
+    > :is(ol, ul) {
+      margin-block: 0.75rem;
+    }
+    > p > strong:first-child {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Use the existing source and block decorations. A bare sibling
+       selector on paragraphs restyles the entire article on Enter. */
+    > :is(h1, h2, h3, h4, h5, h6)
+      + :is(p, ul, ol, blockquote):where([data-line], [data-block-spacing]) {
+      margin-block-start: 0;
+    }
+    > :is(h1, h2, h3, h4, h5)
+      + :is(h2, h3, h4, h5, h6):where([data-line], [data-block-spacing]) {
+      margin-block-start: 1rem;
+    }
+    > :first-child {
+      margin-block-start: 0;
+    }
+    > h1:first-child {
+      margin-block-end: 1rem;
+    }
+  }
+  /* Use the actual reading column, even with a resized sidebar. Do not
+     inject a heading into the document when the page supplies the title. */
+  .page-viewer[data-inline]
+    :is(.live-editor, article.page-viewer__content)
+    > h1:first-child,
+  article.inline-preview > h1:first-child,
+  .document-identity__name:not([data-distinct-heading]) strong {
+    display: block;
+    font-size: clamp(1.8125rem, 1.125rem + 3.1cqi, 2.4375rem);
+    line-height: 1.28;
+    font-weight: 700;
+    letter-spacing: -0.026em;
+    color: var(--color-foreground);
   }
   article.page-viewer__content blockquote {
     margin-block: 1.15em;

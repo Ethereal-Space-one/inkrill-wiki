@@ -134,8 +134,27 @@ it('uses blank space beside the selection and shares one row with mobile command
   vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(
     new DOMRect(0, 0, 240, 54),
   )
+  await waitFor(() => expect(panel).toHaveStyle({ left: '6px', top: '41px' }))
+  const peer = document.createElement('div')
+  peer.className = 'live-peer-label'
+  peer.dataset.visible = ''
+  document.body.append(peer)
+  vi.spyOn(peer, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(6, 50, 92, 20),
+  )
+  fireEvent(window, new Event('resize'))
+  await waitFor(() => expect(panel).toHaveStyle({ left: '104px', top: '41px' }))
+  peer.remove()
+  // A short viewport leaves no room above or below this line.
+  vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 60, 800, 140),
+  )
+  fireEvent(window, new Event('resize'))
   await waitFor(() =>
     expect(panel).toHaveStyle({ left: '155px', top: '102px' }),
+  )
+  vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 800, 500),
   )
   vi.stubGlobal('innerHeight', 500)
   document.documentElement.setAttribute('data-inline-keyboard', '')
@@ -151,5 +170,75 @@ it('uses blank space beside the selection and shares one row with mobile command
   }
   fireEvent(window, new Event('resize'))
   await waitFor(() => expect(panel).not.toHaveAttribute('data-docked'))
-  expect(panel).toHaveStyle({ top: '440px' })
+  expect(panel).toHaveStyle({ top: '41px' })
+})
+
+it('keeps one toolbar tab stop and returns to the original selection on Escape', async () => {
+  const original = view.state.selection
+  tools.update()
+  const panel = screen.getByTestId('live-selection-tools')
+  await waitFor(() => expect(panel).toBeVisible())
+  expect(panel).toHaveAttribute('role', 'toolbar')
+  expect(panel.querySelectorAll('[tabindex="0"]')).toHaveLength(1)
+  fireEvent.keyDown(view.dom, { key: 'F10', altKey: true })
+  const bold = screen.getByTestId('live-format-bold')
+  expect(bold).toHaveFocus()
+  fireEvent.keyDown(bold, { key: 'ArrowRight' })
+  const italic = screen.getByTestId('live-format-italic')
+  expect(italic).toHaveFocus()
+  expect(italic).toHaveAttribute('tabindex', '0')
+  expect(bold).toHaveAttribute('tabindex', '-1')
+  fireEvent.keyDown(italic, { key: 'Escape' })
+  expect(panel).not.toBeVisible()
+  expect(view.dom).toHaveFocus()
+  expect(view.state.selection).toBe(original)
+})
+
+it.each(['pointer', 'space'])(
+  'does not re-target a pending %s press after a peer changes the selection',
+  async (mode) => {
+    tools.update()
+    const bold = screen.getByTestId('live-format-bold')
+    await waitFor(() => expect(bold).toBeVisible())
+    if (mode === 'pointer') fireEvent.pointerDown(bold, touch)
+    else {
+      fireEvent.keyDown(view.dom, { key: 'F10', altKey: true })
+      fireEvent.keyDown(bold, { key: ' ' })
+    }
+    const tr = view.state.tr.insertText('费用', 1, 3)
+    tr.setSelection(TextSelection.create(tr.doc, 1, 3))
+    view.updateState(view.state.apply(tr))
+    tools.update()
+    if (mode === 'pointer') fireEvent.pointerUp(bold, touch)
+    else fireEvent.keyUp(bold, { key: ' ' })
+    fireEvent.click(bold)
+    expect(view.state.doc.firstChild?.firstChild?.marks).toHaveLength(0)
+    expect(view.state.doc.textContent).toBe('费用 review 文件')
+    fireEvent.pointerDown(bold, touch)
+    fireEvent.pointerUp(bold, touch)
+    fireEvent.click(bold)
+    expect(view.state.doc.firstChild?.firstChild?.marks[0].type.name).toBe(
+      'strong',
+    )
+  },
+)
+
+it('discards formatting when write permission is revoked before click', async () => {
+  const rendered = render(null)
+  tools.destroy()
+  let allowed = true
+  tools = createSelectionTools(view, rendered.rerender, () =>
+    allowed ? view : undefined,
+  )
+  tools.update()
+  const bold = screen.getByTestId('live-format-bold')
+  await waitFor(() => expect(bold).toBeVisible())
+  fireEvent.pointerDown(bold, touch)
+  allowed = false
+  fireEvent.pointerUp(bold, touch)
+  fireEvent.click(bold)
+  expect(view.state.doc.firstChild?.firstChild?.marks).toHaveLength(0)
+  view.setProps({ editable: () => false })
+  tools.update()
+  expect(bold).not.toBeInTheDocument()
 })

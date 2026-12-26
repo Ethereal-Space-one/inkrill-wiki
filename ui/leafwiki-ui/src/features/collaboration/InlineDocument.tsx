@@ -462,7 +462,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
             <article
               ref={previewBody}
               tabIndex={-1}
-              className="page-viewer__content overflow-auto outline-none"
+              className="page-viewer__content inline-preview overflow-auto outline-none"
             >
               <MarkdownPreview
                 enableHeadlineLinks={false}

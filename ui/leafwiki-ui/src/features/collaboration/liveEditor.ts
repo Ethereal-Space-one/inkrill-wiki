@@ -37,6 +37,7 @@ import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
 import { livePaste } from './livePaste'
 import { editedTable } from './liveTable'
 import { typingKeys, typedBlock } from './liveTyping'
+import { createPeerLabels } from './peerLabels'
 import { watchInlineViewport } from './inlineViewport'
 import { createSelectionTools } from './selectionTools'
 import {
@@ -177,7 +178,12 @@ function headingAnchors(doc: Node, source?: string) {
   return DecorationSet.create(doc, items)
 }
 
-function cursors(doc: Node, peers: Peer[], headings: DecorationSet) {
+function cursors(
+  doc: Node,
+  peers: Peer[],
+  headings: DecorationSet,
+  labels: ReturnType<typeof createPeerLabels>,
+) {
   const items: Decoration[] = []
   const valid = (pos: number) =>
     Number.isInteger(pos) && pos >= 0 && pos <= doc.content.size
@@ -204,14 +210,17 @@ function cursors(doc: Node, peers: Peer[], headings: DecorationSet) {
           const caret = document.createElement('span')
           caret.className = 'live-peer-caret'
           caret.dataset.peerHead = String(head)
+          caret.dataset.peerId = clientId
           // The name is presentation only. Text nodes would become part
           // of the paragraph when selected, copied or read by the browser.
           caret.dataset.username = username
           caret.style.setProperty('--peer-color', tint)
           caret.setAttribute('aria-hidden', 'true')
+          labels.show(caret)
           return caret
         },
         {
+          destroy: (node) => labels.remove(node as HTMLElement),
           key: JSON.stringify([clientId, username, tint, head, anchor]),
           // The caret is an empty span painted by CSS. A default widget
           // becomes a non-editable island: Shift+Arrow then spends a step
@@ -587,13 +596,14 @@ export function openLiveEditor(
   // Only one surface can own the heading ids. Reuse the cached decorations
   // and update them only when the host actually switches visibility.
   let linksPending = false
+  const labels = createPeerLabels(host)
   let activePeers: Peer[] = []
   function refreshLinks() {
     if (view.isDestroyed) return
     linksPending = !!composing || view.composing
     if (linksPending || !view.dom.querySelector('[data-inline-link]')) return
     headings = anchors(view.state.doc)
-    decorations = cursors(view.state.doc, activePeers, headings)
+    decorations = cursors(view.state.doc, activePeers, headings, labels)
     view.updateState(view.state)
     tools?.update()
   }
@@ -679,7 +689,7 @@ export function openLiveEditor(
       const { anchor, head } = view.state.selection
       return { anchor, head }
     },
-    locate(position: number) {
+    locate(position: number, peerId?: string) {
       if (
         view.isDestroyed ||
         host.hidden ||
@@ -688,16 +698,16 @@ export function openLiveEditor(
         !Number.isInteger(position)
       )
         return false
-      const caret = view.dom.querySelector<HTMLElement>(
-        `.live-peer-caret[data-peer-head="${position}"]`,
-      )
+      const caret = Array.from(
+        view.dom.querySelectorAll<HTMLElement>(
+          `.live-peer-caret[data-peer-head="${position}"]`,
+        ),
+      ).find((node) => !peerId || node.dataset.peerId === peerId)
       if (!caret) return false
       caret.scrollIntoView({ block: 'center', inline: 'nearest' })
       // A deliberate jump should reveal the name again, without focusing
       // the peer's paragraph or replacing the local selection.
-      caret.getAnimations?.({ subtree: true }).forEach((animation) => {
-        animation.currentTime = 0
-      })
+      labels.show(caret, true)
       return true
     },
     applyRemote(content: string, earlier: string[] = []) {
@@ -733,7 +743,7 @@ export function openLiveEditor(
     setPeers(peers: Peer[]) {
       if (view.isDestroyed || composing) return
       activePeers = peers
-      decorations = cursors(view.state.doc, peers, headings)
+      decorations = cursors(view.state.doc, peers, headings, labels)
       if (!options.inline || !host.hidden) view.updateState(view.state)
     },
     setEditable(value: boolean) {

@@ -78,6 +78,7 @@ async function measureViewer(page: Page) {
   await expect(
     page.locator('header.app-layout__header').getByTestId('document-info'),
   ).toBeVisible();
+  await expect(page.locator('.app-layout__workspace')).toHaveAttribute('data-document-bar', '');
   await expect(page.locator('.app-layout__find-root')).toBeEmpty();
   if (inline) await expect(page.locator('.page-viewer__metadata-bar')).toHaveCount(0);
   return measured;
