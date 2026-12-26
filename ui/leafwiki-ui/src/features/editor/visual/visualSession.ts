@@ -25,6 +25,7 @@ import type {
   DocumentEditorHandle,
   DocumentEditorProps,
 } from '../documentEditor'
+import { clickBelowTitle, withBodyLine } from './bodyCaret'
 import { historyCursor, type HistoryDirection } from '../documentHistory'
 import {
   createVisualDraftWriter,
@@ -530,7 +531,7 @@ export function openVisualSession(
   })
   const view: EditorView = new EditorView(host, {
     state: EditorState.create({
-      doc: draft.doc,
+      doc: withBodyLine(draft.doc),
       plugins: [
         history(),
         input.plugin,
@@ -587,6 +588,9 @@ export function openVisualSession(
     handleKeyDown: (_view, event) => menuKey(event),
     handleDOMEvents: {
       ...input.handleDOMEvents,
+      click(view, event) {
+        return !composingFrom && clickBelowTitle(view, event)
+      },
       keydown(_view, event) {
         if (!event.isComposing && event.keyCode !== 229) compositionEnd.flush()
         return false

@@ -8,7 +8,13 @@
   "document": {
     "info": "Document information",
     "focus": "Focus view",
-    "exitFocus": "Exit focus view"
+    "exitFocus": "Exit focus view",
+    "name": "Page name",
+    "welcomePreview": "Preview updated welcome page",
+    "welcomeNote": "Replace only this page’s body using your current save preference. Close the preview to keep the original.",
+    "welcomeKeep": "Keep original",
+    "welcomeApply": "Use updated text",
+    "welcomeChanged": "The page changed. Check the original again."
   },
   "collaboration": {
     "toolDraft": "Unsaved input is kept only on this page. Copy it before leaving or resume when you can edit again.",
@@ -82,7 +88,9 @@
     "draftManual": "Local draft · manual save",
     "draftNewer": "The saved document has changed. Review both versions before resuming.",
     "draftCurrent": "Current saved text",
-    "draftPreview": "Preview draft"
+    "draftPreview": "Preview draft",
+    "startWriting": "Start writing here or type / to insert",
+    "readerHelp": "Read only. Ask an administrator for editing access."
   },
   "searchLocationUnavailable": "Page opened, but the match could not be located in the displayed text.",
   "layout": {
@@ -273,6 +281,9 @@
     "title": "Available keyboard shortcuts",
     "description": "A quick overview of shortcuts for the current page mode.",
     "currentMode": "Current page mode: {{mode}}",
+    "inlineHint": "Click in the document to type. Select text to format it, type / on an empty line to insert content or paste Markdown to apply formatting. Check the save status at the top.",
+    "focusBody": "Focus the document body",
+    "saveBody": "Save while writing",
     "dialogHint": "Dialog shortcuts are also included while this dialog is open.",
     "closeButton": "Close",
     "categories": {
@@ -282,6 +293,7 @@
       "dialogs": "Dialogs"
     },
     "modes": {
+      "inline": "inline editing",
       "view": "view",
       "edit": "edit",
       "history": "history",

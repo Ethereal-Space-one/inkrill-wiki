@@ -1,7 +1,14 @@
-import { createPage, NODE_KIND_SECTION, type Page } from '@/lib/api/pages'
+import {
+  createPage,
+  suggestSlug,
+  NODE_KIND_SECTION,
+  type Page,
+} from '@/lib/api/pages'
 import { normalizeHotkeyCombo } from '@/lib/hotkeys'
 import { DIALOG_ADD_PAGE } from '@/lib/registries'
 import { buildEditUrl } from '@/lib/routePath'
+import { useConfigStore } from '@/stores/config'
+import { toast } from 'sonner'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useHotKeysStore } from '@/stores/hotkeys'
 import { useTreeStore } from '@/stores/tree'
@@ -21,6 +28,7 @@ vi.mock('@/lib/api/pages', async () => {
   return {
     ...actual,
     createPage: vi.fn(),
+    suggestSlug: vi.fn(),
   }
 })
 
@@ -29,6 +37,8 @@ describe('AddPageDialog', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    useConfigStore.setState({ enableInlineEditing: false })
+    vi.mocked(suggestSlug).mockResolvedValue('my-page')
     callOrder.length = 0
     useHotKeysStore.setState({ registeredHotkeys: {} })
 
@@ -61,6 +71,7 @@ describe('AddPageDialog', () => {
     render(<AddPageDialog parentId="" />)
 
     await user.type(screen.getByTestId('add-page-title-input'), 'My Page')
+    await user.click(screen.getByTestId('add-page-address-toggle'))
     await user.type(screen.getByTestId('add-page-slug-input'), 'my-page')
 
     await user.click(screen.getByTestId('add-page-dialog-button-confirm'))
@@ -83,6 +94,7 @@ describe('AddPageDialog', () => {
     const user = userEvent.setup()
     render(<AddPageDialog parentId="parent" />)
     await user.type(screen.getByTestId('add-page-title-input'), 'My Page')
+    await user.click(screen.getByTestId('add-page-address-toggle'))
     await user.type(screen.getByTestId('add-page-slug-input'), 'my-page')
     await pressEnter()
     expect(navigateMock).toHaveBeenCalledWith('/e/new/my-page')
@@ -92,6 +104,7 @@ describe('AddPageDialog', () => {
     const user = userEvent.setup()
     render(<AddPageDialog parentId="" />)
     await user.type(screen.getByTestId('add-page-title-input'), 'My Page')
+    await user.click(screen.getByTestId('add-page-address-toggle'))
     await user.type(screen.getByTestId('add-page-slug-input'), 'my-page')
     vi.mocked(createPage).mockImplementationOnce(async () => {
       useDialogsStore
@@ -115,12 +128,72 @@ describe('AddPageDialog', () => {
     })
   }
 
+  it('opens the new page by ID even when Enter beats address generation', async () => {
+    useConfigStore.setState({ enableInlineEditing: true })
+    const user = userEvent.setup()
+    render(<AddPageDialog parentId="" />)
+    expect(screen.getByTestId('add-page-address-toggle')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+    await user.type(screen.getByTestId('add-page-title-input'), 'My Page')
+    await pressEnter()
+    expect(createPage).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'My Page', slug: 'my-page' }),
+    )
+    expect(navigateMock).toHaveBeenCalledWith('/my-page', {
+      state: expect.objectContaining({
+        leafwikiCreatedPageId: 'created',
+        leafwikiVisitId: expect.any(String),
+      }),
+    })
+  })
+
+  it('does not create a page if its dialog closed during address generation', async () => {
+    const user = userEvent.setup()
+    render(<AddPageDialog parentId="" />)
+    await user.type(screen.getByTestId('add-page-title-input'), 'My Page')
+    vi.mocked(suggestSlug).mockImplementationOnce(async () => {
+      useDialogsStore.getState().closeDialog()
+      return 'my-page'
+    })
+    await pressEnter()
+    expect(createPage).not.toHaveBeenCalled()
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it('stays on the current page and resolves a later open action by ID', async () => {
+    const success = vi.spyOn(toast, 'success')
+    const user = userEvent.setup()
+    render(<AddPageDialog parentId="" />)
+    await user.type(screen.getByTestId('add-page-title-input'), 'My Page')
+    await user.click(screen.getByTestId('add-page-dialog-button-no-redirect'))
+    expect(navigateMock).not.toHaveBeenCalled()
+    expect(callOrder).toContain('closeDialog')
+    const action = success.mock.calls.at(-1)?.[1]?.action
+    if (!action || typeof action !== 'object' || !('onClick' in action)) {
+      throw new Error('Missing open-page action')
+    }
+    useTreeStore.setState({
+      getPathById: (id) => (id === 'created' ? 'moved/my-page' : ''),
+    })
+    const { getByTestId } = render(
+      <button data-testid="toast-action" onClick={action.onClick}>
+        {action.label}
+      </button>,
+    )
+    await user.click(getByTestId('toast-action'))
+    expect(navigateMock).toHaveBeenCalledWith('/e/moved/my-page')
+    success.mockRestore()
+  })
+
   // #1562
   it('creates a section on Enter without opening it, like the Create button', async () => {
     const user = userEvent.setup()
     render(<AddPageDialog parentId="" nodeKind={NODE_KIND_SECTION} />)
 
     await user.type(screen.getByTestId('add-page-title-input'), 'My Section')
+    await user.click(screen.getByTestId('add-page-address-toggle'))
     await user.type(screen.getByTestId('add-page-slug-input'), 'my-section')
     await pressEnter()
 
@@ -136,6 +209,7 @@ describe('AddPageDialog', () => {
     render(<AddPageDialog parentId="" />)
 
     await user.type(screen.getByTestId('add-page-title-input'), 'My Page')
+    await user.click(screen.getByTestId('add-page-address-toggle'))
     await user.type(screen.getByTestId('add-page-slug-input'), 'my-page')
     await pressEnter()
 

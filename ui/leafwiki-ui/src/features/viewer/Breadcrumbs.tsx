@@ -1,3 +1,4 @@
+import type { Page, PageNode } from '@/lib/api/pages'
 import { useAppMode } from '@/lib/useAppMode'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { useTreeStore } from '@/stores/tree'
@@ -14,6 +15,66 @@ import { ChevronDown, FolderTree } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useViewerStore } from './viewer'
+
+function documentPath(tree: PageNode | null, pagePath: string) {
+  const crumbs: { title: string; path: string }[] = []
+  let current = tree
+  let path = ''
+  for (const segment of pagePath.split('/').filter(Boolean)) {
+    const match: PageNode | undefined = current?.children?.find(
+      (child) => child.slug === segment,
+    )
+    if (!match) break
+    path += `/${match.slug}`
+    crumbs.push({ title: match.title, path })
+    current = match
+  }
+  return crumbs
+}
+
+// The page name is metadata, never part of the editable Markdown, search
+// matches or the heading index. Keep the compact bar available on scroll.
+export function DocumentIdentity({
+  page,
+  firstTitle,
+}: {
+  page: Page
+  firstTitle?: string
+}) {
+  const { t } = useTranslation('viewer')
+  const tree = useTreeStore((s) => s.tree)
+  const parents = documentPath(tree, page.path).slice(0, -1)
+  const matches = firstTitle === page.title.trim()
+  if (matches && !parents.length) return null
+  return (
+    <div
+      className="document-identity print:hidden"
+      data-testid="document-identity"
+    >
+      {parents.length > 0 && (
+        <div className="document-identity__path">
+          <FolderTree size={14} aria-hidden />
+          {parents.map((crumb) => (
+            <span key={crumb.path}>
+              <Link to={crumb.path} state={createNavigationVisitState()}>
+                {crumb.title}
+              </Link>
+            </span>
+          ))}
+        </div>
+      )}
+      {!matches && (
+        <div
+          className="document-identity__name"
+          data-distinct-heading={!!firstTitle || undefined}
+        >
+          {firstTitle && <span>{t('document.name')}</span>}
+          <strong data-testid="document-name">{page.title}</strong>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function Breadcrumbs({
   compact,
@@ -35,25 +96,7 @@ export default function Breadcrumbs({
     return null
   }
 
-  const segments = page.path.split('/').filter(Boolean)
-
-  const buildBreadcrumbs = () => {
-    const crumbs = []
-    let current = tree
-    let path = ''
-    for (const segment of segments) {
-      if (!current.children) break
-      const match = current.children.find((child) => child.slug === segment)
-      if (!match) break
-      path += `/${match.slug}`
-      crumbs.push({ title: match.title, path })
-      current = match
-    }
-
-    return crumbs
-  }
-
-  const breadcrumbs = buildBreadcrumbs()
+  const breadcrumbs = documentPath(tree, page.path)
 
   const path = (
     <nav className="breadcrumbs-nav" aria-label={t('breadcrumbs.navAriaLabel')}>

@@ -4,6 +4,7 @@ import { AllSelection, TextSelection } from 'prosemirror-state'
 import { CellSelection } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
 import { MemoryRouter } from 'react-router'
+import { focusDocumentBody } from '../editor/visual/bodyCaret'
 import { openLiveEditor } from './liveEditor'
 import { matches, replaceMatches } from './inlineFindMatches'
 import { tableGrid } from './liveTable'
@@ -1003,6 +1004,83 @@ describe('direct typing on the inline page', () => {
   }
   const key = (key: string, shiftKey = false) =>
     fireEvent.keyDown(view.dom, { key, shiftKey })
+  it.each(['# 评审纪要', '# 评审纪要\r\n', '评审纪要\n======\n'])(
+    'starts typing below %j without creating a phantom change or undo step',
+    (source) => {
+      const { onChange, onInvalid } = start(source, true, { inline: true })
+      expect(view.hasFocus()).toBe(false)
+      expect(focusDocumentBody(view)).toBe(true)
+      expect(view.state.selection.$from.parent.type.name).toBe('paragraph')
+      expect(onChange).not.toHaveBeenCalled()
+      expect(undo(view.state, view.dispatch)).toBe(false)
+      type('正文')
+      expect(view.dom.querySelector('h1')).toHaveTextContent('评审纪要')
+      expect(view.dom.querySelector('p')).toHaveTextContent('正文')
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(undo(view.state, view.dispatch)).toBe(true)
+      expect(view.state.selection.$from.parent.type.name).toBe('paragraph')
+      expect(onChange).toHaveBeenLastCalledWith(source)
+      expect(undo(view.state, view.dispatch)).toBe(false)
+      expect(onInvalid).not.toHaveBeenCalled()
+    },
+  )
+
+  it('keeps the caret in the temporary body across a remote title change and paste undo', () => {
+    const { live, onChange } = start('# 原题', true, { inline: true })
+    focusDocumentBody(view)
+    expect(live.applyRemote('# 新的标题')).toBe(true)
+    expect(view.state.selection.$from.parent.type.name).toBe('paragraph')
+    expect(onChange).not.toHaveBeenCalled()
+    paste('## 议题\n\n**本周**')
+    expect(view.dom.querySelector('h1')).toHaveTextContent('新的标题')
+    expect(view.dom.querySelector('h2')).toHaveTextContent('议题')
+    expect(view.dom.querySelector('strong')).toHaveTextContent('本周')
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith('# 新的标题')
+    expect(view.state.selection.$from.parent.type.name).toBe('paragraph')
+  })
+
+  it('distinguishes clicks below the title from intentional heading edits and selections', () => {
+    const { onChange } = start('# 标题', true, { inline: true })
+    const title = view.dom.querySelector('h1')!
+    vi.spyOn(title, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 300, 50),
+    )
+    select(3)
+    fireEvent.click(title, { clientY: 20 })
+    fireEvent.click(view.dom, { clientY: 20 })
+    expect(view.state.selection.head).toBe(3)
+    select(1, 3)
+    fireEvent.click(view.dom, { clientY: 130 })
+    expect(view.state.selection.empty).toBe(false)
+    select(3)
+    fireEvent.click(view.dom, { clientY: 130 })
+    expect(view.hasFocus()).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    type('第一行')
+    expect(onChange).toHaveBeenLastCalledWith('# 标题\n\n第一行')
+    select(3)
+    fireEvent.click(title, { clientY: 20 })
+    type('二')
+    expect(onChange).toHaveBeenLastCalledWith('# 标题二\n\n第一行')
+  })
+
+  it('does not focus a hidden or read-only view or interrupt an IME', async () => {
+    const { live, onChange, onComposition } = start('# 原文', false, {
+      inline: true,
+    })
+    expect(focusDocumentBody(view)).toBe(false)
+    live.setEditable(true)
+    view.dom.hidden = true
+    expect(focusDocumentBody(view)).toBe(false)
+    view.dom.hidden = false
+    fireEvent.compositionStart(view.dom)
+    expect(focusDocumentBody(view)).toBe(false)
+    fireEvent.compositionEnd(view.dom, { data: '' })
+    await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['# ', 'h1'],
     ['###### ', 'h6'],

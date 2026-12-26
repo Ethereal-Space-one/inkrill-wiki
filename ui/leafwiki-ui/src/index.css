@@ -2368,6 +2368,7 @@
 
   @media screen {
     /* One reading column keeps prose, media and technical blocks aligned. */
+    .document-identity,
     .page-viewer__content {
       inline-size: 100%;
       min-inline-size: 0;
@@ -2403,6 +2404,7 @@
        use .page-viewer's full max-w-5xl width with its px-4/sm:px-8 gutters,
        so their edges line up. Editor and history previews keep 680px.
        A new width gets its own [data-content-width] block here. */
+    .page-viewer[data-content-width='wide'] .document-identity,
     .page-viewer[data-content-width='wide'] .page-viewer__content,
     .page-viewer[data-content-width='wide']
       .page-viewer__body

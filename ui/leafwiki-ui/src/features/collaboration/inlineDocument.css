@@ -146,6 +146,17 @@
   color: var(--color-muted-foreground);
   content: attr(data-placeholder);
 }
+.inline-document:not([data-section])
+  .live-editor
+  > h1:first-child
+  + p:last-child:has(> br:only-child)::before {
+  content: var(--body-hint);
+  color: var(--color-muted-foreground);
+  pointer-events: none;
+  float: left;
+  height: 0;
+  font-size: 0.925em;
+}
 .inline-document .live-editor .tableWrapper {
   overflow-x: auto;
 }

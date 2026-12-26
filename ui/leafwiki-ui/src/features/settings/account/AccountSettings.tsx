@@ -71,9 +71,6 @@ export default function AccountSettings() {
         <h2 className="settings__section-title">
           {t('account.preferences.sectionTitle')}
         </h2>
-        <p className="settings__section-description">
-          {t('account.preferences.sectionDescription')}
-        </p>
         <PreferencesPanel />
       </div>
     </div>

@@ -2,9 +2,12 @@ import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
 import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useBlocker } from 'react-router'
+import { focusDocumentBody } from '../editor/visual/bodyCaret'
+import { useBlocker, useLocation, useNavigationType } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { sessionMatches } from '@/features/editor/editorSession'
 import { fetchMe } from '@/lib/api/auth'
 import type { Page } from '@/lib/api/pages'
 import { useSessionStore } from '@/stores/session'
@@ -24,6 +27,9 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogDescription,
+  DialogTrigger,
+  DialogClose,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { InlineBlocks } from './InlineBlocks'
@@ -112,7 +118,114 @@ function useConfirmedRole(
   }, [connected, role, userId, snapshot, canEdit])
 }
 
+// History entries keep their state on reload and Back/Forward. Only the
+// initial creation navigation may request focus, once the live view is ready.
+function useCreatedBodyFocus(pageId: string, { session, state }: Connection) {
+  const { state: navigation } = useLocation()
+  const action = useNavigationType()
+  const pending = useRef(
+    action === 'PUSH' && navigation?.leafwikiCreatedPageId === pageId,
+  )
+  const { snapshot, canEdit, review, drafts, dirty } = state
+  useEffect(() => {
+    if (!pending.current || !snapshot) return
+    pending.current = false
+    if (snapshot.id !== pageId || !canEdit || review || dirty || drafts.length)
+      return
+    // A search field or another dialog may have opened during the handshake.
+    // The create dialog can still own focus during its exit animation.
+    const active = document.activeElement
+    if (
+      active !== document.body &&
+      !active?.closest('[role="dialog"][data-state="closed"]')
+    )
+      return
+    const view = session.current?.commandView()
+    if (view) focusDocumentBody(view)
+  }, [pageId, session, snapshot, canEdit, review, drafts, dirty])
+}
+
 type Props = { page: Page; userId: string; bar: HTMLDivElement | null }
+
+// Only an administrator reading the untouched previous starter page gets
+// this suggestion. Apply through the same checked editor as source changes.
+function WelcomeUpdate({
+  page,
+  userId,
+  connection,
+}: {
+  page: Page
+  userId: string
+  connection: Connection
+}) {
+  const { t } = useTranslation('viewer', { keyPrefix: 'document' })
+  const admin = useSessionStore(
+    (s) => s.user?.id === userId && s.user.role === 'admin',
+  )
+  const { session, state } = connection
+  const { snapshot } = state
+  const template = page.welcomeTemplate
+  if (
+    !template ||
+    !admin ||
+    !snapshot ||
+    snapshot.id !== page.id ||
+    snapshot.pageVersion !== page.version ||
+    snapshot.content !== page.content ||
+    state.dirty ||
+    state.drafts.length ||
+    !state.connected
+  )
+    return null
+  function apply() {
+    if (
+      !sessionMatches(userId) ||
+      !template ||
+      !snapshot ||
+      !session.current?.applySource(snapshot, template)
+    )
+      toast.info(t('welcomeChanged'))
+  }
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mb-3"
+          data-testid="welcome-preview"
+        >
+          {t('welcomePreview')}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[88dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t('welcomePreview')}</DialogTitle>
+          <DialogDescription>{t('welcomeNote')}</DialogDescription>
+        </DialogHeader>
+        <div className="page-viewer__content">
+          <MarkdownPreview
+            content={template}
+            path={page.path}
+            enableHeadlineLinks={false}
+          />
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <DialogClose asChild>
+            <Button variant="outline" data-testid="welcome-keep">
+              {t('welcomeKeep')}
+            </Button>
+          </DialogClose>
+          <DialogClose asChild>
+            <Button onClick={apply} data-testid="welcome-apply">
+              {t('welcomeApply')}
+            </Button>
+          </DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
 
 export default function InlineDocument({ page, userId, bar }: Props) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
@@ -132,6 +245,7 @@ export default function InlineDocument({ page, userId, bar }: Props) {
   const toolDirtyRef = useRef(false)
   useSaveBeforeLeave(connection, toolDirtyRef)
   useConfirmedRole(connection, userId)
+  useCreatedBodyFocus(page.id, connection)
   useEffect(() => {
     if (!canEdit) return
     // Page actions may originate from either the tree or the viewer.
@@ -239,9 +353,18 @@ export default function InlineDocument({ page, userId, bar }: Props) {
     const documentTools = {
       id: page.id,
       open: openTool,
-      focusEditor: (origin: HTMLElement) => {
+      focusEditor: (origin?: HTMLElement) => {
         const view = session.current?.commandView()
-        if (!view || view.dom !== origin) return false
+        if (!view || (origin && view.dom !== origin)) return false
+        // Mod+E on a freshly loaded page should skip the leading heading.
+        // The switcher passes its origin and must restore the exact selection.
+        if (
+          !origin &&
+          !view.hasFocus() &&
+          view.state.selection.empty &&
+          view.state.selection.from === 1
+        )
+          return focusDocumentBody(view)
         // Restore the mapped selection synchronously, before the next input.
         view.focus()
         return true
@@ -328,6 +451,9 @@ export default function InlineDocument({ page, userId, bar }: Props) {
           </DialogContent>
         </Dialog>
       )}
+      {editing && !notice && page.welcomeTemplate && (
+        <WelcomeUpdate page={page} userId={userId} connection={connection} />
+      )}
       {canEdit && <LegacyDrafts page={page} userId={userId} />}
       {form && (
         <DocumentForm
@@ -372,6 +498,11 @@ export default function InlineDocument({ page, userId, bar }: Props) {
         hidden={!editing}
         data-testid="inline-document"
         className="inline-document"
+        style={
+          {
+            '--body-hint': JSON.stringify(t('startWriting')),
+          } as React.CSSProperties
+        }
         data-section={page.kind === 'section' || undefined}
         data-placeholder={
           page.kind === 'section' ? t('sectionPlaceholder') : t('placeholder')

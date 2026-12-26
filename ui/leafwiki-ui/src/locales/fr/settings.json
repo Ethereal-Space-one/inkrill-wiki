@@ -34,6 +34,7 @@
     "preferences": {
       "sectionTitle": "Préférences",
       "sectionDescription": "Préférences d'édition, synchronisées sur tous vos appareils.",
+      "readOnlyDescription": "Votre compte donne accès aux documents en lecture seule. Vos préférences de langue, de date et d’heure sont synchronisées sur vos appareils.",
       "autoSaveLabel": "Activer l'enregistrement automatique",
       "autoSaveDescription": "Si cette option est désactivée, les modifications restent dans un brouillon local. Cliquez sur Enregistrer ou appuyez sur Ctrl / ⌘ + S pour les partager.",
       "savedToast": "Préférence enregistrée",

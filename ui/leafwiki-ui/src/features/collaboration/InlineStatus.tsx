@@ -88,7 +88,7 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
         data-testid="live-status"
         data-status={status}
         className={alert ? 'text-destructive' : 'text-muted-foreground'}
-        title={description}
+        title={status === 'viewer' ? t('readerHelp') : description}
       >
         <Indicator
           size={15}
@@ -102,6 +102,11 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
           }
         />
         <span className="truncate">{description}</span>
+        {status === 'viewer' && !alert && (
+          <b className="inline-read-only" aria-hidden>
+            {t('readOnly')}
+          </b>
+        )}
       </span>
       <ManualSave state={state} onSave={onSave} compact />
       {members.length > 1 && (

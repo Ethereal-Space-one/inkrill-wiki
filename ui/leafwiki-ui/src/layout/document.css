@@ -43,6 +43,47 @@
 body:has(.inline-document) .dialog-overlay {
   background: rgb(0 0 0 / 38%);
 }
+.inline-read-only {
+  display: none;
+}
+.page-viewer__body:has(> .document-identity) {
+  row-gap: 0;
+}
+.document-identity {
+  margin-block-start: 1rem;
+  overflow-wrap: anywhere;
+}
+.document-identity__path,
+.document-identity__name[data-distinct-heading] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.55rem;
+  color: var(--color-muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.document-identity__path span + span::before {
+  content: '/';
+  margin-inline-end: 0.55rem;
+}
+.document-identity__path a:hover {
+  color: var(--color-brand);
+  text-decoration: underline;
+}
+.document-identity__path + .document-identity__name {
+  margin-block-start: 0.4rem;
+}
+.document-identity__name strong {
+  color: var(--color-foreground);
+  font-size: clamp(1.45rem, 2.2vw, 1.875rem);
+  line-height: 1.3;
+  font-weight: 650;
+}
+.document-identity__name[data-distinct-heading] strong {
+  color: var(--color-brand);
+  font-size: 1.125rem;
+}
 .document-title,
 .document-parent,
 .document-title-button {
@@ -63,6 +104,7 @@ body:has(.inline-document) .dialog-overlay {
   color: var(--color-brand);
 }
 .document-title-button {
+  font-size: 0.875rem;
   font-weight: 600;
   padding: 0.25rem;
   min-height: 2rem;
@@ -181,6 +223,12 @@ body:has(.inline-document) .dialog-overlay {
     block-size: 1px;
     clip-path: inset(50%);
     overflow: hidden;
+  }
+  .inline-read-only {
+    display: inline;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
   }
   .inline-bar .inline-status {
     gap: 0.25rem;

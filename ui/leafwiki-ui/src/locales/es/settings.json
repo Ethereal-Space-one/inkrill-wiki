@@ -34,6 +34,7 @@
     "preferences": {
       "sectionTitle": "Preferencias",
       "sectionDescription": "Preferencias de edición sincronizadas en tus dispositivos.",
+      "readOnlyDescription": "Tu cuenta tiene acceso de solo lectura. Las preferencias de idioma, fecha y hora se sincronizan entre dispositivos.",
       "autoSaveLabel": "Activar autoguardado",
       "autoSaveDescription": "Al desactivar esta opción, los cambios quedan en un borrador local. Usa Guardar o Ctrl / ⌘ + S para compartirlos.",
       "savedToast": "Preferencia guardada",

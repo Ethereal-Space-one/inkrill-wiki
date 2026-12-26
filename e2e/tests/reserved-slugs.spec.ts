@@ -50,6 +50,7 @@ test.describe('Reserved top-level slugs', () => {
 
     await new TreeView(page).clickRootAddButton();
     await page.locator('input[data-testid="add-page-title-input"]').fill(`Verlauf ${Date.now()}`);
+    await page.getByTestId('add-page-address-toggle').click();
     await page.locator('input[data-testid="add-page-slug-input"]').fill('history');
     await page.locator('button[data-testid="add-page-dialog-button-no-redirect"]').click();
 

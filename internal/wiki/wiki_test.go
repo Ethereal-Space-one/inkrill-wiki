@@ -111,6 +111,34 @@ func deletePageForTest(t *testing.T, w *Wiki, userID, id string, recursive bool)
 	}
 }
 
+func TestWiki_WelcomeGuidanceOnlySeedsAnEmptySite(t *testing.T) {
+	w := createWikiTestInstance(t)
+	defer test_utils.WrapCloseWithErrorCheck(w.Close, t)
+	welcome, err := w.tree.FindPageByRoutePath("welcome-to-inkrill")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phrase := range []string{"只读账号", "点击正文", "粘贴 Markdown", "自动保存"} {
+		if !strings.Contains(welcome.Content, phrase) {
+			t.Errorf("welcome guidance missing %q", phrase)
+		}
+	}
+
+	custom := "## Our onboarding notes\n\nStart here.\n"
+	updated := updatePageForTest(t, w, SYSTEM_USER_ID, welcome.ID, welcome.Title, welcome.Slug, &custom, pageNodeKind())
+	version := updated.Version()
+	if err := w.EnsureWelcomePage(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.tree.GetPage(welcome.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version() != version || got.Content != custom {
+		t.Fatalf("welcome page was replaced or revised: %q", got.Content)
+	}
+}
+
 func TestWiki_DeletePage_Simple(t *testing.T) {
 	w := createWikiTestInstance(t)
 	defer test_utils.WrapCloseWithErrorCheck(w.Close, t)

@@ -8,7 +8,13 @@
   "document": {
     "info": "Informations sur le document",
     "focus": "Mode concentration",
-    "exitFocus": "Quitter le mode concentration"
+    "exitFocus": "Quitter le mode concentration",
+    "name": "Nom de la page",
+    "welcomePreview": "Aperçu de la nouvelle page d’accueil",
+    "welcomeNote": "Seul le contenu de cette page sera remplacé selon vos préférences de sauvegarde. Fermez l’aperçu pour garder le texte actuel.",
+    "welcomeKeep": "Garder le texte",
+    "welcomeApply": "Appliquer le nouveau texte",
+    "welcomeChanged": "La page a changé. Vérifiez le texte actuel."
   },
   "collaboration": {
     "toolDraft": "La saisie reste uniquement sur cette page. Copiez-la avant de quitter ou reprenez quand vous pourrez modifier le document.",
@@ -82,7 +88,9 @@
     "draftManual": "Brouillon local · manuel",
     "draftNewer": "Le document a changé. Vérifiez les deux versions avant de reprendre.",
     "draftCurrent": "Texte enregistré actuel",
-    "draftPreview": "Voir le brouillon"
+    "draftPreview": "Voir le brouillon",
+    "startWriting": "Écrivez ici ou tapez / pour insérer",
+    "readerHelp": "Lecture seule. Demandez un accès en écriture à un administrateur."
   },
   "searchLocationUnavailable": "La page a été ouverte, mais le résultat n’a pas pu être localisé dans le texte affiché.",
   "layout": {
@@ -273,6 +281,9 @@
     "title": "Raccourcis clavier disponibles",
     "description": "Un aperçu rapide des raccourcis pour le mode de page actuel.",
     "currentMode": "Mode de page actuel : {{mode}}",
+    "inlineHint": "Cliquez dans le texte pour écrire. Sélectionnez du texte pour le mettre en forme, tapez / sur une ligne vide pour insérer du contenu ou collez du Markdown pour le mettre en forme. L’état d’enregistrement apparaît en haut de la page.",
+    "focusBody": "Placer le curseur dans le texte",
+    "saveBody": "Enregistrer pendant la saisie",
     "dialogHint": "Les raccourcis de dialogue sont également inclus lorsque ce dialogue est ouvert.",
     "closeButton": "Fermer",
     "categories": {
@@ -282,6 +293,7 @@
       "dialogs": "Dialogues"
     },
     "modes": {
+      "inline": "édition directe",
       "view": "affichage",
       "edit": "édition",
       "history": "historique",

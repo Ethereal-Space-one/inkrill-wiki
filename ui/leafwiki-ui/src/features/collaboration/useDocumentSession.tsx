@@ -63,6 +63,7 @@ function useConfirmedPage(snapshot: Snapshot | undefined, inline: boolean) {
     useViewerStore.setState({
       page: {
         ...current,
+        welcomeTemplate: undefined,
         title: snapshot.title,
         path,
         slug: snapshot.slug,

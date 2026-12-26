@@ -50,7 +50,7 @@ import { toast } from 'sonner'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import { BacklinkInfo } from '../links/LinkInfo'
-import { extractTocEntries } from '../preview/extractTocEntries'
+import { extractDocumentOutline } from '../preview/extractTocEntries'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import { buildAttachmentsSection } from './attachmentsSection'
 import {
@@ -61,7 +61,7 @@ import { TocDropdownButton } from '../preview/TocDropdownButton'
 import { TocSidePanel } from '../preview/TocSidePanel'
 import { shouldShowToc } from '../preview/tocVisibility'
 import { useHeadingsSection } from '../preview/useHeadingsSection'
-import Breadcrumbs from './Breadcrumbs'
+import Breadcrumbs, { DocumentIdentity } from './Breadcrumbs'
 import { preparePageVersion, refreshPageMetadata } from './preparePageVersion'
 import EmptySectionChildrenList from './EmptySectionChildrenList'
 import { PageMetadata } from './PageMetadata'
@@ -185,11 +185,8 @@ export default function PageViewer() {
     }, []),
     editPage: useCallback(() => {
       if (inline) {
-        document
-          .querySelector<HTMLElement>(
-            '.inline-document:not([hidden]) .live-editor[contenteditable=true]',
-          )
-          ?.focus()
+        const tools = useViewerStore.getState().documentTools
+        if (tools && tools.id === page?.id) tools.focusEditor()
         return
       }
       clearViewer()
@@ -340,9 +337,9 @@ export default function PageViewer() {
     return null
   }
 
-  const tocEntries = useMemo(
-    () => (page ? extractTocEntries(page.content) : []),
-    [page],
+  const { entries: tocEntries, firstTitle } = useMemo(
+    () => extractDocumentOutline(page?.content ?? ''),
+    [page?.content],
   )
   const [attachments, setAttachments] = useState<PageAttachment[]>([])
   const managingFiles = useDialogsStore(
@@ -594,6 +591,7 @@ export default function PageViewer() {
                 {t('searchLocationUnavailable')}
               </p>
             )}
+            {inline && <DocumentIdentity page={page} firstTitle={firstTitle} />}
             <article className="page-viewer__content">
               {inline && userId ? (
                 <Suspense

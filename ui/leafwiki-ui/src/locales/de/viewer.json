@@ -8,7 +8,13 @@
   "document": {
     "info": "Dokumentinformationen",
     "focus": "Fokusansicht",
-    "exitFocus": "Fokusansicht verlassen"
+    "exitFocus": "Fokusansicht verlassen",
+    "name": "Seitenname",
+    "welcomePreview": "Neue Begrüßungsseite ansehen",
+    "welcomeNote": "Nur der Inhalt dieser Seite wird gemäß deinen Speichereinstellungen ersetzt. Schließe die Vorschau, um das Original zu behalten.",
+    "welcomeKeep": "Original behalten",
+    "welcomeApply": "Neuen Text übernehmen",
+    "welcomeChanged": "Die Seite wurde geändert. Bitte erneut prüfen."
   },
   "collaboration": {
     "toolDraft": "Die Eingabe bleibt nur auf dieser Seite. Kopiere sie vor dem Verlassen oder fahre fort, wenn du wieder bearbeiten kannst.",
@@ -82,7 +88,9 @@
     "draftManual": "Lokaler Entwurf · manuell",
     "draftNewer": "Das Dokument wurde geändert. Prüfe zuerst beide Versionen.",
     "draftCurrent": "Aktuell gespeicherter Text",
-    "draftPreview": "Entwurf anzeigen"
+    "draftPreview": "Entwurf anzeigen",
+    "startWriting": "Hier schreiben oder mit / etwas einfügen",
+    "readerHelp": "Nur Lesen. Bitte die Administration um Schreibzugriff."
   },
   "searchLocationUnavailable": "Die Seite wurde geöffnet, aber der Treffer konnte im angezeigten Text nicht gefunden werden.",
   "layout": {
@@ -273,6 +281,9 @@
     "title": "Verfügbare Tastaturkürzel",
     "description": "Ein schneller Überblick über die Tastenkombinationen des aktuellen Seitenmodus.",
     "currentMode": "Aktueller Seitenmodus: {{mode}}",
+    "inlineHint": "Klicke zum Schreiben in den Text. Markiere Text zum Formatieren, tippe / in eine leere Zeile, um Inhalte einzufügen, oder füge Markdown mit automatischer Formatierung ein. Der Speicherstatus steht oben auf der Seite.",
+    "focusBody": "Cursor in den Text setzen",
+    "saveBody": "Beim Schreiben speichern",
     "dialogHint": "Solange dieser Dialog geöffnet ist, sind auch dessen Tastenkombinationen enthalten.",
     "closeButton": "Schließen",
     "categories": {
@@ -282,6 +293,7 @@
       "dialogs": "Dialoge"
     },
     "modes": {
+      "inline": "direktes Bearbeiten",
       "view": "Ansicht",
       "edit": "Bearbeiten",
       "history": "Verlauf",

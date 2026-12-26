@@ -380,6 +380,8 @@ definitions:
         type: string
       version:
         type: string
+      welcomeTemplate:
+        type: string
     required:
     - children
     - content
@@ -665,6 +667,8 @@ definitions:
       draft:
         $ref: '#/definitions/pages.CopyDraftRequest'
       slug:
+        type: string
+      syncHeadingVersion:
         type: string
       targetParentId:
         type: string
@@ -2253,7 +2257,9 @@ paths:
       - application/json
       description: For a draft, supply the reviewed source version, the local body,
         and optional tags and typed property changes. Only the new page is written.
-        Omitting draft keeps the ordinary copy behavior.
+        For saved pages, syncHeadingVersion optionally updates a matching plain first
+        heading in the copy using the reviewed version. Omit both fields for an unchanged
+        copy.
       parameters:
       - description: Source page ID
         in: path

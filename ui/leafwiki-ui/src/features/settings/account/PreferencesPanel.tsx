@@ -7,6 +7,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { getAvailableLanguages } from '@/lib/i18n'
+import { hasRole } from '@/lib/roles'
+import { useSessionStore } from '@/stores/session'
 import { useUserSettingsStore } from '@/stores/userSettings'
 import { useTranslation } from 'react-i18next'
 
@@ -26,6 +28,9 @@ const TIME_FORMAT_OPTIONS = [
 
 export function PreferencesPanel() {
   const { t } = useTranslation('settings')
+  const canEdit = useSessionStore((s) =>
+    hasRole(s.user?.role, ['admin', 'editor']),
+  )
   const autoSave = useUserSettingsStore((s) => s.autoSave)
   const toggleAutoSave = useUserSettingsStore((s) => s.toggleAutoSave)
   const language = useUserSettingsStore((s) => s.language)
@@ -37,21 +42,30 @@ export function PreferencesPanel() {
 
   return (
     <div data-testid="preferences-panel">
-      <div className="settings__field">
-        <label className="settings__checkbox-label">
-          <Checkbox
-            data-testid="preferences-autosave-checkbox"
-            checked={autoSave}
-            onCheckedChange={(checked) => {
-              if (!!checked !== autoSave) toggleAutoSave()
-            }}
-          />
-          {t('account.preferences.autoSaveLabel')}
-        </label>
-        <p className="settings__section-description">
-          {t('account.preferences.autoSaveDescription')}
-        </p>
-      </div>
+      <p className="settings__section-description">
+        {t(
+          canEdit
+            ? 'account.preferences.sectionDescription'
+            : 'account.preferences.readOnlyDescription',
+        )}
+      </p>
+      {canEdit && (
+        <div className="settings__field">
+          <label className="settings__checkbox-label">
+            <Checkbox
+              data-testid="preferences-autosave-checkbox"
+              checked={autoSave}
+              onCheckedChange={(checked) => {
+                if (!!checked !== autoSave) toggleAutoSave()
+              }}
+            />
+            {t('account.preferences.autoSaveLabel')}
+          </label>
+          <p className="settings__section-description">
+            {t('account.preferences.autoSaveDescription')}
+          </p>
+        </div>
+      )}
 
       <div className="settings__field">
         <label

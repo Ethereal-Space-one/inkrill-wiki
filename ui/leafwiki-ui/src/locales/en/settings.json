@@ -34,6 +34,7 @@
     "preferences": {
       "sectionTitle": "Preferences",
       "sectionDescription": "Editing preferences, synced across your devices.",
+      "readOnlyDescription": "You have read-only access. Your language, date and time preferences sync across devices.",
       "autoSaveLabel": "Enable auto-save",
       "autoSaveDescription": "When off, edits stay in a local draft. Use Save or Ctrl / ⌘ + S to share changes with collaborators.",
       "savedToast": "Preference saved",

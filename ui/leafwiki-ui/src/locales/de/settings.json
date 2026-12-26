@@ -34,6 +34,7 @@
     "preferences": {
       "sectionTitle": "Voreinstellungen",
       "sectionDescription": "Bearbeitungseinstellungen, geräteübergreifend synchronisiert.",
+      "readOnlyDescription": "Du hast nur Lesezugriff. Deine Einstellungen für Sprache, Datum und Uhrzeit werden auf deinen Geräten synchronisiert.",
       "autoSaveLabel": "Automatisches Speichern aktivieren",
       "autoSaveDescription": "Ist diese Option deaktiviert, bleiben Änderungen als lokaler Entwurf erhalten. Mit Speichern oder Strg / ⌘ + S teilst du sie mit anderen.",
       "savedToast": "Einstellung gespeichert",

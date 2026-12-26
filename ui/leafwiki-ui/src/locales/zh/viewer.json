@@ -8,7 +8,13 @@
   "document": {
     "info": "文档信息",
     "focus": "专注写作",
-    "exitFocus": "退出专注"
+    "exitFocus": "退出专注",
+    "name": "页面名称",
+    "welcomePreview": "预览新版欢迎页",
+    "welcomeNote": "仅替换当前欢迎页的正文，沿用你的保存偏好。关闭预览会保留原文。",
+    "welcomeKeep": "保留原文",
+    "welcomeApply": "采用新版正文",
+    "welcomeChanged": "页面已变化，请重新核对原文。"
   },
   "collaboration": {
     "toolDraft": "未提交的输入只保留在当前页，离开后将丢失。请先复制或在恢复编辑权限后继续。",
@@ -82,7 +88,9 @@
     "draftManual": "本地草稿 · 手动保存",
     "draftNewer": "线上正文已变化，继续前请核对两份内容。",
     "draftCurrent": "当前已保存的正文",
-    "draftPreview": "查看草稿"
+    "draftPreview": "查看草稿",
+    "startWriting": "在这里写正文，输入 / 插入内容",
+    "readerHelp": "当前为只读。需要修改内容时，请联系管理员申请编辑权限。"
   },
   "searchLocationUnavailable": "已打开页面，但未能在显示的正文中定位命中内容。",
   "layout": {
@@ -273,6 +281,9 @@
     "title": "可用的键盘快捷键",
     "description": "当前页面模式下快捷键一览。",
     "currentMode": "当前页面模式：{{mode}}",
+    "inlineHint": "点击正文即可输入，选中文字可调整格式。在空行输入 / 插入内容，粘贴 Markdown 会自动排版。保存状态显示在页面上方。",
+    "focusBody": "聚焦正文",
+    "saveBody": "在正文中保存",
     "dialogHint": "对话框打开时也包含对话框快捷键。",
     "closeButton": "关闭",
     "categories": {
@@ -282,6 +293,7 @@
       "dialogs": "对话框"
     },
     "modes": {
+      "inline": "直接编辑",
       "view": "查看",
       "edit": "编辑",
       "history": "历史",

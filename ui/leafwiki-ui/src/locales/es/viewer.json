@@ -8,7 +8,13 @@
   "document": {
     "info": "Información del documento",
     "focus": "Vista de concentración",
-    "exitFocus": "Salir de la vista de concentración"
+    "exitFocus": "Salir de la vista de concentración",
+    "name": "Nombre de página",
+    "welcomePreview": "Vista previa de la nueva bienvenida",
+    "welcomeNote": "Solo se sustituirá el contenido de esta página según tus preferencias de guardado. Cierra la vista previa para conservar el original.",
+    "welcomeKeep": "Conservar original",
+    "welcomeApply": "Usar texto nuevo",
+    "welcomeChanged": "La página ha cambiado. Revisa el original."
   },
   "collaboration": {
     "toolDraft": "Los cambios se conservan solo en esta página. Cópialos antes de salir o continúa cuando recuperes el permiso de edición.",
@@ -82,7 +88,9 @@
     "draftManual": "Borrador local · manual",
     "draftNewer": "El documento cambió. Revisa las dos versiones antes de continuar.",
     "draftCurrent": "Texto guardado actual",
-    "draftPreview": "Ver borrador"
+    "draftPreview": "Ver borrador",
+    "startWriting": "Escribe aquí o usa / para insertar",
+    "readerHelp": "Solo lectura. Pide permiso de edición al administrador."
   },
   "searchLocationUnavailable": "Se abrió la página, pero no se pudo localizar la coincidencia en el texto mostrado.",
   "layout": {
@@ -273,6 +281,9 @@
     "title": "Atajos de teclado disponibles",
     "description": "Resumen rápido de los atajos del modo actual de la página.",
     "currentMode": "Modo actual de la página: {{mode}}",
+    "inlineHint": "Haz clic en el texto para escribir. Selecciona texto para darle formato, escribe / en una línea vacía para insertar contenido o pega Markdown para aplicar el formato. El estado de guardado aparece arriba.",
+    "focusBody": "Situar el cursor en el texto",
+    "saveBody": "Guardar mientras escribes",
     "dialogHint": "Los atajos de los diálogos también se incluyen mientras este diálogo está abierto.",
     "closeButton": "Cerrar",
     "categories": {
@@ -282,6 +293,7 @@
       "dialogs": "Diálogos"
     },
     "modes": {
+      "inline": "edición directa",
       "view": "visualización",
       "edit": "edición",
       "history": "historial",

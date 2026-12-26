@@ -18,7 +18,7 @@ interface ViewerState {
   documentTools?: {
     id: string
     open: (tool: DocumentTool) => void
-    focusEditor: (origin: HTMLElement) => boolean
+    focusEditor: (origin?: HTMLElement) => boolean
     refreshMetadata: () => void
   }
   error: string | null

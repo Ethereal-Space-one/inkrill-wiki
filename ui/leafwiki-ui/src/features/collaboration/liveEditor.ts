@@ -14,6 +14,7 @@ import {
   visualSchema,
   type VisualDraft,
 } from '../editor/visual/model'
+import { clickBelowTitle, withBodyLine } from '../editor/visual/bodyCaret'
 import { retainEditedListOrigin } from '../editor/visual/visualCommands'
 import { visualBlockDecorations } from '../editor/visual/visualBlockDecorations'
 import { createVisualTableResizing } from '../editor/visual/visualTableResize'
@@ -242,7 +243,11 @@ export function openLiveEditor(
   initial: string,
   options: LiveOptions,
 ) {
-  const draft = readLiveDraft(initial)
+  function readEditorDraft(source: string, previous?: Node) {
+    const parsed = readLiveDraft(source, previous)
+    return { ...parsed, doc: withBodyLine(parsed.doc) }
+  }
+  const draft = readEditorDraft(initial)
   const resizing = options.inline ? createVisualTableResizing() : null
   let write = createVisualDraftWriter(draft)
   let markdown = initial
@@ -432,7 +437,9 @@ export function openLiveEditor(
     },
     handleDOMEvents: {
       click(view, event) {
-        if (!options.inline || !commandView()) return false
+        if (!commandView()) return false
+        if (clickBelowTitle(view, event)) return true
+        if (!options.inline) return false
         return clickInlineMedia(event, (href, anchor) => {
           if (!view.hasFocus()) view.focus()
           tools?.showLink(href, anchor)
@@ -680,11 +687,11 @@ export function openLiveEditor(
         // Publish only the final state, after every patch has been verified.
         let state = view.state
         for (const step of earlier) {
-          const draft = readLiveDraft(step, state.doc)
+          const draft = readEditorDraft(step, state.doc)
           state = patchDocument(state, draft.doc)
           if (!state.doc.eq(draft.doc)) return false
         }
-        const incoming = readLiveDraft(content, state.doc)
+        const incoming = readEditorDraft(content, state.doc)
         const patched = patchDocument(state, incoming.doc)
         if (!patched.doc.eq(incoming.doc)) return false
         const next = guardHistory(patched)
