@@ -75,11 +75,15 @@ export default function ForgotPasswordForm() {
           </p>
 
           <div className="login__field">
+            <label htmlFor="forgot-identifier">
+              {t('forgotPassword.identifierPlaceholder')}
+            </label>
             <Input
+              className="h-11"
               type="text"
-              aria-label={t('forgotPassword.identifierPlaceholder')}
+              autoCapitalize="none"
+              id="forgot-identifier"
               readOnly={loading}
-              placeholder={t('forgotPassword.identifierPlaceholder')}
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               required

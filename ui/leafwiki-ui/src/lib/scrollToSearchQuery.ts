@@ -105,9 +105,16 @@ export function revealTableHit(range: Range, rangeRect: DOMRect) {
   )
   if (table && table.scrollWidth > table.clientWidth) {
     const box = table.getBoundingClientRect()
-    if (rangeRect.left < box.left || rangeRect.right > box.right) {
+    const inset = parseFloat(table.style.getPropertyValue('--table-inset')) || 0
+    const inFirstColumn = range.startContainer.parentElement?.closest(
+      'td:first-child,th:first-child',
+    )
+    if (inset && inFirstColumn) return
+    if (rangeRect.left < box.left + inset || rangeRect.right > box.right) {
       table.scrollLeft +=
-        rangeRect.left - box.left - (table.clientWidth - rangeRect.width) / 2
+        rangeRect.left -
+        box.left -
+        (table.clientWidth + inset - rangeRect.width) / 2
     }
   }
 }
@@ -206,9 +213,11 @@ export function scrollToPageRange(
 
   let highlight: Highlight | null = null
   let resize: ResizeObserver | undefined
+  let handoff: MutationObserver | undefined
   const listeners = new AbortController()
   const stopFollowing = () => {
     resize?.disconnect()
+    handoff?.disconnect()
     listeners.abort()
   }
   if (waitForStableLayout) {
@@ -261,6 +270,33 @@ export function scrollToPageRange(
         }
       }
       scrollRangeIntoView(range, scrollContainer, behavior)
+      // A slow collaboration handshake can leave the preview on screen long
+      // enough to receive the hit. Its Range dies on editor takeover, even if
+      // both bodies have the same height. Watch only the article's direct
+      // children during that handoff, never changes inside the editor.
+      const editor = '.inline-document:not([hidden]) .live-editor'
+      if (
+        waitForStableLayout &&
+        contentRoot.closest('.page-viewer[data-inline]') &&
+        !contentRoot.querySelector(editor)
+      ) {
+        handoff = new MutationObserver(() => {
+          if (listeners.signal.aborted || !contentRoot.querySelector(editor))
+            return
+          handoff?.disconnect()
+          resize?.disconnect()
+          if (
+            highlight &&
+            CSS.highlights.get(SEARCH_QUERY_HIGHLIGHT) !== highlight
+          ) {
+            stopFollowing()
+            return
+          }
+          if (highlight) CSS.highlights.delete(SEARCH_QUERY_HIGHLIGHT)
+          run()
+        })
+        handoff.observe(contentRoot, { childList: true })
+      }
       if (waitForStableLayout && typeof ResizeObserver !== 'undefined') {
         resize = new ResizeObserver(() => {
           if (

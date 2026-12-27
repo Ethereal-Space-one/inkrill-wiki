@@ -211,7 +211,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "For a draft, supply the reviewed source version, the local body, and optional tags and typed property changes. Only the new page is written. Omitting draft keeps the ordinary copy behavior.",
+                "description": "For a draft, supply the reviewed source version, the local body, and optional tags and typed property changes. Only the new page is written. For saved pages, syncHeadingVersion optionally updates a matching plain first heading in the copy using the reviewed version. Omit both fields for an unchanged copy.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3085,6 +3085,9 @@
                 },
                 "version": {
                     "type": "string"
+                },
+                "welcomeTemplate": {
+                    "type": "string"
                 }
             }
         },
@@ -3480,6 +3483,9 @@
                 "slug": {
                     "type": "string"
                 },
+                "syncHeadingVersion": {
+                    "type": "string"
+                },
                 "targetParentId": {
                     "type": "string"
                 },
@@ -3583,6 +3589,15 @@
                     "type": "string"
                 },
                 "deletedBy": {
+                    "type": "string"
+                },
+                "deletedByCurrentName": {
+                    "type": "string"
+                },
+                "deletedByMissing": {
+                    "type": "boolean"
+                },
+                "deletedByName": {
                     "type": "string"
                 },
                 "id": {

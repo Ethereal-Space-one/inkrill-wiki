@@ -1,7 +1,7 @@
 {
   "pageTitle": "Sauvegarde Git du contenu",
   "loadStatusErrorFallback": "Impossible de charger le statut de la sauvegarde",
-  "pageDescription": "Git sauvegarde les pages et les pièces jointes. Pour restaurer aussi les comptes, l’historique et les paramètres, utilisez une sauvegarde complète.",
+  "pageDescription": "Git sauvegarde les pages et les pièces jointes. Pour restaurer aussi les comptes, l’historique et les paramètres, utilisez une <full>sauvegarde complète</full>.",
   "sectionTitle": "Sauvegarde Git du contenu",
   "sectionDescription": "Pousse automatiquement les modifications du wiki vers le dépôt Git distant configuré. Configurez le dépôt cible et les identifiants dans les paramètres de votre serveur.",
   "statusLabel": "Statut",
@@ -32,6 +32,8 @@
     "editorFailure": "Dernière sauvegarde Git échouée — contactez un administrateur."
   },
   "config": {
+    "savedTarget": "Dépôt actuel",
+    "paused": "Synchronisation en pause. Les paramètres du dépôt sont conservés.",
     "sectionTitle": "Dépôt et planification",
     "sectionDescription": "Le test de connexion n’enregistre rien. L’enregistrement lance immédiatement une synchronisation, qui se répète ensuite à l’intervalle choisi.",
     "envManagedHint": "La sauvegarde Git est configurée via des variables d'environnement sur ce serveur. Pour la modifier, mettez à jour la configuration du serveur ; elle ne peut pas être modifiée ici.",
@@ -75,7 +77,14 @@
     "disableSuccess": "Sauvegarde Git désactivée",
     "disableFailed": "Impossible de désactiver la sauvegarde Git",
     "retry": "Recharger les paramètres",
-    "unavailable": "Ce serveur ne permet pas de configurer Git."
+    "unavailable": "Ce serveur ne permet pas de configurer Git.",
+    "noRemote": "Aucun dépôt sélectionné.",
+    "transport": "Connexion",
+    "detected": "Détectée via l’URL",
+    "credentials": "Authentification",
+    "reuseWarning": "L’URL a changé. Le test et l’enregistrement réutiliseront les identifiants enregistrés. Vérifiez l’adresse ou changez les identifiants avant de continuer.",
+    "advanced": "Planification et options avancées",
+    "schedulePreview": "{{branch}} · {{path}} · toutes les {{minutes}} min"
   },
   "toast": {
     "backupFailed": "Sauvegarde échouée : {{message}}",

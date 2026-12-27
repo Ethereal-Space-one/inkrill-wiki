@@ -61,6 +61,12 @@ describe('chunkFileName', () => {
 })
 
 describe('stripDevShellBody', () => {
+  it('resolves the default icon on deep links before branding loads', () => {
+    expect(
+      stripDevShellBody('<link rel="icon" href="{{__FAVICON_HREF__}}">'),
+    ).toBe('<link rel="icon" href="/favicon.svg">')
+  })
+
   it('empties #root in the dev server, where Go does not fill the shell', () => {
     // The Go server replaces {{__BODY__}} with contributed markup; the Vite
     // dev server serves index.html as is, so the placeholder would flash as

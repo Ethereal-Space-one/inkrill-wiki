@@ -1,5 +1,9 @@
 import type { Page } from '@/lib/api/pages'
-import { searchPages, type SearchResult } from '@/lib/api/search'
+import {
+  getSearchStatus,
+  searchPages,
+  type SearchResult,
+} from '@/lib/api/search'
 import { buildFlatPageSearchItems } from '@/lib/pageSearch'
 import { useFavoritesStore } from '@/stores/favorites'
 import { useSessionStore } from '@/stores/session'
@@ -12,7 +16,10 @@ import {
   useTrackNavigationPages,
 } from './useNavigationResults'
 
-vi.mock('@/lib/api/search', () => ({ searchPages: vi.fn() }))
+vi.mock('@/lib/api/search', () => ({
+  searchPages: vi.fn(),
+  getSearchStatus: vi.fn(),
+}))
 
 const account = (id: string) => ({
   id,
@@ -68,9 +75,17 @@ async function advance(ms = 250) {
   await act(() => vi.advanceTimersByTimeAsync(ms))
 }
 
+const complete = {
+  active: false,
+  indexed: 3,
+  failed: 0,
+  finished_at: '2026-12-10T13:40:00Z',
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.mocked(searchPages).mockReset()
+  vi.mocked(getSearchStatus).mockReset().mockResolvedValue(complete)
   useSessionStore.getState().setUser(account('one'))
   useFavoritesStore.getState().clearFavorites()
   useViewerStore.getState().clear()
@@ -133,6 +148,7 @@ it('searches titles immediately and requests full text only after two characters
   expect(result.current.groups).toBe(first)
   expect(result.current.pending).toBe(true)
   await advance(249)
+  expect(getSearchStatus).not.toHaveBeenCalled()
   expect(searchPages).not.toHaveBeenCalled()
   await advance(1)
   expect(searchPages).toHaveBeenCalledExactlyOnceWith('计划', 0, 20)
@@ -144,6 +160,10 @@ it('searches titles immediately and requests full text only after two characters
     ['titles', ['plan']],
     ['content', ['check', 'new']],
   ])
+  expect(result.current.groups[0].items[0]).toMatchObject({
+    id: 'plan',
+    excerpt: '年度<b>计划</b>',
+  })
   expect(result.current.groups[1].items[0]).toMatchObject({
     title: '复核',
     path: 'check',
@@ -198,4 +218,41 @@ it('keeps local matches after a failed request and can retry the same text', asy
   expect(result.current.failed).toBe(false)
   expect(result.current.total).toBe(0)
   expect(searchPages).toHaveBeenCalledTimes(2)
+})
+
+it('checks an empty response, then refreshes after indexing finishes', async () => {
+  vi.mocked(searchPages)
+    .mockResolvedValueOnce(response())
+    .mockResolvedValueOnce(response('note'))
+  vi.mocked(getSearchStatus).mockResolvedValueOnce({
+    ...complete,
+    active: true,
+  })
+  const { result } = renderSearch()
+  await advance()
+  expect(result.current.index.building).toBe(true)
+  expect(result.current.index.incomplete).toBe(true)
+  await advance(1500)
+  expect(result.current.pending).toBe(true)
+  await advance()
+  expect(result.current.index.incomplete).toBe(false)
+  expect(result.current.total).toBe(1)
+  expect(result.current.groups[1].items[0].id).toBe('note')
+  expect(searchPages).toHaveBeenCalledTimes(2)
+})
+
+it('stops checking the index on close and offers a retry when status fails', async () => {
+  vi.mocked(searchPages).mockResolvedValue(response())
+  vi.mocked(getSearchStatus)
+    .mockRejectedValueOnce(new Error('unavailable'))
+    .mockResolvedValueOnce({ ...complete, active: true })
+  const { result, rerender } = renderSearch()
+  await advance()
+  expect(result.current.index.unavailable).toBe(true)
+  act(() => result.current.retry())
+  await advance()
+  expect(result.current.index.building).toBe(true)
+  rerender({ query: '计划', active: false })
+  await advance(2000)
+  expect(getSearchStatus).toHaveBeenCalledTimes(2)
 })

@@ -40,6 +40,19 @@ export default function BrandingSettings() {
 
   useSetTitle({ title: t('pageTitle') })
 
+  const [failure, setFailure] = useState<{
+    field: 'name' | 'logo' | 'favicon'
+    message: string
+  }>()
+  const problem = (field: 'name' | 'logo' | 'favicon') =>
+    failure?.field === field && (
+      <p
+        role="alert"
+        className="bg-error-bg text-error mt-3 rounded-xl p-3 text-sm"
+      >
+        {failure.message}
+      </p>
+    )
   const [saving, setSaving] = useState(false)
   const [draft, setDraft] = useState<string>()
   const localSiteName = draft ?? siteName
@@ -54,26 +67,35 @@ export default function BrandingSettings() {
   }, [loadBranding])
 
   const handleLogoDelete = async () => {
+    setFailure(undefined)
     try {
       await deleteLogo()
       toast.success(t('toast.logoDeleted'))
     } catch (err) {
-      toast.error(mapApiError(err, t('toast.logoDeleteFailed')).message)
+      setFailure({
+        field: 'logo',
+        message: mapApiError(err, t('toast.logoDeleteFailed')).message,
+      })
     }
   }
 
   const handleFaviconDelete = async () => {
+    setFailure(undefined)
     try {
       await deleteFavicon()
       toast.success(t('toast.faviconDeleted'))
     } catch (err) {
-      toast.error(mapApiError(err, t('toast.faviconDeleteFailed')).message)
+      setFailure({
+        field: 'favicon',
+        message: mapApiError(err, t('toast.faviconDeleteFailed')).message,
+      })
     }
   }
 
   const handleSave = async () => {
     if (!canSave) return
     setSaving(true)
+    setFailure(undefined)
     try {
       await updateBranding({
         siteName: name,
@@ -81,7 +103,10 @@ export default function BrandingSettings() {
       setDraft(undefined)
       toast.success(t('toast.brandingSaved'))
     } catch (err) {
-      toast.error(mapApiError(err, t('toast.brandingSaveFailed')).message)
+      setFailure({
+        field: 'name',
+        message: mapApiError(err, t('toast.brandingSaveFailed')).message,
+      })
     } finally {
       setSaving(false)
     }
@@ -92,11 +117,15 @@ export default function BrandingSettings() {
     e.target.value = ''
     if (!file) return
 
+    setFailure(undefined)
     try {
       await uploadLogo(file)
       toast.success(t('toast.logoUploaded'))
     } catch (err) {
-      toast.error(mapApiError(err, t('toast.logoUploadFailed')).message)
+      setFailure({
+        field: 'logo',
+        message: mapApiError(err, t('toast.logoUploadFailed')).message,
+      })
     }
   }
 
@@ -107,11 +136,15 @@ export default function BrandingSettings() {
     e.target.value = ''
     if (!file) return
 
+    setFailure(undefined)
     try {
       await uploadFavicon(file)
       toast.success(t('toast.faviconUploaded'))
     } catch (err) {
-      toast.error(mapApiError(err, t('toast.faviconUploadFailed')).message)
+      setFailure({
+        field: 'favicon',
+        message: mapApiError(err, t('toast.faviconUploadFailed')).message,
+      })
     }
   }
 
@@ -134,6 +167,7 @@ export default function BrandingSettings() {
             <Label htmlFor="siteName">{t('siteName.label')}</Label>
             <Input
               id="siteName"
+              className="mt-2"
               value={localSiteName}
               disabled={saving}
               onChange={(e) => setDraft(e.target.value)}
@@ -159,6 +193,7 @@ export default function BrandingSettings() {
               </Button>
             </div>
           </div>
+          {problem('name')}
         </form>
         <p className="settings__section-description">{t('instant')}</p>
 
@@ -177,14 +212,14 @@ export default function BrandingSettings() {
                 <img
                   src={`${withBasePath(`/branding/${logoFile}`)}?v=${logoVersion}`}
                   alt={t('logo.title')}
-                  className="settings__preview-image"
+                  className="settings__preview-image max-w-full"
                 />
                 <Button
-                  variant="destructive"
+                  variant="ghost"
                   size="sm"
-                  className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal sm:min-h-8"
+                  className="text-destructive hover:text-destructive hover:bg-destructive/10 ml-auto h-auto min-h-10 max-w-full py-1.5 whitespace-normal"
                   onClick={handleLogoDelete}
-                  disabled={isLoading}
+                  disabled={isLoading || saving}
                 >
                   <TrashIcon aria-hidden />
                   {t('logo.deleteButton')}
@@ -197,10 +232,14 @@ export default function BrandingSettings() {
             )}
           </div>
 
-          <div className="settings__field">
-            <Label>{t('logo.uploadLabel')}</Label>{' '}
+          {problem('logo')}
+          <div className="settings__field mt-3">
+            <Label className="mb-2 block" htmlFor="logo-upload">
+              {t('logo.uploadLabel')}
+            </Label>{' '}
             <input
               type="file"
+              id="logo-upload"
               ref={logoInputRef}
               onChange={handleLogoUpload}
               accept={logoExts.map((ext) => `${ext}`).join(',')}
@@ -209,7 +248,7 @@ export default function BrandingSettings() {
             <Button
               variant="outline"
               onClick={() => logoInputRef.current?.click()}
-              disabled={isLoading}
+              disabled={isLoading || saving}
             >
               <UploadIcon className="mr-2 h-4 w-4" />
               {t('logo.uploadButton')}
@@ -242,11 +281,11 @@ export default function BrandingSettings() {
                   className="settings__preview-favicon"
                 />
                 <Button
-                  variant="destructive"
+                  variant="ghost"
                   size="sm"
-                  className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal sm:min-h-8"
+                  className="text-destructive hover:text-destructive hover:bg-destructive/10 ml-auto h-auto min-h-10 max-w-full py-1.5 whitespace-normal"
                   onClick={handleFaviconDelete}
-                  disabled={isLoading}
+                  disabled={isLoading || saving}
                 >
                   <TrashIcon aria-hidden />
                   {t('favicon.deleteButton')}
@@ -259,10 +298,14 @@ export default function BrandingSettings() {
             )}
           </div>
 
-          <div className="settings__field">
-            <Label>{t('favicon.uploadLabel')}</Label>
+          {problem('favicon')}
+          <div className="settings__field mt-3">
+            <Label className="mb-2 block" htmlFor="favicon-upload">
+              {t('favicon.uploadLabel')}
+            </Label>
             <input
               type="file"
+              id="favicon-upload"
               ref={faviconInputRef}
               onChange={handleFaviconUpload}
               accept={faviconExts.map((ext) => `${ext}`).join(',')}
@@ -271,7 +314,7 @@ export default function BrandingSettings() {
             <Button
               variant="outline"
               onClick={() => faviconInputRef.current?.click()}
-              disabled={isLoading}
+              disabled={isLoading || saving}
             >
               <ImageIcon className="mr-2 h-4 w-4" />
               {t('favicon.uploadButton')}

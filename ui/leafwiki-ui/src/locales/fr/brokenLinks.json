@@ -2,7 +2,7 @@
   "menuLabel": "Liens brisés",
   "pageTitle": "Liens brisés",
   "title": "Liens brisés",
-  "description": "Ouvrez la page source sous chaque cible manquante pour corriger le lien. L’actualisation consulte l’index actuel.",
+  "description": "Ouvrez la page source pour localiser le lien brisé. Actualiser consulte uniquement l’index actuel.",
   "heading": "Pages manquantes",
   "sortLabel": "Triées par ordre alphabétique",
   "linksTo": "pointe vers",
@@ -30,5 +30,12 @@
     "scanFailed": "Analyse incomplète. Relancez l’analyse locale."
   },
   "scanned": "Dernière analyse réussie dans cette vue · {{time}}",
-  "notScanned": "Aucune analyse terminée depuis l’ouverture de cette vue."
+  "readAt": "Index consulté le {{time}}",
+  "maintenance": "Maintenance de l’index",
+  "scanInfo": "Relisez les fichiers Markdown locaux et reconstruisez l’index en cas de modifications externes ou de problème d’indexation. Inutile pour corriger un seul lien.",
+  "scanning": "Analyse des fichiers et reconstruction de l’index…",
+  "locate": "Localiser le lien",
+  "missingTarget": "Cible introuvable {{target}}",
+  "applyLink": "Appliquer",
+  "repair": "Modifier le lien"
 }

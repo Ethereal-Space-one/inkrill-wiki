@@ -1,0 +1,253 @@
+/* Keep one match treatment across the command dialog and the sidebar. */
+.search-entry {
+  border: 0;
+  border-radius: 0.625rem;
+  background: transparent;
+  box-shadow: none;
+  scroll-margin-block: 0.25rem;
+  transition: background-color 140ms ease-out;
+
+  &:hover {
+    background: var(--color-hover);
+  }
+
+  &:is([aria-selected='true'], .search-result-card--selected) {
+    background: var(--color-selected);
+
+    .search-entry__title {
+      color: var(--color-selected-text);
+      font-weight: 600;
+    }
+  }
+
+  b {
+    color: var(--color-foreground);
+    background: var(--color-match);
+    border-radius: 0.18rem;
+    font-weight: 600;
+  }
+}
+
+.search-result-card.search-entry {
+  margin-top: 0;
+  padding: 0.625rem 0.5rem;
+
+  &.search-result-card--route-active svg {
+    color: var(--color-foreground);
+  }
+}
+
+.search-notice {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  padding: 0.625rem;
+  margin-block: 0.5rem;
+  background: var(--color-surface-alt);
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.4rem;
+  overflow-wrap: anywhere;
+
+  > svg {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin-top: 0.2rem;
+  }
+}
+
+.search-empty:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.125rem 0.5rem 0.25rem;
+  font-size: 0.875rem;
+  color: var(--color-muted-foreground);
+  text-align: center;
+}
+
+.search-action {
+  color: var(--color-foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.5rem;
+  transition: background-color 140ms ease-out;
+}
+
+.knowledge-dialog__input {
+  height: 3.5rem;
+
+  &:focus-within {
+    border-color: var(--color-ring);
+  }
+}
+
+.knowledge-dialog > button:last-child {
+  top: 0.75rem;
+  right: 0.5rem;
+}
+
+.knowledge-dialog > button:last-child,
+.knowledge-dialog__clear,
+.search :is(.search__clear-button, .browse-results__clear) {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  color: var(--color-muted-foreground);
+
+  &:hover {
+    background: var(--color-hover);
+    color: var(--color-foreground);
+  }
+}
+
+.search {
+  .search__clear-button {
+    right: 0;
+  }
+
+  .search__input-wrapper,
+  .browse-tags__tag-filter {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .search__filter-toggle,
+  .browse-tags__accordion-trigger {
+    min-height: 2.25rem;
+    padding-inline: 0.5rem;
+    gap: 0.5rem;
+    border-radius: 0.5rem;
+
+    &:hover {
+      background: var(--color-hover);
+    }
+
+    &[aria-expanded='true'] > svg:last-child {
+      rotate: 180deg;
+    }
+  }
+
+  .browse-tags__accordion {
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .browse-tags__accordion-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--color-interface-text);
+    font-size: 0.875rem;
+    letter-spacing: normal;
+  }
+
+  .browse-tags__accordion-summary {
+    flex: 1;
+    margin: 0;
+    text-align: right;
+  }
+
+  .browse-tags__tag-list {
+    padding: 0.25rem 0.5rem;
+  }
+
+  .search__body:has(> :not(:empty)) {
+    padding-top: 0.25rem;
+    margin-top: 0.375rem;
+    border-top: 1px solid var(--color-surface-border);
+  }
+
+  .search__results-view {
+    background: transparent;
+  }
+
+  .pagination {
+    margin-top: 0;
+    flex-wrap: wrap;
+  }
+
+  .browse-results__toolbar {
+    padding-inline: 0.5rem;
+    align-items: center;
+  }
+
+  .browse-results__summary {
+    font-size: 0.8125rem;
+  }
+
+  .browse-results__summary-text {
+    color: var(--color-muted-foreground);
+
+    strong {
+      font-weight: 400;
+    }
+  }
+}
+
+.search-action:hover {
+  background: var(--color-hover);
+  color: var(--color-foreground);
+}
+
+:is(.search, .knowledge-dialog) :is(button, a, select):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse), (max-width: 639px) {
+  .knowledge-dialog > button:last-child {
+    top: 0.375rem;
+    right: 0.25rem;
+  }
+
+  .knowledge-dialog > button:last-child,
+  .knowledge-dialog__clear,
+  .search :is(.browse-results__clear, .search__input-row button) {
+    width: 2.75rem;
+  }
+
+  .knowledge-dialog > button:last-child,
+  .knowledge-dialog__clear,
+  .search-action,
+  .search :is(button, input, select) {
+    min-height: 2.75rem;
+  }
+
+  .search input.search__input {
+    padding-right: 2.75rem;
+  }
+
+  .search :is(input, select) {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-entry,
+  .search-action {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .search-entry:is([aria-selected='true'], .search-result-card--selected) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .search-entry b {
+    text-decoration: underline;
+  }
+  .knowledge-dialog__input:focus-within {
+    border-color: Highlight;
+  }
+}

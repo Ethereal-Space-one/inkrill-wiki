@@ -21,6 +21,8 @@ type SidebarStore = {
   setMobileLayout: (mobile: boolean) => void
 
   sidebarWidth: number
+  // Legacy stores persisted 345 even if the user never moved the divider.
+  sidebarWidthCustomized: boolean
   setSidebarWidth: (width: number) => void
 
   // Bumped whenever the search shortcut is triggered while the search panel
@@ -50,12 +52,13 @@ export const useSidebarStore = create<SidebarStore>()(
       },
 
       sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
+      sidebarWidthCustomized: false,
       setSidebarWidth: (width) => {
         const clamped = Math.min(
           MAX_SIDEBAR_WIDTH,
           Math.max(MIN_SIDEBAR_WIDTH, width),
         )
-        set({ sidebarWidth: clamped })
+        set({ sidebarWidth: clamped, sidebarWidthCustomized: true })
       },
 
       searchFocusRequestId: 0,
@@ -71,6 +74,7 @@ export const useSidebarStore = create<SidebarStore>()(
         sidebarVisible: state.desktopVisibility ?? state.sidebarVisible,
         sidebarMode: state.sidebarMode,
         sidebarWidth: state.sidebarWidth,
+        sidebarWidthCustomized: state.sidebarWidthCustomized,
       }),
     },
   ),

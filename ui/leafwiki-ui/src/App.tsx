@@ -39,7 +39,7 @@ function App() {
   const loadUserSettings = useUserSettingsStore((s) => s.loadUserSettings)
   const clearUserSettings = useUserSettingsStore((s) => s.clearUserSettings)
 
-  useApplyDesignMode(authDisabled ? null : userId)
+  const theme = useApplyDesignMode(authDisabled ? null : userId)
   useEffect(() => {
     loadConfig()
   }, [loadConfig])
@@ -98,7 +98,7 @@ function App() {
 
   return (
     <>
-      <Toaster richColors position="bottom-right" />
+      <Toaster theme={theme} richColors position="bottom-right" />
       {configHasLoaded && identityReady && !(isRefreshing && !authDisabled) ? (
         <ErrorBoundary>
           <Suspense

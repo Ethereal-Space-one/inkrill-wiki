@@ -86,6 +86,16 @@ describe.each([
     expect(button).toBeDisabled()
     fireEvent.click(button)
     expect(save).toHaveBeenCalledOnce()
+    expect(screen.getByPlaceholderText('New Password')).toHaveAttribute(
+      'readonly',
+    )
+    expect(screen.getByPlaceholderText('Confirm Password')).toHaveAttribute(
+      'readonly',
+    )
+    if (own)
+      expect(screen.getByTestId('change-own-password-old')).toHaveAttribute(
+        'readonly',
+      )
     if (own)
       expect(save).toHaveBeenCalledWith('old-password', 'another-password')
     else

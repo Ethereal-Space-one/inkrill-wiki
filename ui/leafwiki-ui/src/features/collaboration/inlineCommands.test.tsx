@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { TextSelection } from 'prosemirror-state'
 import { columnResizingPluginKey, selectedRect } from 'prosemirror-tables'
+import { useTreeStore } from '@/stores/tree'
+import type { PageNode } from '@/lib/api/pages'
 import { useDialogsStore } from '@/stores/dialogs'
 import { visualLink } from '../editor/visual/visualLink'
 import { insertVisualTable } from '../editor/visual/visualTableCommands'
@@ -77,6 +79,38 @@ function beginResize(view: ReturnType<typeof start>['view']) {
 
 describe('inline document commands', () => {
   const table = '|名称 |  数量  |\r\n|:---|---:|\r\n| __茶__ | 48 |'
+
+  it('updates destination decorations on tree changes without dirtying the draft', () => {
+    const page = { id: 'home', title: 'Home', path: 'home' } as PageNode
+    const dest = { id: 'guide', title: '流程', path: 'guide' } as PageNode
+    const initial = useTreeStore.getState()
+    try {
+      useTreeStore.setState({ byPath: { home: page }, byId: { home: page } })
+      const source =
+        '[link](/guide#title) [[流程|说明]] [asset](/assets/p/a.txt) [site](https://example.org) [section](#title) ' +
+        String.fromCharCode(96) +
+        '[code](/bad)' +
+        String.fromCharCode(96)
+      const { view, onChange } = start(source)
+      const broken = () =>
+        Array.from(view.dom.querySelectorAll('[data-broken-link]'), (el) =>
+          el.getAttribute('data-broken-link'),
+        )
+      expect(broken()).toEqual(['/guide', 'wikilink:流程'])
+      const before = view.state
+      useTreeStore.setState({
+        byPath: { home: page, guide: dest },
+        byId: { home: page, guide: dest },
+      })
+      expect(broken()).toEqual([])
+      useTreeStore.setState({ byPath: { home: page }, byId: { home: page } })
+      expect(broken()).toEqual(['/guide', 'wikilink:流程'])
+      expect(view.state).toBe(before)
+      expect(onChange).not.toHaveBeenCalled()
+    } finally {
+      useTreeStore.setState(initial)
+    }
+  })
 
   it('persists only the width marker on a drag and isolates undo and reset', () => {
     const source = table + '\r\n\r\n尾注'
@@ -339,6 +373,137 @@ describe('inline document commands', () => {
     const { view, onInvalid, onChange } = start('|A|B|C|\n|---|---|---|\n|x|y|')
     runInlineCommand(view, 'addColumn')
     expect(onInvalid).toHaveBeenCalledOnce()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+function typeSlash(view: ReturnType<typeof start>['view'], data: string) {
+  return fireEvent(
+    view.dom,
+    new InputEvent('beforeinput', {
+      bubbles: true,
+      cancelable: true,
+      inputType: 'insertText',
+      data,
+    }),
+  )
+}
+
+describe('inline format choices', () => {
+  it('navigates the format strip, exposes mixed styles and cancels without writing', async () => {
+    const { view, select, onChange } = start('**本周**计划')
+    view.focus()
+    select(1, 5)
+    const before = view.state
+    menu()
+    const trigger = screen.getByTestId('live-commands')
+    expect(trigger).toHaveAccessibleName(trigger.title)
+    const bold = await screen.findByTestId('live-command-bold')
+    expect(bold).toHaveAttribute('role', 'menuitemcheckbox')
+    expect(bold).toHaveAttribute('aria-checked', 'mixed')
+    expect(bold.title).toMatch(/\((Cmd|Ctrl)\+B\)/)
+    await waitFor(() => expect(bold).toHaveFocus())
+    fireEvent.keyDown(bold, { key: 'ArrowRight', isComposing: true })
+    fireEvent.keyDown(bold, { key: 'ArrowRight', altKey: true })
+    expect(bold).toHaveFocus()
+    fireEvent.keyDown(bold, { key: 'ArrowRight' })
+    const italic = screen.getByTestId('live-command-italic')
+    expect(italic).toHaveFocus()
+    expect(italic).toHaveAttribute('aria-checked', 'false')
+    fireEvent.keyDown(italic, { key: 'ArrowLeft' })
+    expect(bold).toHaveFocus()
+    fireEvent.keyDown(bold, { key: 'Escape' })
+    await waitFor(() => expect(trigger).toHaveFocus())
+    expect(screen.queryByTestId('live-command-menu')).toBeNull()
+    expect(view.state).toBe(before)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('skips disabled insertion choices and leaves the editor alone on outside focus', async () => {
+    const { view, onChange } = start('本周计划')
+    menu()
+    const link = await screen.findByTestId('live-command-link')
+    const paste = screen.getByTestId('live-command-pastePlain')
+    expect(screen.getByTestId('live-command-image')).toHaveAttribute(
+      'data-disabled',
+    )
+    expect(screen.getByTestId('live-command-attachment')).toHaveAttribute(
+      'data-disabled',
+    )
+    fireEvent.keyDown(link, { key: 'ArrowRight' })
+    expect(paste).toHaveFocus()
+    view.focus()
+    await waitFor(() =>
+      expect(screen.queryByTestId('live-command-menu')).toBeNull(),
+    )
+    expect(view.hasFocus()).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('shows the active block, keeps H1–3 visible and expands advanced levels', async () => {
+    const { view, markdown } = start('## Overview')
+    menu()
+    const current = await screen.findByTestId('live-command-block')
+    expect(current).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId('live-command-heading2')).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    expect(screen.queryByTestId('live-command-heading5')).toBeNull()
+    fireEvent.click(current)
+    fireEvent.click(await screen.findByTestId('live-command-heading5'))
+    await waitFor(() => expect(view.hasFocus()).toBe(true))
+    expect(markdown()).toBe('##### Overview')
+  })
+
+  it('keeps a slash query out of drafts and applies only a confirmed command', () => {
+    const { view, onChange } = start('')
+    render(<InlineCommands session={{ current: live }} />)
+    view.focus()
+    const before = view.state
+    expect(typeSlash(view, '/')).toBe(false)
+    const query = screen.getByTestId('live-slash-query')
+    expect(query).toHaveFocus()
+    fireEvent.change(query, { target: { value: 'h2' } })
+    fireEvent.keyDown(query, { key: 'Escape' })
+    expect(view.hasFocus()).toBe(true)
+    expect(view.state).toBe(before)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(typeSlash(view, '/h5')).toBe(false)
+    fireEvent.keyDown(screen.getByTestId('live-slash-query'), { key: 'Enter' })
+    expect(view.state.doc.firstChild?.attrs.level).toBe(5)
+    expect(view.state.doc.textContent).toBe('')
+    runInlineCommand(view, 'undo')
+    expect(view.state.doc.eq(before.doc)).toBe(true)
+    expect(onChange.mock.calls.every(([md]) => !md.includes('/'))).toBe(true)
+  })
+
+  it('preserves literal text explicitly and resumes ordinary path typing', () => {
+    const { view, markdown } = start('')
+    render(<InlineCommands session={{ current: live }} />)
+    view.focus()
+    expect(typeSlash(view, '/h3')).toBe(false)
+    fireEvent.click(screen.getByTestId('live-slash-literal'))
+    expect(markdown()).toBe('/h3')
+    runInlineCommand(view, 'undo')
+    expect(typeSlash(view, '/')).toBe(false)
+    fireEvent.change(screen.getByTestId('live-slash-query'), {
+      target: { value: 'tmp/home' },
+    })
+    expect(markdown()).toBe('/tmp/home')
+    expect(screen.queryByTestId('live-slash-query')).toBeNull()
+    expect(typeSlash(view, '/')).toBe(true)
+  })
+
+  it('never formats a new draft from a stale slash menu', () => {
+    const { view, onChange } = start('')
+    render(<InlineCommands session={{ current: live }} />)
+    view.focus()
+    expect(typeSlash(view, '/h2')).toBe(false)
+    expect(live.applyRemote('Remote')).toBe(true)
+    fireEvent.keyDown(screen.getByTestId('live-slash-query'), { key: 'Enter' })
+    expect(view.state.doc.textContent).toBe('Remote')
+    expect(view.dom.querySelector('h2')).toBeNull()
     expect(onChange).not.toHaveBeenCalled()
   })
 })

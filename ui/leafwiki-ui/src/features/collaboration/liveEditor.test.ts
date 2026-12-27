@@ -4,6 +4,7 @@ import { AllSelection, TextSelection } from 'prosemirror-state'
 import { CellSelection } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
 import { MemoryRouter } from 'react-router'
+import { focusDocumentBody } from '../editor/visual/bodyCaret'
 import { openLiveEditor } from './liveEditor'
 import { matches, replaceMatches } from './inlineFindMatches'
 import { tableGrid } from './liveTable'
@@ -33,7 +34,7 @@ function start(
   editable = true,
   tools?: Pick<
     Parameters<typeof openLiveEditor>[2],
-    'inline' | 'onSelectionTools'
+    'inline' | 'onSelectionTools' | 'onTablePaste' | 'offerPasteUndo'
   >,
 ) {
   const options = {
@@ -177,6 +178,96 @@ describe('live Markdown editor', () => {
     live.destroy()
     editor = undefined
     expect(live.focusedSelection()).toBeUndefined()
+  })
+
+  it('distinguishes peers sharing the same caret and removes labels with their widgets', () => {
+    const { live, onChange } = start('一行正文', true, { inline: true })
+    const base = { head: 2, anchor: 2, color: '#1d4ed8' }
+    live.setPeers([
+      { ...base, clientId: 'a', username: '阿明' },
+      { ...base, clientId: 'b', username: '小林' },
+    ])
+    const [alice, bob] =
+      view.dom.querySelectorAll<HTMLElement>('.live-peer-caret')
+    alice.scrollIntoView = vi.fn()
+    bob.scrollIntoView = vi.fn()
+    expect(live.locate(2, 'absent')).toBe(false)
+    expect(live.locate(2, 'a')).toBe(true)
+    expect(alice).toHaveAttribute('data-located')
+    expect(live.locate(2, 'b')).toBe(true)
+    expect(alice).not.toHaveAttribute('data-located')
+    expect(bob).toHaveAttribute('data-located')
+    expect(alice.scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(bob.scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(view.dom.querySelector('.live-peer-label')).toBeNull()
+    expect(document.querySelectorAll('.live-peer-label')).toHaveLength(2)
+    expect(view.dom.textContent).toBe('一行正文')
+    expect(onChange).not.toHaveBeenCalled()
+    live.setPeers([])
+    expect(document.querySelector('.live-peer-label')).toBeNull()
+    expect(document.body).not.toHaveClass('live-peer-host')
+  })
+
+  it.each([true, false])(
+    'keeps a pending keyboard selection when a peer moves before selectionchange (inline %s)',
+    (inline) => {
+      const { live, onChange } = start('Stock 48\n\nFinal review', true, {
+        inline,
+      })
+      view.focus()
+      select(9, 8)
+      // Chrome has painted the second Shift+Left, but the editor still sees
+      // just the last digit until the queued selectionchange is delivered.
+      const text = view.dom.querySelector('p')!.firstChild!
+      const selection = document.getSelection()!
+      selection.setBaseAndExtent(text, 8, text, 6)
+      expect(selection.toString()).toBe('48')
+      expect(view.state.selection.head).toBe(8)
+      live.setPeers([
+        {
+          clientId: 'a',
+          username: 'Lin',
+          anchor: 14,
+          head: 14,
+          color: '#123456',
+        },
+      ])
+      expect(selection.toString()).toBe('48')
+      expect(view.state.selection.anchor).toBe(9)
+      expect(view.state.selection.head).toBe(7)
+      expect(onChange).not.toHaveBeenCalled()
+      view.dispatch(view.state.tr.insertText('36'))
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(
+        'Stock 36\n\nFinal review',
+      )
+    },
+  )
+
+  it('maps the latest native selection through a remote edit without publishing it', () => {
+    const { live, onChange } = start('Note\n\nStock 48')
+    view.focus()
+    const text = view.dom.querySelectorAll('p')[1].firstChild!
+    const selection = document.getSelection()!
+    selection.setBaseAndExtent(text, 6, text, 8)
+    expect(live.applyRemote('New note\n\nStock 48')).toBe(true)
+    expect(selection.toString()).toBe('48')
+    expect(onChange).not.toHaveBeenCalled()
+    view.dispatch(view.state.tr.insertText('24'))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('New note\n\nStock 24')
+  })
+
+  it('keeps a collapsed browser caret instead of replacing the previous selection', () => {
+    const { live, onChange } = start('Stock 48')
+    view.focus()
+    select(7, 9)
+    document
+      .getSelection()!
+      .collapse(view.dom.querySelector('p')!.firstChild!, 8)
+    live.setPeers([
+      { clientId: 'b', username: 'Lin', anchor: 3, head: 4, color: '#123456' },
+    ])
+    view.dispatch(view.state.tr.insertText(' units'))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('Stock 48 units')
   })
 
   it('locates a displayed peer without replacing the local selection or focus', () => {
@@ -368,6 +459,17 @@ describe('live Markdown editor', () => {
     expect(view.state.selection.from).toBe(8)
     expect(undo(view.state, view.dispatch)).toBe(true)
     expect(onChange).toHaveBeenLastCalledWith('A\n\ntwo\n\nC')
+  })
+
+  it('maps the selection through both ends of one paragraph without replaying remote text as input', () => {
+    const { live, onChange } = start('甲区库存待核')
+    select(3, 5)
+    expect(
+      live.applyRemote('初盘：甲区库存待核完成', ['初盘：甲区库存待核']),
+    ).toBe(true)
+    const { from, to } = view.state.selection
+    expect(view.state.doc.textBetween(from, to)).toBe('库存')
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it.each(['24', '14', '124', 'new\n\n12'])(
@@ -894,6 +996,91 @@ describe('live Markdown editor', () => {
     expect(view.state.doc.textContent).toBe('保留')
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['[春季说明](/guide "春")', 1, 3, '说明'],
+    ['==春季说明==', 2, 4, '春明'],
+    ['[春季](/a)[说明](/b)', 2, 4, '春x明'],
+  ] as const)(
+    'discards native cancellation artifacts in %s',
+    async (source, from, to, native) => {
+      const { onChange, onComposition, live } = start(source, true, {
+        inline: true,
+      })
+      select(from, to)
+      const original = view.state
+      fireEvent.compositionStart(view.dom)
+      view.dispatch(view.state.tr.insertText('xia'))
+      expect(live.applyRemote('远端更新')).toBe(false)
+      fireEvent.compositionEnd(view.dom, { data: '' })
+      // The final native mutation may strip the remaining marks or leave a key.
+      view.dispatch(
+        view.state.tr.insertText(native, 1, view.state.doc.content.size - 1),
+      )
+      await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
+      expect(view.state.doc.eq(original.doc)).toBe(true)
+      expect(view.state.selection.eq(original.selection)).toBe(true)
+      expect(undo(view.state, view.dispatch)).toBe(false)
+      expect(onChange).not.toHaveBeenCalled()
+      expect(live.applyRemote('远端更新')).toBe(true)
+      expect(view.state.doc.textContent).toBe('远端更新')
+    },
+  )
+
+  it('keeps a late selection even when the IME collapses it before editing', async () => {
+    const { onChange, onComposition } = start('[春季说明](/guide)')
+    fireEvent.compositionStart(view.dom)
+    select(1, 3)
+    select(1)
+    view.dispatch(view.state.tr.delete(1, 3))
+    fireEvent.compositionEnd(view.dom, { data: '' })
+    await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
+    expect(view.state.doc.textContent).toBe('春季说明')
+    expect(view.state.selection).toMatchObject({ from: 1, to: 3 })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it.each(['keydown', 'beforeinput'])(
+    'keeps ordinary %s just after cancellation',
+    async (event) => {
+      const { onChange, onComposition } = start('春季说明')
+      select(1, 3)
+      fireEvent.compositionStart(view.dom)
+      view.dispatch(view.state.tr.deleteSelection())
+      fireEvent.compositionEnd(view.dom, { data: '' })
+      if (event === 'keydown') fireEvent.keyDown(view.dom, { key: 'a' })
+      else
+        fireEvent(
+          view.dom,
+          new InputEvent('beforeinput', {
+            bubbles: true,
+            inputType: 'insertText',
+            data: 'a',
+          }),
+        )
+      view.dispatch(view.state.tr.insertText('a'))
+      await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
+      expect(onChange).toHaveBeenCalledExactlyOnceWith('a说明')
+      expect(view.state.doc.textContent).toBe('a说明')
+    },
+  )
+
+  it('keeps a confirmed replacement when the next composition is cancelled before the timer fires', async () => {
+    const { onChange, onComposition } = start('春季说明')
+    select(1, 3)
+    fireEvent.compositionStart(view.dom)
+    view.dispatch(view.state.tr.insertText('夏季'))
+    fireEvent.compositionEnd(view.dom, { data: '夏季' })
+    select(3, 5)
+    fireEvent.compositionStart(view.dom)
+    view.dispatch(view.state.tr.deleteSelection())
+    fireEvent.compositionEnd(view.dom, { data: '' })
+    await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('夏季说明')
+    expect(view.state.doc.textContent).toBe('夏季说明')
+    view.dispatch(view.state.tr.deleteSelection())
+    expect(onChange).toHaveBeenLastCalledWith('夏季')
+  })
 })
 
 describe('direct typing on the inline page', () => {
@@ -907,6 +1094,83 @@ describe('direct typing on the inline page', () => {
   }
   const key = (key: string, shiftKey = false) =>
     fireEvent.keyDown(view.dom, { key, shiftKey })
+  it.each(['# 评审纪要', '# 评审纪要\r\n', '评审纪要\n======\n'])(
+    'starts typing below %j without creating a phantom change or undo step',
+    (source) => {
+      const { onChange, onInvalid } = start(source, true, { inline: true })
+      expect(view.hasFocus()).toBe(false)
+      expect(focusDocumentBody(view)).toBe(true)
+      expect(view.state.selection.$from.parent.type.name).toBe('paragraph')
+      expect(onChange).not.toHaveBeenCalled()
+      expect(undo(view.state, view.dispatch)).toBe(false)
+      type('正文')
+      expect(view.dom.querySelector('h1')).toHaveTextContent('评审纪要')
+      expect(view.dom.querySelector('p')).toHaveTextContent('正文')
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(undo(view.state, view.dispatch)).toBe(true)
+      expect(view.state.selection.$from.parent.type.name).toBe('paragraph')
+      expect(onChange).toHaveBeenLastCalledWith(source)
+      expect(undo(view.state, view.dispatch)).toBe(false)
+      expect(onInvalid).not.toHaveBeenCalled()
+    },
+  )
+
+  it('keeps the caret in the temporary body across a remote title change and paste undo', () => {
+    const { live, onChange } = start('# 原题', true, { inline: true })
+    focusDocumentBody(view)
+    expect(live.applyRemote('# 新的标题')).toBe(true)
+    expect(view.state.selection.$from.parent.type.name).toBe('paragraph')
+    expect(onChange).not.toHaveBeenCalled()
+    paste('## 议题\n\n**本周**')
+    expect(view.dom.querySelector('h1')).toHaveTextContent('新的标题')
+    expect(view.dom.querySelector('h2')).toHaveTextContent('议题')
+    expect(view.dom.querySelector('strong')).toHaveTextContent('本周')
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith('# 新的标题')
+    expect(view.state.selection.$from.parent.type.name).toBe('paragraph')
+  })
+
+  it('distinguishes clicks below the title from intentional heading edits and selections', () => {
+    const { onChange } = start('# 标题', true, { inline: true })
+    const title = view.dom.querySelector('h1')!
+    vi.spyOn(title, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 300, 50),
+    )
+    select(3)
+    fireEvent.click(title, { clientY: 20 })
+    fireEvent.click(view.dom, { clientY: 20 })
+    expect(view.state.selection.head).toBe(3)
+    select(1, 3)
+    fireEvent.click(view.dom, { clientY: 130 })
+    expect(view.state.selection.empty).toBe(false)
+    select(3)
+    fireEvent.click(view.dom, { clientY: 130 })
+    expect(view.hasFocus()).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    type('第一行')
+    expect(onChange).toHaveBeenLastCalledWith('# 标题\n\n第一行')
+    select(3)
+    fireEvent.click(title, { clientY: 20 })
+    type('二')
+    expect(onChange).toHaveBeenLastCalledWith('# 标题二\n\n第一行')
+  })
+
+  it('does not focus a hidden or read-only view or interrupt an IME', async () => {
+    const { live, onChange, onComposition } = start('# 原文', false, {
+      inline: true,
+    })
+    expect(focusDocumentBody(view)).toBe(false)
+    live.setEditable(true)
+    view.dom.hidden = true
+    expect(focusDocumentBody(view)).toBe(false)
+    view.dom.hidden = false
+    fireEvent.compositionStart(view.dom)
+    expect(focusDocumentBody(view)).toBe(false)
+    fireEvent.compositionEnd(view.dom, { data: '' })
+    await waitFor(() => expect(onComposition).toHaveBeenLastCalledWith(false))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['# ', 'h1'],
     ['###### ', 'h6'],
@@ -1316,6 +1580,153 @@ describe('smart paste on the inline page', () => {
     expect(
       readLiveDraft(onChange.mock.lastCall![0]).doc.eq(view.state.doc),
     ).toBe(true)
+  })
+
+  const merged =
+    '<table><tr><td colspan="2">到货</td></tr><tr><td>0042</td><td>一<br>二</td></tr></table>'
+  function mergedPaste(markdown: string) {
+    const onTablePaste =
+      vi.fn<NonNullable<Parameters<typeof openLiveEditor>[2]['onTablePaste']>>()
+    const offerPasteUndo = vi.fn<(action: () => void) => () => void>(() =>
+      vi.fn(),
+    )
+    return {
+      ...start(markdown, true, { inline: true, onTablePaste, offerPasteUndo }),
+      onTablePaste,
+      offerPasteUndo,
+    }
+  }
+
+  it('does not change a selected range until conversion and keeps merged paste in one undo', () => {
+    const { onChange, onTablePaste, offerPasteUndo, onInvalid } =
+      mergedPaste('旧内容')
+    select(1, 4)
+    const original = view.state
+    clipboard('到货\n0042\t一\n二', merged)
+    expect(onChange).not.toHaveBeenCalled()
+    const choice = onTablePaste.mock.lastCall![0]!
+    expect(choice.plain).toBeDefined()
+    choice.values()
+    expect(onInvalid).not.toHaveBeenCalled()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.lastCall![0]).toContain('一<br>二')
+    expect(view.dom.querySelectorAll('th')).toHaveLength(2)
+    expect(onTablePaste).toHaveBeenLastCalledWith(null)
+    choice.plain!()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    offerPasteUndo.mock.lastCall![0]()
+    expect(view.state.doc.eq(original.doc)).toBe(true)
+    expect(view.state.selection.eq(original.selection)).toBe(true)
+    expect(redo(view.state, view.dispatch)).toBe(true)
+    expect(view.dom.querySelector('td')).toHaveTextContent('0042')
+  })
+
+  it.each(['cancel', 'move', 'remote', 'downgrade', 'destroy', 'replace'])(
+    'invalidates a pending table choice after %s',
+    (reason) => {
+      const { live, onTablePaste, onChange } = mergedPaste('原文')
+      clipboard('plain', merged)
+      const choice = onTablePaste.mock.lastCall![0]!
+      if (reason === 'cancel') choice.cancel()
+      if (reason === 'move') select(2)
+      if (reason === 'remote') expect(live.applyRemote('更新')).toBe(true)
+      if (reason === 'downgrade') {
+        live.setEditable(false)
+        live.setEditable(true)
+      }
+      if (reason === 'destroy') {
+        live.destroy()
+        editor = undefined
+      }
+      if (reason === 'replace') clipboard('other', merged)
+      choice.values()
+      choice.plain!()
+      expect(onChange).not.toHaveBeenCalled()
+      if (reason !== 'replace')
+        expect(onTablePaste).toHaveBeenLastCalledWith(null)
+    },
+  )
+
+  it('only replaces a fitting area of an existing table, without an ambiguous multi-cell text fallback', () => {
+    const source = '|A|B|C|\n|---|---|---|\n|a|b|c|\n|d|e|f|'
+    const { onTablePaste, onChange, onInvalid } = mergedPaste(source)
+    select(positionOf('f'))
+    clipboard('到货', merged)
+    expect(onTablePaste).not.toHaveBeenCalled()
+    expect(onInvalid).toHaveBeenCalledWith('outOfBounds')
+    expect(onChange).not.toHaveBeenCalled()
+    const from = positionOf('a') - 2,
+      to = positionOf('e') - 2
+    view.dispatch(
+      view.state.tr.setSelection(
+        CellSelection.create(view.state.doc, from, to),
+      ),
+    )
+    clipboard('到货', merged)
+    const choice = onTablePaste.mock.lastCall![0]!
+    expect(choice.plain).toBeUndefined()
+    choice.values()
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      '|A|B|C|\n|---|---|---|\n|到货||c|\n|0042|一<br>二|f|',
+    )
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith(source)
+  })
+
+  it.each([true, false])(
+    'checks merged HTML before a preview file or flattened Markdown (inline: %s)',
+    (inline) => {
+      const onTablePaste = vi.fn()
+      const { onChange, onInvalid } = start('原文', true, {
+        inline,
+        onTablePaste,
+      })
+      const formats: Record<string, string> = {
+        'text/plain': '到货',
+        'text/markdown': '到货\n0042\t一\n二',
+        'text/html': merged,
+      }
+      fireEvent.paste(view.dom, {
+        clipboardData: {
+          types: Object.keys(formats),
+          files: [new File(['preview'], 'sheet.png', { type: 'image/png' })],
+          getData: (type: string) => formats[type] ?? '',
+        },
+      })
+      expect(onChange).not.toHaveBeenCalled()
+      expect(onInvalid).not.toHaveBeenCalled()
+      expect(onTablePaste).toHaveBeenCalledTimes(1)
+      onTablePaste.mock.lastCall![0].values()
+      expect(view.dom.querySelectorAll('th')).toHaveLength(2)
+      expect(onChange.mock.lastCall![0]).toContain('一<br>二')
+    },
+  )
+
+  it('keeps neighboring blocks around a merged sheet, with one undo', () => {
+    const { onChange, onTablePaste } = mergedPaste('')
+    clipboard('标题\n到货\n说明', '<h3>标题</h3>' + merged + '<p>说明</p>')
+    expect(onChange).not.toHaveBeenCalled()
+    onTablePaste.mock.lastCall![0]!.values()
+    expect(view.dom.querySelector('h3')).toHaveTextContent('标题')
+    expect(view.dom.lastElementChild).toHaveTextContent('说明')
+    expect(view.dom.querySelectorAll('th')).toHaveLength(2)
+    expect(onChange.mock.lastCall![0]).toContain('一<br>二')
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(view.state.doc.textContent).toBe('')
+  })
+
+  it('preserves a selection on malformed merged content and honors explicit plain text', () => {
+    const { live, onChange, onInvalid, onTablePaste } = mergedPaste('原文')
+    select(1, 3)
+    clipboard('wrong', '<table><tr><td rowspan="3">坏数据</td></tr></table>')
+    expect(onTablePaste).not.toHaveBeenCalled()
+    expect(onInvalid).toHaveBeenCalledWith('unsupportedContent')
+    expect(onChange).not.toHaveBeenCalled()
+    live.pastePlainOnce()
+    clipboard('**逐字**', merged)
+    expect(onTablePaste).not.toHaveBeenCalled()
+    expect(view.state.doc.textContent).toBe('**逐字**')
+    expect(view.dom.querySelector('strong,table')).toBeNull()
   })
 
   it('preserves out-of-bounds destination cells and pastes a valid spreadsheet as a single undo', () => {

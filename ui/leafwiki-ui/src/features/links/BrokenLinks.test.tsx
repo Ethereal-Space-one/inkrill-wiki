@@ -41,7 +41,13 @@ it('retries an unavailable list and distinguishes a fresh read from a completed 
   expect(screen.queryByText('No broken links')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByText('No broken links')).toBeVisible()
-  expect(screen.getByText(/No scan completed/)).toBeVisible()
+  expect(screen.getByTestId('broken-index-read')).toHaveTextContent(
+    'Index read',
+  )
+  expect(screen.queryByText(/Last successful scan/)).toBeNull()
+  const maintenance = screen.getByTestId('broken-maintenance')
+  expect(maintenance).not.toHaveAttribute('open')
+  fireEvent.click(maintenance.querySelector('summary')!)
   expect(rebuild).not.toHaveBeenCalled()
   const local = screen.getByRole('button', {
     name: 'Rescan files and rebuild index',
@@ -91,6 +97,16 @@ it('distinguishes same-title source pages by their paths under each missing targ
     '/a/report',
     '/b/report',
   ])
+  expect(screen.getByText('Notes')).toBeVisible()
+  const filter = screen.getByRole('searchbox')
+  fireEvent.change(filter, { target: { value: '/A/REPORT' } })
+  expect(screen.queryByText('Notes')).toBeNull()
+  expect(screen.queryByText('/b/report')).toBeNull()
+  expect(screen.getByText('/a/report')).toBeVisible()
+  fireEvent.keyDown(filter, { key: 'Escape', keyCode: 229 })
+  expect(filter).toHaveValue('/A/REPORT')
+  fireEvent.keyDown(filter, { key: 'Escape' })
+  expect(filter).toHaveValue('')
   expect(screen.getByText('Notes')).toBeVisible()
   expect(screen.getByText('Broken links').parentElement).toHaveTextContent('3')
   expect(screen.getByText('Affected pages').parentElement).toHaveTextContent(

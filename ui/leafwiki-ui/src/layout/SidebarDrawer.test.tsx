@@ -33,6 +33,9 @@ function Harness({ mobile }: { mobile: boolean }) {
         <Link to="/current?q=ab" state={{ searchResult: true }}>
           Match
         </Link>
+        <Link to="/current" state={{ treeNavigation: true }}>
+          This page
+        </Link>
         <Link to="/other">Other</Link>
       </SidebarFrame>
     </>
@@ -72,6 +75,7 @@ describe('sidebar drawer', () => {
         sidebarVisible: desktop,
         sidebarMode: 'tree',
         sidebarWidth: 400,
+        sidebarWidthCustomized: true,
       })
       if (desktop) fireEvent.click(toggle())
       rerender(layout(false))
@@ -98,6 +102,9 @@ describe('sidebar drawer', () => {
     await user.click(screen.getByText('Filter'))
     expect(toggle()).toHaveAttribute('aria-expanded', 'true')
     await user.click(screen.getByText('Match'))
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    await user.click(toggle())
+    await user.click(screen.getByText('This page'))
     expect(toggle()).toHaveAttribute('aria-expanded', 'false')
     await user.click(toggle())
     await user.click(screen.getByText('Other'))

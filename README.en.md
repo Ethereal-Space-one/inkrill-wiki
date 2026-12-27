@@ -8,9 +8,11 @@ InkRill is a self-hosted wiki for writing, searching, and revisiting team docume
 
 **[Download latest release](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest)** · [Quick start](#quick-start) · [Editing modes](#try-live-collaboration) · [Server deployment](#server-deployment) · [Backup and restore](#backup-and-restore)
 
-**v0.4.1** takes you to matching passages and keeps your filters and position when you return to search results. Other writers’ cursors no longer interrupt keyboard selection. On desktop, settings navigation stays visible and separates personal preferences from site management.
+**v0.4.2** moves search to the sidebar and makes more room for the document with a compact header and toolbar. It improves editing in long pages, Chinese text input, and touch selection. Writers can edit different parts of the same paragraph together. If changes conflict, InkRill keeps the draft for review.
 
-![InkRill showing a fictional trail handbook with a document tree, a route table, and access to version history](assets/readme/inkrill-preview.png)
+![InkRill showing a trail handbook with search and navigation on the left, an editable route table in the center, and a page outline on the right](assets/readme/inkrill-preview-en.png)
+
+The screenshot shows [inline editing](#try-live-collaboration). With the default settings, open a document and choose **Edit page** to start writing.
 
 ## What you can do
 
@@ -18,7 +20,7 @@ InkRill is a self-hosted wiki for writing, searching, and revisiting team docume
 | --- | --- |
 | Organize project documentation | Use the page tree and full-text search. Assign site-wide administrator, editor, and viewer roles. |
 | Edit and attach files | Switch between Markdown and visual editing. Use the `/` menu or the control at the start of a block to apply formatting. Resize table columns, set text colors, and undo or redo edits. Preview images and videos and download Word, Excel, and PowerPoint attachments. |
-| Review a change | Open version history to compare changes or restore a version. |
+| Review a change | Compare a selected version with the preceding or current version. Step through text changes, check attachments, and restore a version if needed. |
 | Bring over existing documentation | Administrators can preview a Markdown ZIP import before importing pages and attachments. |
 
 ## Quick start
@@ -69,9 +71,15 @@ Write-Host "Local test password $env:LEAFWIKI_ADMIN_PASSWORD"
 
 ### 3. Write a page and review a change
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Sign in as `admin` with the displayed password. Create a page from the sidebar and type `/` in the visual editor to insert a heading or a table. Save, edit a sentence, and save again. Open **Version history** to see what changed. Keep the data directory and `LEAFWIKI_JWT_SECRET` when you restart the same instance.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080) and sign in as `admin` with the displayed password.
 
-**Starting with v0.2.0:** With sign-in enabled, a data directory without an administrator requires an initial password of at least 8 characters. Once an administrator exists, remove `LEAFWIKI_ADMIN_PASSWORD` from the service configuration if desired. Restart with the same data directory and JWT secret, and sign in with the existing credentials. If you still run v0.1.0, keep the initial password configured for restarts. Changing the startup variable does not reset account credentials.
+1. Start a new page from the sidebar, enter its name, and choose **Create and open**. The name appears in the tree. You can give the text its own heading.
+2. Type `/` in the visual editor to insert a heading or a table. Save, edit a sentence, and save again.
+3. Open **Revision History** and select an earlier version to compare it with the current text.
+
+Keep the data directory and `LEAFWIKI_JWT_SECRET` when you restart the same instance.
+
+Starting with v0.2.0, a site with sign-in enabled and no administrator requires an initial password of at least 8 characters. Once an administrator exists, remove `LEAFWIKI_ADMIN_PASSWORD` from the service configuration if desired. Restart with the same data directory and JWT secret, and sign in with the existing credentials. If you still run v0.1.0, keep the initial password configured for restarts. Changing the startup variable does not reset account credentials.
 
 ## Server deployment
 
@@ -90,7 +98,7 @@ The installer downloads and verifies the binary for your architecture. For offli
 
 ### Upgrade
 
-To upgrade from v0.4.0 to v0.4.1, keep the existing configuration to retain your editing mode. Collaboration and inline editing both default to off. Existing browser sessions may need to refresh. Sign in again if a session cannot be renewed.
+When upgrading from v0.4.1 to v0.4.2, keep the existing configuration to retain your editing mode. Collaboration and inline editing both default to off. After the upgrade, reload the page and use your existing account to check search, page content, history, and attachments. Verify that you can save a change. Sign in again if the session cannot be renewed.
 
 Ask everyone to save their work or keep a separate copy of their drafts. Site backups exclude browser drafts. Create and download a snapshot under **Settings → Site management → Full Backup**, then stop the service and copy the entire data directory, including the hidden `.leafwiki` folder. Keep the old binary and configuration. Before rolling back, follow the key rotation steps in [Backup and restore](#backup-and-restore).
 
@@ -104,7 +112,9 @@ test -n "$target_version" && sudo bash update.sh --version "$target_version"
 
 ## Search and draft recovery
 
-Choose **Search knowledge base** or press `⌘⌥P` / `Ctrl+Alt+P`. Recent pages and favorites appear before you type. Recent pages stay in the current tab. Titles and paths match immediately, and content search starts at two characters. Use the path to distinguish pages with the same name. Select with the arrow keys, press Enter to open or Esc to return. Choose **All results and filters** to continue in the sidebar.
+Choose **Search knowledge base** in the sidebar or press `⌘⌥P` / `Ctrl+Alt+P`. When the sidebar is closed, search moves to the top bar. Choose **Locate current page** in the tree to reveal the page without moving your reading position.
+
+Recent pages and favorites appear before you type. Recent pages stay in the current tab. Titles and paths match immediately, and content search starts at two characters. Use the path to distinguish pages with the same name. Select with the arrow keys, press Enter to open or Esc to return. Choose **All results and filters** to continue in the sidebar.
 
 A two-character search such as `报销` also finds `申请报销流程` in the body. Open a result to jump to the highlighted passage. If the visible text has no match, the page explains why. Use your browser’s Back button to pick up where you left off in the filtered results.
 
@@ -118,27 +128,27 @@ review_date: 2026-12-14
 ---
 ```
 
-Property values match exactly and are case-sensitive. Previous full-text results remain available during a rebuild and may be out of date. During an initial build or an index upgrade, search can return partial results if some pages cannot be read. Administrators can fix the files and retry. On pages without a visible outline, highlights or attachments, **Version history** appears above the article.
+Property values match exactly and are case-sensitive. Previous full-text results remain available during a rebuild and may be out of date. During an initial build or an index upgrade, search can return partial results if some pages cannot be read. Administrators can fix the files and retry. On pages without a visible outline, highlights or attachments, **Revision History** appears above the article.
 
 **Refresh list** only reloads the page tree. After editing Markdown files on disk, an administrator can open the page tree menu and select **Rescan files and rebuild index**. With Git backup enabled, **Pull from Git and rebuild index** is a separate action. If the pull fails, the scan stops and an error is shown. Search shows when the last index rebuild finished and how many pages failed, if any.
 
-The browser tries to save drafts by site, account and page. Reopen the editor to preview a draft before restoring it. If someone else has saved changes, compare the versions and use **Save as copy** to keep their document intact.
+The browser tries to save drafts by site, account, and page. Reopen the editor to preview a draft before restoring it. In the standard editor, if someone else has saved changes, compare the versions and use **Save as copy** to keep their document intact.
 
 Local drafts do not sync across devices and are excluded from server backups. If browser storage is full or unavailable, your latest edits may exist only in this tab. Save, download or copy your work before reloading, closing the tab or clearing site data.
 
-A page copy has its own attachments. Relative and absolute links to the source page’s attachments point to the copies, so they keep working after you move the original to the trash. Code examples and external links stay unchanged.
+A page copy has its own attachments. Relative and absolute links to the source page’s attachments point to the copies, so they keep working after you move the original to the trash. Code examples and external links stay unchanged. If the saved page starts with a plain level-one heading matching the page name, you can choose to update that heading to the new name when copying the page.
 
 ## Import and confirmation checks
 
 ZIP entries such as `My Page.md` and `my-page.md` can map to the same path. Resolve these conflicts in the import plan by changing a page slug or skipping a file. To rename a whole folder, update the ZIP and upload it again. If someone creates the target page after the preview, the import will leave it intact.
 
-History restore checks the page version, latest revision and attachment manifest. A folder deletion preview shows affected page and attachment counts and links from outside the folder. If the content changes, review the latest differences or refresh the deletion preview before confirming again.
+Before restoring a version, review changes to text, properties, and attachments. InkRill checks the page version, latest revision, and attachment manifest. Restoring keeps the current page path and parent. A folder deletion preview shows the number of affected pages and attachments and any links from outside the folder. If the content changes, review the latest differences or refresh the deletion preview before confirming again.
 
-Update [API clients](docs/api/swagger.yaml) to send `version`, `latestRevisionId` and `assetManifestHash` when restoring a revision. Before recursive deletion, call `GET /api/pages/{id}/delete-preview` and send the returned `token` as `subtreeToken` alongside the page version. Ask for confirmation again after an HTTP 409.
+[API clients](https://github.com/Ethereal-Space-one/inkrill-wiki/blob/v0.4.2/docs/api/swagger.yaml) must send `version`, `latestRevisionId` and `assetManifestHash` when restoring a revision. Before recursive deletion, call `GET /api/pages/{id}/delete-preview` and send the returned `token` as `subtreeToken` alongside the page version. Ask for confirmation again after an HTTP 409.
 
 ## Trash
 
-Pages deleted after the upgrade go to Trash. Administrators can restore them to their original paths under **Settings → Site management → Trash**. If a path is taken or its parent no longer exists, choose an available path under an existing parent. Restoring preserves page IDs, attachments and history. Old direct share links expire. Sharing settings on the destination folder still apply. Manual permanent deletion requires confirmation.
+Administrators can search **Settings → Site management → Trash** by title, original path, or the username or ID of the person who deleted the page. Restore a page to its original path or choose an available path under an existing parent if the original is unavailable. Restoring preserves page IDs, attachments, and history. Old direct share links expire. Sharing settings on the destination folder still apply. Manual permanent deletion requires confirmation.
 
 Only signed-in administrators can manage Trash. If authentication is disabled, deleted content still goes to Trash. Enable authentication to restore it in the UI.
 
@@ -150,7 +160,7 @@ Purged items can no longer be restored from Trash. Existing backups remain uncha
 
 | Mode | Flags to add at startup | How to start writing |
 | --- | --- | --- |
-| Standard editor (default) | None | Open a page and choose **Edit** |
+| Standard editor (default) | None | Open a page and choose **Edit page** |
 | Separate collaboration window | `--enable-collaboration` | Choose **Collaborate** on the page |
 | Inline editing | `--enable-collaboration --enable-inline-editing` | Click in the page body or section introduction |
 
@@ -158,15 +168,15 @@ Alternatively, set `LEAFWIKI_ENABLE_COLLABORATION=true` for collaboration and ad
 
 Collaboration requires a single instance and signed-in local accounts. Forward same-origin WebSocket upgrades through the reverse proxy, preserving the host and scheme. Anonymous access, disabled authentication, header-based sign-in and API keys cannot join.
 
-With inline editing enabled, edit the body or section introduction directly on the page. Creating, copying and following an old `/e/` bookmark all open the page itself. Child pages stay visible below a section introduction.
+With inline editing enabled, click in the page body or section introduction to type. On a new page, **Create and open** places the cursor in the body. Copies and old `/e/` bookmarks also open in the reading layout. Child pages stay visible below a section introduction.
 
 - When a collaborator renames the page or moves a parent section, the address bar and page tree follow the open document. Edits in manual save mode stay local. Use a permalink for long-term sharing.
-- Click the title for the full path, last update, tags and properties. The expand icon widens the document and temporarily hides navigation. Page actions remain under **…**. Press `Esc` to close an open menu or dialog, then again to exit focus view.
+- Click the page name for the full path, last update, tags, and properties. Choose **Focus view** to widen the document and temporarily hide navigation. Page actions remain under **…**. Press `Esc` to close an open menu or dialog, then again to exit focus view.
 - Select text to format it. Press `Alt+F10` and use the arrow keys to navigate the selection toolbar. Hover to the left of a paragraph or press `Shift+F10` for block actions. Start a paragraph with `##`, `-` or `>` followed by a space for a heading, list or quote. Type `/` to find a command or use **Format & insert** for tables, images, attachments and links.
 - Press `⌘F` or `Ctrl+F` in the body to find and replace. Matches stay within a single run of editable text. They skip link destinations, protected blocks and phrases spanning different styles. Undo a batch replacement in one step.
-- The top-right menu offers page properties, preview, Markdown source and a download of the current body. Close the preview to resume typing. You can jump to the source of an equation or Mermaid diagram from its block. Apply source corrections explicitly. If the document changes while the source is open, copy your edits and check them against the new version.
-
-- Use `Cmd+V` or `Ctrl+V` to paste responses from ChatGPT and similar apps. Supported headings, lists, tables and code become editable blocks. Code preserves literal text. Unsupported blocks may appear as code or plain text.
+- The top-right menu offers **Name and properties**, **Preview**, **Markdown source**, and a download of the current body. Close the preview to resume typing. You can jump to the source of an equation or Mermaid diagram from its block. Apply source corrections explicitly. If the document changes while the source is open, copy your edits and check them against the new version.
+- Use `Cmd+V` or `Ctrl+V` to paste responses from ChatGPT and similar apps. Supported headings, lists, tables, and code become editable blocks. Code preserves literal text. Unsupported blocks may appear as code or plain text.
+- If InkRill detects merged cells, it asks before converting the table to Markdown. Each merged value goes in the top-left cell, with the others left blank. Line breaks stay intact. Text styles and link destinations are removed. Attach the original spreadsheet to keep its layout.
 - Use `Cmd+Shift+V` or `Ctrl+Shift+V` for literal text, or choose **Format & insert → Paste as plain text once**. Escape cancels this choice. Click **Undo** in the paste notification or press `Cmd+Z` or `Ctrl+Z` once to undo the entire paste.
 - Choose a writer in the participant list to jump to their active cursor and use the return button to go back. Click link text to reveal its destination. Choose **Preview** to read embeds. Viewers keep the reading layout and receive confirmed updates automatically.
 
@@ -176,7 +186,7 @@ Turn off auto-save in your account preferences to keep body edits local in both 
 
 If you lose edit access, the current page keeps unapplied Markdown and property edits in memory. Copy them before leaving or reloading. Once access returns, you can resume editing and confirm the changes if the account, document and version still match. If the document has changed, copy your input and compare it with the latest version. Draft recovery also rechecks the local record in case another tab has withdrawn or replaced it.
 
-Independent online edits to separate blocks or table cells can merge automatically. Overlapping changes and divergent offline drafts pause saving. Choose which changes to keep and check the preview before confirming. Review again if the server version changes. If the structure is ambiguous, download your draft and reconcile the changes manually.
+Independent edits to separate paragraphs, different parts of one paragraph, or separate table cells can merge automatically while online. If two writers edit the same number or a series of incoming changes conflicts with a pending edit, saving pauses. Choose which changes to keep and check the preview before confirming. Review again if the server version changes. If the structure is ambiguous, download your draft and reconcile the changes manually.
 
 Unconfirmed drafts stay in this browser, scoped by site, account, page and site restore generation. Reconnecting checks the latest version first. After a site restore, sign in again. Earlier drafts remain separate. Before upgrading an experimental build, restoring a site or disabling collaboration, ask participants to confirm saves or download drafts. Drafts from early builds without a restore generation will no longer appear. To turn collaboration off, remove the flag and restart. Regular editing remains available.
 
@@ -184,16 +194,18 @@ Unconfirmed drafts stay in this browser, scoped by site, account, page and site 
 
 Open settings from your avatar. The desktop settings sidebar stays visible independently of the document tree. On narrow screens, use the top menu. **Personal** settings apply to your account. Administrators also have access to **Site management**.
 
-- **Git Content Backup** saves pages and attachments. It is off by default. Set `LEAFWIKI_GIT_BACKUP=true` on the server and leave `LEAFWIKI_GIT_BACKUP_REMOTE` empty for local backups. To push to your own repository, configure an SSH or HTTP(S) remote and its credentials. Choose the branch with `LEAFWIKI_GIT_BACKUP_BRANCH` (default `main`).
+- **Git Content Backup** saves pages and attachments. It is off by default. Set `LEAFWIKI_GIT_BACKUP=true` on the server and leave `LEAFWIKI_GIT_BACKUP_REMOTE` empty for local backups. To push to your own repository, configure an SSH or HTTP(S) remote and its credentials. Choose the branch with `LEAFWIKI_GIT_BACKUP_BRANCH` (default `main`). Verify the repository and branch before syncing. If the configuration fails to load, refresh and try again.
 - **Full Backup** also covers accounts, two-factor authentication data, revisions, historical attachments, trash and site settings. Keep backup ZIPs private. Administrators can create, download, restore or upload snapshots in **Settings → Site management → Full Backup**. Wait for the current job to finish, then check the backup time and file.
 
 A full restore replaces current content, accounts and site settings with the snapshot and revokes existing browser sessions. Sign in again with a restored account.
 
 Format 2 snapshots, introduced in v0.3.0, include revisions, historical attachments and trash. Restore checks the inventory, SHA-256 hashes and revision references before swapping files. Empty directories are restored as empty. Restoring a page revision refreshes the attachment list.
 
-**Rehearse the upgrade and rollback on an isolated copy.** Check sign-in, search, page content, revision comparisons, attachments and trash. Verify that you can save changes after a restore. To roll back, isolate the service and stop it. Set aside the entire upgraded data directory. Start the old binary with a complete copy of the pre-upgrade directory. Review and migrate later edits separately. Do not point the old binary at upgraded data.
+**Rehearse the upgrade and rollback on an isolated copy.** Check sign-in, search, page content, revision comparisons, attachments, and trash. Verify that you can save changes after a restore.
 
-**Rotate the JWT signing secret before rollback.** A full directory copy includes the sessions active at backup time. Reusing the secret can reactivate them, and the old binary may also accept unexpired credentials issued after the upgrade. Configure a new `LEAFWIKI_JWT_SECRET` for the isolated rollback instance. Keep the original `LEAFWIKI_TOTP_ENCRYPTION_KEY` if two-factor authentication is in use. Before reopening access, verify that old sessions cannot read or refresh, users can sign in again, and roles are correct.
+To roll back, isolate the service and stop it. Set aside the entire upgraded data directory so you can review and migrate later edits separately. Do not point the old binary at upgraded data.
+
+**Rotate the JWT signing secret before starting the rollback instance.** A full directory copy includes the sessions active at backup time. Reusing the secret can reactivate them. Configure a new `LEAFWIKI_JWT_SECRET` for the isolated rollback instance. Keep the original `LEAFWIKI_TOTP_ENCRYPTION_KEY` if two-factor authentication is in use. Start the old binary with a complete copy of the pre-upgrade directory. Before reopening access, verify that old sessions cannot read or refresh, users can sign in again, and roles are correct.
 
 Backup ZIPs from v0.2.1 and v0.2.2 omit revisions and trash. On a fresh instance, history starts with the restored content. An in-place restore retains existing revisions and trash. If the restored body, metadata or attachments differ from the latest revision, InkRill records a new revision matching the restored page.
 

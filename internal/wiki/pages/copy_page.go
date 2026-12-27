@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"regexp"
+	"strings"
 
 	"github.com/perber/wiki/internal/core/assets"
 	"github.com/perber/wiki/internal/core/markdown"
@@ -14,12 +16,13 @@ import (
 
 // CopyPageInput is the input for CopyPageUseCase.
 type CopyPageInput struct {
-	UserID         string
-	SourcePageID   string
-	TargetParentID *string
-	Title          string
-	Slug           string
-	Draft          *CopyDraft
+	UserID             string
+	SourcePageID       string
+	TargetParentID     *string
+	Title              string
+	Slug               string
+	Draft              *CopyDraft
+	SyncHeadingVersion string
 }
 
 // CopyDraft applies a local body and sparse edits to the reviewed server
@@ -72,6 +75,28 @@ func NewCopyPageUseCase(
 	return &CopyPageUseCase{tree: t, slug: s, assets: a, orchestrator: o, log: log}
 }
 
+// Only plain first-line headings can be opted in. Rewriting the Markdown
+// document through a renderer would also change unrelated blocks and CRLF.
+var plainHeadingTitle = regexp.MustCompile(`^[\p{L}\p{N}\p{M} .()（）·-]+$`)
+
+func syncCopyHeading(page *tree.Page, in CopyPageInput) (string, error) {
+	if page.Version() != in.SyncHeadingVersion {
+		return "", tree.ErrVersionConflict
+	}
+	header := "# " + page.Title
+	remainder, matched := strings.CutPrefix(page.Content, header)
+	validTitle := func(title string) bool {
+		return title == strings.TrimSpace(title) && plainHeadingTitle.MatchString(title)
+	}
+	if in.Draft != nil || page.Kind != tree.NodeKindPage || !validTitle(page.Title) || !validTitle(in.Title) ||
+		!matched || (remainder != "" && !strings.HasPrefix(remainder, "\n") && !strings.HasPrefix(remainder, "\r\n")) {
+		ve := sharederrors.NewValidationErrors()
+		ve.Add("syncHeadingVersion", "Only a matching plain first heading can be updated on a saved page")
+		return "", ve
+	}
+	return "# " + in.Title + remainder, nil
+}
+
 // Execute copies the source page to a new node with duplicated assets.
 func (uc *CopyPageUseCase) Execute(_ context.Context, in CopyPageInput) (*CopyPageOutput, error) {
 	lock := uc.tree.ContentLock()
@@ -99,7 +124,12 @@ func (uc *CopyPageUseCase) Execute(_ context.Context, in CopyPageInput) (*CopyPa
 
 	var draft *markdown.MarkdownFile
 	body := page.Content
-	if in.Draft != nil {
+	if in.SyncHeadingVersion != "" {
+		body, err = syncCopyHeading(page, in)
+		if err != nil {
+			return nil, err
+		}
+	} else if in.Draft != nil {
 		draft, err = in.Draft.prepare(page)
 		if err != nil {
 			return nil, err

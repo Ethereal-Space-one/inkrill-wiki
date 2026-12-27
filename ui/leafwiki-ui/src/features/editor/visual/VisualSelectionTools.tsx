@@ -3,15 +3,19 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { EditorView } from 'prosemirror-view'
+import { inlineSelectionPosition } from './inlineSelectionPosition'
+import type { trackSelectionPointer } from './visualSelectionPointer'
 
 type Props = {
   session: {
     view: EditorView
     handle: { focus: () => void }
+    selectionPointer?: ReturnType<typeof trackSelectionPointer>
     onSelectionEscape: (dismiss?: () => boolean) => void
   }
   selection: Selection
   children: ReactNode
+  avoidContext?: boolean
   testId?: string
   onOutsidePointerDown?: () => void
 }
@@ -23,11 +27,12 @@ export function VisualSelectionTools({
   selection,
   children,
   testId,
+  avoidContext = false,
   onOutsidePointerDown,
 }: Props) {
   const { t } = useTranslation('editor')
   const ref = useRef<HTMLDivElement>(null)
-  const { view } = session
+  const { view, selectionPointer } = session
 
   useLayoutEffect(() => {
     const panel = ref.current!
@@ -44,9 +49,8 @@ export function VisualSelectionTools({
         view.isDestroyed ||
         !view.state.selection.eq(selection) ||
         view.composing ||
-        // Hide formatting controls during a drag. A tap opens the link at
-        // a caret after pointerup, while touch browsers still match :active.
-        (!selection.empty && view.dom.matches(':active')) ||
+        // Touch browsers can keep :active long after a completed double tap.
+        (!selection.empty && selectionPointer?.pressed) ||
         (!view.hasFocus() && !panel.contains(owner.activeElement))
       ) {
         panel.hidden = true
@@ -62,9 +66,14 @@ export function VisualSelectionTools({
       const top = Math.max(bounds.top, y) + 6
       const right =
         Math.min(bounds.right, x + (viewport?.width ?? window.innerWidth)) - 6
+      const dock = owner.documentElement.hasAttribute('data-inline-keyboard')
+        ? 48
+        : 0
       const bottom =
-        Math.min(bounds.bottom, y + (viewport?.height ?? window.innerHeight)) -
-        6
+        Math.min(
+          bounds.bottom,
+          y + (viewport?.height ?? window.innerHeight) - dock,
+        ) - 6
       if (end.bottom < top || start.top > bottom || right <= left) {
         panel.hidden = true
         return
@@ -72,17 +81,54 @@ export function VisualSelectionTools({
       // Let buttons wrap before measuring the height at narrow zoom levels.
       panel.style.maxWidth = right - left + 'px'
       panel.hidden = false
+      // Touch editing already reserves one row for commands. Reuse that
+      // same row instead of obscuring a second line of the document.
+      panel.toggleAttribute('data-docked', !!dock && avoidContext)
+      if (dock && avoidContext) {
+        panel.style.left = x + 4 + 'px'
+        panel.style.top =
+          y + (viewport?.height ?? window.innerHeight) - dock + 4 + 'px'
+        return
+      }
       const { width, height } = panel.getBoundingClientRect()
-      const above = start.top - height - 8
-      const below = end.bottom + 8
+      // Leave room for native selection handles on touch screens. A very
+      // short keyboard viewport may only have space for the normal gap.
+      const gap =
+        window.matchMedia?.('(pointer: coarse)').matches &&
+        Math.max(start.top - top, bottom - end.bottom) >= height + 20
+          ? 20
+          : 8
+      const above = start.top - height - gap
+      const below = end.bottom + gap
+      const center = (start.left + end.left) / 2
+      const column = Math.max(left, Math.min(center - width / 2, right - width))
+      if (avoidContext) {
+        const anchor = inlineSelectionPosition(view, selection, {
+          left,
+          top,
+          right,
+          bottom,
+          column,
+          width,
+          height,
+          gap,
+          start: start.top,
+          end: end.bottom,
+        })
+        if (!anchor) {
+          panel.hidden = true
+          return
+        }
+        panel.style.left = anchor.column + 'px'
+        panel.style.top = anchor.row + 'px'
+        return
+      }
       const row = above >= top ? above : below
       if (row + height > bottom || right - left < width) {
         panel.hidden = true
         return
       }
-      const center = (start.left + end.left) / 2
-      panel.style.left =
-        Math.max(left, Math.min(center - width / 2, right - width)) + 'px'
+      panel.style.left = column + 'px'
       panel.style.top = row + 'px'
     }
     function schedule() {
@@ -93,6 +139,15 @@ export function VisualSelectionTools({
       dismissed = panel.hidden = true
       session.handle.focus()
       return true
+    }
+    function tabStop() {
+      if (!avoidContext) return
+      const controls = Array.from(panel.querySelectorAll('button'))
+      const active =
+        controls.find((el) => el === owner.activeElement && !el.disabled) ??
+        controls.find((el) => !el.disabled)
+      for (const button of controls)
+        button.tabIndex = button === active ? 0 : -1
     }
     function keyboard(event: KeyboardEvent) {
       if (
@@ -134,6 +189,8 @@ export function VisualSelectionTools({
       event.stopPropagation()
       controls[index].focus({ preventScroll: true })
     }
+    tabStop()
+    panel.addEventListener('focusin', tabStop)
     session.onSelectionEscape(dismiss)
     function outside(event: PointerEvent) {
       if (event.target instanceof Node && !panel.contains(event.target))
@@ -147,10 +204,10 @@ export function VisualSelectionTools({
         : new ResizeObserver(schedule)
     resize?.observe(scroller)
     resize?.observe(view.dom)
+    resize?.observe(panel)
     view.dom.addEventListener('keydown', keyboard)
     panel.addEventListener('keydown', keyboard)
-    owner.addEventListener('pointerup', schedule)
-    owner.addEventListener('pointercancel', schedule)
+    selectionPointer?.onChange(schedule)
     owner.addEventListener('focusin', schedule)
     owner.addEventListener('focusout', schedule)
     window.addEventListener('scroll', schedule, true)
@@ -158,13 +215,13 @@ export function VisualSelectionTools({
     window.visualViewport?.addEventListener('resize', schedule)
     window.visualViewport?.addEventListener('scroll', schedule)
     return () => {
+      panel.removeEventListener('focusin', tabStop)
       session.onSelectionEscape(undefined)
       cancelAnimationFrame(frame)
       resize?.disconnect()
       view.dom.removeEventListener('keydown', keyboard)
       panel.removeEventListener('keydown', keyboard)
-      owner.removeEventListener('pointerup', schedule)
-      owner.removeEventListener('pointercancel', schedule)
+      selectionPointer?.onChange()
       owner.removeEventListener('pointerdown', outside)
       owner.removeEventListener('focusin', schedule)
       owner.removeEventListener('focusout', schedule)
@@ -173,13 +230,21 @@ export function VisualSelectionTools({
       window.visualViewport?.removeEventListener('resize', schedule)
       window.visualViewport?.removeEventListener('scroll', schedule)
     }
-  }, [view, session, selection, onOutsidePointerDown])
+  }, [
+    view,
+    session,
+    selection,
+    selectionPointer,
+    onOutsidePointerDown,
+    avoidContext,
+  ])
   return createPortal(
     <div
       ref={ref}
       data-testid={testId}
       hidden
-      role="group"
+      role={avoidContext ? 'toolbar' : 'group'}
+      data-inline-selection={avoidContext || undefined}
       data-allow-hotkeys="Escape"
       aria-label={t('visual.selectionFormats')}
       aria-keyshortcuts="Alt+F10"

@@ -3,13 +3,20 @@ import { useRef, type ClipboardEvent, type DragEvent } from 'react'
 import { TextSelection, type EditorState } from 'prosemirror-state'
 import { DIALOG_ASSET_MANAGER } from '@/lib/registries'
 import { useDialogsStore } from '@/stores/dialogs'
+import { getClipboardFiles } from '../editor/documentAssets'
+import { useConfigStore } from '@/stores/config'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { formatAssetMarkdown, isEmbeddableAsset } from '@/lib/assetMarkdown'
 import {
-  getClipboardFiles,
-  useDocumentAssetUpload,
-  useDocumentAssetUploadFeedback,
-} from '../editor/documentAssets'
+  notifyUploaded,
+  uploadAssetBatch,
+  type UploadSummary,
+} from '../assets/assetBatch'
+import { inlineAssetReferences } from './inlineAssetReferences'
 import { clipboardTemplate } from './livePaste'
 import { markdownSlice } from '../editor/visual/visualInput'
+import { hasTableSpans } from '../editor/visual/visualTablePaste'
 import {
   commandTarget,
   dispatchInline,
@@ -20,8 +27,10 @@ export function useInlineAssets(
   pageId: string,
   session: { current: CommandSession | null },
 ) {
-  const upload = useDocumentAssetUpload(pageId)
-  const notify = useDocumentAssetUploadFeedback()
+  const { t } = useTranslation('assets')
+  const limit = useConfigStore((s) => s.maxAssetUploadSizeBytes)
+  const pending = useRef<{ origin: EditorState; files: File[] } | null>(null)
+  const summary = useRef<UploadSummary | undefined>(undefined)
   const renaming = useRef(false)
 
   function insert(origin: EditorState, markdown: string) {
@@ -43,24 +52,65 @@ export function useInlineAssets(
     useDialogsStore.getState().openDialog(DIALOG_ASSET_MANAGER, {
       pageId,
       mode,
+      references: inlineAssetReferences(state, () =>
+        session.current?.commandView(),
+      ),
       isRenamingRef: renaming,
       onInsert: (markdown: string) => insert(state, markdown),
-      onCloseFocus: () => session.current?.commandView()?.focus(),
+      onCloseFocus: () => {
+        const view = session.current?.commandView()
+        if (!view) return
+        view.focus()
+        // ProseMirror ignores scroll requests while the picker owns focus.
+        if (!view.state.selection.empty)
+          view.dispatch(view.state.tr.scrollIntoView())
+      },
     })
   }
 
   async function uploadFiles(files: File[], origin: EditorState) {
-    const uploaded = []
-    for (const file of files) {
-      const text = await upload(file)
-      if (text) uploaded.push({ file, text })
+    if (pending.current?.origin === origin) {
+      pending.current.files.push(...files)
+      return
     }
-    // If the user moved on or a collaborator changed the target, leave
-    // the files in the manager instead of replacing a new selection.
-    const inserted =
-      uploaded.length > 0 &&
-      insert(origin, uploaded.map((x) => x.text).join('\n\n'))
-    for (const { file } of uploaded) notify(file.name, inserted)
+    const owner = session.current
+    const batch = { origin, files }
+    pending.current = batch
+    const uploaded = await uploadAssetBatch(
+      pageId,
+      files,
+      limit,
+      false,
+      ({ file, message, retry }) => {
+        toast.error(file.name + ' · ' + message, {
+          duration: 12000,
+          action: retry
+            ? {
+                label: t('manager.retry'),
+                onClick: () => {
+                  // The retry belongs to the original page and selection.
+                  if (
+                    owner &&
+                    session.current === owner &&
+                    owner.commandView()
+                  ) {
+                    void uploadFiles([file], origin)
+                  } else toast.info(t('item.outdated'))
+                },
+              }
+            : undefined,
+        })
+      },
+    )
+    if (pending.current === batch) pending.current = null
+    if (!uploaded.length) return
+    const markdown = uploaded
+      .map(({ path, name, file }) =>
+        formatAssetMarkdown(path, name, isEmbeddableAsset(name, file.type)),
+      )
+      .join('\n\n')
+    const inserted = insert(origin, markdown)
+    summary.current = notifyUploaded(uploaded, !inserted, summary.current)
   }
 
   return {
@@ -75,7 +125,12 @@ export function useInlineAssets(
       )
         return
       const html = data.getData('text/html')
-      if (html && clipboardTemplate(html).content.textContent.trim()) return
+      if (
+        html &&
+        (hasTableSpans(html) ||
+          clipboardTemplate(html).content.textContent.trim())
+      )
+        return
       e.preventDefault()
       e.stopPropagation()
       const view = session.current?.commandView()

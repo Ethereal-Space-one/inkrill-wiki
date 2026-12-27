@@ -146,7 +146,7 @@ func (t *TreeService) publishChildren(parent *PageNode, children []*PageNode) er
 }
 
 // TrashNode is called under ContentLock with a freshly verified preview.
-func (t *TreeService) TrashNode(user, id, version string, recursive bool, preview DeletePreview) error {
+func (t *TreeService) TrashNode(actor TrashActor, id, version string, recursive bool, preview DeletePreview) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	n := t.getNodeByIDLocked(id)
@@ -164,7 +164,7 @@ func (t *TreeService) TrashNode(user, id, version string, recursive bool, previe
 	if idx < 0 {
 		return ErrParentNotFound
 	}
-	rec := newTrashRecord(n, user, preview)
+	rec := newTrashRecord(n, actor, preview)
 	nodes, err := rec.validateTree()
 	if err != nil {
 		return err

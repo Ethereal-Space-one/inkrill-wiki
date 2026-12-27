@@ -2,7 +2,7 @@ import { Input } from '@/components/ui/input'
 import { NODE_KIND_SECTION, PageNode } from '@/lib/api/pages'
 import { cn } from '@/lib/utils'
 import { useTreeStore } from '@/stores/tree'
-import { File, FolderTree } from 'lucide-react'
+import { FileText, Folder } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -12,6 +12,7 @@ type FlatPage = {
   id: string
   title: string
   path: string
+  breadcrumb: string
   depth: number
   kind: 'page' | 'section'
 }
@@ -20,13 +21,22 @@ function flattenTree(
   node: PageNode,
   excludeId?: string,
   depth = 1,
+  parent = '',
 ): FlatPage[] {
   if (node.id === excludeId) return []
+  const breadcrumb = parent ? parent + ' / ' + node.title : node.title
   const result: FlatPage[] = [
-    { id: node.id, title: node.title, path: node.path, depth, kind: node.kind },
+    {
+      id: node.id,
+      title: node.title,
+      path: node.path,
+      breadcrumb,
+      depth,
+      kind: node.kind,
+    },
   ]
   for (const child of node.children || []) {
-    result.push(...flattenTree(child, excludeId, depth + 1))
+    result.push(...flattenTree(child, excludeId, depth + 1, breadcrumb))
   }
   return result
 }
@@ -54,6 +64,7 @@ export function PageSelect({
       {
         id: 'root',
         path: '',
+        breadcrumb: t('select.topLevel'),
         title: t('select.topLevel'),
         depth: 0,
         kind: NODE_KIND_SECTION,
@@ -81,6 +92,11 @@ export function PageSelect({
       ? flatPages.filter(
           (p) =>
             p.title.toLowerCase().includes(trimmedSearch) ||
+            (trimmedSearch.includes('/') &&
+              p.breadcrumb
+                .toLowerCase()
+                .replaceAll(' / ', '/')
+                .includes(trimmedSearch.replace(/\s*\/\s*/g, '/'))) ||
             `/${p.path}`.toLowerCase().includes(trimmedSearch),
         )
       : flatPages
@@ -103,7 +119,7 @@ export function PageSelect({
   }, [clampedActiveIndex, filtered])
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       <Input
         placeholder={t('select.searchPlaceholder')}
         value={search}
@@ -133,14 +149,13 @@ export function PageSelect({
           }
           if (e.key === 'Enter') {
             const active = filtered[clampedActiveIndex]
-            if (!active) return
             e.preventDefault()
             e.stopPropagation()
-            onChange(active.id)
+            if (active) onChange(active.id)
           }
         }}
       />
-      <div className="custom-scrollbar max-h-56 overflow-y-auto rounded-md border">
+      <div className="custom-scrollbar max-h-[min(14rem,32dvh)] overflow-y-auto rounded-md border">
         {filtered.length === 0 && (
           <p className="text-muted-foreground px-3 py-2 text-sm">
             {t('select.noPagesFound')}
@@ -153,7 +168,8 @@ export function PageSelect({
         >
           {filtered.map((page, index) => {
             const active = index === clampedActiveIndex
-            const Icon = page.kind === NODE_KIND_SECTION ? FolderTree : File
+            const duplicate = duplicateTitles.has(page.title)
+            const Icon = page.kind === NODE_KIND_SECTION ? Folder : FileText
             return (
               <li key={page.id}>
                 <button
@@ -171,7 +187,7 @@ export function PageSelect({
                     active ? 'bg-accent' : 'hover:bg-accent/60',
                   )}
                   style={{
-                    paddingLeft: `${Math.min(page.depth, 5) * 14 + 12}px`,
+                    paddingLeft: `${search.trim() ? 12 : Math.min(page.depth, 5) * 14 + 12}px`,
                   }}
                   onMouseMove={() => setHighlightedId(page.id)}
                   onClick={() => onChange(page.id)}
@@ -179,7 +195,12 @@ export function PageSelect({
                   <Icon className="h-4 w-4 shrink-0" />
                   <span className="min-w-0 [overflow-wrap:anywhere]">
                     <span>{page.title}</span>
-                    {duplicateTitles.has(page.title) && page.path && (
+                    {(duplicate || search.trim()) && page.depth > 1 && (
+                      <span className="text-muted-foreground block text-xs">
+                        {page.breadcrumb}
+                      </span>
+                    )}
+                    {duplicate && page.path && (
                       <span className="text-muted block text-xs">
                         /{page.path}
                       </span>

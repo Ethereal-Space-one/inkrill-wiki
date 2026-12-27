@@ -8,7 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -243,6 +243,8 @@ export function VisualTableConfirmation({
   title,
   description,
   confirmLabel,
+  onPasteText,
+  testIdPrefix,
   onConfirm,
   onClose,
   onFocusEditor,
@@ -250,14 +252,19 @@ export function VisualTableConfirmation({
   title: string
   description: string
   confirmLabel: string
+  onPasteText?: () => void
+  testIdPrefix?: string
   onConfirm: () => void
   onClose: () => void
   onFocusEditor: () => void
 }) {
   const { t } = useTranslation('common')
+  const { t: editor } = useTranslation('editor')
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent
+        data-testid={testIdPrefix && `${testIdPrefix}-paste`}
+        className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg"
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           onFocusEditor()
@@ -267,11 +274,23 @@ export function VisualTableConfirmation({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>
+        <AlertDialogFooter className="gap-2 sm:flex-wrap sm:space-x-0">
+          <AlertDialogCancel className="mt-0">
             {t('unsavedChangesDialog.cancelButton')}
           </AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>
+          {onPasteText && (
+            <AlertDialogAction
+              data-testid={testIdPrefix && `${testIdPrefix}-plain`}
+              className={buttonVariants({ variant: 'secondary' })}
+              onClick={onPasteText}
+            >
+              {editor('visual.table.pasteText')}
+            </AlertDialogAction>
+          )}
+          <AlertDialogAction
+            data-testid={testIdPrefix && `${testIdPrefix}-values`}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

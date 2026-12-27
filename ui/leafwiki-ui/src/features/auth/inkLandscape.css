@@ -1,0 +1,41 @@
+/* The illustration is decorative. Leave the form opaque, and leave the
+   canvas to the site owner when a custom logo is configured. */
+@media screen and (forced-colors: none) {
+  .login--ink {
+    --lake: url('./lake-dawn.webp');
+    background: var(--color-background);
+  }
+
+  .dark .login--ink {
+    --lake: url('./lake-night.webp');
+  }
+
+  .login--ink::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    inset: auto 0 0;
+    aspect-ratio: 750 / 285;
+    max-height: 70dvh;
+    background: var(--lake) right bottom / contain no-repeat;
+    mask-image: linear-gradient(90deg, transparent, black 42%);
+  }
+
+  /* Let the moon and the boat clear the right edge of the form. */
+  @media (min-width: 60rem) {
+    .login--ink::before {
+      inset: auto 0 4dvh auto;
+      width: min(70%, 170dvh);
+    }
+  }
+
+  /* On phones the form sits above the shoreline. Keep it centered even
+     when the visual viewport shrinks for the keyboard. */
+  @media (width < 40rem) {
+    .login--ink::before {
+      background-size: cover;
+      aspect-ratio: 2;
+    }
+  }
+}

@@ -80,6 +80,9 @@ describe('UserFormDialog instance isolation', () => {
       expect(screen.getByRole('combobox')).toHaveTextContent(
         new RegExp(target.role, 'i'),
       )
+      expect(screen.getByRole('combobox')).toHaveAccessibleDescription(
+        target.role === 'editor' ? /create and edit/i : /cannot edit/i,
+      )
       fireEvent.click(screen.getByTestId('user-form-dialog-button-confirm'))
       await waitFor(() =>
         expect(useDialogsStore.getState().dialogType).toBeNull(),
@@ -94,7 +97,7 @@ describe('UserFormDialog instance isolation', () => {
     },
   )
 
-  it('keeps the new form open when a previous save finishes', async () => {
+  it('locks only the submitted account until its save finishes', async () => {
     let finish!: () => void
     vi.mocked(userAPI.updateUser).mockReturnValueOnce(
       new Promise<userAPI.User>((resolve) => {
@@ -103,6 +106,9 @@ describe('UserFormDialog instance isolation', () => {
     )
     fireEvent.click(screen.getByTestId('user-form-dialog-button-confirm'))
     expect(userAPI.updateUser).toHaveBeenCalledTimes(1)
+    expect(screen.getByPlaceholderText('username')).toHaveAttribute('readonly')
+    expect(screen.getByPlaceholderText('email')).toHaveAttribute('readonly')
+    expect(screen.getByRole('combobox')).toBeDisabled()
     reopen(viewer)
     await act(async () => {
       finish()

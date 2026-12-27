@@ -9,12 +9,18 @@ export type TocEntry = {
 }
 
 export function extractTocEntries(markdown: string): TocEntry[] {
+  return extractDocumentOutline(markdown).entries
+}
+
+export function extractDocumentOutline(markdown: string) {
+  let firstTitle: string | undefined
+  const entries: TocEntry[] = []
   // Use the editor's Markdown grammar so that quoted, Setext and indented
   // headings consume the same IDs as in the document, but code fences do not.
-  if (!/[#=-]/.test(markdown)) return []
-  const entries: TocEntry[] = []
+  if (!/[#=-]/.test(markdown)) return { entries, firstTitle }
+  const tree = parseMarkdown(markdown)
   const allocateId = createHeadlineIdAllocator()
-  visit(parseMarkdown(markdown), 'heading', (heading) => {
+  visit(tree, 'heading', (heading) => {
     let text = ''
     visit(heading, (node) => {
       if (
@@ -25,10 +31,11 @@ export function extractTocEntries(markdown: string): TocEntry[] {
         text += node.value
     })
     text = text.trim()
+    if (heading === tree.children[0] && heading.depth === 1) firstTitle = text
     const id = allocateId(text)
     const level = heading.depth
     if (id && (level === 1 || level === 2 || level === 3))
       entries.push({ level, text, id })
   })
-  return entries
+  return { entries, firstTitle }
 }

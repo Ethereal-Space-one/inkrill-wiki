@@ -3,7 +3,7 @@
   "pageDescription": "完整备份包含账号和 TOTP 密钥、页面、附件、修订历史、历史附件、回收站和站点设置。Git 内容备份单独保存页面和附件。",
   "restoreImpact": "恢复会用备份中的数据替换当前内容，包括历史和回收站。旧版备份不含历史和回收站，原地恢复会保留未收录的数据。原有登录会话将失效，请使用备份中的账号重新登录。",
   "sectionTitle": "完整备份",
-  "sectionDescription": "按配置的间隔自动创建完整备份。仅保留最近的若干份——计划与保留份数请在服务器环境设置中配置。",
+  "sectionDescription": "在服务器环境设置中调整自动备份间隔和保留份数。",
   "statusLabel": "状态",
   "statusEnabled": "已启用",
   "statusDisabled": "未启用",

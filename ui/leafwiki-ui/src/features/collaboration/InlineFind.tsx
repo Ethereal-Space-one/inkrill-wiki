@@ -32,6 +32,42 @@ export function InlineFind({ session, revision, onClose }: Props) {
   const index = result?.index ?? 0
   const current = hits[index]
 
+  // Find takes focus from the editor, so the editor's keyboard dock is no
+  // longer responsible for keeping the hit and input above the keyboard.
+  useLayoutEffect(() => {
+    const column = panel.current?.closest<HTMLElement>(
+      '.app-layout__main-column',
+    )
+    const viewport = window.visualViewport
+    if (!column || !viewport) return
+
+    const original = column.style.paddingBlock
+    const fit = () => {
+      const bounds = column.getBoundingClientRect()
+      const start = Math.max(0, viewport.offsetTop - bounds.top)
+      const end = Math.max(
+        0,
+        bounds.bottom - viewport.offsetTop - viewport.height,
+      )
+      column.style.paddingBlock =
+        viewport.scale > 1.01 || (!start && !end)
+          ? original
+          : `${start}px ${end}px`
+    }
+    fit()
+    const resize =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
+    resize?.observe(column, { box: 'border-box' })
+    viewport.addEventListener('resize', fit)
+    viewport.addEventListener('scroll', fit)
+    return () => {
+      viewport.removeEventListener('resize', fit)
+      viewport.removeEventListener('scroll', fit)
+      resize?.disconnect()
+      column.style.paddingBlock = original
+    }
+  }, [])
+
   useLayoutEffect(() => {
     const view = session.current?.commandView()
     if (!view) return
@@ -62,10 +98,12 @@ export function InlineFind({ session, revision, onClose }: Props) {
     const range = new Range()
     range.setStart(a.node, a.offset)
     range.setEnd(b.node, b.offset)
-    const rect = range.getBoundingClientRect()
-    revealTableHit(range, rect)
     const area = document.getElementById('scroll-container')
-    if (area) {
+    const reveal = () => {
+      if (view.isDestroyed || view.state.doc !== result.doc) return
+      const rect = range.getBoundingClientRect()
+      revealTableHit(range, rect)
+      if (!area) return
       const bounds = area.getBoundingClientRect()
       const top =
         Math.max(
@@ -75,11 +113,22 @@ export function InlineFind({ session, revision, onClose }: Props) {
       if (rect.top < top || rect.bottom > bounds.bottom - 12)
         area.scrollBy({ top: rect.top - (top + bounds.bottom) / 2 })
     }
-    if (typeof Highlight === 'undefined' || !CSS.highlights) return
-    const highlight = new Highlight(range)
-    CSS.highlights.set('inline-search', highlight)
+    reveal()
+    // The keyboard can appear after typing. Follow layout changes, never
+    // ordinary scrolling through the matches.
+    const resize =
+      area && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(reveal)
+        : null
+    if (area) resize?.observe(area)
+    const highlight =
+      typeof Highlight === 'undefined' || !CSS.highlights
+        ? null
+        : new Highlight(range)
+    if (highlight) CSS.highlights.set('inline-search', highlight)
     return () => {
-      if (CSS.highlights.get('inline-search') === highlight)
+      resize?.disconnect()
+      if (highlight && CSS.highlights.get('inline-search') === highlight)
         CSS.highlights.delete('inline-search')
     }
   }, [current, result, session, expanded])

@@ -1,3 +1,4 @@
+import { restoreKeyActionFocus } from './restoreKeyActionFocus'
 import BaseDialog from '@/components/BaseDialog'
 import { Button } from '@/components/ui/button'
 import { FormInput } from '@/components/FormInput'
@@ -99,6 +100,7 @@ export function ApiKeyFormDialog() {
 
   return (
     <BaseDialog
+      onCloseAutoFocus={restoreKeyActionFocus()}
       dialogType={DIALOG_API_KEY_FORM}
       dialogTitle={result ? t('secret.title') : t('create.title')}
       dialogDescription={

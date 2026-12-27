@@ -70,6 +70,9 @@ export function HotKeyHandler() {
       )
         return
 
+      const documentHelp =
+        currentMode === 'view' &&
+        comboString === getShortcutDefinition('shortcuts.help.open').keyCombo
       const inlineNavigation =
         currentMode === 'view' &&
         (comboString ===
@@ -81,11 +84,12 @@ export function HotKeyHandler() {
         !!target?.closest(
           '.inline-document, .page-viewer__subheader[data-inline]',
         )
+      const navigation = switchPage || documentHelp || inlineNavigation
       // The reading route also hosts a live editor. Its input, IME and
       // formatting shortcuts must never trigger viewer actions such as E.
       if (
         target?.closest('.cm-search, [data-testid="live-selection-tools"]') ||
-        (!switchPage && !inlineNavigation && target?.closest('.live-editor'))
+        (!navigation && target?.closest('.live-editor'))
       ) {
         return
       }
@@ -104,10 +108,7 @@ export function HotKeyHandler() {
             activeElement.tagName === 'TEXTAREA')
         ) {
           if (
-            !(
-              (switchPage || inlineNavigation) &&
-              activeElement.tagName === 'BUTTON'
-            ) &&
+            !(navigation && activeElement.tagName === 'BUTTON') &&
             !isHotkeyAllowedOnElement(activeElement, comboString)
           ) {
             return

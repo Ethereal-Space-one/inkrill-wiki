@@ -55,6 +55,58 @@ function replace(doc: Node, text: string, next: string) {
 
 describe('incremental visual draft writer', () => {
   it.each(['\n', '\r\n'])(
+    'checks only split or joined prose and keeps later ranges valid with %j',
+    (newline) => {
+      const gap = newline.repeat(2)
+      const original = [
+        '## 标题',
+        '核对记录',
+        '结语',
+        '[原稿][a]',
+        '[a]: /guide',
+      ].join(gap)
+      const { doc, check } = session(original)
+      const edited = replace(doc, '核对记录', '核对记录原始值')
+      check(edited, '核对记录原始值')
+      const pos = edited.firstChild!.nodeSize + 1 + '核对记录'.length
+      const split = EditorState.create({ doc: edited }).tr.split(pos).doc
+      expect(check(split, '核对记录' + gap + '原始值')).toBe(
+        original.replace('核对记录', '核对记录' + gap + '原始值'),
+      )
+      const tail = replace(split, '结语', '结尾')
+      check(tail, '结尾')
+      const right = replace(tail, '原始值', '最新值')
+      check(right, '最新值')
+      const joined = EditorState.create({ doc: right }).tr.join(pos + 1).doc
+      check(joined, '核对记录最新值')
+      expect(check(replace(joined, '结尾', '完成'), '完成')).toBe(
+        original.replace('核对记录', '核对记录最新值').replace('结语', '完成'),
+      )
+    },
+  )
+
+  it('checks the first words typed after Enter at the end of a paragraph locally', () => {
+    const { doc, check } = session('正文\n\n尾注')
+    const split = EditorState.create({ doc }).tr.split(3).doc
+    expect(check(split)).toBe('正文\n\n尾注')
+    const typed = EditorState.create({ doc: split }).tr.insertText(
+      '继续',
+      5,
+    ).doc
+    expect(check(typed, '正文\n\n继续')).toBe('正文\n\n继续\n\n尾注')
+    check(replace(typed, '尾注', '更新'), '更新')
+  })
+
+  it('validates marked paragraphs and multiple changed regions in the full document', () => {
+    const { doc, check } = session('首段\n\n**核对记录**\n\n末段')
+    const split = EditorState.create({ doc }).tr.split(
+      doc.firstChild!.nodeSize + 3,
+    ).doc
+    check(split)
+    check(replace(doc, '末段', '末段已改'))
+  })
+
+  it.each(['\n', '\r\n'])(
     'rechecks only changed lines after offsets grow and shrink with %j',
     (newline) => {
       const gap = newline.repeat(2)

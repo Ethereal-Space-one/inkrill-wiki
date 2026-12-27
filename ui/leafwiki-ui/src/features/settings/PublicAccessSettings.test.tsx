@@ -108,7 +108,7 @@ describe('PublicAccessSettings', () => {
     expect(toast.success).toHaveBeenCalled()
   })
 
-  it('shows an error toast when the update fails', async () => {
+  it('keeps the failed change inline until cancellation and clears it on reopen', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 })
     setPublicAccess.mockRejectedValueOnce(new Error('boom'))
     setConfig({ publicAccess: true })
@@ -117,7 +117,11 @@ describe('PublicAccessSettings', () => {
     await user.click(screen.getByTestId('public-access-disable'))
     await user.click(screen.getByTestId('public-access-confirm'))
     expect(screen.getByTestId('public-access-confirm')).toBeEnabled()
-    expect(toast.error).toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toBeVisible()
     expect(toast.success).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByTestId('public-access-disable'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(setPublicAccess).toHaveBeenCalledTimes(1)
   })
 })

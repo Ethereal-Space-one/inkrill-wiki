@@ -1,26 +1,41 @@
 import type { Page } from '@/lib/api/pages'
+import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { normalizeWikiRoutePath } from '@/lib/wikiPath'
 import { useConfigStore } from '@/stores/config'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
 import type { NavigateFunction } from 'react-router'
 
-// The parent may have moved while the dialog was open. Resolve the ID from
-// the refreshed tree instead of reconstructing a path from the old preview.
+// Resolve by ID again even for the delayed "Open" action. The original
+// location may have changed or been reused by another document.
 export function openCreatedPage(
   page: Pick<Page, 'id' | 'path'>,
-  instanceId: number,
+  instanceId: number | null,
   navigate: NavigateFunction,
+  focusBody = true,
 ) {
   const dialog = useDialogsStore.getState()
-  if (!dialog.dialogType || dialog.instanceId !== instanceId) return
+  if (instanceId === null) {
+    if (dialog.dialogType) return false
+  } else if (!dialog.dialogType || dialog.instanceId !== instanceId)
+    return false
   const tree = useTreeStore.getState()
-  const path = tree.getPathById(page.id) || page.path
-  if (!path) return
+  const path = tree.getPathById(page.id) || (instanceId !== null && page.path)
+  if (!path) return false
   const target = tree.getPageByPath(path)
-  if (target && target.id !== page.id) return
+  if (target && target.id !== page.id) return false
+
   // Close first so the dialog cannot flash back during the route change.
-  dialog.closeDialog()
+  if (instanceId !== null) dialog.closeDialog()
   const route = normalizeWikiRoutePath(path)
-  navigate(useConfigStore.getState().enableInlineEditing ? route : '/e' + route)
+  if (useConfigStore.getState().enableInlineEditing) {
+    navigate(route, {
+      state: createNavigationVisitState(
+        focusBody ? { leafwikiCreatedPageId: page.id } : undefined,
+      ),
+    })
+  } else {
+    navigate('/e' + route)
+  }
+  return true
 }

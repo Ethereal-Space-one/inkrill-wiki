@@ -3,7 +3,7 @@
   "pageDescription": "La copia completa incluye cuentas y secretos TOTP, páginas, adjuntos actuales y anteriores, historial de versiones, papelera y ajustes del sitio. La copia de contenido en Git guarda las páginas y los adjuntos por separado.",
   "restoreImpact": "La restauración sustituye los datos actuales, incluidos el historial y la papelera. Las copias antiguas no incluyen el historial ni la papelera. Al restaurar en la misma ubicación se conservan los datos omitidos. Las sesiones abiertas se cierran. Vuelve a iniciar sesión con una cuenta de la copia restaurada.",
   "sectionTitle": "Copia de seguridad completa",
-  "sectionDescription": "Crea automáticamente una copia de seguridad completa según el intervalo configurado. Solo se conservan las copias más recientes — configura la programación y el número de copias conservadas en los ajustes del entorno del servidor.",
+  "sectionDescription": "Ajusta la frecuencia y la retención de las copias automáticas en la configuración del entorno del servidor.",
   "statusLabel": "Estado",
   "statusEnabled": "Activada",
   "statusDisabled": "Desactivada",

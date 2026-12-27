@@ -642,6 +642,7 @@ func TestAPIDocs_DeletionAndRevisionRestoreRequireConfirmation(t *testing.T) {
 		"children": "array", "content": "string", "frontmatterFields": "array", "id": "string",
 		"kind": "string", "metadata": "", "path": "string", "pinned": "boolean", "position": "integer",
 		"properties": "object", "slug": "string", "tags": "array", "title": "string", "version": "string",
+		"welcomeTemplate": "string",
 	}
 	restore.refs["400"], restore.refs["404"], restore.refs["409"] = "ErrorResponse", "ErrorResponse", "ErrorResponse"
 	assertProperties(t, docObject(t, doc, "definitions", restore.bodyRef), map[string]string{

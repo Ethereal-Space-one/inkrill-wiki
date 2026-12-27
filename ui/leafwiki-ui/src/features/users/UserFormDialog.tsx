@@ -1,3 +1,4 @@
+import { restoreUserActionFocus } from './restoreUserActionFocus'
 import BaseDialog from '@/components/BaseDialog'
 import { FormInput } from '@/components/FormInput'
 import {
@@ -110,16 +111,8 @@ export function UserFormDialog({
 
   return (
     <BaseDialog
+      onCloseAutoFocus={restoreUserActionFocus(trigger)}
       dialogType={DIALOG_USER_FORM}
-      onCloseAutoFocus={(e) => {
-        if (
-          !trigger?.isConnected ||
-          useDialogsStore.getState().isAnyDialogOpen()
-        )
-          return
-        e.preventDefault()
-        trigger.focus({ preventScroll: true })
-      }}
       dialogTitle={
         isEdit
           ? t('userForm.editTitle')
@@ -165,6 +158,7 @@ export function UserFormDialog({
               >
                 <input
                   type="radio"
+                  disabled={loading}
                   className="peer sr-only"
                   name="creation-mode"
                   value={option}
@@ -183,6 +177,7 @@ export function UserFormDialog({
           </fieldset>
         )}
         <FormInput
+          readOnly={loading}
           autoFocus={true}
           label={t('userForm.usernameLabel')}
           name="username"
@@ -197,6 +192,7 @@ export function UserFormDialog({
           allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
         />
         <FormInput
+          readOnly={loading}
           label={t('userForm.emailLabel')}
           name="email"
           value={email}
@@ -211,6 +207,7 @@ export function UserFormDialog({
         />
         {!isEdit && !isInvite && (
           <FormInput
+            readOnly={loading}
             label={t('userForm.passwordLabel')}
             name="new-password"
             value={password}
@@ -228,14 +225,17 @@ export function UserFormDialog({
         <div className="space-y-1">
           <span className="text-sm font-medium">{t('columns.role')}</span>
           <Select
-            disabled={isOwnUser}
+            disabled={loading || isOwnUser}
             value={role}
             onValueChange={(role) => {
               setRole(role as User['role'])
               setFieldErrors((prev) => ({ ...prev, role: '' }))
             }}
           >
-            <SelectTrigger aria-label={t('columns.role')}>
+            <SelectTrigger
+              aria-label={t('columns.role')}
+              aria-describedby="user-role-description"
+            >
               <SelectValue placeholder={t('userForm.rolePlaceholder')} />
             </SelectTrigger>
             <SelectContent>
@@ -250,6 +250,13 @@ export function UserFormDialog({
               </SelectItem>
             </SelectContent>
           </Select>
+          <p
+            id="user-role-description"
+            className="text-muted text-sm"
+            role="status"
+          >
+            {t(`userForm.capabilities.${role}`)}
+          </p>
         </div>
       </div>
     </BaseDialog>

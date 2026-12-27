@@ -162,7 +162,8 @@ test.describe('History', () => {
 
     const currentRevision = currentBadge.locator('xpath=ancestor::button[1]');
     await currentRevision.click();
-    await expect(page.getByTestId('page-history-page-restore')).toBeDisabled();
+    await expect(page.getByTestId('page-history-page-current-badge')).toBeVisible();
+    await expect(page.getByTestId('page-history-page-restore')).toHaveCount(0);
   });
 
   test('revision-list-stays-visible-after-selecting-revision', async ({ page }) => {
@@ -219,8 +220,9 @@ test.describe('History', () => {
     await page.locator('[data-testid="page-history-page-changes-tab"]').click();
     await page.getByTestId('page-history-page-content').waitFor({ state: 'visible' });
 
-    await expect(page.getByTestId('page-history-page-content')).toContainText(
-      'compared to the active version',
+    await expect(page.getByRole('button', { name: 'Selected → current' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
     );
   });
 

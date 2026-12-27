@@ -25,6 +25,7 @@ import type {
   DocumentEditorHandle,
   DocumentEditorProps,
 } from '../documentEditor'
+import { clickBelowTitle, withBodyLine } from './bodyCaret'
 import { historyCursor, type HistoryDirection } from '../documentHistory'
 import {
   createVisualDraftWriter,
@@ -47,7 +48,12 @@ import {
   retainEditedListOrigin,
   type VisualAction,
 } from './visualCommands'
-import { preserveInlineInput, finishInlineInput } from './visualInlineInput'
+import {
+  compositionBaseline,
+  deferCompositionEnd,
+  preserveInlineInput,
+  finishInlineInput,
+} from './visualInlineInput'
 import { keepVisualUploads, markdownSlice, visualInput } from './visualInput'
 import { selectedLinkHref, visualLink } from './visualLink'
 import {
@@ -58,7 +64,8 @@ import {
 } from './visualLineCommands'
 import { visualNodeViews, type VisualWidget } from './visualNodeViews'
 import { mapEditorSelection } from './visualSourceSelection'
-import { visualOrderedListNumbers } from './visualOrderedListNumbers'
+import { trackSelectionPointer } from './visualSelectionPointer'
+import { visualBlockDecorations } from './visualBlockDecorations'
 import { insertVisualTable } from './visualTableCommands'
 import { createVisualTableResizing } from './visualTableResize'
 import {
@@ -133,7 +140,7 @@ export function openVisualSession(
   let tablePicker: { query: FormatMenu | null } | null = null
   let dismissSelection: (() => boolean) | undefined
   let composingFrom: EditorState | null = null
-  let compositionTimer: ReturnType<typeof setTimeout> | undefined
+  const compositionEnd = deferCompositionEnd(finishComposition)
 
   function update() {
     const active = menu?.items[menu.active]
@@ -245,8 +252,7 @@ export function openVisualSession(
     }
     retainEditedListOrigin(tr)
     if (composingFrom) {
-      // ProseMirror may flush the final selection change after compositionstart.
-      if (previous.doc === composingFrom.doc) composingFrom = previous
+      composingFrom = compositionBaseline(composingFrom, previous)
       view.updateState(next)
       return true
     }
@@ -330,19 +336,7 @@ export function openVisualSession(
     if (!composingFrom || view.isDestroyed || view.composing) return
     const previous = composingFrom
     composingFrom = null
-    // Chrome can end a cancelled candidate by deleting the original selection.
-    // Restore the selection and its undo stack only for that exact deletion.
-    if (
-      cancelled &&
-      previous.selection instanceof TextSelection &&
-      !previous.selection.empty &&
-      previous.tr.deleteSelection().doc.eq(view.state.doc)
-    ) {
-      view.updateState(previous)
-      update()
-      return
-    }
-    commit(previous, finishInlineInput(previous, view.state))
+    commit(previous, finishInlineInput(previous, view.state, cancelled))
   }
 
   function dismissEscape() {
@@ -537,7 +531,7 @@ export function openVisualSession(
   })
   const view: EditorView = new EditorView(host, {
     state: EditorState.create({
-      doc: draft.doc,
+      doc: withBodyLine(draft.doc),
       plugins: [
         history(),
         input.plugin,
@@ -581,7 +575,7 @@ export function openVisualSession(
         keymap(baseKeymap),
         tableResize.plugin,
         tableEditing(),
-        visualOrderedListNumbers,
+        visualBlockDecorations,
       ],
     }),
     domParser,
@@ -594,7 +588,15 @@ export function openVisualSession(
     handleKeyDown: (_view, event) => menuKey(event),
     handleDOMEvents: {
       ...input.handleDOMEvents,
+      click(view, event) {
+        return !composingFrom && clickBelowTitle(view, event)
+      },
+      keydown(_view, event) {
+        if (!event.isComposing && event.keyCode !== 229) compositionEnd.flush()
+        return false
+      },
       beforeinput(_view, event) {
+        compositionEnd.beforeInput(event)
         const direction =
           event.inputType === 'historyUndo'
             ? 'undo'
@@ -607,14 +609,13 @@ export function openVisualSession(
         return true
       },
       compositionstart() {
-        clearTimeout(compositionTimer)
+        compositionEnd.flush()
         composingFrom ??= view.state
         update()
         return false
       },
       compositionend(_view, event) {
-        // The editor reads the final native composition mutation after this event.
-        compositionTimer = setTimeout(finishComposition, 0, event.data === '')
+        compositionEnd.schedule(event)
         return false
       },
       blur() {
@@ -698,9 +699,11 @@ export function openVisualSession(
   }
 
   update()
+  const selectionPointer = trackSelectionPointer(view.dom)
   return {
     view,
     handle,
+    selectionPointer,
     onSelectionEscape(dismiss: typeof dismissSelection) {
       dismissSelection = dismiss
     },
@@ -728,7 +731,8 @@ export function openVisualSession(
     canApplyLine,
     applyLine,
     destroy() {
-      clearTimeout(compositionTimer)
+      selectionPointer.destroy()
+      compositionEnd.clear()
       tableResize.destroy()
       view.destroy()
     },

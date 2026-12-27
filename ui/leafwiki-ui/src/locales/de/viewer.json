@@ -8,7 +8,13 @@
   "document": {
     "info": "Dokumentinformationen",
     "focus": "Fokusansicht",
-    "exitFocus": "Fokusansicht verlassen"
+    "exitFocus": "Fokusansicht verlassen",
+    "name": "Seitenname",
+    "welcomePreview": "Neue Begrüßungsseite ansehen",
+    "welcomeNote": "Nur der Inhalt dieser Seite wird gemäß deinen Speichereinstellungen ersetzt. Schließe die Vorschau, um das Original zu behalten.",
+    "welcomeKeep": "Original behalten",
+    "welcomeApply": "Neuen Text übernehmen",
+    "welcomeChanged": "Die Seite wurde geändert. Bitte erneut prüfen."
   },
   "collaboration": {
     "toolDraft": "Die Eingabe bleibt nur auf dieser Seite. Kopiere sie vor dem Verlassen oder fahre fort, wenn du wieder bearbeiten kannst.",
@@ -24,7 +30,11 @@
     "renamedOnly": "Pfad aktualisiert. Tags oder Eigenschaften sind noch nicht gespeichert.",
     "pagePreview": "Vorschau",
     "closePreview": "Vorschau schließen",
-    "details": "Seiteneigenschaften",
+    "details": "Name und Eigenschaften",
+    "sourceHint": "Markdown prüfen, kopieren oder korrigieren. Änderungen werden erst nach dem Übernehmen wirksam.",
+    "copySource": "Markdown kopieren",
+    "sourceCopied": "Markdown kopiert",
+    "sourceCopyError": "Kopieren fehlgeschlagen. Bitte den Text markieren und manuell kopieren.",
     "source": "Markdown-Quelltext",
     "applySource": "Auf Dokument anwenden",
     "sourceUnavailable": "Dokument oder Verbindung geändert. Kopiere deine Änderungen und öffne den Quelltext erneut.",
@@ -32,6 +42,11 @@
     "members": "Online ({{count}})",
     "you": "Sie",
     "locate": "Zum Cursor",
+    "noCursor": "Cursor nicht verfügbar",
+    "unsavedShort": "Ungespeichert",
+    "offlineShort": "Offline",
+    "dismissKeyboard": "Tastatur ausblenden",
+    "dismissReturn": "Rückkehrhinweis schließen",
     "returnToPosition": "Zurück zur Position",
     "write": "Direkt bearbeiten",
     "read": "Lesen",
@@ -82,10 +97,14 @@
     "draftManual": "Lokaler Entwurf · manuell",
     "draftNewer": "Das Dokument wurde geändert. Prüfe zuerst beide Versionen.",
     "draftCurrent": "Aktuell gespeicherter Text",
-    "draftPreview": "Entwurf anzeigen"
+    "draftPreview": "Entwurf anzeigen",
+    "startWriting": "Hier schreiben oder mit / etwas einfügen",
+    "readerHelp": "Nur Lesen. Bitte die Administration um Schreibzugriff."
   },
   "searchLocationUnavailable": "Die Seite wurde geöffnet, aber der Treffer konnte im angezeigten Text nicht gefunden werden.",
   "layout": {
+    "skipToContent": "Zum Hauptinhalt springen",
+    "library": "Bibliothek",
     "toggleSidebar": "Seitenleiste umschalten",
     "resizeSidebar": "Seitenleiste anpassen",
     "closeSidebar": "Seitenleiste schließen"
@@ -165,6 +184,10 @@
     "expand": "Inhaltsverzeichnis ausklappen"
   },
   "toolbar": {
+    "locateCurrentPage": "Aktuelle Seite anzeigen",
+    "organizeTree": "Baum organisieren",
+    "nodeActions": "Aktionen für „{{title}}“",
+    "pageActions": "Aktionen für diese Seite",
     "moreActions": "Weitere Aktionen",
     "expandAll": "Alle ausklappen",
     "collapseAll": "Alle einklappen",
@@ -191,6 +214,7 @@
     "historyButton": "{{item}}-Verlauf"
   },
   "treeActions": {
+    "showDetails": "Vollständigen Titel und Pfad von „{{title}}“ anzeigen",
     "loading": "Wird geladen...",
     "loadErrorPrefix": "Fehler: {{error}}",
     "createNewPageTooltip": "Neue Seite erstellen",
@@ -273,6 +297,9 @@
     "title": "Verfügbare Tastaturkürzel",
     "description": "Ein schneller Überblick über die Tastenkombinationen des aktuellen Seitenmodus.",
     "currentMode": "Aktueller Seitenmodus: {{mode}}",
+    "inlineHint": "Klicke zum Schreiben in den Text. Markiere Text zum Formatieren, tippe / in eine leere Zeile, um Inhalte einzufügen, oder füge Markdown mit automatischer Formatierung ein. Der Speicherstatus steht oben auf der Seite.",
+    "focusBody": "Cursor in den Text setzen",
+    "saveBody": "Beim Schreiben speichern",
     "dialogHint": "Solange dieser Dialog geöffnet ist, sind auch dessen Tastenkombinationen enthalten.",
     "closeButton": "Schließen",
     "categories": {
@@ -282,6 +309,7 @@
       "dialogs": "Dialoge"
     },
     "modes": {
+      "inline": "direktes Bearbeiten",
       "view": "Ansicht",
       "edit": "Bearbeiten",
       "history": "Verlauf",

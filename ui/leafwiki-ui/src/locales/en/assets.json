@@ -19,7 +19,10 @@
     "retry": "Retry",
     "pickerDropzone": "Drop files here or click to upload and insert",
     "manageHint": "Uploading adds a file to this page. Insert it separately. To keep the file, remove only its link or image from the text.",
-    "insertMissed": "Couldn't insert here. Return to the document and choose the insertion point again."
+    "insertMissed": "Couldn't insert here. Return to the document and choose the insertion point again.",
+    "batchProgress": "Uploading {{current}} of {{total}}…",
+    "batchUploaded": "Uploaded {{count}} files",
+    "batchNotInserted": "{{count}} files were uploaded to the original page. Insert them from attachments."
   },
   "item": {
     "renameSuccess": "Asset renamed",
@@ -40,7 +43,17 @@
     "insertAttachment": "Insert attachment link",
     "deleteTitle": "Delete “{{name}}” from this page?",
     "deleteImpact": "The file is deleted immediately, even if you cancel editing. Links and images that use it will stop working. To keep the file, cancel and remove only the reference in the text.",
-    "deleteFile": "Delete file"
+    "deleteFile": "Delete file",
+    "unused": "Not inserted",
+    "references_one": "Used once in the text",
+    "references_other": "Used {{count}} times in the text",
+    "chooseReference": "Choose occurrence",
+    "locate": "Locate",
+    "remove": "Remove reference",
+    "removed": "Reference removed. The file is still in attachments.",
+    "outdated": "The document changed. Reopen attachments and try again.",
+    "unknown": "Usage unconfirmed",
+    "partialWarning": "Only editable links and images are counted. Other content may still use this file."
   },
   "dialog": {
     "title": "Asset Manager",

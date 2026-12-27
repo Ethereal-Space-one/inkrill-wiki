@@ -5,13 +5,16 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { EditorView } from '@codemirror/view'
+import copy from 'copy-to-clipboard'
+import { Copy } from 'lucide-react'
+import { EditorView } from '@codemirror/view'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog'
@@ -43,10 +46,12 @@ function restoreEndings(original: string, edited: string) {
 function SourceSelection({
   view,
   target,
+  line,
   content,
 }: {
   view: { current: EditorView | null }
-  target: BlockSourceTarget
+  target?: BlockSourceTarget
+  line?: number
   content: string
 }) {
   const { t } = useTranslation('viewer')
@@ -54,6 +59,16 @@ function SourceSelection({
   useEffect(() => {
     if (!view.current || positioned.current === view.current) return
     positioned.current = view.current
+    if (!target) {
+      if (!line || line <= 1) return
+      const doc = view.current.state.doc
+      const anchor = doc.line(Math.min(line, doc.lines)).from
+      view.current.dispatch({
+        selection: { anchor },
+        effects: EditorView.scrollIntoView(anchor, { y: 'start', yMargin: 12 }),
+      })
+      return
+    }
     const range = target.resolve(content)
     if (!range) {
       toast.info(t('collaboration.sourceUnavailable'))
@@ -63,7 +78,7 @@ function SourceSelection({
       selection: { anchor: range.from, head: range.to },
       scrollIntoView: true,
     })
-  }, [content, target, view, t])
+  }, [content, target, line, view, t])
   return null
 }
 
@@ -73,6 +88,7 @@ export default function MarkdownSource({
   initial,
   onDraft,
   target,
+  line,
   dirtyRef,
   apply,
   close,
@@ -82,6 +98,7 @@ export default function MarkdownSource({
   onDraft: (input: string | undefined) => void
   onCloseAutoFocus?: (event: Event) => void
   target?: BlockSourceTarget
+  line?: number
   dirtyRef: { current: boolean }
   apply: (markdown: string) => boolean
   close: () => void
@@ -111,6 +128,24 @@ export default function MarkdownSource({
       dirtyRef.current = false
     }
   }, [dirtyRef, initial, normalized])
+  async function copySource() {
+    if (!view.current || composing.current || view.current.composing) {
+      toast.info(t('collaboration.finishInput'))
+      return
+    }
+    const text = view.current.state.doc.toString()
+    const original =
+      text === normalized ? base.content : restoreEndings(base.content, text)
+    try {
+      if (await copy(original ?? text)) {
+        toast.success(t('collaboration.sourceCopied'))
+        return
+      }
+    } catch {
+      // The browser can reject clipboard access.
+    }
+    toast.error(t('collaboration.sourceCopyError'))
+  }
   function submit() {
     if (!view.current || composing.current || view.current.composing) {
       toast.info(t('collaboration.finishInput'))
@@ -143,8 +178,7 @@ export default function MarkdownSource({
     >
       <DialogContent
         onCloseAutoFocus={onCloseAutoFocus}
-        aria-describedby={undefined}
-        className="sm:max-w-3xl"
+        className="max-h-[96dvh] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(5rem,1fr)_auto_auto] gap-3 overflow-y-auto p-4 sm:max-w-3xl sm:p-6"
         data-testid="live-source"
         onKeyDownCapture={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
@@ -154,8 +188,11 @@ export default function MarkdownSource({
           }
         }}
       >
-        <DialogTitle>{t('collaboration.source')}</DialogTitle>
-        <div className="h-[55dvh] min-w-0 overflow-auto">
+        <div className="space-y-1 pr-6">
+          <DialogTitle>{t('collaboration.source')}</DialogTitle>
+          <DialogDescription>{t('collaboration.sourceHint')}</DialogDescription>
+        </div>
+        <div className="h-[55dvh] max-h-full min-w-0 overflow-auto">
           <MarkdownCodeEditor
             initialValue={initial ?? normalized}
             resetKey={base.version}
@@ -166,8 +203,9 @@ export default function MarkdownSource({
               onDraft(dirtyRef.current ? text : undefined)
             }}
           />
-          {target && (
+          {(target || line) && (
             <SourceSelection
+              line={line}
               target={target}
               view={view}
               content={base.content}
@@ -179,7 +217,16 @@ export default function MarkdownSource({
             {error}
           </p>
         )}
-        <DialogFooter>
+        <DialogFooter className="flex-row flex-wrap items-center justify-between gap-2 sm:justify-between sm:space-x-0">
+          <Button
+            type="button"
+            variant="outline"
+            data-testid="live-source-copy"
+            onClick={copySource}
+          >
+            <Copy aria-hidden />
+            {t('collaboration.copySource')}
+          </Button>
           <Button
             type="button"
             data-testid="live-source-apply"

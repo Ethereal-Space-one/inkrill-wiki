@@ -1,7 +1,7 @@
 {
   "pageTitle": "Git-Inhaltssicherung",
   "loadStatusErrorFallback": "Sicherungsstatus konnte nicht geladen werden",
-  "pageDescription": "Git sichert Seiten und Anhänge. Für Konten, Versionsverlauf und Einstellungen benötigen Sie eine vollständige Sicherung.",
+  "pageDescription": "Git sichert Seiten und Anhänge. Für Konten, Versionsverlauf und Einstellungen benötigen Sie eine <full>vollständige Sicherung</full>.",
   "sectionTitle": "Git-Inhaltssicherung",
   "sectionDescription": "Überträgt Wiki-Änderungen automatisch in das konfigurierte Remote-Git-Repository. Konfigurieren Sie Ziel-Repository und Zugangsdaten in Ihren Servereinstellungen.",
   "statusLabel": "Status",
@@ -32,6 +32,8 @@
     "editorFailure": "Die letzte Git-Sicherung ist fehlgeschlagen — kontaktieren Sie einen Administrator."
   },
   "config": {
+    "savedTarget": "Aktuelles Repository",
+    "paused": "Synchronisierung pausiert. Die Repository-Einstellungen bleiben gespeichert.",
     "sectionTitle": "Repository & Zeitplan",
     "sectionDescription": "Beim Verbindungstest wird nichts gespeichert. Das Speichern startet die Synchronisierung sofort und danach im gewählten Intervall.",
     "envManagedHint": "Die Git-Sicherung wird auf diesem Server über Umgebungsvariablen konfiguriert. Passen Sie zum Ändern die Server-Konfiguration an; hier ist keine Bearbeitung möglich.",
@@ -75,7 +77,14 @@
     "disableSuccess": "Git-Sicherung deaktiviert",
     "disableFailed": "Die Git-Sicherung konnte nicht deaktiviert werden",
     "retry": "Einstellungen erneut laden",
-    "unavailable": "Auf diesem Server ist keine Git-Konfiguration verfügbar."
+    "unavailable": "Auf diesem Server ist keine Git-Konfiguration verfügbar.",
+    "noRemote": "Noch kein Repository ausgewählt.",
+    "transport": "Verbindungsart",
+    "detected": "Aus der URL erkannt",
+    "credentials": "Authentifizierung",
+    "reuseWarning": "Die URL wurde geändert. Testen und Speichern verwenden die hinterlegten Zugangsdaten. Zuerst die neue Adresse prüfen oder die Zugangsdaten ändern.",
+    "advanced": "Zeitplan und erweiterte Einstellungen",
+    "schedulePreview": "{{branch}} · {{path}} · alle {{minutes}} Min."
   },
   "toast": {
     "backupFailed": "Sicherung fehlgeschlagen: {{message}}",

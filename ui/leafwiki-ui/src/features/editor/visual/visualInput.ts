@@ -6,13 +6,15 @@ import {
   type Node,
 } from 'prosemirror-model'
 import { Plugin, type EditorState, type Transaction } from 'prosemirror-state'
-import { CellSelection, isInTable } from 'prosemirror-tables'
+import { cellAround, CellSelection, isInTable } from 'prosemirror-tables'
 import type { Mappable } from 'prosemirror-transform'
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view'
 import { getClipboardFiles } from '../documentAssets'
 import { htmlToMarkdown } from '../htmlToMarkdown'
+import { mixedTablePaste } from './mixedTablePaste'
 import { readVisualDraft, visualSchema, writeVisualDraft } from './model'
 import {
+  hasTableSpans,
   readHTMLTableClipboard,
   readTextTableClipboard,
   serializeTableTSV,
@@ -30,6 +32,7 @@ type VisualInputOptions = {
   onTablePasteError?: (
     error: VisualTablePasteError,
     pasteValues?: () => void,
+    pasteText?: () => void,
   ) => void
 }
 
@@ -159,14 +162,36 @@ export function markdownSlice(markdown: string): Slice {
   return new Slice(doc.content, 0, 0)
 }
 
+type TableInput = VisualTableClipboard | { error: 'mergedCells'; mixed: Slice }
+
+export function readPastedTable(source: string): TableInput | null {
+  const single = readHTMLTableClipboard(source, safeVisualUrl)
+  if (single) return single
+  const mixed = mixedTablePaste(source, safeVisualUrl)
+  if (mixed && 'mixed' in mixed && !isPortable(mixed.mixed.content))
+    return { error: 'unsupportedContent' }
+  return mixed
+}
+
+export function convertedTablePaste(
+  state: EditorState,
+  incoming: Exclude<TableInput, { table: unknown }>,
+) {
+  if ('mixed' in incoming)
+    return isInTable(state) || cellAround(state.selection.$to)
+      ? null
+      : state.tr.replaceSelection(incoming.mixed)
+  return incoming.values && tablePasteTransaction(state, incoming.values)
+}
+
 export function visualInput(options: VisualInputOptions) {
   let richSlice = Slice.empty
-  let richTable: VisualTableClipboard | null = null
+  let richTable: TableInput | null = null
   let clipboard: DataTransfer | null = null
   let preferPlainPaste = false
   let fallingBackToText = false
 
-  function pasteTable(view: EditorView, incoming: VisualTableClipboard) {
+  function pasteTable(view: EditorView, incoming: TableInput, text = '') {
     const state = view.state
     const dispatchPaste = (tr: Transaction) =>
       options.dispatch(
@@ -181,23 +206,31 @@ export function visualInput(options: VisualInputOptions) {
       return true
     }
 
-    const { error, values } = incoming
-    const pasteValues =
-      values && tablePasteTransaction(state, values)
-        ? () => {
-            if (view.isDestroyed || !view.editable || view.composing) return
-            const current = view.state
-            if (
-              current.doc !== state.doc ||
-              !current.selection.eq(state.selection)
-            )
-              return
-            const tr = tablePasteTransaction(current, values)
-            if (tr && !dispatchPaste(tr))
-              options.onTablePasteError?.('unsupportedContent')
-          }
-        : undefined
-    options.onTablePasteError?.(error, pasteValues)
+    const { error } = incoming
+    const tr = convertedTablePaste(state, incoming)
+    const current = () =>
+      !view.isDestroyed &&
+      view.editable &&
+      !view.composing &&
+      view.state.doc === state.doc &&
+      view.state.selection.eq(state.selection)
+    const pasteValues = tr
+      ? () => {
+          if (current() && !dispatchPaste(tr))
+            options.onTablePasteError?.('unsupportedContent')
+        }
+      : undefined
+    if (error === 'mergedCells' && pasteValues && text && !isInTable(state)) {
+      options.onTablePasteError?.(error, pasteValues, () => {
+        if (!current()) return
+        fallingBackToText = true
+        try {
+          view.pasteText(text)
+        } finally {
+          fallingBackToText = false
+        }
+      })
+    } else options.onTablePasteError?.(error, pasteValues)
     return true
   }
 
@@ -251,7 +284,10 @@ export function visualInput(options: VisualInputOptions) {
       paste(view: EditorView, event: ClipboardEvent) {
         const data = event.clipboardData
         const files = getClipboardFiles(data)
-        if (files.length) {
+        if (
+          files.length &&
+          !hasTableSpans(data?.getData?.('text/html') ?? '')
+        ) {
           event.preventDefault()
           void uploadFiles(view, files, view.state.selection.from)
           return true
@@ -287,7 +323,7 @@ export function visualInput(options: VisualInputOptions) {
         return ''
       }
       if (data && !view.state.selection.$from.parent.type.spec.code) {
-        richTable = readHTMLTableClipboard(htmlText, safeVisualUrl)
+        richTable = readPastedTable(htmlText)
         if (richTable) return ''
       }
       try {
@@ -316,7 +352,7 @@ export function visualInput(options: VisualInputOptions) {
         !fallingBackToText &&
         !view.state.selection.$from.parent.type.spec.code
       ) {
-        if (!plain && htmlTable) return pasteTable(view, htmlTable)
+        if (!plain && htmlTable) return pasteTable(view, htmlTable, text)
         const explicitTSV = data.getData('text/tab-separated-values')
         if ((plain && inTable) || (!plain && !data.getData('text/html'))) {
           const textTable = readTextTableClipboard(

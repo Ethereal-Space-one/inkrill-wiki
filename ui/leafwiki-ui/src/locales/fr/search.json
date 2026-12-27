@@ -39,6 +39,8 @@
     "error": "Recherche indisponible. Vos filtres sont conservés.",
     "retry": "Réessayer",
     "loading": "Chargement des résultats…",
+    "clearConditions": "Effacer tous les filtres",
+    "tryAgain": "Effacer et essayer un autre mot",
     "noResults": "Aucun résultat.",
     "resultSummary_one": "<bold>{{count}}</bold> résultat trouvé",
     "resultSummary_other": "<bold>{{count}}</bold> résultats trouvés",

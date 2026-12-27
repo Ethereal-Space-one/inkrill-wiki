@@ -46,6 +46,7 @@ export type FrontmatterChange =
   | { op: 'delete'; path: string[] }
 
 export interface Page {
+  welcomeTemplate?: string
   id: string
   slug: string
   path: string
@@ -155,6 +156,7 @@ export async function copyPage(
     tags?: string[]
     frontmatterChanges?: FrontmatterChange[]
   },
+  syncHeadingVersion?: string,
 ) {
   if (targetParentId === '' || targetParentId === 'root') targetParentId = null
   return await fetchWithAuth<Page>(`/api/pages/copy/${id}`, {
@@ -164,6 +166,7 @@ export async function copyPage(
       title: targetTitle,
       slug: targetSlug,
       draft,
+      syncHeadingVersion,
     }),
   })
 }

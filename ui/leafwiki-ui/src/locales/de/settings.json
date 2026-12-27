@@ -1,4 +1,13 @@
 {
+  "filter": {
+    "users": "Nach Name, E-Mail oder Rolle suchen",
+    "keys": "Nach Name, Inhaber oder Präfix suchen",
+    "links": "Fehlende Seite oder Quelle suchen",
+    "clear": "Filter löschen",
+    "total": "Insgesamt {{total}}",
+    "matches": "{{matches}} von {{total}}",
+    "empty": "Keine Treffer. Ändere die Suche oder lösche den Filter."
+  },
   "exit": "Einstellungen verlassen",
   "nav": {
     "title": "Einstellungen",
@@ -34,6 +43,7 @@
     "preferences": {
       "sectionTitle": "Voreinstellungen",
       "sectionDescription": "Bearbeitungseinstellungen, geräteübergreifend synchronisiert.",
+      "readOnlyDescription": "Du hast nur Lesezugriff. Deine Einstellungen für Sprache, Datum und Uhrzeit werden auf deinen Geräten synchronisiert.",
       "autoSaveLabel": "Automatisches Speichern aktivieren",
       "autoSaveDescription": "Ist diese Option deaktiviert, bleiben Änderungen als lokaler Entwurf erhalten. Mit Speichern oder Strg / ⌘ + S teilst du sie mit anderen.",
       "savedToast": "Einstellung gespeichert",

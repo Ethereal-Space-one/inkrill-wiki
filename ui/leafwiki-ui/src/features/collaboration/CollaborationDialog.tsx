@@ -67,6 +67,7 @@ function DocumentBody({
       </div>
       <div className="min-h-0 overflow-auto overscroll-contain">
         <RecoveryPanel connection={connection} />
+        {connection.pasteDialog}
         <div
           ref={host}
           onKeyDownCapture={(event) => {

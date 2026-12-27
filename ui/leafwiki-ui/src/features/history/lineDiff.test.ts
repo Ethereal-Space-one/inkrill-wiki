@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildLineDiff } from './lineDiff'
+import { buildLineDiff, changedRanges } from './lineDiff'
 
 const ctx = (value: string, oldLine: number, newLine: number) => ({
   kind: 'context',
@@ -168,5 +168,17 @@ describe('buildLineDiff', () => {
     expect(summary).toEqual({ addedLines: 800, removedLines: 1000 })
     expect(lines).toHaveLength(1800)
     expect(lines.at(-1)).toEqual(added('new 799', 800))
+  })
+})
+
+describe('changedRanges', () => {
+  it('groups replacements, skipping unchanged text and preserving original line indices', () => {
+    const { lines } = buildLineDiff('a\nb\nc\nd\ne', 'a\nB\nC\nd\ne\nF')
+    expect(changedRanges(lines)).toEqual([
+      { start: 1, end: 5 },
+      { start: 7, end: 8 },
+    ])
+    expect(changedRanges(buildLineDiff('a', 'a').lines)).toEqual([])
+    expect(changedRanges([])).toEqual([])
   })
 })

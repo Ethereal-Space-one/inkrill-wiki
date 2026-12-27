@@ -162,7 +162,10 @@ def package(output, version, platforms, ldflags):
             f"node={command('node', '--version')}\n",
             encoding="utf-8",
         )
-        documentation = ("README.md", "README.en.md", "assets/readme/inkrill-preview.png", ".env.example")
+        documentation = (
+            "README.md", "README.en.md", ".env.example",
+            "assets/readme/inkrill-preview.png", "assets/readme/inkrill-preview-en.png",
+        )
         common = [(name, ROOT / name, 0o644) for name in documentation]
         common += [(path.name, path, 0o644) for path in (assets / "LICENSE", assets / "NOTICE", notes, provenance)]
         for platform, binary in binaries.items():

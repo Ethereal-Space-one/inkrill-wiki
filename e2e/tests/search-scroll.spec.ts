@@ -48,8 +48,9 @@ function collectRenderErrors(page: Page) {
 }
 
 async function login(page: Page) {
-  await new LoginPage(page).loginViaApi(user, password);
-  await new ViewPage(page).expectUserLoggedIn();
+  // Go directly to the requested result. Loading the home page first would
+  // abort its collaboration handshake on navigation in WebKit.
+  await new LoginPage(page).authenticateViaApi(user, password);
 }
 
 function navigateInApp(page: Page, path: string) {
@@ -74,9 +75,7 @@ test('opening a page with ?q= scrolls to and highlights the first match', async 
   });
   await api.dispose();
 
-  const loginPage = new LoginPage(page);
-  await loginPage.loginViaApi(user, password);
-  await new ViewPage(page).expectUserLoggedIn();
+  await login(page);
 
   await page.goto(toAppPath(`/${slug}?q=${needle}`));
   await expect(page.locator('article').getByRole('heading', { level: 1 })).toHaveText('Long Page');
@@ -112,9 +111,7 @@ test('switching pages after a ?q= highlight keeps the preview rendering', async 
   });
   await api.dispose();
 
-  const loginPage = new LoginPage(page);
-  await loginPage.loginViaApi(user, password);
-  await new ViewPage(page).expectUserLoggedIn();
+  await login(page);
 
   const errors = collectRenderErrors(page);
 
@@ -331,7 +328,15 @@ ${bodyHit}`,
   await expect(second).toBeVisible();
   await second.click();
 
-  const paragraph = page.locator('article p', { hasText: 'Second manual has' });
+  // The incoming editor is mounted hidden while the preview still owns the
+  // visible paragraph. Check the final surface, including the handoff.
+  if (inline) {
+    await expect(page.getByTestId('inline-document').getByText('Second manual has')).toBeVisible();
+  }
+  const paragraph = page
+    .locator('article')
+    .getByRole('paragraph')
+    .filter({ hasText: 'Second manual has' });
   await expect(paragraph).toBeInViewport();
   await expect.poll(() => searchHighlightTexts(page)).toEqual([needle]);
   await expect(first).not.toHaveAttribute('aria-current', 'page');

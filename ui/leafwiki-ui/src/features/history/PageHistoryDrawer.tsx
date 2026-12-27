@@ -29,7 +29,7 @@ export default function PageHistoryDrawer({
       }}
     >
       <DialogContent
-        className="top-0 right-0 left-auto z-40 flex h-dvh w-[min(100vw,62rem)] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 shadow-2xl sm:rounded-none md:[&_.page-history__panel--list]:max-w-[45%]"
+        className="top-0 right-0 left-auto z-40 flex h-dvh max-h-none w-[min(100vw,62rem)] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 shadow-2xl sm:rounded-none md:[&_.page-history__panel--list]:max-w-[45%]"
         aria-describedby={undefined}
         data-testid="page-history-drawer"
         onInteractOutside={(event) => event.preventDefault()}

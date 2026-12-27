@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button'
 import { User } from '@/lib/api/users'
 import { DIALOG_USER_FORM } from '@/lib/registries'
 import { useDialogsStore } from '@/stores/dialogs'
+import { MailPlus, UserPlus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 type CreateEditUserButtonProps = {
   user?: User
@@ -17,7 +18,7 @@ export function CreateEditUserButton({
   return user ? (
     <Button
       size="sm"
-      variant="outline"
+      variant="ghost"
       onClick={(e) =>
         openDialog(DIALOG_USER_FORM, { user, trigger: e.currentTarget })
       }
@@ -33,6 +34,7 @@ export function CreateEditUserButton({
         openDialog(DIALOG_USER_FORM, { invite, trigger: e.currentTarget })
       }
     >
+      {invite ? <MailPlus aria-hidden /> : <UserPlus aria-hidden />}
       {t(invite ? 'userForm.inviteAction' : 'actions.new')}
     </Button>
   )

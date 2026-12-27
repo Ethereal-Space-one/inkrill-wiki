@@ -7,6 +7,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { getAvailableLanguages } from '@/lib/i18n'
+import { hasRole } from '@/lib/roles'
+import { useSessionStore } from '@/stores/session'
 import { useUserSettingsStore } from '@/stores/userSettings'
 import { useTranslation } from 'react-i18next'
 
@@ -26,6 +28,9 @@ const TIME_FORMAT_OPTIONS = [
 
 export function PreferencesPanel() {
   const { t } = useTranslation('settings')
+  const canEdit = useSessionStore((s) =>
+    hasRole(s.user?.role, ['admin', 'editor']),
+  )
   const autoSave = useUserSettingsStore((s) => s.autoSave)
   const toggleAutoSave = useUserSettingsStore((s) => s.toggleAutoSave)
   const language = useUserSettingsStore((s) => s.language)
@@ -37,107 +42,122 @@ export function PreferencesPanel() {
 
   return (
     <div data-testid="preferences-panel">
-      <div className="settings__field">
-        <label className="settings__checkbox-label">
-          <Checkbox
-            data-testid="preferences-autosave-checkbox"
-            checked={autoSave}
-            onCheckedChange={(checked) => {
-              if (!!checked !== autoSave) toggleAutoSave()
+      <p className="settings__section-description">
+        {t(
+          canEdit
+            ? 'account.preferences.sectionDescription'
+            : 'account.preferences.readOnlyDescription',
+        )}
+      </p>
+      {canEdit && (
+        <div className="mb-5">
+          <label className="flex min-h-9 cursor-pointer items-center justify-between gap-3 text-sm font-medium">
+            {t('account.preferences.autoSaveLabel')}
+            <Checkbox
+              data-testid="preferences-autosave-checkbox"
+              aria-describedby="preferences-autosave-help"
+              checked={autoSave}
+              onCheckedChange={(checked) => {
+                if (!!checked !== autoSave) toggleAutoSave()
+              }}
+            />
+          </label>
+          <p
+            id="preferences-autosave-help"
+            className="text-muted pr-7 text-sm leading-relaxed"
+          >
+            {t('account.preferences.autoSaveDescription')}
+          </p>
+        </div>
+      )}
+
+      <div className="grid gap-4 @min-[36rem]:grid-cols-3">
+        <div className="min-w-0">
+          <label
+            id="preferences-language-label"
+            className="settings__field-label"
+          >
+            {t('account.preferences.languageLabel')}
+          </label>
+          <Select
+            value={language}
+            onValueChange={(value) => {
+              void setLanguage(value)
             }}
-          />
-          {t('account.preferences.autoSaveLabel')}
-        </label>
-        <p className="settings__section-description">
-          {t('account.preferences.autoSaveDescription')}
-        </p>
-      </div>
-
-      <div className="settings__field">
-        <label
-          id="preferences-language-label"
-          className="settings__field-label"
-        >
-          {t('account.preferences.languageLabel')}
-        </label>
-        <Select
-          value={language}
-          onValueChange={(value) => {
-            void setLanguage(value)
-          }}
-        >
-          <SelectTrigger
-            data-testid="preferences-language-select"
-            aria-labelledby="preferences-language-label"
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {getAvailableLanguages().map((lang) => (
-              <SelectItem key={lang.code} value={lang.code}>
-                {lang.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+            <SelectTrigger
+              data-testid="preferences-language-select"
+              aria-labelledby="preferences-language-label"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {getAvailableLanguages().map((lang) => (
+                <SelectItem key={lang.code} value={lang.code}>
+                  {lang.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-      <div className="settings__field">
-        <label
-          id="preferences-dateformat-label"
-          className="settings__field-label"
-        >
-          {t('account.preferences.dateFormatLabel')}
-        </label>
-        <Select
-          value={dateFormat}
-          onValueChange={(value) => {
-            void setDateFormat(value)
-          }}
-        >
-          <SelectTrigger
-            data-testid="preferences-dateformat-select"
-            aria-labelledby="preferences-dateformat-label"
+        <div className="min-w-0">
+          <label
+            id="preferences-dateformat-label"
+            className="settings__field-label"
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {DATE_FORMAT_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {t(option.labelKey)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+            {t('account.preferences.dateFormatLabel')}
+          </label>
+          <Select
+            value={dateFormat}
+            onValueChange={(value) => {
+              void setDateFormat(value)
+            }}
+          >
+            <SelectTrigger
+              data-testid="preferences-dateformat-select"
+              aria-labelledby="preferences-dateformat-label"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DATE_FORMAT_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {t(option.labelKey)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-      <div className="settings__field">
-        <label
-          id="preferences-timeformat-label"
-          className="settings__field-label"
-        >
-          {t('account.preferences.timeFormatLabel')}
-        </label>
-        <Select
-          value={timeFormat}
-          onValueChange={(value) => {
-            void setTimeFormat(value)
-          }}
-        >
-          <SelectTrigger
-            data-testid="preferences-timeformat-select"
-            aria-labelledby="preferences-timeformat-label"
+        <div className="min-w-0">
+          <label
+            id="preferences-timeformat-label"
+            className="settings__field-label"
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {TIME_FORMAT_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {t(option.labelKey)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            {t('account.preferences.timeFormatLabel')}
+          </label>
+          <Select
+            value={timeFormat}
+            onValueChange={(value) => {
+              void setTimeFormat(value)
+            }}
+          >
+            <SelectTrigger
+              data-testid="preferences-timeformat-select"
+              aria-labelledby="preferences-timeformat-label"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {TIME_FORMAT_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {t(option.labelKey)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
     </div>
   )

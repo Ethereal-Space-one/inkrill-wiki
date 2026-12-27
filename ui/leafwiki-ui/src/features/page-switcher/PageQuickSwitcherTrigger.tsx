@@ -1,16 +1,12 @@
 import { Button } from '@/components/ui/button'
 import { DIALOG_PAGE_QUICK_SWITCHER } from '@/lib/registries'
 import {
-  createHotkeyDefinition,
+  SIDEBAR_OPEN_HOTKEYS,
   getShortcutDisplayLabel,
 } from '@/lib/shortcuts/shortcutCatalog'
-import { useAppMode } from '@/lib/useAppMode'
 import { useDialogsStore } from '@/stores/dialogs'
-import { useHotKeysStore } from '@/stores/hotkeys'
 import { Search } from 'lucide-react'
-import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useTrackNavigationPages } from './useNavigationResults'
 
 const isMacOS =
   typeof navigator !== 'undefined' &&
@@ -22,31 +18,14 @@ const quickSwitcherHotkeyLabel = getShortcutDisplayLabel(
 
 export function PageQuickSwitcherTrigger() {
   const { t } = useTranslation('viewer')
-  useTrackNavigationPages()
-  const appMode = useAppMode()
   const openDialog = useDialogsStore((state) => state.openDialog)
-  const registerHotkey = useHotKeysStore((state) => state.registerHotkey)
-  const unregisterHotkey = useHotKeysStore((state) => state.unregisterHotkey)
-
-  useEffect(() => {
-    const hotkey = createHotkeyDefinition('page.quickSwitcher.open', () =>
-      openDialog(DIALOG_PAGE_QUICK_SWITCHER),
-    )
-
-    registerHotkey(hotkey)
-    return () => unregisterHotkey(hotkey)
-  }, [openDialog, registerHotkey, unregisterHotkey])
-
-  if (appMode !== 'view') {
-    return null
-  }
-
   return (
     <Button
       type="button"
       variant="ghost"
       aria-haspopup="dialog"
       data-testid="knowledge-search"
+      data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
       size="sm"
       onClick={(event) => {
         event.currentTarget.focus({ preventScroll: true })

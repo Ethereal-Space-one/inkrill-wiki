@@ -1,7 +1,12 @@
 import { versionAssetSrc } from '@/lib/assetSrc'
 import { DIALOG_IMAGE_PREVIEW } from '@/lib/registries'
 import { stripBasePath, withBasePath } from '@/lib/routePath'
-import { resolveWikiLinkPath } from '@/lib/wikiPath'
+import i18n from '@/lib/i18n'
+import {
+  pageLinkTarget,
+  toWikiLookupPath,
+  resolveWikiLinkPath,
+} from '@/lib/wikiPath'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
 import { fromMarkdown } from 'mdast-util-from-markdown'
@@ -76,7 +81,33 @@ function plainLinks(node: Node) {
   return targets
 }
 
-export function inlineLinks(doc: Node) {
+function linkAttributes(href: string, source: string) {
+  const attrs: Record<string, string> = { 'data-inline-link': href }
+  const wiki = href.startsWith('[[') && href.endsWith(']]')
+  const destination = wiki ? wikiHref(href) : href
+  const tree = useTreeStore.getState()
+  if (!tree.tree && !Object.keys(tree.byPath).length) return attrs
+  let missing: string | null = null
+  if (destination.startsWith('wikilink-notfound:') && wiki) {
+    missing = 'wikilink:' + href.slice(2, -2).split('|')[0].trim()
+  } else {
+    const path = pageLinkTarget(source, destination)
+    if (path && !tree.getPageByPath(toWikiLookupPath(path))) missing = path
+  }
+  if (missing) {
+    attrs['data-broken-link'] = missing
+    attrs.title = i18n.t('missingTarget', {
+      ns: 'brokenLinks',
+      target: missing.replace(/^wikilink:/, ''),
+    })
+  }
+  return attrs
+}
+
+export function inlineLinks(
+  doc: Node,
+  source = stripBasePath(location.pathname) ?? location.pathname,
+) {
   const decorations: Decoration[] = []
   doc.descendants((node, pos, parent) => {
     if (parent?.type.spec.code || !node.isInline) return
@@ -86,14 +117,16 @@ export function inlineLinks(doc: Node) {
       const href = explicit.attrs.href
       if (safeVisualUrl(href, [...protocols, 'mailto:']))
         decorations.push(
-          Decoration.inline(pos, pos + node.nodeSize, {
-            'data-inline-link': href,
-          }),
+          Decoration.inline(
+            pos,
+            pos + node.nodeSize,
+            linkAttributes(href, source),
+          ),
         )
     } else if (node.isText && !code.isInSet(node.marks)) {
       for (const { from, to, href } of plainLinks(node)) {
         decorations.push(
-          Decoration.inline(pos + from, pos + to, { 'data-inline-link': href }),
+          Decoration.inline(pos + from, pos + to, linkAttributes(href, source)),
         )
       }
     }

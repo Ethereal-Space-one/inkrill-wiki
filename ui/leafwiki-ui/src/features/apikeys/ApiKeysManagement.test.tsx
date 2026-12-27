@@ -102,6 +102,20 @@ describe('ApiKeysManagement', () => {
     expect(screen.getByText('ab12cd34…')).toBeVisible()
     expect(screen.getByText('No expiry')).toBeVisible()
     expect(screen.getByText('No usage recorded')).toBeVisible()
+    const user = userEvent.setup()
+    const filter = screen.getByRole('searchbox')
+    for (const token of ['OWNER', 'AB12', 'key']) {
+      await user.clear(filter)
+      await user.type(filter, token)
+      expect(screen.getByText('agent key')).toBeVisible()
+    }
+    await user.type(filter, '-missing')
+    expect(screen.getByText(/No matches/)).toBeVisible()
+    expect(screen.queryByText('agent key')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Clear filter' }))
+    expect(filter).toHaveFocus()
+    expect(screen.getByText('agent key')).toBeVisible()
+    expect(apiKeyAPI.getApiKeys).toHaveBeenCalledTimes(1)
   })
 
   it('shows "Revoked" instead of the revoke action for an already-revoked key', async () => {

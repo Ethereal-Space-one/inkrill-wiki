@@ -18,6 +18,7 @@ function editor(markdown: string) {
   const onChange = vi.fn<(markdown: string) => void>()
   const onTablePasteError =
     vi.fn<(error: VisualTablePasteError, pasteValues?: () => void) => void>()
+  const upload = vi.fn()
   const session = openVisualSession(host, markdown, {
     update: vi.fn(),
     onChange,
@@ -25,7 +26,7 @@ function editor(markdown: string) {
     onOpenLink: vi.fn(),
     onOpenSource: vi.fn(),
     addWidget: () => () => {},
-    upload: vi.fn(),
+    upload,
     uploadFinished: vi.fn(),
     label: 'Document',
     uploadingLabel: () => 'Uploading',
@@ -34,7 +35,7 @@ function editor(markdown: string) {
     onTablePasteError,
   })
   sessions.push(session)
-  return { view: session.view, onChange, onTablePasteError }
+  return { view: session.view, onChange, onTablePasteError, upload }
 }
 
 function paste(view: EditorView, formats: Partial<Record<string, string>>) {
@@ -348,6 +349,122 @@ describe('visual table clipboard', () => {
       ).toBe(true)
     },
   )
+
+  it('does not upload a preview image instead of asking about merged cells', () => {
+    const { view, onTablePasteError, upload, onChange } = editor('')
+    fireEvent.paste(view.dom, {
+      clipboardData: {
+        files: [new File(['preview'], 'sheet.png', { type: 'image/png' })],
+        getData: (type: string) =>
+          type === 'text/html'
+            ? '<table><tr><td colspan="2">到货</td></tr></table>'
+            : '',
+      },
+    })
+    expect(upload).not.toHaveBeenCalled()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onTablePasteError).toHaveBeenCalledWith(
+      'mergedCells',
+      expect.any(Function),
+    )
+  })
+
+  it('expands merged spreadsheet values without losing cell boundaries after save and undo', () => {
+    const { view, onChange, onTablePasteError } = editor('Below')
+    const original = view.state.doc
+    paste(view, {
+      'text/html':
+        '<table><tr><th colspan="3"><b>本周收货</b></th></tr>' +
+        '<tr><td>品名</td><td>批次</td><td>数量</td></tr>' +
+        '<tr><td rowspan="2">百合</td><td>0042</td><td>0</td></tr>' +
+        '<tr><td><a href="/guide">一行<br>二行</a></td><td>核对|完成</td></tr>' +
+        '<tr><td rowspan="2" colspan="2"><p>甲</p><p>乙</p></td><td>丙</td></tr>' +
+        '<tr><td>丁</td></tr></table>',
+      'text/plain': '本周收货\t\n一行\n二行',
+    })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onTablePasteError).toHaveBeenCalledWith(
+      'mergedCells',
+      expect.any(Function),
+      expect.any(Function),
+    )
+    onTablePasteError.mock.lastCall?.[1]?.()
+    expect(values(view)).toEqual([
+      ['本周收货', '', ''],
+      ['品名', '批次', '数量'],
+      ['百合', '0042', '0'],
+      ['', '一行二行', '核对|完成'],
+      ['甲乙', '', '丙'],
+      ['', '', '丁'],
+    ])
+    const markdown = onChange.mock.lastCall![0]
+    expect(markdown).toContain('一行<br>二行')
+    expect(markdown).toContain('甲<br>乙')
+    expect(markdown).toContain('核对\\|完成')
+    expect(markdown).not.toContain('/guide')
+    expect(markdown).not.toContain('**')
+    expect(readVisualDraft(markdown).doc.eq(view.state.doc)).toBe(true)
+    fireEvent.keyDown(view.dom, { key: 'z', ctrlKey: true })
+    expect(view.state.doc.eq(original)).toBe(true)
+  })
+
+  it('preserves consecutive breaks and preformatted text in an existing rectangle', () => {
+    const { view, onChange, onTablePasteError } = editor(sourceTable)
+    placeCursor(view, 1, 0)
+    paste(view, {
+      'text/html':
+        '<table><tr><td rowspan="2">甲<br><br>乙</td><td style="white-space:pre-wrap">丙\n丁</td></tr>' +
+        '<tr><td><div>戊</div><div>己</div></td></tr></table>',
+    })
+    onTablePasteError.mock.lastCall?.[1]?.()
+    expect(values(view)).toEqual([
+      ['A', 'B', 'C'],
+      ['甲乙', '丙丁', 'c'],
+      ['', '戊己', 'f'],
+    ])
+    const markdown = onChange.mock.lastCall![0]
+    expect(markdown).toContain('甲<br><br>乙')
+    expect(markdown).toContain('丙<br>丁')
+    expect(markdown).toContain('戊<br>己')
+    expect(readVisualDraft(markdown).doc.eq(view.state.doc)).toBe(true)
+  })
+
+  it.each([
+    [
+      'overlapping spans',
+      '<tr><td>a</td><td rowspan="2">b</td></tr><tr><td colspan="2">c</td></tr>',
+    ],
+    ['incomplete span', '<tr><td rowspan="2">a</td></tr>'],
+    [
+      'span across row groups',
+      '<thead><tr><th rowspan="2">a</th><th>b</th></tr></thead><tbody><tr><td>c</td></tr></tbody>',
+    ],
+    ['internal gap', '<tr><td>a</td><td rowspan="2">b</td></tr><tr></tr>'],
+    ['missing values', '<tr><td colspan="2">a</td></tr><tr><td>b</td></tr>'],
+    ['invalid span', '<tr><td colspan="2abc">a</td></tr>'],
+    ['clamped span', '<tr><td colspan="50000">a</td></tr>'],
+    [
+      'unsafe link',
+      '<tr><td colspan="2"><a href="javascript:bad">a</a></td></tr>',
+    ],
+    [
+      'nested table',
+      '<tr><td colspan="2"><table><tr><td>b</td></tr></table></td></tr>',
+    ],
+    ['oversize grid', '<tr><td colspan="1000">a</td></tr>'.repeat(11)],
+  ])('does not offer a partial or unsafe conversion for %s', (_, rows) => {
+    const { view, onTablePasteError, onChange } = editor('Original')
+    paste(view, {
+      'text/html': '<table>' + rows + '</table>',
+      'text/plain': 'fallback',
+    })
+    expect(onTablePasteError).toHaveBeenCalledWith(
+      expect.any(String),
+      undefined,
+    )
+    expect(onChange).not.toHaveBeenCalled()
+    expect(view.state.doc.textContent).toBe('Original')
+  })
 
   it('invalidates a conversion after the destination changes and omits overflow conversions', () => {
     const { view, onChange, onTablePasteError } = editor(sourceTable)

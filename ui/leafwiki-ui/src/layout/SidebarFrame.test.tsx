@@ -64,6 +64,26 @@ describe('sidebar width', () => {
     expect(useSidebarStore.getState().sidebarWidth).toBe(800)
   })
 
+  it('narrows the default tree on tablets without persisting a temporary width', () => {
+    render(<Layout />)
+    const grip = screen.getByRole('separator')
+    viewport(820)
+    expect(grip).toHaveAttribute('aria-valuenow', '220')
+    expect(useSidebarStore.getState().sidebarWidth).toBe(345)
+    viewport(1280)
+    expect(grip).toHaveAttribute('aria-valuenow', '345')
+    viewport(820)
+    fireEvent.keyDown(grip, { key: 'ArrowRight' })
+    expect(grip).toHaveAttribute('aria-valuenow', '230')
+    viewport(1280)
+    expect(grip).toHaveAttribute('aria-valuenow', '230')
+    fireEvent.mouseDown(grip, { clientX: 230 })
+    fireEvent.mouseMove(document, { clientX: 345 })
+    fireEvent.mouseUp(document)
+    viewport(820)
+    expect(grip).toHaveAttribute('aria-valuenow', '345')
+  })
+
   it('reserves space for the article without overwriting a wider preference', () => {
     useSidebarStore.getState().setSidebarWidth(700)
     render(<Layout />)

@@ -442,7 +442,7 @@ func (r *Routes) handleDelete(c *gin.Context) {
 		return
 	}
 	if err := r.deletePage.Execute(c.Request.Context(), DeletePageInput{
-		UserID: user.ID, ID: id, Version: version, Recursive: recursive, SubtreeToken: c.Query("subtreeToken"),
+		UserID: user.ID, Username: user.Username, ID: id, Version: version, Recursive: recursive, SubtreeToken: c.Query("subtreeToken"),
 	}); err != nil {
 		respondWithPageError(c, err)
 		return
@@ -623,16 +623,17 @@ type CopyDraftRequest struct {
 }
 
 type CopyPageRequest struct {
-	ParentID *string           `json:"targetParentId"`
-	Title    string            `json:"title" binding:"required"`
-	Slug     string            `json:"slug" binding:"required"`
-	Draft    *CopyDraftRequest `json:"draft,omitempty"`
+	SyncHeadingVersion string            `json:"syncHeadingVersion,omitempty"`
+	ParentID           *string           `json:"targetParentId"`
+	Title              string            `json:"title" binding:"required"`
+	Slug               string            `json:"slug" binding:"required"`
+	Draft              *CopyDraftRequest `json:"draft,omitempty"`
 }
 
 // handleCopy copies a page and its assets, optionally saving a local draft.
 //
 //	@Summary	Copy a page or save a draft as a new page
-//	@Description	For a draft, supply the reviewed source version, the local body, and optional tags and typed property changes. Only the new page is written. Omitting draft keeps the ordinary copy behavior.
+//	@Description	For a draft, supply the reviewed source version, the local body, and optional tags and typed property changes. Only the new page is written. For saved pages, syncHeadingVersion optionally updates a matching plain first heading in the copy using the reviewed version. Omit both fields for an unchanged copy.
 //	@Tags		pages
 //	@Accept		json
 //	@Produce	json
@@ -672,8 +673,9 @@ func (r *Routes) handleCopy(c *gin.Context) {
 		}
 	}
 	out, err := r.copyPage.Execute(c.Request.Context(), CopyPageInput{
-		Draft:  draft,
-		UserID: user.ID, SourcePageID: sourceID, TargetParentID: req.ParentID,
+		Draft:              draft,
+		SyncHeadingVersion: req.SyncHeadingVersion,
+		UserID:             user.ID, SourcePageID: sourceID, TargetParentID: req.ParentID,
 		Title: req.Title, Slug: req.Slug,
 	})
 	if err != nil {
@@ -754,6 +756,9 @@ func (r *Routes) respondPage(c *gin.Context, status int, page *tree.Page) {
 // depth limits how many child levels are included (negative: all).
 func (r *Routes) respondPageView(c *gin.Context, view *PageView, depth int) {
 	apiPage := dto.ToAPIPageWithDepth(view.Page, r.userResolver, depth)
+	if user := authmw.TryGetUser(c); user != nil && user.HasRole(coreauth.RoleAdmin) && isOriginalWelcome(view.Page) {
+		apiPage.WelcomeTemplate = WelcomeMarkdown
+	}
 	apiPage.Tags = view.Tags
 	apiPage.Properties = view.Properties
 	apiPage.FrontmatterFields = dto.ToAPIFrontmatterFields(view.FrontmatterFields)

@@ -23,6 +23,18 @@ test('a late image cannot push the match away, and resizing after scrolling leav
   const blocked = new Promise<void>((resolve) => {
     release = resolve;
   });
+  // Force the initial Markdown preview to receive the match before the live
+  // editor takes over. Neither the handoff nor the image may lose that hit.
+  let join!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    join = resolve;
+  });
+  if (inline) {
+    await page.route('**/api/pages/*/collaboration', async (route) => {
+      await ready;
+      await route.continue();
+    });
+  }
   await page.route('**/assets/delayed/figure.svg*', async (route) => {
     await blocked;
     await route.fulfill({
@@ -43,7 +55,12 @@ test('a late image cannot push the match away, and resizing after scrolling leav
   try {
     await expect.poll(() => highlightedText(page)).toBe('expenses');
     await expect(hit).toBeInViewport();
+    if (inline) {
+      join();
+      await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    }
   } finally {
+    join();
     release();
   }
   await expect(page.locator('article').getByAltText('diagram')).toHaveJSProperty(
@@ -51,6 +68,7 @@ test('a late image cannot push the match away, and resizing after scrolling leav
     1600,
   );
   await expect(hit).toBeInViewport();
+  await expect.poll(() => highlightedText(page)).toBe('expenses');
   const sc = page.locator('#scroll-container');
   await hit.hover();
   await page.mouse.wheel(0, -20000);

@@ -189,6 +189,87 @@ test.describe('inline presence on ordinary pages', () => {
     await checkRole(reader.p, 'viewer');
   });
 
+  test.describe('shared reading layout', () => {
+    const sample =
+      '# 相同的排版\n\n先确认资料，再继续共同编辑。\n\n## Release notes\n\n整理访谈记录。';
+    test.use({ seed: sample });
+    test('the reader and editor share the column while people come and go', async ({
+      page,
+      room,
+    }) => {
+      const widths = [1280, 820, 390, 320];
+      async function layout(p: Page, width: number) {
+        await p.setViewportSize({ width, height: 800 });
+        await p.emulateMedia({ reducedMotion: 'reduce' });
+        await p.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          );
+        });
+        return article(p).evaluate((root) => {
+          const a = root.querySelector('.live-editor') ?? root;
+          const title = a.querySelector('h1')!;
+          const p = a.querySelector('p')!;
+          const h = a.querySelector('h2')!;
+          const after = h.nextElementSibling!;
+          const rect = (el: Element) => el.getBoundingClientRect();
+          const relative = (el: Element) => Math.round((rect(el).top - rect(title).top) * 10) / 10;
+          return {
+            title: parseFloat(getComputedStyle(title).fontSize),
+            size: parseFloat(getComputedStyle(p).fontSize),
+            leading: parseFloat(getComputedStyle(p).lineHeight),
+            width: Math.round(rect(p).width),
+            offset: rect(title).left - rect(p).left,
+            intro: relative(p),
+            section: relative(h),
+            before: Math.round(rect(h).top - rect(p).bottom),
+            after: Math.round(rect(after).top - rect(h).bottom),
+          };
+        });
+      }
+      async function controls() {
+        return page
+          .locator(
+            'header [data-testid="live-status"],header [data-testid="live-commands"],header [data-testid="toolbar-overflow-button"]',
+          )
+          .evaluateAll((nodes) =>
+            nodes.map((n) => {
+              const { x, y } = n.getBoundingClientRect();
+              return [Math.round(x), Math.round(y)];
+            }),
+          );
+      }
+      const before = [];
+      for (const w of widths) {
+        const body = await layout(page, w);
+        expect(body.title).toBeGreaterThanOrEqual(29);
+        expect(body.title).toBeLessThanOrEqual(39);
+        expect(body.size).toBe(16);
+        expect(body.leading).toBeCloseTo(w >= 768 ? 30 : 28.8, 1);
+        expect(body.before).toBeGreaterThan(body.after);
+        expect(body.offset).toBe(0);
+        const positions = await controls();
+        expect(positions).toHaveLength(3);
+        before.push({ body, positions });
+      }
+      const reader = await room.invite('viewer');
+      const writer = await room.invite('editor');
+      await expect(page.getByTestId('live-member')).toHaveCount(3);
+      for (const [i, w] of widths.entries()) {
+        const body = await layout(page, w);
+        expect(body).toEqual(before[i].body);
+        expect(await controls()).toEqual(before[i].positions);
+        expect(await layout(reader.p, w)).toEqual(body);
+      }
+      await writer.p.close();
+      await reader.p.close();
+      await expect(page.getByTestId('live-members')).toBeHidden();
+      expect(await controls()).toEqual(before.at(-1)?.positions);
+      expect(await room.content()).toBe(sample);
+    });
+  });
+
   test.describe('long documents', () => {
     const long = [
       initial,

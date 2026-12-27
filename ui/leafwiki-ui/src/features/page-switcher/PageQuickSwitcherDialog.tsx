@@ -4,6 +4,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { MIN_SEARCH_QUERY_LENGTH } from '@/lib/scrollToSearchQuery'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import {
   DIALOG_PAGE_QUICK_SWITCHER,
@@ -17,15 +18,18 @@ import {
   FileText,
   Folder,
   Search,
+  SearchX,
+  CircleAlert,
   CornerDownLeft,
   SlidersHorizontal,
   LoaderCircle,
-  X,
+  CircleX,
 } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import HighlightedSearchTitle from '../search/HighlightedSearchTitle'
+import { SearchIndexNotice } from '../search/SearchIndexNotice'
+import { SearchResultText } from '../search/SearchResultText'
 import { useViewerStore } from '../viewer/viewer'
 import {
   useNavigationResults,
@@ -34,6 +38,7 @@ import {
 
 export function PageQuickSwitcherDialog() {
   const { t } = useTranslation('viewer', { keyPrefix: 'pageSwitcher' })
+  const { t: search } = useTranslation('search')
   const navigate = useNavigate()
   const closeDialog = useDialogsStore((state) => state.closeDialog)
   const isOpen = useDialogsStore(
@@ -43,22 +48,47 @@ export function PageQuickSwitcherDialog() {
     (state) => state.openAncestorsForPath,
   )
   const [query, setQuery] = useState('')
+  const [composition, setComposition] = useState<string | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
   const input = useRef<HTMLInputElement>(null)
+  const pointerSelection = useRef(false)
   const selected = useRef<HTMLButtonElement>(null)
   const origin = useRef<HTMLElement | null>(null)
   const destination = useRef<'results' | 'page' | null>(null)
   const listId = useId()
-  const { groups, pending, failed, retry, total } = useNavigationResults(
-    query,
-    isOpen,
-  )
+  const {
+    groups,
+    pending,
+    failed,
+    retry,
+    total,
+    index: indexState,
+  } = useNavigationResults(query, isOpen)
   const results = groups.flatMap((group) => group.items)
   const index = Math.min(activeIndex, Math.max(0, results.length - 1))
   const active = results[index]
   const term = query.trim()
+  const tooShort = term && Array.from(term).length < MIN_SEARCH_QUERY_LENGTH
+
+  function updateQuery(value: string) {
+    pointerSelection.current = false
+    setComposition(null)
+    setQuery(value)
+    setActiveIndex(0)
+  }
+
+  function clearQuery() {
+    updateQuery('')
+    input.current?.focus()
+  }
+
+  function retrySearch() {
+    input.current?.focus()
+    retry()
+  }
 
   useEffect(() => {
+    if (pointerSelection.current) return
     selected.current?.scrollIntoView({ block: 'nearest' })
   }, [active?.id, index])
 
@@ -72,7 +102,10 @@ export function PageQuickSwitcherDialog() {
       closeDialog()
       openAncestorsForPath(item.path)
       navigate(normalizeWikiRoutePath(item.path) + params, {
-        state: createNavigationVisitState({ searchResult: isContent }),
+        state: createNavigationVisitState({
+          searchResult: isContent,
+          treeNavigation: true,
+        }),
       })
     })
   }
@@ -100,7 +133,7 @@ export function PageQuickSwitcherDialog() {
     >
       <DialogContent
         data-testid="knowledge-search-dialog"
-        className="top-[12dvh] grid max-h-[76dvh] w-[min(40rem,calc(100vw-1rem))] max-w-none translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-xl p-0 max-sm:top-[3dvh] max-sm:max-h-[84dvh] [&>button:last-child]:top-5"
+        className="knowledge-dialog top-[12dvh] grid max-h-[76dvh] w-[min(40rem,calc(100vw-1rem))] max-w-none translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-xl p-0 max-sm:top-[3dvh] max-sm:max-h-[84dvh]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           origin.current =
@@ -108,12 +141,15 @@ export function PageQuickSwitcherDialog() {
               ? document.activeElement
               : null
           destination.current = null
-          setQuery('')
-          setActiveIndex(0)
-          input.current?.focus()
+          clearQuery()
         }}
         onEscapeKeyDown={(event) => {
-          if (event.isComposing || event.keyCode === 229) event.preventDefault()
+          if (
+            composition !== null ||
+            event.isComposing ||
+            event.keyCode === 229
+          )
+            event.preventDefault()
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
@@ -123,6 +159,11 @@ export function PageQuickSwitcherDialog() {
             const tools = useViewerStore.getState().documentTools
             if (!tools?.focusEditor(origin.current))
               origin.current.focus({ preventScroll: true })
+          } else if (!destination.current) {
+            // A resize across the drawer breakpoint may replace the opener.
+            document
+              .querySelector<HTMLElement>('.knowledge-search')
+              ?.focus({ preventScroll: true })
           }
         }}
       >
@@ -130,7 +171,7 @@ export function PageQuickSwitcherDialog() {
         <DialogDescription className="sr-only">
           {t('dialogDescription')}
         </DialogDescription>
-        <div className="flex min-w-0 items-center gap-3 border-b py-2.5 pr-12 pl-4">
+        <div className="knowledge-dialog__input flex min-w-0 items-center gap-2 border-b pr-12 pl-4">
           <Search
             className="text-muted-foreground size-5 shrink-0"
             aria-hidden
@@ -150,15 +191,27 @@ export function PageQuickSwitcherDialog() {
             aria-controls={listId}
             aria-activedescendant={active ? listId + '-' + index : undefined}
             aria-autocomplete="list"
-            value={query}
+            value={composition ?? query}
+            onCompositionStart={(e) => setComposition(e.currentTarget.value)}
+            onCompositionEnd={(e) => updateQuery(e.currentTarget.value)}
             onChange={(e) => {
-              setQuery(e.target.value)
-              setActiveIndex(0)
+              if (
+                composition !== null ||
+                (e.nativeEvent as InputEvent).isComposing
+              )
+                setComposition(e.currentTarget.value)
+              else updateQuery(e.currentTarget.value)
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return
+              if (
+                composition !== null ||
+                e.nativeEvent.isComposing ||
+                e.keyCode === 229
+              )
+                return
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault()
+                pointerSelection.current = false
                 setActiveIndex(
                   Math.max(
                     0,
@@ -178,25 +231,43 @@ export function PageQuickSwitcherDialog() {
           {pending && (
             <LoaderCircle
               aria-hidden
-              className="text-muted-foreground size-4 animate-spin"
+              className="text-muted-foreground size-4 motion-safe:animate-spin"
             />
           )}
           {query && (
             <button
               type="button"
+              title={t('clear')}
               aria-label={t('clear')}
-              className="text-muted-foreground hover:text-foreground bg-surface-alt rounded-full p-1"
-              onClick={() => {
-                setQuery('')
-                setActiveIndex(0)
-                input.current?.focus()
-              }}
+              className="knowledge-dialog__clear shrink-0"
+              onClick={clearQuery}
             >
-              <X size={14} />
+              <CircleX size={16} aria-hidden />
             </button>
           )}
         </div>
         <div className="custom-scrollbar min-h-0 overflow-y-auto px-2 pb-2">
+          {failed ? (
+            <div className="search-notice" role="alert">
+              <CircleAlert className="text-error" aria-hidden />
+              <div>
+                {t('failed')}
+                <button
+                  type="button"
+                  className="search-action"
+                  onClick={retrySearch}
+                >
+                  {t('retry')}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <SearchIndexNotice
+              index={indexState}
+              empty={!total}
+              retry={retrySearch}
+            />
+          )}
           <div
             role="listbox"
             id={listId}
@@ -232,8 +303,13 @@ export function PageQuickSwitcherDialog() {
                       role="option"
                       aria-selected={isSelected}
                       tabIndex={-1}
-                      className="aria-selected:bg-brand/8 flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left"
-                      onMouseMove={() => setActiveIndex(position)}
+                      className="search-entry flex w-full items-start gap-3 px-3 py-2 text-left"
+                      onMouseMove={() => {
+                        if (!isSelected) {
+                          pointerSelection.current = true
+                          setActiveIndex(position)
+                        }
+                      }}
                       onClick={() => openResult(item)}
                     >
                       <Icon
@@ -243,58 +319,57 @@ export function PageQuickSwitcherDialog() {
                           (isSelected ? 'text-brand' : 'text-muted-foreground')
                         }
                       />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-medium [overflow-wrap:anywhere]">
-                          {item.title}
-                        </span>
-                        <span className="text-muted-foreground mt-0.5 block text-xs [overflow-wrap:anywhere]">
-                          {parent && parent + ' · '}
-                          {normalizeWikiRoutePath(item.path)}
-                        </span>
-                        {item.excerpt && (
-                          <span className="text-interface-text [&_b]:text-brand mt-1 line-clamp-2 text-sm [overflow-wrap:anywhere]">
-                            <HighlightedSearchTitle text={item.excerpt} />
-                          </span>
-                        )}
-                      </span>
-                      {isSelected && (
-                        <CornerDownLeft
-                          aria-hidden
-                          className="text-muted-foreground mt-1 size-4 shrink-0 max-sm:hidden"
-                        />
-                      )}
+                      <SearchResultText
+                        query={term}
+                        title={item.title}
+                        highlightedTitle={item.highlightedTitle}
+                        parent={parent}
+                        path={item.path}
+                        excerpt={item.excerpt}
+                      />
+                      <CornerDownLeft
+                        aria-hidden
+                        className={`text-muted-foreground mt-1 size-4 shrink-0 max-sm:hidden ${isSelected ? '' : 'invisible'}`}
+                      />
                     </button>
                   )
                 })}
               </div>
             ))}
           </div>
-          <div
-            role="status"
-            className="text-muted-foreground text-center text-sm empty:hidden"
-          >
-            {failed ? (
-              <div className="py-4">
-                {t('failed')}{' '}
-                <button className="text-brand ml-1 underline" onClick={retry}>
-                  {t('retry')}
-                </button>
-              </div>
-            ) : (
-              !results.length && (
-                <div className="py-6">
-                  {pending ? t('loading') : t('noMatch')}
-                </div>
-              )
-            )}
+          <div role="status" className="search-empty empty:hidden">
+            {!results.length &&
+              !failed &&
+              !indexState.incomplete &&
+              (pending ? (
+                t('loading')
+              ) : tooShort ? (
+                search('input.minLengthHint', {
+                  count: MIN_SEARCH_QUERY_LENGTH,
+                })
+              ) : (
+                <>
+                  <SearchX aria-hidden size={21} />
+                  {t('noMatch')}
+                  {term && (
+                    <button
+                      type="button"
+                      className="search-action"
+                      onClick={clearQuery}
+                    >
+                      {search('results.tryAgain')}
+                    </button>
+                  )}
+                </>
+              ))}
           </div>
         </div>
-        <div className="bg-surface flex items-center justify-between gap-2 border-t px-4 py-2 text-xs">
+        <div className="bg-surface flex items-center justify-between gap-2 border-t px-3 py-1 text-xs">
           <button
             data-testid="knowledge-filters"
             type="button"
             onClick={openFilters}
-            className="text-brand inline-flex min-h-8 items-center gap-2 rounded-md font-medium hover:underline"
+            className="search-action inline-flex items-center gap-2"
           >
             <SlidersHorizontal size={15} />
             {t('advanced')}

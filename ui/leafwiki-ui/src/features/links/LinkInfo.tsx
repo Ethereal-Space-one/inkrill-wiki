@@ -8,7 +8,7 @@ import { Link2Off, Paperclip } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useViewerStore } from '../viewer/viewer'
-import { findReference } from './findReference'
+import { findMissingReference, findReference } from './findReference'
 import { useLinkStatusStore } from './linkStatusStore'
 
 const t = (key: string, opts?: Record<string, unknown>) =>
@@ -20,6 +20,21 @@ export function BacklinkInfo({ compact = false }: { compact?: boolean } = {}) {
   const { state, hash, search } = useLocation()
   const sourceID = state?.backlinkSourceId
   const targetID = state?.backlinkTargetId
+  const missingSource = state?.missingSource
+  const missingTarget = state?.missingTarget
+  useEffect(() => {
+    if (
+      !pageID ||
+      missingSource !== pageID ||
+      typeof missingTarget !== 'string' ||
+      hash ||
+      search
+    )
+      return
+    return scrollToPageRange((root) =>
+      findMissingReference(root, missingTarget),
+    )
+  }, [pageID, missingSource, missingTarget, hash, search])
   useEffect(() => {
     if (
       !pageID ||

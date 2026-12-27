@@ -1,7 +1,11 @@
 import { Link } from 'react-router'
 
 import { Button } from '@/components/ui/button'
-import { TooltipWrapper } from '@/components/TooltipWrapper'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { isVideoAsset } from '@/lib/assetMarkdown'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import {
@@ -13,7 +17,7 @@ import { buildViewUrl, stripBasePath, withBasePath } from '@/lib/routePath'
 import {
   getWikiLinkSearchAndHash,
   normalizeWikiRoutePath,
-  resolveWikiLinkPath,
+  pageLinkTarget,
   toWikiLookupPath,
 } from '@/lib/wikiPath'
 import { suggestSlug } from '@/lib/api/pages'
@@ -21,20 +25,46 @@ import { useAppMode } from '@/lib/useAppMode'
 import { useIsReadOnly } from '@/lib/useIsReadOnly'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
-import { AnchorHTMLAttributes, ReactNode } from 'react'
+import { AnchorHTMLAttributes, ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 function BrokenLinkTooltip({
   children,
   label,
+  target,
 }: {
+  target: string
   children: ReactNode
   label: string
 }) {
+  const [open, setOpen] = useState(false)
   return (
-    <TooltipWrapper label={label}>
-      <span className="text-error cursor-default">{children}</span>
-    </TooltipWrapper>
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger
+        asChild
+        onClick={(event) => {
+          // A reader on a touch screen has no hover or browser title bubble.
+          event.preventDefault()
+          event.currentTarget.focus({ preventScroll: true })
+          setOpen(true)
+        }}
+      >
+        <span
+          tabIndex={0}
+          data-broken-link={target}
+          title={label}
+          className="text-error cursor-help"
+        >
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent
+        collisionPadding={10}
+        className="bg-tooltip text-tooltip-text border-border max-w-[min(20rem,90vw)] border break-all shadow-sm"
+      >
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -81,6 +111,8 @@ export function MarkdownLink({
 }: MarkdownLinkProps) {
   void node
   const { t } = useTranslation('viewer')
+  const missingLabel = (target: string) =>
+    t('missingTarget', { ns: 'brokenLinks', target })
   const openDialog = useDialogsStore((s) => s.openDialog)
   const getPageByPath = useTreeStore((s) => s.getPageByPath)
   const getPageById = useTreeStore((s) => s.getPageById)
@@ -101,20 +133,9 @@ export function MarkdownLink({
   // below is unconditional. A stable lookup function such as `getPageByPath`
   // never triggers a re-render when the tree arrives or changes, so the link
   // would keep its stale resolved/broken state.
-  let normalizedHref: string | null = null
-  if (
-    href !== undefined &&
-    !href.startsWith('wikilink-ambiguous:') &&
-    !href.startsWith('wikilink-notfound:') &&
-    isInternalHref(href) &&
-    !isAssetHref(href)
-  ) {
-    // Absolute (e.g. "/stoff/change") or relative (e.g. "../stoff/change",
-    // "child-page", "./foo") to the current page.
-    normalizedHref = href.startsWith('/')
-      ? normalizeWikiRoutePath(href)
-      : resolveWikiLinkPath(getCurrentWikiPath(), href)
-  }
+  const normalizedHref = href
+    ? pageLinkTarget(getCurrentWikiPath(), href)
+    : null
   // lookupPath is the path without leading /, without query and hash
   const lookupPath =
     normalizedHref === null ? null : toWikiLookupPath(normalizedHref)
@@ -149,6 +170,8 @@ export function MarkdownLink({
       return (
         <Button
           variant="link"
+          data-broken-link={'wikilink:' + title}
+          title={missingLabel(title)}
           onClick={async () => {
             // Create the new page in the same folder as the page containing
             // the link, not at the wiki root.
@@ -180,7 +203,10 @@ export function MarkdownLink({
       )
     }
     return (
-      <BrokenLinkTooltip label={t('markdownPreview.brokenLinkTooltip')}>
+      <BrokenLinkTooltip
+        label={missingLabel(title)}
+        target={'wikilink:' + title}
+      >
         {children}
       </BrokenLinkTooltip>
     )
@@ -257,6 +283,8 @@ export function MarkdownLink({
       return (
         <Button
           variant="link"
+          data-broken-link={normalizedHref}
+          title={missingLabel(normalizedHref)}
           onClick={() => {
             handleOpenCreatePageDialog(normalizedTargetPath)
           }}
@@ -269,7 +297,10 @@ export function MarkdownLink({
 
     if (!pageExists) {
       return (
-        <BrokenLinkTooltip label={t('markdownPreview.brokenLinkTooltip')}>
+        <BrokenLinkTooltip
+          label={missingLabel(normalizedHref)}
+          target={normalizedHref}
+        >
           {children}
         </BrokenLinkTooltip>
       )

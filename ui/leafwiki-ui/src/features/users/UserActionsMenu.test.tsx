@@ -3,7 +3,7 @@ import { User } from '@/lib/api/users'
 import { useSessionStore } from '@/stores/session'
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ChangePasswordButton } from './ChangePasswordButton'
+import { UserActionsMenu } from './UserActionsMenu'
 
 const admin: User = {
   id: 'admin-id',
@@ -23,18 +23,25 @@ const other: User = {
   mustSetPassword: false,
 }
 
-describe('ChangePasswordButton', () => {
+describe('UserActionsMenu', () => {
   beforeEach(() => {
     useSessionStore.setState({ user: admin })
   })
 
   it('renders for another user', () => {
-    render(<ChangePasswordButton user={other} />)
-    expect(screen.getByRole('button')).toBeInTheDocument()
+    render(<UserActionsMenu user={other} />)
+    expect(screen.getByRole('button', { name: /jane/ })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
+  })
+
+  it('hides administrative actions when the session loses permission', () => {
+    useSessionStore.setState({ user: { ...admin, role: 'editor' } })
+    render(<UserActionsMenu user={other} />)
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('does not render for the current user (own password is changed in account settings)', () => {
-    render(<ChangePasswordButton user={admin} />)
+    render(<UserActionsMenu user={admin} />)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
 import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
-import { Toolbar } from '@/features/toolbar/Toolbar'
+import { attachDocumentBar, DocumentBar } from '@/layout/documentBar'
 import { useDocumentFocus } from './useDocumentFocus'
 import { Maximize2, Minimize2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -40,6 +40,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -50,7 +51,7 @@ import { toast } from 'sonner'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import { BacklinkInfo } from '../links/LinkInfo'
-import { extractTocEntries } from '../preview/extractTocEntries'
+import { extractDocumentOutline } from '../preview/extractTocEntries'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import { buildAttachmentsSection } from './attachmentsSection'
 import {
@@ -61,7 +62,7 @@ import { TocDropdownButton } from '../preview/TocDropdownButton'
 import { TocSidePanel } from '../preview/TocSidePanel'
 import { shouldShowToc } from '../preview/tocVisibility'
 import { useHeadingsSection } from '../preview/useHeadingsSection'
-import Breadcrumbs from './Breadcrumbs'
+import Breadcrumbs, { DocumentIdentity } from './Breadcrumbs'
 import { preparePageVersion, refreshPageMetadata } from './preparePageVersion'
 import EmptySectionChildrenList from './EmptySectionChildrenList'
 import { PageMetadata } from './PageMetadata'
@@ -69,6 +70,8 @@ import { useHighlightsSection } from './useHighlightsSection'
 import { useScrollToHeadline } from './useScrollToHeadline'
 import { useScrollToSearchQuery } from './useScrollToSearchQuery'
 import { useSetPageTitle } from './useSetPageTitle'
+import { useIsReadOnly } from '@/lib/useIsReadOnly'
+import { usePageOrganization } from '../page/usePageOrganization'
 import { useToolbarActions } from './useToolbarActions'
 import { isPagePathUpdate, useViewerStore } from './viewer'
 
@@ -78,8 +81,57 @@ const CollaborationDialog = lazy(
 )
 const PageHistoryDrawer = lazy(() => import('../history/PageHistoryDrawer'))
 
+// Keep the initial article mounted while the collaboration code loads.
+// A Suspense fallback would discard the reader's focused link, selection
+// and open tooltip when the live session replaces it with the same text.
+function InlineBody({
+  page,
+  userId,
+  bar,
+}: {
+  page: Page
+  userId: string
+  bar: HTMLDivElement | null
+}) {
+  const [reading, setReading] = useState<Pick<
+    Page,
+    'content' | 'path'
+  > | null>()
+  return (
+    <>
+      <Suspense fallback={null}>
+        <InlineDocument
+          page={page}
+          userId={userId}
+          bar={bar}
+          onReadingChange={setReading}
+        />
+      </Suspense>
+      {reading !== null && (
+        <MarkdownPreview
+          content={reading?.content ?? page.content}
+          path={toWikiLookupPath(reading?.path ?? page.path)}
+        />
+      )}
+    </>
+  )
+}
+
 function displayUser(label?: { username: string }) {
   return label?.username || null
+}
+
+// These controls move into document info on a phone. Transfer focus only
+// if the disappearing control still owns it when React detaches the ref.
+function returnToTitle(node: HTMLButtonElement | null) {
+  if (!node) return
+  return () => {
+    if (document.activeElement === node)
+      node
+        .closest('.page-viewer__subheader')
+        ?.querySelector<HTMLButtonElement>('.document-title-button')
+        ?.focus({ preventScroll: true })
+  }
 }
 
 export default function PageViewer() {
@@ -147,7 +199,7 @@ export default function PageViewer() {
   const openHistory = useCallback(async () => {
     if (!historyPageId || loading) return
     const prepare = useViewerStore.getState().beforePageAction
-    if (prepare && !(await prepare(historyPageId))) return
+    if (prepare && !(await prepare(historyPageId, 'history'))) return
     setHistoryVisit({ visit, pageId: historyPageId })
   }, [historyPageId, loading, visit])
   const closeHistory = useCallback(() => {
@@ -177,7 +229,11 @@ export default function PageViewer() {
     [navigate, page?.id, lookupPath],
   )
 
+  const node = useTreeStore((s) => (page ? s.byId[page.id] : undefined))
+  const organization = usePageOrganization(node)
+  const readOnly = useIsReadOnly()
   const actions = {
+    ...organization,
     inline,
     pageKind: !loading && !notFound && !error ? page?.kind : undefined,
     printPage: useCallback(() => {
@@ -185,11 +241,8 @@ export default function PageViewer() {
     }, []),
     editPage: useCallback(() => {
       if (inline) {
-        document
-          .querySelector<HTMLElement>(
-            '.inline-document:not([hidden]) .live-editor[contenteditable=true]',
-          )
-          ?.focus()
+        const tools = useViewerStore.getState().documentTools
+        if (tools && tools.id === page?.id) tools.focusEditor()
         return
       }
       clearViewer()
@@ -340,9 +393,9 @@ export default function PageViewer() {
     return null
   }
 
-  const tocEntries = useMemo(
-    () => (page ? extractTocEntries(page.content) : []),
-    [page],
+  const { entries: tocEntries, firstTitle } = useMemo(
+    () => extractDocumentOutline(page?.content ?? ''),
+    [page?.content],
   )
   const [attachments, setAttachments] = useState<PageAttachment[]>([])
   const managingFiles = useDialogsStore(
@@ -364,9 +417,7 @@ export default function PageViewer() {
   }, [page?.id, page?.version, managingFiles])
 
   const alwaysShowToc = useConfigStore((s) => s.pageDisplay.alwaysShowToc)
-  // Set on the subheader, metadata bar and viewer alike: the first two are
-  // portaled/rendered outside .page-viewer and must follow the same width
-  // (index.css, [data-content-width]).
+  // The scrolling metadata and paper share a reading width.
   const preferredWidth = useConfigStore((s) => s.pageDisplay.contentWidth)
   const contentWidth = focused ? 'wide' : preferredWidth
   const showToc = shouldShowToc(tocEntries.length, alwaysShowToc)
@@ -401,7 +452,6 @@ export default function PageViewer() {
   const historyAction = canOpenHistory && !loading ? openHistory : undefined
 
   const toggleTocCollapsed = useTocPanelStore((state) => state.toggleCollapsed)
-  const tocCollapsed = useTocPanelStore((state) => state.collapsed)
 
   useEffect(() => {
     if (!showRightPane) return
@@ -425,43 +475,65 @@ export default function PageViewer() {
           time: updatedRelative,
         })
       : t('section.updatedLabel', { time: updatedRelative }))
+  // Keep the editor and its portals mounted through resizing, focus mode
+  // and keyboard changes. Find keeps its separate row above the scroller.
+  const density = useContext(DocumentBar)
   const subheaderRoot = useLayoutPortalsStore((state) => state.subheaderRoot)
+  const foldFavorite = !focused && (density === 'small' || density === 'narrow')
+  const foldFocus = inline && !focused && density === 'small'
+  const favorite = page && isLoggedIn && (
+    <FavoriteToggleButton
+      ref={foldFavorite ? undefined : returnToTitle}
+      pageId={page.id}
+      size={16}
+      className="page-viewer__favorite-toggle"
+    />
+  )
+  const focusButton = inline && (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      ref={returnToTitle}
+      className="document-focus"
+      aria-pressed={focused}
+      aria-label={focusLabel}
+      title={focusLabel}
+      data-testid="document-focus"
+      onClick={() => setFocused(!focused)}
+    >
+      {focused ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+    </Button>
+  )
   const tocPaneRoot = useLayoutPortalsStore((state) => state.tocPaneRoot)
 
-  // Keep the empty bar mounted so its padding transitions with the TOC pane.
+  // The bar spans the workspace independently of the reading width.
   const subheader =
     (page || loading) && !error && subheaderRoot
       ? createPortal(
           <div
-            className={cn(
-              'page-viewer__subheader print:hidden',
-              showRightPane &&
-                (tocCollapsed
-                  ? 'page-viewer__subheader--toc-reserved-collapsed'
-                  : 'page-viewer__subheader--toc-reserved'),
-            )}
+            className="page-viewer__subheader print:hidden"
             data-inline={inline || undefined}
-            data-content-width={contentWidth}
+            ref={attachDocumentBar}
+            data-document=""
           >
             <div className="page-viewer__subheader-inner">
               <div className="page-viewer__subheader-main">
                 <div className="page-viewer__subheader-copy">
-                  {page && <Breadcrumbs compact={inline} updated={updated} />}
-                  {!inline && updated && (
-                    <div className="page-viewer__metadata">
-                      <span className="page-viewer__metadata-item">
-                        {updated}
-                      </span>
-                    </div>
+                  {page && (
+                    <Breadcrumbs
+                      updated={updated}
+                      favorite={foldFavorite ? favorite : null}
+                      onFocusDocument={
+                        foldFocus ? () => setFocused(true) : undefined
+                      }
+                      onRename={
+                        readOnly || loading ? undefined : organization.rename
+                      }
+                    />
                   )}
                 </div>
-                {page && isLoggedIn && (
-                  <FavoriteToggleButton
-                    pageId={page.id}
-                    size={16}
-                    className="page-viewer__favorite-toggle"
-                  />
-                )}
+                {!foldFavorite && favorite}
               </div>
               {inline && (
                 <div ref={setLiveBar} className="inline-bar print:hidden" />
@@ -471,13 +543,11 @@ export default function PageViewer() {
                   variant="outline"
                   size="sm"
                   data-testid="live-open"
+                  title={t('collaboration.open')}
                   aria-label={t('collaboration.open')}
                   onClick={() => setLiveId(page.id)}
                 >
                   <Users aria-hidden />
-                  <span className="hidden sm:inline">
-                    {t('collaboration.open')}
-                  </span>
                 </Button>
               )}
               {page && (hasSections || historyAction) && (
@@ -488,7 +558,7 @@ export default function PageViewer() {
                   )}
                 >
                   <TocDropdownButton
-                    compact={inline}
+                    compact
                     historyTriggerRef={subheaderHistoryRef}
                     sections={panelSections}
                     onOpenHistory={historyAction}
@@ -496,26 +566,7 @@ export default function PageViewer() {
                   />
                 </div>
               )}
-              {inline && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="document-focus"
-                  aria-pressed={focused}
-                  aria-label={focusLabel}
-                  title={focusLabel}
-                  data-testid="document-focus"
-                  onClick={() => setFocused(!focused)}
-                >
-                  {focused ? (
-                    <Minimize2 aria-hidden />
-                  ) : (
-                    <Maximize2 aria-hidden />
-                  )}
-                </Button>
-              )}
-              {focused && <Toolbar compact />}
+              {!foldFocus && focusButton}
             </div>
           </div>,
           subheaderRoot,
@@ -594,20 +645,15 @@ export default function PageViewer() {
                 {t('searchLocationUnavailable')}
               </p>
             )}
+            {inline && <DocumentIdentity page={page} firstTitle={firstTitle} />}
             <article className="page-viewer__content">
               {inline && userId ? (
-                <Suspense
-                  fallback={
-                    <MarkdownPreview content={page.content} path={page.path} />
-                  }
-                >
-                  <InlineDocument
-                    key={JSON.stringify([page.id, userId])}
-                    page={page}
-                    userId={userId}
-                    bar={liveBar}
-                  />
-                </Suspense>
+                <InlineBody
+                  key={JSON.stringify([page.id, userId])}
+                  page={page}
+                  userId={userId}
+                  bar={liveBar}
+                />
               ) : (
                 <MarkdownPreview content={page.content} path={page.path} />
               )}

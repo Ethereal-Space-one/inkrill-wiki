@@ -5634,6 +5634,33 @@ func TestFaviconRoute_DisablesClientCache(t *testing.T) {
 	}
 }
 
+func TestFaviconRoutes_ShareInkMarkWithoutOverridingCustomIcon(t *testing.T) {
+	w := createWikiTestInstance(t)
+	defer test_utils.WrapCloseWithErrorCheck(w.Close, t)
+	orig := httpinternal.EmbedFrontend
+	httpinternal.EmbedFrontend = "true"
+	defer func() { httpinternal.EmbedFrontend = orig }()
+
+	router := newTestRouter(w, func(o *httpinternal.RouterOptions) { o.BasePath = "/wiki" })
+	get := func(path string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/wiki/"+path, nil))
+		if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s: status=%d headers=%v", path, rec.Code, rec.Header())
+		}
+		return rec.Body.String()
+	}
+	mark := get("favicon.svg")
+	if !strings.Contains(mark, "#1D201F") || !strings.Contains(mark, "#FFFFFF") || get("favicon.ico") != mark {
+		t.Fatalf("inconsistent default ink mark %q", mark)
+	}
+	uploadBrandingFaviconViaAPI(t, newTestRouter(w, nil), "favicon.ico", []byte("custom"))
+	if get("favicon.svg") != mark || get("favicon.ico") != "custom" || get("branding/favicon.ico") != "custom" {
+		t.Fatal("custom icon must not replace the default logo")
+	}
+}
+
 func TestFaviconICORoute_ServesCustomBrandingFavicon(t *testing.T) {
 	w := createWikiTestInstance(t)
 	defer test_utils.WrapCloseWithErrorCheck(w.Close, t)

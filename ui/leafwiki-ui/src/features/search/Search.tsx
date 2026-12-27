@@ -12,7 +12,9 @@ import { Input } from '@/components/ui/input'
 import { asApiLocalizedError, mapApiError } from '@/lib/api/errors'
 import { RetryIndexButton } from '@/features/tree/RetryIndexButton'
 import { SearchFiltersPanel } from './SearchFiltersPanel'
+import { SearchIndexNotice } from './SearchIndexNotice'
 import { useSearchIndex } from './useSearchIndex'
+import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { useSearchReturn } from './useSearchReturn'
 import {
   readSearchFilters,
@@ -27,7 +29,7 @@ import { fetchTags, TagCount } from '@/lib/api/tags'
 import { useDebounce } from '@/lib/useDebounce'
 import { SIDEBAR_OPEN_HOTKEYS } from '@/lib/shortcuts/shortcutCatalog'
 import { useSessionStore } from '@/stores/session'
-import { X } from 'lucide-react'
+import { CircleAlert, SearchX, Tags, X } from 'lucide-react'
 import {
   startTransition,
   useEffect,
@@ -116,8 +118,9 @@ function SearchPanel({ active = false }: SearchProps) {
   const [syntaxHelpOpen, setSyntaxHelpOpen] = useState(false)
   const syntaxHelpPanelId = useId()
   const syntaxHelpButtonRef = useRef<HTMLButtonElement | null>(null)
+  const documentFocused = useLayoutPortalsStore((s) => s.documentFocused)
   useCloseSyntaxHelpOnEscape({
-    enabled: syntaxHelpOpen && active,
+    enabled: syntaxHelpOpen && active && !documentFocused,
     setOpen: setSyntaxHelpOpen,
     buttonRef: syntaxHelpButtonRef,
   })
@@ -152,10 +155,12 @@ function SearchPanel({ active = false }: SearchProps) {
 
   // Tag-only searches bypass the text index. The combined index status
   // still matters for document properties and sections.
-  const { status, pending, unavailable, revision, building } = useSearchIndex(
+  const indexState = useSearchIndex(
     active && (isIdleMode || (!!request && (!!request.query || hasFilters))),
     request ?? attempt,
   )
+  const { status, pending, unavailable, revision, building, incomplete } =
+    indexState
   const [reply, setReply] = useState<{
     request: NonNullable<typeof request>
     revision: number
@@ -174,8 +179,6 @@ function SearchPanel({ active = false }: SearchProps) {
   const totalCount = current?.data?.count ?? 0
   const hasResults = results.length > 0
   const queryLimitMessage = current?.limitMessage
-  const incomplete =
-    building || status?.aborted || !!status?.failed || unavailable
   // The server returns Go's zero time until a rebuild has finished.
   const finishedAt =
     !building &&
@@ -195,10 +198,11 @@ function SearchPanel({ active = false }: SearchProps) {
       : t('tags.selected', { count: activeTags.length })
   const activeFilterLabel = describeFilters(activeQueryLabel, activeTags)
 
-  const applyFilters = (values: SearchFilters) => {
+  const applyFilters = (values: SearchFilters, clearTags = false) => {
     // The entire filters panel remounts when the URL filters change.
     searchInputRef.current?.focus({ preventScroll: true })
     const next = new URLSearchParams(searchParams)
+    if (clearTags) next.delete('tags')
     for (const key of searchFilterKeys) {
       const value = values[key]
       if (value) next.set(key, value)
@@ -448,6 +452,8 @@ function SearchPanel({ active = false }: SearchProps) {
           />
           {inputQuery && (
             <button
+              type="button"
+              tabIndex={0}
               onClick={clearSearch}
               className="search__clear-button"
               aria-label={t('input.clearButton')}
@@ -465,53 +471,30 @@ function SearchPanel({ active = false }: SearchProps) {
           onToggle={() => setSyntaxHelpOpen((open) => !open)}
         />
       </div>
-      <SearchSyntaxHelpPanel id={syntaxHelpPanelId} open={syntaxHelpOpen} />
+      <SearchSyntaxHelpPanel id={syntaxHelpPanelId} open={syntaxHelpOpen}>
+        {finishedAt && !current?.failed && (
+          <p
+            className="text-muted-foreground mt-1 text-xs"
+            data-testid="search-index-time"
+          >
+            <time dateTime={status?.finished_at}>
+              {t(incomplete ? 'index.lastAttempt' : 'index.lastRebuild', {
+                time: finishedAt,
+              })}
+            </time>
+          </p>
+        )}
+      </SearchSyntaxHelpPanel>
 
       <SearchFiltersPanel
         key={filterKey}
         filters={filters}
         onChange={applyFilters}
       />
-      {finishedAt && !current?.failed && (
-        <p
-          className="text-muted-foreground mt-1 text-xs"
-          data-testid="search-index-time"
-        >
-          <time dateTime={status?.finished_at}>
-            {t(incomplete ? 'index.lastAttempt' : 'index.lastRebuild', {
-              time: finishedAt,
-            })}
-          </time>
-        </p>
-      )}
-      {incomplete && !current?.failed && (
-        <div
-          className="border-surface-border bg-surface-alt mt-2 rounded-md border p-2 text-sm"
-          role="status"
-          data-testid="search-index-status"
-        >
-          {building
-            ? t('index.building', { indexed: status?.indexed ?? 0 })
-            : unavailable
-              ? t('index.unavailable')
-              : status?.aborted
-                ? t('index.aborted')
-                : t('index.partial', {
-                    indexed: status?.indexed,
-                    failed: status?.failed,
-                  })}
-          {(unavailable || empty) && (
-            <button
-              className="ml-1 underline"
-              type="button"
-              data-testid="search-retry"
-              onClick={retry}
-            >
-              {t('results.retry')}
-            </button>
-          )}
-          {!building && !unavailable && <RetryIndexButton />}
-        </div>
+      {!current?.failed && (
+        <SearchIndexNotice index={indexState} empty={empty} retry={retry}>
+          <RetryIndexButton />
+        </SearchIndexNotice>
       )}
 
       {(visibleTags.length > 0 ||
@@ -532,6 +515,7 @@ function SearchPanel({ active = false }: SearchProps) {
               data-testid="search-tags-accordion-trigger"
             >
               <span className="browse-tags__accordion-title">
+                <Tags className="shrink-0" size={15} aria-hidden />
                 {t('tags.accordionTitle')}
               </span>
               <span className="browse-tags__accordion-summary">
@@ -547,9 +531,12 @@ function SearchPanel({ active = false }: SearchProps) {
                   {t('tags.error')}{' '}
                   <button
                     type="button"
-                    className="underline"
+                    className="search-action"
                     data-testid="search-tags-retry"
-                    onClick={() => setTagAttempt((n) => n + 1)}
+                    onClick={() => {
+                      searchInputRef.current?.focus({ preventScroll: true })
+                      setTagAttempt((n) => n + 1)
+                    }}
                   >
                     {t('results.retry')}
                   </button>
@@ -613,16 +600,14 @@ function SearchPanel({ active = false }: SearchProps) {
         <span
           aria-live="polite"
           aria-atomic="true"
-          className="sr-only"
+          className={showNoResults ? 'search-empty' : 'sr-only'}
           data-testid="search-current-result"
         >
           {active && composition === null && showNoResults && (
-            <Trans
-              i18nKey="results.resultSummary"
-              count={0}
-              ns="search"
-              components={{ bold: <strong /> }}
-            />
+            <>
+              <SearchX aria-hidden size={21} />
+              {t('results.noResults')}
+            </>
           )}
           {active && composition === null && activeResult && (
             <>
@@ -642,25 +627,28 @@ function SearchPanel({ active = false }: SearchProps) {
           <div
             role="alert"
             data-testid="search-error"
-            className="text-interface-text text-sm"
+            className="search-notice"
           >
-            {t('results.error')}{' '}
-            <button
-              type="button"
-              className="underline"
-              data-testid="search-retry"
-              onClick={retry}
-            >
-              {t('results.retry')}
-            </button>
+            <CircleAlert aria-hidden className="text-error" />
+            <div>
+              {t('results.error')}
+              <button
+                type="button"
+                className="search-action"
+                data-testid="search-retry"
+                onClick={retry}
+              >
+                {t('results.retry')}
+              </button>
+            </div>
           </div>
         )}
 
-        {hasImmediateFilters && (
+        {(hasResults || activeTags.length > 0) && !showNoResults && (
           <div className="browse-results__toolbar">
             <ListViewStatus className="search__result-summary">
               <span className="browse-results__summary">
-                {(hasResults || showNoResults) && (
+                {hasResults && (
                   <span className="browse-results__summary-count">
                     <Trans
                       i18nKey="results.resultSummary"
@@ -672,9 +660,7 @@ function SearchPanel({ active = false }: SearchProps) {
                 )}
                 {activeFilterLabel && (
                   <span className="browse-results__summary-text min-w-0 wrap-anywhere">
-                    {(hasResults || showNoResults) && (
-                      <span aria-hidden="true"> · </span>
-                    )}
+                    {hasResults && <span aria-hidden="true"> · </span>}
                     <strong>{activeFilterLabel}</strong>
                   </span>
                 )}
@@ -708,15 +694,19 @@ function SearchPanel({ active = false }: SearchProps) {
         )}
 
         {showNoResults && (
-          <ListView
-            as="div"
-            className="search__results-view"
-            contentClassName="search__content"
+          <button
+            type="button"
+            className="search-action mx-auto block"
+            data-testid="search-start-over"
+            onClick={() => {
+              if (hasFilters || activeTags.length) applyFilters({}, true)
+              else clearSearch()
+            }}
           >
-            <ListViewStatus className="search__result-summary">
-              {t('results.noResults')}
-            </ListViewStatus>
-          </ListView>
+            {hasFilters || activeTags.length
+              ? t('results.clearConditions')
+              : t('results.tryAgain')}
+          </button>
         )}
 
         {!loading && hasImmediateFilters && results.length > 0 && (
@@ -726,17 +716,19 @@ function SearchPanel({ active = false }: SearchProps) {
             contentClassName="search__content"
             testId="search-results-list"
             footer={
-              <div className="search__pagination">
-                <Pagination
-                  total={totalCount}
-                  page={page}
-                  limit={limit}
-                  onPageChange={(newPage) => {
-                    searchInputRef.current?.focus()
-                    setResultPage(newPage)
-                  }}
-                />
-              </div>
+              totalCount > limit && (
+                <div className="search__pagination">
+                  <Pagination
+                    total={totalCount}
+                    page={page}
+                    limit={limit}
+                    onPageChange={(newPage) => {
+                      searchInputRef.current?.focus()
+                      setResultPage(newPage)
+                    }}
+                  />
+                </div>
+              )
             }
           >
             <ListViewList>
@@ -747,6 +739,7 @@ function SearchPanel({ active = false }: SearchProps) {
                     resultRefs.current[index] = element
                   }}
                   item={item}
+                  query={activeQueryLabel}
                   onClick={(event) => rememberResult(event, item.page_id)}
                   isSelected={index === clampedActiveIndex}
                   onFocus={() => setActiveIndex(index)}

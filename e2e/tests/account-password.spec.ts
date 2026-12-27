@@ -141,6 +141,10 @@ test('renaming the signed-in admin then changing the password keeps the same ses
   await expect(row(page, username)).toContainText(expected.email);
   await expect(page.getByTestId('user-list-warning')).toBeVisible();
   await page.getByTestId('settings-nav-item-account').click();
+  await expect(
+    page.getByTestId('account-avatar-panel').getByText(username, { exact: true }),
+  ).toBeVisible();
+  await page.getByTestId('account-password-toggle').click();
   const panel = page.getByTestId('change-own-password-panel');
   const hiddenUsername = panel.locator('input[name="username"]');
   await expect(panel).toBeVisible();
@@ -161,6 +165,7 @@ test('renaming the signed-in admin then changing the password keeps the same ses
   expect(authRequests).toEqual([]);
 
   await page.reload();
+  await page.getByTestId('account-password-toggle').click();
   await expect(panel).toBeVisible();
   await expect(hiddenUsername).toHaveValue(username);
   expect(await (await page.request.get(me)).json()).toMatchObject(expected);
@@ -174,9 +179,8 @@ test('an admin can set another password after fixing either field of a mismatche
   const account = await createAccount('editor');
   await new LoginPage(page).loginViaApi(adminUser, adminPassword);
   await page.goto(toAppPath('/settings/users'));
-  await row(page, account.username)
-    .getByRole('button', { name: 'Change Password', exact: true })
-    .click();
+  await row(page, account.username).getByTestId('user-actions').click();
+  await page.getByRole('menuitem', { name: 'Change Password', exact: true }).click();
   const dialog = page.getByRole('dialog');
   const save = page.getByTestId('change-user-password-dialog-button-confirm');
   const next = password();
@@ -195,6 +199,7 @@ for (const expired of [false, true]) {
       const account = await createAccount('editor');
       await new LoginPage(page).loginViaApi(account.username, account.password);
       await page.goto(toAppPath('/settings/account'));
+      await page.getByTestId('account-password-toggle').click();
       const panel = page.getByTestId('change-own-password-panel');
       const next = password();
       await panel.getByTestId('change-own-password-old').fill(account.password);

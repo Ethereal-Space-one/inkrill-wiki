@@ -8,7 +8,7 @@ import { DIALOG_CREATE_PAGE_BY_PATH } from '@/lib/registries'
 import { useDebounce } from '@/lib/useDebounce'
 import { useTreeStore } from '@/stores/tree'
 import { Check, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -31,6 +31,7 @@ export function CreatePageByPathDialog({
   const { t } = useTranslation('page')
   // Dialog state from zustand store
   const navigate = useNavigate()
+  const opening = useRef(false)
 
   // read the last segment from the initial path as title
   const defaultTitle =
@@ -82,7 +83,8 @@ export function CreatePageByPathDialog({
     try {
       const created = await ensurePage(path, title)
       await reloadTree()
-      if (forwardToEditMode) openCreatedPage(created, instanceId, navigate)
+      if (forwardToEditMode)
+        opening.current = openCreatedPage(created, instanceId, navigate)
       toast.success(t('createByPathDialog.createdToast'))
       return true // Close the dialog
     } catch (err: unknown) {
@@ -109,6 +111,9 @@ export function CreatePageByPathDialog({
       dialogType={DIALOG_CREATE_PAGE_BY_PATH}
       testidPrefix="create-page-by-path-dialog"
       onClose={() => true}
+      onCloseAutoFocus={(event) => {
+        if (opening.current) event.preventDefault()
+      }}
       onConfirm={async (): Promise<boolean> => {
         return await handleCreate()
       }}

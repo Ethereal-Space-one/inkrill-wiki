@@ -5,18 +5,18 @@
     "descriptionSuffix": ". Wählen Sie die gewünschte aus."
   },
   "slugInput": {
-    "label": "Slug",
-    "placeholder": "Seiten-Slug",
+    "label": "Letzter Teil des Pfads",
+    "placeholder": "Zum Beispiel anleitung",
     "generateErrorFallback": "Fehler beim Generieren des Slugs"
   },
   "addPageDialog": {
     "dateTitleTooltip": "Titel auf das heutige Datum setzen"
   },
   "editPageMetadataDialog": {
-    "dialogTitle": "Metadaten von {{item}} bearbeiten",
-    "dialogDescription": "Metadaten von {{item}} ändern",
-    "titleLabel": "Titel",
-    "titlePlaceholder": "Titel von {{item}}",
+    "dialogTitle": "{{item}} umbenennen",
+    "dialogDescription": "Der Name im Baum ändert sich. Die Überschriften im Text bleiben erhalten.",
+    "titleLabel": "Name",
+    "titlePlaceholder": "Name",
     "pathPrefix": "Pfad:",
     "cancelButton": "Abbrechen",
     "saveButton": "Ändern",
@@ -150,7 +150,7 @@
       "true": "Wahr",
       "false": "Falsch"
     },
-    "metadataTitle": "Metadaten",
+    "metadataTitle": "Tags und Eigenschaften",
     "tagsHeading": "Schlagwörter",
     "propertiesHeading": "Eigenschaften",
     "removeFieldAriaLabel": "Frontmatter-Feld {{field}} entfernen",
@@ -234,6 +234,7 @@
       "label": "Zeilenformat",
       "insertBelow": "Zeile darunter einfügen"
     },
+    "keepSlash": "Text behalten",
     "formatMenu": "Formatmenü",
     "noFormats": "Keine passenden Formate",
     "uploading": "Wird hochgeladen…",
@@ -297,6 +298,8 @@
       "deleteHint": "Tabelle mit Inhalten löschen? Diese Änderung kann rückgängig gemacht werden.",
       "pasteTitle": "Tabellenzellen konvertieren?",
       "pasteValues": "Als Werte einfügen",
+      "pasteTable": "Als Tabelle einfügen",
+      "pasteText": "Originaltext einfügen",
       "pasteError": {
         "mergedCells": "Die Tabelle enthält verbundene Zellen. Heben Sie die Verbindungen in der Tabellenkalkulation auf und kopieren Sie den Bereich erneut.",
         "multilineCell": "Die Tabelle enthält Zeilenumbrüche innerhalb von Zellen. Verwenden Sie eine Zeile pro Zelle oder hängen Sie die Originaldatei an.",
@@ -305,7 +308,7 @@
         "outOfBounds": "Der kopierte Bereich passt hier nicht. Wählen Sie eine Startzelle oder einen gleich großen Bereich und fügen Sie bei Bedarf Zeilen oder Spalten hinzu."
       },
       "pasteConvert": {
-        "mergedCells": "Der kopierte Bereich enthält verbundene Zellen. Beim Einfügen als Werte bleibt Text in der linken oberen Zelle. Die anderen Zellen bleiben leer. Zeilenumbrüche werden zu Leerzeichen. Formatierungen und Linkziele entfallen.",
+        "mergedCells": "Markdown-Tabellen unterstützen keine verbundenen Zellen. Der Inhalt bleibt jeweils in der Zelle oben links, die übrigen Zellen bleiben leer. Zeilenumbrüche bleiben erhalten. Textstile und Linkziele entfallen.",
         "multilineCell": "Der kopierte Bereich enthält Zeilenumbrüche innerhalb von Zellen. Beim Einfügen als Werte werden die Umbrüche zu Leerzeichen. Formatierungen und Linkziele entfallen."
       }
     },

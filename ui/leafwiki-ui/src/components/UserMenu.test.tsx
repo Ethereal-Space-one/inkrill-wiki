@@ -156,7 +156,7 @@ describe('UserMenu', () => {
       })
     })
 
-    it('does not show the keyboard shortcuts menu item for viewer role', async () => {
+    it('shows keyboard help to readers', async () => {
       const user = userEvent.setup({ delay: null })
 
       render(
@@ -169,7 +169,7 @@ describe('UserMenu', () => {
       const trigger = avatar.closest('button')
       await user.click(trigger as HTMLButtonElement)
 
-      expect(screen.queryByText('Keyboard Shortcuts')).not.toBeInTheDocument()
+      expect(screen.getByText('Keyboard Shortcuts')).toBeInTheDocument()
     })
 
     it('still shows the Settings item for viewer role', async () => {
@@ -187,7 +187,7 @@ describe('UserMenu', () => {
       expect(screen.getByTestId('user-menu-settings')).toBeInTheDocument()
     })
 
-    it('does not open the shortcuts dialog via keyboard shortcut for viewer role', async () => {
+    it('opens keyboard help for viewers without editing commands', async () => {
       render(
         <MemoryRouter>
           <UserMenu />
@@ -198,10 +198,11 @@ describe('UserMenu', () => {
 
       fireEvent.keyDown(window, { key: '/', code: 'Slash', ctrlKey: true })
 
-      await new Promise((r) => setTimeout(r, 100))
-      expect(
-        screen.queryByTestId('shortcuts-help-dialog'),
-      ).not.toBeInTheDocument()
+      const help = await screen.findByTestId('shortcuts-help-dialog')
+      expect(help).toBeVisible()
+      expect(help).not.toHaveTextContent(
+        /Edit page|Delete page|Copy page|Focus the document body/,
+      )
     })
   })
 

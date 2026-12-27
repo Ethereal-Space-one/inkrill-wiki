@@ -66,7 +66,7 @@ export default function DisplaySettings() {
             {toc.saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {t('checkboxLabel')}
           </label>
-          <p className="settings__section-description">
+          <p className="settings__section-description mt-2">
             {t('checkboxDescription')}
           </p>
         </div>
@@ -109,7 +109,7 @@ export default function DisplaySettings() {
               ))}
             </SelectContent>
           </Select>
-          <p className="settings__section-description">
+          <p className="settings__section-description mt-2">
             {t('contentWidthDescription')}
           </p>
         </div>
@@ -139,7 +139,7 @@ export default function DisplaySettings() {
             )}
             {t('subpageCountCheckboxLabel')}
           </label>
-          <p className="settings__section-description">
+          <p className="settings__section-description mt-2">
             {t('subpageCountCheckboxDescription')}
           </p>
         </div>
@@ -200,7 +200,7 @@ function DisplayPreview() {
   return (
     <figure
       data-testid="display-preview"
-      className="border-surface-border bg-surface-alt mb-5 rounded-lg border p-4"
+      className="border-surface-border bg-background mb-5 rounded-2xl border p-4 sm:p-5"
     >
       <figcaption className="mb-3 text-sm">
         <strong className="mr-2">{t('preview')}</strong>
@@ -210,7 +210,7 @@ function DisplayPreview() {
         <div className="flex min-w-0 flex-1 items-center">
           <div
             data-width={display.contentWidth}
-            className="border-surface-border bg-surface mx-auto w-2/3 space-y-1.5 rounded border p-2 data-[width=wide]:w-full"
+            className="border-surface-border bg-surface mx-auto w-2/3 space-y-1.5 rounded-lg border p-3 transition-[width] duration-200 data-[width=wide]:w-full motion-reduce:transition-none"
           >
             <span className="break-words">
               {t(`contentWidthOptions.${display.contentWidth}`)}

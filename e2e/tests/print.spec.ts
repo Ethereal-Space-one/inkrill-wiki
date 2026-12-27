@@ -187,7 +187,11 @@ test.describe('Print layout', () => {
     await createLongPage(page, `Print Actions ${Date.now()}`);
     await page.getByTestId('toolbar-overflow-button').click();
     await expect(page.getByTestId('print-page-menu-item')).toBeVisible();
-    for (const action of ['copy-page', 'delete-page']) {
+    // The organization group now starts with Rename, followed by Copy and Move.
+    await expect(
+      page.locator('[data-testid="rename-page-menu-item"] + [data-testid="copy-page-menu-item"]'),
+    ).toBeVisible();
+    for (const action of ['rename-page', 'delete-page']) {
       await expect(
         page.locator(`[role="separator"] + [data-testid="${action}-menu-item"]`),
       ).toBeVisible();

@@ -52,28 +52,65 @@ describe('theme tokens', () => {
 
 // Resolve HSL with the same CSS parser as the component tests, then use
 // the WCAG relative luminance formula on the resulting sRGB channels.
-function luminance(hsl: string) {
+function channels(hsl: string) {
   const sample = document.createElement('span')
   sample.style.color = 'hsl(' + hsl + ')'
   const rgb = sample.style.color.match(/^rgb\((\d+), (\d+), (\d+)\)$/)
   if (!rgb) throw new Error('Expected an opaque theme color: ' + hsl)
-  const [r, g, b] = rgb.slice(1).map((channel) => {
-    const c = Number(channel) / 255
+  return rgb.slice(1).map(Number)
+}
+
+function luminance(hsl: string) {
+  const [r, g, b] = channels(hsl).map((channel) => {
+    const c = channel / 255
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
   })
   return r * 0.2126 + g * 0.7152 + b * 0.0722
 }
 
-it.each([
-  ['muted', 'surface'],
-  ['muted-foreground', 'muted-surface'],
-  ['brand', 'surface-alt'],
-  ['primary-foreground', 'primary'],
-  ['destructive-foreground', 'destructive'],
-  ['success-foreground', 'success'],
-])(
-  'keeps %s legible against %s in light, dark and print themes',
-  (text, background) => {
+it('uses the InkRill ink palette for branding and primary actions', () => {
+  const ink = [
+    [29, 32, 31],
+    [241, 242, 240],
+    [23, 23, 23],
+  ]
+  expect(valuesOf('brand').map(channels)).toEqual(ink)
+  expect(valuesOf('primary').map(channels)).toEqual(ink)
+})
+
+const surfaces = ['background', 'surface', 'surface-alt', 'popover']
+const pairs: [string, string, number][] = []
+function checkOn(foreground: string, backgrounds: string[], minimum = 4.5) {
+  for (const background of backgrounds)
+    pairs.push([foreground, background, minimum])
+}
+
+for (const text of [
+  'foreground',
+  'interface-text',
+  'muted',
+  'muted-foreground',
+  'brand',
+  'link',
+]) {
+  checkOn(text, surfaces)
+}
+checkOn('muted-foreground', ['muted-surface'])
+checkOn('primary-foreground', ['primary', 'primary-hover', 'primary-pressed'])
+checkOn('selected-text', ['selected', 'hover'])
+checkOn('foreground', ['match', 'selection'])
+checkOn('destructive-foreground', ['destructive'])
+checkOn('success-foreground', ['success'])
+checkOn('success', [...surfaces, 'success-bg'])
+checkOn('warning', [...surfaces, 'warning-bg'])
+checkOn('destructive', [...surfaces, 'error-bg'])
+checkOn('info', [...surfaces, 'info-bg'])
+checkOn('ring', [...surfaces, 'hover', 'selected'], 3)
+checkOn('input', surfaces, 3)
+
+it.each(pairs)(
+  '%s on %s meets %d:1 in light, dark and print themes',
+  (text, background, minimum) => {
     const colors = valuesOf(text)
     const fills = valuesOf(background)
     expect(colors).toHaveLength(3)
@@ -84,7 +121,7 @@ it.each([
       expect(
         (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
         color + ' on ' + fills[i],
-      ).toBeGreaterThanOrEqual(4.5)
+      ).toBeGreaterThanOrEqual(minimum)
     })
   },
 )

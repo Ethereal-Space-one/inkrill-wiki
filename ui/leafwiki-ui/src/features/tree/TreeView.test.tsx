@@ -43,12 +43,14 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
     children,
     onClick,
     disabled,
+    'data-testid': testId,
   }: {
     children: React.ReactNode
     onClick?: () => void
     disabled?: boolean
+    'data-testid'?: string
   }) => (
-    <button disabled={disabled} onClick={onClick}>
+    <button disabled={disabled} data-testid={testId} onClick={onClick}>
       {children}
     </button>
   ),

@@ -17,10 +17,17 @@ import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { preparePageVersion } from '../viewer/preparePageVersion'
 import { PageSelect } from './PageSelect'
+import { PageDestination } from './PageAddress'
 import { refreshAfterPageRefactor } from './pageMutationRefresh'
 import { confirmPageRefactor } from './pageRefactorDialogState'
 
-export function MovePageDialog({ pageId }: { pageId: string }) {
+export function MovePageDialog({
+  pageId,
+  onCloseAutoFocus,
+}: {
+  pageId: string
+  onCloseAutoFocus?: (event: Event) => void
+}) {
   const { t } = useTranslation('page')
   const { tree, byId, getAncestors } = useTreeStore()
   const [loading, setLoading] = useState(false)
@@ -136,6 +143,8 @@ export function MovePageDialog({ pageId }: { pageId: string }) {
 
   return (
     <BaseDialog
+      onCloseAutoFocus={onCloseAutoFocus}
+      contentClassName="max-h-[95dvh] grid-cols-1 overflow-y-auto"
       dialogType={DIALOG_MOVE_PAGE}
       testidPrefix="move-page-dialog"
       dialogTitle={t('moveDialog.title', { item: itemLabelCapitalized })}
@@ -162,6 +171,13 @@ export function MovePageDialog({ pageId }: { pageId: string }) {
         },
       ]}
     >
+      {target && (
+        <PageDestination
+          parentId={newParentId}
+          path={target.path}
+          prefix="move-page"
+        />
+      )}
       <PageSelect
         pageID={newParentId}
         excludeId={pageId}

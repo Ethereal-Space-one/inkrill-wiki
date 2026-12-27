@@ -5,18 +5,18 @@
     "descriptionSuffix": ". Elige la que querías."
   },
   "slugInput": {
-    "label": "Slug",
-    "placeholder": "Slug de la página",
+    "label": "Última parte de la ruta",
+    "placeholder": "Por ejemplo, guia",
     "generateErrorFallback": "Error al generar el slug"
   },
   "addPageDialog": {
     "dateTitleTooltip": "Establecer el título con la fecha de hoy"
   },
   "editPageMetadataDialog": {
-    "dialogTitle": "Editar los metadatos de {{item}}",
-    "dialogDescription": "Cambiar los metadatos de {{item}}",
-    "titleLabel": "Título",
-    "titlePlaceholder": "Título de {{item}}",
+    "dialogTitle": "Cambiar nombre de {{item}}",
+    "dialogDescription": "El nuevo nombre aparece en el árbol. Los títulos del texto se conservan.",
+    "titleLabel": "Nombre",
+    "titlePlaceholder": "Nombre",
     "pathPrefix": "Ruta:",
     "cancelButton": "Cancelar",
     "saveButton": "Cambiar",
@@ -150,7 +150,7 @@
       "true": "Verdadero",
       "false": "Falso"
     },
-    "metadataTitle": "Metadatos",
+    "metadataTitle": "Etiquetas y propiedades",
     "tagsHeading": "Etiquetas",
     "propertiesHeading": "Propiedades",
     "removeFieldAriaLabel": "Eliminar campo de frontmatter {{field}}",
@@ -234,6 +234,7 @@
       "label": "Formato de línea",
       "insertBelow": "Añadir una línea debajo"
     },
+    "keepSlash": "Mantener texto",
     "formatMenu": "Menú de formato",
     "noFormats": "No hay formatos que coincidan",
     "uploading": "Subiendo…",
@@ -297,6 +298,8 @@
       "deleteHint": "¿Eliminar esta tabla y su contenido? Puedes deshacer el cambio.",
       "pasteTitle": "¿Convertir las celdas de la hoja de cálculo?",
       "pasteValues": "Pegar como valores",
+      "pasteTable": "Pegar como tabla",
+      "pasteText": "Pegar texto original",
       "pasteError": {
         "mergedCells": "La tabla contiene celdas combinadas. Sepáralas en la hoja de cálculo y vuelve a copiar el rango.",
         "multilineCell": "La tabla contiene saltos de línea dentro de celdas. Usa una sola línea por celda o adjunta la hoja de cálculo.",
@@ -305,7 +308,7 @@
         "outOfBounds": "El bloque copiado no cabe aquí. Selecciona la celda inicial o un rango del mismo tamaño y añade filas o columnas si hace falta."
       },
       "pasteConvert": {
-        "mergedCells": "El rango copiado contiene celdas combinadas. Al pegar como valores, el texto se queda en la celda superior izquierda y las demás quedan vacías. Los saltos de línea se sustituyen por espacios. Se pierden el formato y los destinos de los enlaces.",
+        "mergedCells": "Las tablas Markdown no admiten celdas combinadas. El contenido se conserva en la celda superior izquierda y las demás quedan vacías. Se mantienen los saltos de línea. Se eliminan los estilos de texto y las direcciones de los enlaces.",
         "multilineCell": "El rango copiado contiene saltos de línea dentro de celdas. Al pegar como valores, se sustituyen por espacios y se pierden el formato y los destinos de los enlaces."
       }
     },

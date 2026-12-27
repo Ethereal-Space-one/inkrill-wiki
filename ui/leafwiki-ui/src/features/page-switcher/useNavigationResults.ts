@@ -6,6 +6,8 @@ import { useSessionStore } from '@/stores/session'
 import { useTreeStore } from '@/stores/tree'
 import { useEffect, useMemo, useReducer, useState } from 'react'
 import { create } from 'zustand'
+import { useSearchIndex } from '../search/useSearchIndex'
+import { plainSearchText } from '../search/decodeSearchText'
 import { useViewerStore } from '../viewer/viewer'
 import {
   searchQuickSwitcherItems,
@@ -15,7 +17,7 @@ import {
 export type NavigationItem = Pick<
   QuickSwitcherItem,
   'id' | 'path' | 'title' | 'kind' | 'breadcrumb'
-> & { excerpt?: string }
+> & { excerpt?: string; highlightedTitle?: string }
 
 export type NavigationGroup = {
   kind: 'recent' | 'favorites' | 'pages' | 'titles' | 'content'
@@ -42,18 +44,6 @@ export function useTrackNavigationPages() {
       ids: [id, ...ids.filter((page) => page !== id)].slice(0, limit),
     }))
   }, [id])
-}
-
-// A newly indexed page can arrive before the tree refresh. Search returns
-// HTML-escaped titles with literal <b> markers, unlike the tree's plain text.
-function plainTitle(title: string) {
-  return title
-    .replace(/<\/?b>/g, '')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&#34;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&amp;', '&')
 }
 
 function suggestions(
@@ -87,6 +77,7 @@ export function useNavigationResults(query: string, active: boolean) {
   const [attempt, retry] = useReducer((n: number) => n + 1, 0)
   const [reply, setReply] = useState<{
     request: Request
+    revision: number
     data?: SearchResult
   }>()
   // Identity changes on close, retry and account changes, even if the same
@@ -98,6 +89,13 @@ export function useNavigationResults(query: string, active: boolean) {
         : null,
     [term, owner, attempt, active],
   )
+  const result = reply?.request === request ? reply : null
+  // Wait for the debounced lookup before starting the index watcher. Keep
+  // watching through a refresh, but discard hits from the previous revision.
+  const index = useSearchIndex(!!result?.data, request ?? attempt)
+  const { revision } = index
+  const current = result?.revision === revision ? result : null
+  const data = current?.data
   useEffect(() => {
     if (!request) return
     let cancelled = false
@@ -106,18 +104,16 @@ export function useNavigationResults(query: string, active: boolean) {
       if (!current()) return
       try {
         const data = await searchPages(request.term, 0, 20)
-        if (!cancelled && current()) setReply({ request, data })
+        if (!cancelled && current()) setReply({ request, revision, data })
       } catch {
-        if (!cancelled && current()) setReply({ request })
+        if (!cancelled && current()) setReply({ request, revision })
       }
     }, 250)
     return () => {
       window.clearTimeout(timer)
       cancelled = true
     }
-  }, [request])
-  const result = reply?.request === request ? reply : null
-  const data = result?.data
+  }, [request, revision])
   const byId = useMemo(() => new Map(pages.map((p) => [p.id, p])), [pages])
   const titles = useMemo(
     () => (active && term ? searchQuickSwitcherItems(pages, term) : []),
@@ -136,7 +132,22 @@ export function useNavigationResults(query: string, active: boolean) {
       return list
     }
     const list: NavigationGroup[] = []
-    if (titles.length) list.push({ kind: 'titles', items: titles })
+    // Preserve the local order and the selection as the index catches up.
+    // A title match can also carry a body hit worth showing and locating.
+    if (titles.length) {
+      const hits = new Map(data?.items?.map((hit) => [hit.page_id, hit]))
+      const items = titles.map((page) => {
+        const hit = hits.get(page.id)
+        if (!hit) return page
+        return {
+          ...page,
+          highlightedTitle:
+            plainSearchText(hit.title) === page.title ? hit.title : undefined,
+          excerpt: hit.excerpt?.includes('<b>') ? hit.excerpt : undefined,
+        }
+      })
+      list.push({ kind: 'titles', items })
+    }
     const seen = new Set(titles.map((item) => item.id))
     const content: NavigationItem[] = []
     for (const hit of data?.items ?? []) {
@@ -145,7 +156,11 @@ export function useNavigationResults(query: string, active: boolean) {
       const page = byId.get(hit.page_id)
       content.push({
         id: hit.page_id,
-        title: page?.title ?? plainTitle(hit.title),
+        title: page?.title ?? plainSearchText(hit.title),
+        highlightedTitle:
+          !page || plainSearchText(hit.title) === page.title
+            ? hit.title
+            : undefined,
         kind: page?.kind ?? hit.kind,
         path: page?.path ?? hit.path,
         breadcrumb:
@@ -158,8 +173,9 @@ export function useNavigationResults(query: string, active: boolean) {
   }, [active, term, byId, owner, recent, favorites, pages, titles, data])
   return {
     groups,
-    pending: !!request && !result,
-    failed: !!result && !data,
+    index,
+    pending: !!request && (!current || (data?.count === 0 && index.pending)),
+    failed: !!current && !data,
     retry,
     total: data?.count ?? 0,
   }

@@ -234,3 +234,54 @@ it.each(['failed', 'unconfirmed', 'unchanged'])(
     expect(toast.success).not.toHaveBeenCalled()
   },
 )
+
+it('shows one heading with the backup status and describes the scope of both types of restore', () => {
+  vi.mocked(getRestoreStatus).mockResolvedValue({
+    running: false,
+    phase: null,
+    done: false,
+  })
+  useSnapshotStore.setState({
+    enabled: true,
+    retentionCount: 4,
+    snapshots: [
+      { id: 'archive-June', sizeBytes: 20, createdAt: '2026-06-01T00:00:00Z' },
+    ],
+  })
+  render(<SnapshotSettings />)
+  expect(
+    screen.getByRole('heading', { name: 'Full Backup' }).parentElement,
+  ).toHaveTextContent('Enabled')
+  expect(screen.getByText('Keeping the 4 most recent backups')).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Create backup now' }),
+  ).toHaveAccessibleDescription(/accounts and TOTP secrets/)
+  expect(screen.getByRole('group', { name: 'archive-June' })).toBeVisible()
+  const actions = screen.getAllByRole('button', { name: 'Restore' })
+  expect(actions).toHaveLength(2)
+  for (const action of actions)
+    expect(action).toHaveAccessibleDescription(/Existing sign-in sessions end/)
+})
+
+it('clears the uploaded backup without restoring and returns focus to the file chooser', () => {
+  vi.mocked(getRestoreStatus).mockResolvedValue({
+    running: false,
+    phase: null,
+    done: false,
+  })
+  useSnapshotStore.setState({ enabled: true })
+  const triggerUpload = vi.fn()
+  useRestoreStore.setState({ triggerUpload })
+  const { container } = render(<SnapshotSettings />)
+  const chooser = screen.getByRole('button', { name: 'Select ZIP File' })
+  const restore = screen.getByRole('button', { name: 'Restore' })
+  fireEvent.change(container.querySelector('input[type="file"]')!, {
+    target: { files: [new File(['archive'], 'backup.zip')] },
+  })
+  expect(chooser).toHaveAccessibleDescription(/backup.zip.*7 B/)
+  expect(restore).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
+  expect(chooser).toHaveFocus()
+  expect(restore).toBeDisabled()
+  expect(triggerUpload).not.toHaveBeenCalled()
+})

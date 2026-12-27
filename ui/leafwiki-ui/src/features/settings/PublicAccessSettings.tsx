@@ -28,16 +28,19 @@ export default function PublicAccessSettings() {
   const setPublicAccess = useConfigStore((s) => s.setPublicAccess)
 
   const [target, setTarget] = useState<boolean | null>(null)
+  const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
   const apply = async (enabled: boolean) => {
+    setError('')
     setSaving(true)
     try {
       await setPublicAccess(enabled)
       setTarget(null)
       toast.success(enabled ? t('enabledToast') : t('disabledToast'))
     } catch (err) {
-      toast.error(mapApiError(err, t('updateError')).message)
+      const { message } = mapApiError(err, t('updateError'))
+      setError(message)
     } finally {
       setSaving(false)
     }
@@ -47,23 +50,36 @@ export default function PublicAccessSettings() {
     <div className="settings" data-testid="public-access-settings">
       <h1 className="settings__title">{t('pageTitle')}</h1>
       <div className="settings__section">
-        <h2 className="settings__section-title">{t('sectionTitle')}</h2>
-        <p className="settings__section-description">
-          {authDisabled ? t('noAuth') : t('sectionDescription')}
-        </p>
-
-        <div className="settings__field">
-          {!authDisabled && (
-            <p className="settings__status-line" role="status">
-              {publicAccess ? (
-                <Globe className="settings__status-icon" aria-hidden />
-              ) : (
-                <Lock className="settings__status-icon" aria-hidden />
-              )}
-              {publicAccess ? t('statusOn') : t('statusOff')}
+        <div className="mb-4 flex items-start gap-3">
+          <div className="bg-background text-foreground grid size-11 shrink-0 place-items-center rounded-xl">
+            {authDisabled || publicAccess ? (
+              <Globe size={21} aria-hidden />
+            ) : (
+              <Lock size={21} aria-hidden />
+            )}
+          </div>
+          <div>
+            <h2 className="settings__section-title mb-1">
+              {t('sectionTitle')}
+            </h2>
+            <p
+              className="text-foreground text-sm leading-relaxed"
+              role="status"
+            >
+              {authDisabled
+                ? t('noAuth')
+                : publicAccess
+                  ? t('statusOn')
+                  : t('statusOff')}
             </p>
-          )}
-
+          </div>
+        </div>
+        {!authDisabled && (
+          <p className="settings__section-description border-surface-border border-t pt-4">
+            {t('sectionDescription')}
+          </p>
+        )}
+        <div className="settings__field">
           {authDisabled ? null : envManaged ? (
             <div
               className="settings__notice"
@@ -76,7 +92,9 @@ export default function PublicAccessSettings() {
             <AlertDialog
               open={target !== null}
               onOpenChange={(open) => {
-                if (!saving) setTarget(open ? !publicAccess : null)
+                if (saving) return
+                setError('')
+                setTarget(open ? !publicAccess : null)
               }}
             >
               <AlertDialogTrigger asChild>
@@ -102,6 +120,14 @@ export default function PublicAccessSettings() {
                     {target ? t('confirmDescription') : t('disableDescription')}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
+                {error && (
+                  <p
+                    className="bg-error-bg text-error rounded-xl p-3 text-sm"
+                    role="alert"
+                  >
+                    {error}
+                  </p>
+                )}
                 <AlertDialogFooter>
                   <AlertDialogCancel disabled={saving}>
                     {t('cancel')}

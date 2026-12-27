@@ -1,3 +1,5 @@
+import { useViewerStore } from '@/features/viewer/viewer'
+import { useConfigStore } from '@/stores/config'
 import { DIALOG_SHORTCUTS_HELP } from '@/lib/registries'
 import { createHotkeyDefinition } from '@/lib/shortcuts/shortcutCatalog'
 import { useDialogsStore } from '@/stores/dialogs'
@@ -55,6 +57,52 @@ describe('ShortcutsDialog', () => {
     })
     expect(screen.queryByText('Edit page')).not.toBeInTheDocument()
     expect(screen.getByText('Search knowledge base')).toBeVisible()
+  })
+
+  it('describes the inline editor only on the page with active tools', () => {
+    const { registerHotkey, unregisterHotkey } = useHotKeysStore.getState()
+    const edit = createHotkeyDefinition('viewer.page.edit', () => {})
+    registerHotkey(edit)
+    useConfigStore.setState({ enableInlineEditing: true })
+    useViewerStore.setState({
+      page: {
+        id: 'a',
+        kind: 'page',
+        title: 'Guide',
+        slug: 'guide',
+        path: 'guide',
+        content: '',
+        version: '1',
+      },
+      documentTools: {
+        id: 'a',
+        open: () => {},
+        focusEditor: () => true,
+        refreshMetadata: () => {},
+      },
+    })
+    render(
+      <MemoryRouter initialEntries={['/guide']}>
+        <ShortcutsDialog />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Current page mode: inline editing')).toBeVisible()
+    expect(screen.getByText('Focus the document body')).toBeVisible()
+    expect(screen.getByText('Save while writing')).toBeVisible()
+    expect(screen.getByText(/paste Markdown/)).toBeVisible()
+    expect(screen.queryByText('Edit page')).not.toBeInTheDocument()
+
+    act(() => useViewerStore.setState({ page: null }))
+    expect(
+      screen.queryByText('Focus the document body'),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Save while writing')).not.toBeInTheDocument()
+    expect(screen.queryByText('Edit page')).not.toBeInTheDocument()
+    act(() => {
+      unregisterHotkey(edit)
+      useViewerStore.setState({ documentTools: undefined })
+      useConfigStore.setState({ enableInlineEditing: false })
+    })
   })
 
   it('shows edit-mode shortcuts on an editor route', () => {

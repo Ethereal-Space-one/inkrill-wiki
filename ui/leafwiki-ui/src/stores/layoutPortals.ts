@@ -8,6 +8,8 @@ import { create } from 'zustand'
 
 type LayoutPortalsStore = {
   documentFocused: boolean
+  findRoot: HTMLElement | null
+  setFindRoot: (element: HTMLElement | null) => void
   subheaderRoot: HTMLElement | null
   tocPaneRoot: HTMLElement | null
   setSubheaderRoot: (element: HTMLElement | null) => void
@@ -16,6 +18,8 @@ type LayoutPortalsStore = {
 
 export const useLayoutPortalsStore = create<LayoutPortalsStore>()((set) => ({
   documentFocused: false,
+  findRoot: null,
+  setFindRoot: (findRoot) => set({ findRoot }),
   subheaderRoot: null,
   tocPaneRoot: null,
   setSubheaderRoot: (subheaderRoot) => set({ subheaderRoot }),

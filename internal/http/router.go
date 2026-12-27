@@ -22,6 +22,7 @@ import (
 	"github.com/perber/wiki/internal/pagedisplay"
 	"github.com/perber/wiki/internal/publicaccess"
 	"github.com/perber/wiki/internal/restore"
+	"github.com/perber/wiki/ui"
 )
 
 //go:embed dist/**
@@ -33,8 +34,6 @@ var EmbedFrontend = "false"
 
 // Environment controls gin's run mode ("production" → ReleaseMode).
 var Environment = "development"
-
-const DefaultFaviconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🌿</text></svg>`
 
 // slogWriter forwards gin debug output (e.g. route registration) to slog at Debug level.
 type slogWriter struct {
@@ -357,12 +356,9 @@ func NewRouter(registrars []RouteRegistrar, frontendCfg FrontendConfig, opts Rou
 
 		base.StaticFS("/static", http.FS(staticFS))
 
-		base.Match(GetAndHead, "/favicon.svg", func(c *gin.Context) {
-			disableClientCache(c)
-			// favicon is served by the branding registrar if a custom one exists;
-			// fall back to the default leaf SVG.
-			c.Data(http.StatusOK, "image/svg+xml", []byte(DefaultFaviconSVG))
-		})
+		// This also serves the default header logo. A custom favicon must
+		// only change the HTML icon link and /favicon.ico.
+		base.Match(GetAndHead, "/favicon.svg", ServeDefaultFavicon)
 
 		shell.setIndex(fs.ReadFile(fsys, "index.html"))
 	}
@@ -376,6 +372,11 @@ func NewRouter(registrars []RouteRegistrar, frontendCfg FrontendConfig, opts Rou
 // registered for GET only, HEAD falls through to the SPA shell, which answers
 // HEAD like GET with the shell's 200 text/html.
 var GetAndHead = []string{http.MethodGet, http.MethodHead}
+
+func ServeDefaultFavicon(c *gin.Context) {
+	disableClientCache(c)
+	c.Data(http.StatusOK, "image/svg+xml", ui.DefaultFaviconSVG)
+}
 
 func BuildFrontendFaviconHref(basePath, faviconFile string) string {
 	if faviconFile != "" {

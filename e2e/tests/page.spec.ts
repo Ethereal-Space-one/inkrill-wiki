@@ -1984,7 +1984,7 @@ Content.`;
     await expect(page.locator('article .page-viewer__subheader')).toHaveCount(0);
   });
 
-  test('subheader stays in lockstep with toc pane width when leaving a toc page', async ({
+  test('metadata tracks the article and toolbar stays fixed when leaving a toc page', async ({
     page,
   }) => {
     // The horizontal shift only becomes reliably measurable once available
@@ -2016,7 +2016,7 @@ Content.`;
     await viewPage.goto(`/${tocSlug}`);
     const subheader = page.locator('.page-viewer__subheader');
     await subheader.waitFor({ state: 'visible' });
-    await expect(subheader).toHaveClass(/toc-reserved/);
+    await expect(page.getByTestId('toc-side-panel')).toBeVisible();
     // Let any mount transition finish so the click below is the only
     // transition in flight during the sampling window.
     await page.waitForTimeout(300);
@@ -2036,19 +2036,22 @@ Content.`;
     // measuring stale, detached nodes would silently report {0,0,0,0} for
     // both — a false pass.
     await page.evaluate((duration) => {
-      const samples: { t: number; dx: number }[] = [];
+      const samples: { t: number; dx: number; title: number }[] = [];
       const start = performance.now();
       (window as unknown as { __desyncSamples: typeof samples }).__desyncSamples = samples;
       function tick() {
         const now = performance.now();
-        const breadcrumb = document.querySelector(
-          '.page-viewer__subheader :is(.breadcrumbs-nav, .document-title)',
-        );
+        const metadata = document.querySelector('.page-viewer__metadata-bar-inner');
+        const title = document.querySelector('.document-title-button');
         const heading = document.querySelector('article h1');
-        if (breadcrumb && heading && breadcrumb.isConnected && heading.isConnected) {
-          const b = breadcrumb.getBoundingClientRect();
+        if (metadata && title && heading) {
+          const b = metadata.getBoundingClientRect();
           const h = heading.getBoundingClientRect();
-          samples.push({ t: now - start, dx: Math.abs(b.x - h.x) });
+          samples.push({
+            t: now - start,
+            dx: Math.abs(b.x - h.x),
+            title: title.getBoundingClientRect().x,
+          });
         }
         if (now - start < duration) requestAnimationFrame(tick);
       }
@@ -2056,27 +2059,28 @@ Content.`;
     }, windowMs);
 
     await treeView.clickPageByTitle(plainTitle);
-    await expect(subheader).not.toHaveClass(/toc-reserved/);
+    await expect(page.getByTestId('toc-side-panel')).toBeHidden();
 
     await page.waitForTimeout(windowMs + 100);
     const samples = await page.evaluate(
       () =>
-        (window as unknown as { __desyncSamples?: { t: number; dx: number }[] }).__desyncSamples ??
-        [],
+        (window as unknown as { __desyncSamples?: { t: number; dx: number; title: number }[] })
+          .__desyncSamples ?? [],
     );
 
     // Sanity check: if the sampler didn't actually run across several real
     // frames, the assertions below would vacuously pass.
     expect(samples.length).toBeGreaterThan(5);
     for (const sample of samples) {
+      expect(Math.abs(sample.title - samples[0].title)).toBeLessThan(1);
       expect(
         sample.dx,
-        `breadcrumb/title misaligned by ${sample.dx}px at t=${sample.t}ms`,
+        `metadata/title misaligned by ${sample.dx}px at t=${sample.t}ms`,
       ).toBeLessThan(10);
     }
   });
 
-  test('subheader stays in lockstep with toc pane width when entering a toc page', async ({
+  test('metadata tracks the article and toolbar stays fixed when entering a toc page', async ({
     page,
   }) => {
     await prepareTocLayoutTest(page);
@@ -2104,25 +2108,28 @@ Content.`;
     await viewPage.goto(`/${plainSlug}`);
     const subheader = page.locator('.page-viewer__subheader');
     await subheader.waitFor({ state: 'visible' });
-    await expect(subheader).not.toHaveClass(/toc-reserved/);
+    await expect(page.getByTestId('toc-side-panel')).toBeHidden();
     await page.waitForTimeout(300);
 
     const windowMs = 2000;
 
     await page.evaluate((duration) => {
-      const samples: { t: number; dx: number }[] = [];
+      const samples: { t: number; dx: number; title: number }[] = [];
       const start = performance.now();
       (window as unknown as { __desyncSamples: typeof samples }).__desyncSamples = samples;
       function tick() {
         const now = performance.now();
-        const breadcrumb = document.querySelector(
-          '.page-viewer__subheader :is(.breadcrumbs-nav, .document-title)',
-        );
+        const metadata = document.querySelector('.page-viewer__metadata-bar-inner');
+        const title = document.querySelector('.document-title-button');
         const heading = document.querySelector('article h1');
-        if (breadcrumb && heading && breadcrumb.isConnected && heading.isConnected) {
-          const b = breadcrumb.getBoundingClientRect();
+        if (metadata && title && heading) {
+          const b = metadata.getBoundingClientRect();
           const h = heading.getBoundingClientRect();
-          samples.push({ t: now - start, dx: Math.abs(b.x - h.x) });
+          samples.push({
+            t: now - start,
+            dx: Math.abs(b.x - h.x),
+            title: title.getBoundingClientRect().x,
+          });
         }
         if (now - start < duration) requestAnimationFrame(tick);
       }
@@ -2130,20 +2137,21 @@ Content.`;
     }, windowMs);
 
     await treeView.clickPageByTitle(tocTitle);
-    await expect(subheader).toHaveClass(/toc-reserved/);
+    await expect(page.getByTestId('toc-side-panel')).toBeVisible();
 
     await page.waitForTimeout(windowMs + 100);
     const samples = await page.evaluate(
       () =>
-        (window as unknown as { __desyncSamples?: { t: number; dx: number }[] }).__desyncSamples ??
-        [],
+        (window as unknown as { __desyncSamples?: { t: number; dx: number; title: number }[] })
+          .__desyncSamples ?? [],
     );
 
     expect(samples.length).toBeGreaterThan(5);
     for (const sample of samples) {
+      expect(Math.abs(sample.title - samples[0].title)).toBeLessThan(1);
       expect(
         sample.dx,
-        `breadcrumb/title misaligned by ${sample.dx}px at t=${sample.t}ms`,
+        `metadata/title misaligned by ${sample.dx}px at t=${sample.t}ms`,
       ).toBeLessThan(10);
     }
   });
@@ -2710,7 +2718,9 @@ First reference[^leafwiki] and second reference[^leafwiki]
     await expect(
       page.locator('button[data-testid^="history-sidebar-revision-"]').first(),
     ).toBeVisible();
-    await expect(page.getByTestId('page-history-page-list')).toContainText('Revision History');
+    const history = page.getByTestId('page-history-page-list');
+    await expect(history.getByText('Revisions', { exact: true })).toBeVisible();
+    await expect(history.getByRole('button').filter({ hasText: 'Assets updated' })).toBeVisible();
   });
 
   test('unsaved changes-warning', async ({ page }) => {

@@ -1,0 +1,68 @@
+import { EditorState, type Transaction } from 'prosemirror-state'
+import type { EditorView } from 'prosemirror-view'
+import {
+  indexAssetReferences,
+  inlineAssetReferences,
+} from './inlineAssetReferences'
+import { readLiveDraft } from './protectedMarkdown'
+
+function build(markdown: string) {
+  const view = {
+    state: EditorState.create({ doc: readLiveDraft(markdown).doc }),
+    dispatch(tr: Transaction) {
+      this.state = this.state.apply(tr)
+    },
+  }
+  return {
+    view,
+    references: () =>
+      inlineAssetReferences(view.state, () => view as EditorView),
+  }
+}
+
+it('groups split marks and matches exact attachment URLs, not code, other pages or external sites', () => {
+  const { view } = build(
+    [
+      '[one **two**](/assets/p/file%20%2520.txt?x=1#test)',
+      '[other](/assets/q/file%20%2520.txt)',
+      '[external](https://other.invalid/assets/p/file%20%2520.txt)',
+      '![image](/assets/p/file%20%2520.txt)',
+      '[broken](/assets/p/invalid%zz)',
+      '\u0060[code](/assets/p/file%20%2520.txt)\u0060',
+    ].join('\n\n'),
+  )
+  expect(
+    indexAssetReferences(view.state.doc).hits.get('/assets/p/file %20.txt'),
+  ).toHaveLength(2)
+})
+
+it('marks counts as incomplete for preserved HTML or unstructured references', () => {
+  expect(
+    build('<video controls src="/assets/p/clip.mp4"></video>').references()
+      .partial,
+  ).toBe(true)
+  expect(build('See /assets/p/clip.mp4').references().partial).toBe(true)
+  expect(build('[video](/assets/p/clip.mp4)').references().partial).toBe(false)
+})
+
+it('selects individual references, retains the label when unlinking, and refuses stale removals', () => {
+  const path = '/assets/p/photo.png'
+  const { view, references } = build(
+    '[link **title**](/assets/p/photo.png)\n\n![image](/assets/p/photo.png)',
+  )
+  const refs = references()
+  expect(refs.count(path)).toBe(2)
+  expect(refs.apply(path, 1, 'locate')).toBe(true)
+  expect(view.state.selection.content().content.firstChild?.type.name).toBe(
+    'image',
+  )
+  expect(refs.apply(path, 0, 'remove')).toBe(true)
+  expect(view.state.doc.textContent).toBe('link title')
+  expect(view.state.doc.firstChild?.lastChild?.marks).toHaveLength(1)
+  expect(refs.isCurrent()).toBe(false)
+  expect(refs.apply(path, 1, 'remove')).toBe(false)
+  expect(references().count(path)).toBe(1)
+  expect(references().apply(path, 0, 'remove')).toBe(true)
+  expect(references().count(path)).toBe(0)
+  expect(view.state.doc.textContent).toBe('link title')
+})

@@ -38,4 +38,5 @@ export default function useApplyDesignMode(userId: string | null) {
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', mode === 'dark')
   }, [mode])
+  return mode
 }

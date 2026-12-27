@@ -6,7 +6,8 @@ export default class AccountSettingsPage {
 
   async goto() {
     await this.page.goto(toAppPath('/settings/account'));
-    await this.autoSaveCheckbox().waitFor({ state: 'visible' });
+    // Viewers also have language settings, but no automatic saving.
+    await this.languageSelect().waitFor({ state: 'visible' });
   }
 
   autoSaveCheckbox() {

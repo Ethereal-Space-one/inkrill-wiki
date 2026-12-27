@@ -122,7 +122,13 @@ function SortableItem({
   )
 }
 
-export function SortPagesDialog({ parent }: { parent: PageNode }) {
+export function SortPagesDialog({
+  parent,
+  onCloseAutoFocus,
+}: {
+  parent: PageNode
+  onCloseAutoFocus?: (event: Event) => void
+}) {
   const { t } = useTranslation('page')
   const itemLabel =
     parent.kind === NODE_KIND_PAGE ? t('common.page') : t('common.section')
@@ -241,6 +247,7 @@ export function SortPagesDialog({ parent }: { parent: PageNode }) {
 
   return (
     <BaseDialog
+      onCloseAutoFocus={onCloseAutoFocus}
       dialogType={DIALOG_SORT_PAGES}
       testidPrefix="sort-pages-dialog"
       dialogTitle={t('sortDialog.title', { item: itemLabelCapitalized })}

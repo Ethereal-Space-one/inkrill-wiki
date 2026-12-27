@@ -1,7 +1,11 @@
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { isHistoryTransaction } from 'prosemirror-history'
 import type { Mark, Node } from 'prosemirror-model'
-import type { EditorState, Transaction } from 'prosemirror-state'
+import {
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from 'prosemirror-state'
 import { ReplaceStep } from 'prosemirror-transform'
 import { visualSchema } from './model'
 
@@ -156,10 +160,56 @@ function withoutEdgeMarks(tr: Transaction, pos: number) {
     .removeMark(point.start(), point.end(), marks.highlight).doc
 }
 
+// The editor may publish the final range after compositionstart, then
+// collapse it before the first DOM replacement. Keep the last real range.
+export function compositionBaseline(start: EditorState, previous: EditorState) {
+  if (previous.doc !== start.doc) return start
+  return !start.selection.empty && previous.selection.empty ? start : previous
+}
+
+// ProseMirror reads the last native mutation after compositionend. If another
+// candidate starts before the timer fires, settle the first one separately.
+export function deferCompositionEnd(finish: (cancelled: boolean) => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let pending: boolean | undefined
+  function clear() {
+    clearTimeout(timer)
+    pending = undefined
+  }
+  function flush() {
+    if (pending === undefined) return
+    const cancelled = pending
+    clear()
+    finish(cancelled)
+  }
+  return {
+    schedule(event: CompositionEvent) {
+      clear()
+      pending = event.data === ''
+      timer = setTimeout(flush, 0)
+    },
+    beforeInput(event: InputEvent) {
+      // A new ordinary input (including a soft keyboard) owns a separate edit.
+      if (!event.isComposing && !event.inputType?.includes('Composition'))
+        flush()
+    },
+    flush,
+    clear,
+  }
+}
+
 // Let the browser own its composing DOM, then replay the final insertion as
 // one edit so undo restores both the text and its original formatting.
-export function finishInlineInput(previous: EditorState, current: EditorState) {
+export function finishInlineInput(
+  previous: EditorState,
+  current: EditorState,
+  cancelled = false,
+) {
   const { from, to, $from, $to, empty } = previous.selection
+  // A cancelled replacement can unwrap the rest of a link or leave part of
+  // the candidate behind. Discard the entire provisional edit and its history.
+  if (cancelled && !empty && previous.selection instanceof TextSelection)
+    return previous
   const active = previous.storedMarks ?? $from.marks()
   if (
     !$from.sameParent($to) ||

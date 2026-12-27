@@ -17,13 +17,13 @@ export default class ImporterPage {
   }
 
   async createImportPlan() {
-    await this.page.getByRole('button', { name: 'Import from Zip' }).click();
+    await this.page.getByRole('button', { name: 'Preview import plan' }).click();
     await expect(this.page.getByText('Import plan created successfully').last()).toBeVisible();
     await expect(this.page.getByRole('heading', { name: 'Import Plan' })).toBeVisible();
   }
 
   async executeImportPlan() {
-    await this.page.getByRole('button', { name: 'Execute Import Plan' }).click();
+    await this.page.getByRole('button', { name: /^Confirm import/ }).click();
     await expect(this.page.getByRole('heading', { name: 'Import Result' })).toBeVisible({
       timeout: 30000,
     });
@@ -69,7 +69,7 @@ export default class ImporterPage {
   }
 
   async closeAndClear() {
-    await this.page.getByRole('button', { name: 'Close and Clear' }).click();
+    await this.page.getByRole('button', { name: 'Close and clear report' }).click();
   }
 
   async expectNoStoredPlan() {

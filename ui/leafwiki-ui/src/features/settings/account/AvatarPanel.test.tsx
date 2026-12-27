@@ -47,6 +47,8 @@ it('does not request extra metadata when the preview loads', () => {
     },
   )
   render(<AvatarPanel />)
+  expect(screen.getByText(user.username)).toBeVisible()
+  expect(screen.getByText('Viewer')).toBeVisible()
   expect(screen.getByRole('button', remove)).toBeEnabled()
   expect(request).not.toHaveBeenCalled()
 })

@@ -59,7 +59,9 @@ describe('TotpPanel — setup flow (totpEnabled: false)', () => {
       screen.getByTestId('totp-setup-password'),
       'current-password',
     )
-    await user.click(screen.getByTestId('totp-setup-continue'))
+    await user.tab()
+    expect(screen.getByTestId('totp-setup-continue')).toHaveFocus()
+    await user.keyboard('{Enter}')
 
     await waitFor(() =>
       expect(totpAPI.startTOTPSetup).toHaveBeenCalledWith('current-password'),
@@ -68,6 +70,13 @@ describe('TotpPanel — setup flow (totpEnabled: false)', () => {
       await screen.findByTestId('totp-setup-manual-key'),
     ).toHaveTextContent('JBSWY3DPEHPK3PXP')
 
+    expect(
+      screen.getByRole('heading', { name: 'Scan the QR code' }),
+    ).toHaveFocus()
+    expect(screen.getByTestId('totp-setup-code')).toHaveAttribute(
+      'inputmode',
+      'numeric',
+    )
     await user.type(screen.getByTestId('totp-setup-code'), '654321')
     await user.click(screen.getByTestId('totp-setup-enable'))
 
@@ -77,6 +86,9 @@ describe('TotpPanel — setup flow (totpEnabled: false)', () => {
     expect(
       await screen.findByTestId('totp-setup-recovery-codes'),
     ).toHaveTextContent('AB12-CD34')
+    expect(
+      screen.getByRole('heading', { name: 'Save your recovery codes' }),
+    ).toHaveFocus()
     expect(useSessionStore.getState().user?.totpEnabled).toBe(true)
     expect(toast.success).toHaveBeenCalled()
     await user.click(screen.getByTestId('totp-recovery-done'))
@@ -84,6 +96,32 @@ describe('TotpPanel — setup flow (totpEnabled: false)', () => {
       screen.queryByTestId('totp-setup-recovery-codes'),
     ).not.toBeInTheDocument()
     expect(screen.getByTestId('totp-disable-panel')).toBeVisible()
+  })
+
+  it('keeps the user’s new focus when setup finishes after they move away', async () => {
+    const user = userEvent.setup({ delay: null })
+    let finish!: () => void
+    vi.mocked(totpAPI.startTOTPSetup).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ secret: 'example', otpAuthUrl: 'example' })
+        }),
+    )
+
+    render(
+      <main tabIndex={-1}>
+        <TotpPanel />
+        <button>Other setting</button>
+      </main>,
+    )
+    await user.type(screen.getByTestId('totp-setup-password'), 'password')
+    await user.click(screen.getByTestId('totp-setup-continue'))
+    const other = screen.getByRole('button', { name: 'Other setting' })
+    await user.click(other)
+    finish()
+
+    await screen.findByRole('heading', { name: 'Scan the QR code' })
+    expect(other).toHaveFocus()
   })
 
   it('shows a field error and clears the password on a wrong password, staying on step 1', async () => {
@@ -100,6 +138,10 @@ describe('TotpPanel — setup flow (totpEnabled: false)', () => {
 
     await waitFor(() => expect(totpAPI.startTOTPSetup).toHaveBeenCalled())
     expect(passwordInput).toHaveValue('')
+    expect(passwordInput).toHaveFocus()
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'true')
+    await user.type(passwordInput, 'retry')
+    expect(passwordInput).not.toHaveAttribute('aria-invalid')
     expect(
       screen.queryByTestId('totp-setup-manual-key'),
     ).not.toBeInTheDocument()

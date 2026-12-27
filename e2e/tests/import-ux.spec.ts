@@ -24,7 +24,7 @@ test('a narrow import review preserves the renamed result and filter across page
   await importer.goto();
   await importer.clearImportPlanIfPresent();
   await importer.uploadZip(zip, 'import-conflict.zip');
-  await page.getByRole('button', { name: 'Import from Zip' }).click();
+  await page.getByRole('button', { name: 'Preview import plan' }).click();
   const rename = page.getByRole('textbox', { name: 'Page slug for Review Page.md', exact: true });
   await rename.fill('../invalid');
   await expect(rename).toHaveAttribute('aria-invalid', 'true');
@@ -32,6 +32,10 @@ test('a narrow import review preserves the renamed result and filter across page
   await rename.fill(renamed);
   await page.getByRole('checkbox', { name: 'Skip review-page.md', exact: true }).check();
   await expect(rename).toHaveAttribute('aria-invalid', 'false');
+  await expect(
+    page.getByRole('button', { name: 'Confirm import of 1 page', exact: true }),
+  ).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await importer.executeImportPlan();
   const panel = page.locator('.importer');
   const search = panel.getByRole('searchbox');
@@ -62,7 +66,7 @@ test('a stale clear request refreshes the real plan without clearing or executin
   await importer.goto();
   await importer.clearImportPlanIfPresent();
   await importer.uploadZip(zip, 'import-conflict.zip');
-  await page.getByRole('button', { name: 'Import from Zip' }).click();
+  await page.getByRole('button', { name: 'Preview import plan' }).click();
   await importer.expectPlanItemCount(2);
   const actual = expectOk(
     await browserFetch<{ id: string; execution_status: string }>(page, planPath),
@@ -105,13 +109,13 @@ test('an upload from an older empty tab cannot replace the reviewed plan', async
     await second.goto();
     await second.uploadZip(zip, 'import-conflict.zip');
     await first.uploadZip(zip, 'import-conflict.zip');
-    await page.getByRole('button', { name: 'Import from Zip' }).click();
+    await page.getByRole('button', { name: 'Preview import plan' }).click();
     await first.expectPlanItemCount(2);
     const planned = expectOk(await browserFetch<{ id: string }>(page, planPath), 'load first plan');
     const response = secondPage.waitForResponse(
       (r) => r.request().method() === 'POST' && r.url().includes(planPath),
     );
-    await secondPage.getByRole('button', { name: 'Import from Zip' }).click();
+    await secondPage.getByRole('button', { name: 'Preview import plan' }).click();
     expect((await response).status()).toBe(409);
     await second.expectPlanItemCount(2);
     expect(expectOk(await browserFetch<{ id: string }>(page, planPath), 'load saved plan').id).toBe(

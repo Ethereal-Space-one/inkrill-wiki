@@ -14,8 +14,10 @@ export function DeleteApiKeyButton({ apiKey }: DeleteApiKeyButtonProps) {
 
   return (
     <Button
+      id={'key-action-' + apiKey.id}
       size="sm"
-      variant="destructive"
+      variant="ghost"
+      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
       onClick={() =>
         openDialog(DIALOG_DELETE_API_KEY_CONFIRMATION, {
           apiKeyId: apiKey.id,

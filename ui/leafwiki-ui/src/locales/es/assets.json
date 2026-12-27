@@ -19,7 +19,10 @@
     "retry": "Reintentar",
     "pickerDropzone": "Arrastra archivos o haz clic para subirlos e insertarlos",
     "manageHint": "La carga añade el archivo a esta página. Insértalo por separado. Para conservar el archivo, quita solo el enlace o la imagen del texto.",
-    "insertMissed": "No se pudo insertar aquí. Vuelve al documento y elige dónde insertar."
+    "insertMissed": "No se pudo insertar aquí. Vuelve al documento y elige dónde insertar.",
+    "batchProgress": "Subiendo {{current}} de {{total}}…",
+    "batchUploaded": "{{count}} archivos subidos",
+    "batchNotInserted": "Se han subido {{count}} archivos a la página original. Insértalos desde los adjuntos."
   },
   "item": {
     "renameSuccess": "Recurso renombrado",
@@ -40,7 +43,17 @@
     "insertAttachment": "Insertar enlace al archivo adjunto",
     "deleteTitle": "¿Eliminar «{{name}}» de esta página?",
     "deleteImpact": "El archivo se elimina de inmediato, aunque canceles la edición. Dejarán de funcionar los enlaces e imágenes que lo usen. Para conservarlo, cancela y quita solo la referencia del texto.",
-    "deleteFile": "Eliminar archivo"
+    "deleteFile": "Eliminar archivo",
+    "unused": "Sin insertar",
+    "references_one": "Una referencia en el texto",
+    "references_other": "{{count}} referencias en el texto",
+    "chooseReference": "Seleccionar referencia",
+    "locate": "Localizar",
+    "remove": "Quitar referencia",
+    "removed": "Referencia eliminada. El archivo sigue en los adjuntos.",
+    "outdated": "El documento ha cambiado. Vuelve a abrir los adjuntos.",
+    "unknown": "Uso sin confirmar",
+    "partialWarning": "Solo se cuentan enlaces e imágenes editables. Es posible que se use el archivo en otros contenidos."
   },
   "dialog": {
     "title": "Gestor de Recursos",

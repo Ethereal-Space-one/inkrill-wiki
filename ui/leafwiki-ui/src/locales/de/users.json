@@ -15,6 +15,7 @@
   "actions": {
     "edit": "Bearbeiten",
     "new": "Neuer Benutzer",
+    "more": "Weitere Aktionen für {{username}}",
     "changePassword": "Passwort ändern",
     "delete": "Löschen"
   },
@@ -48,8 +49,8 @@
   "userForm": {
     "editTitle": "Benutzer bearbeiten",
     "newTitle": "Neuer Benutzer",
-    "editDescription": "Benutzerdetails bearbeiten",
-    "newDescription": "Neuen Benutzer erstellen",
+    "editDescription": "Kontodaten oder Zugriffsrechte ändern.",
+    "newDescription": "Ein Passwort festlegen und die benötigten Zugriffsrechte auswählen.",
     "cancel": "Abbrechen",
     "save": "Speichern",
     "successToast": "Benutzer erfolgreich gespeichert",
@@ -61,6 +62,11 @@
     "passwordLabel": "Passwort",
     "passwordPlaceholder": "Passwort",
     "rolePlaceholder": "Rolle auswählen",
+    "capabilities": {
+      "viewer": "Kann Dokumente lesen und durchsuchen, aber nicht bearbeiten.",
+      "editor": "Kann Dokumente erstellen und bearbeiten, aber keine Benutzer oder Website-Einstellungen verwalten.",
+      "admin": "Kann Dokumente bearbeiten, Benutzer verwalten und Website-Einstellungen ändern."
+    },
     "roleViewer": "Betrachter",
     "roleEditor": "Bearbeiter",
     "roleAdmin": "Administrator",

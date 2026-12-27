@@ -52,15 +52,17 @@ export function chunkFileName(chunk: { name: string }): string {
 
 // The Go server fills {{__BODY__}} inside #root with server-rendered markup
 // (internal/http/shell.go). The dev server serves index.html unprocessed, so
-// drop the placeholder there instead of showing it until React mounts.
+// drop the body placeholder and serve the local mark before React mounts.
 export function stripDevShellBody(html: string): string {
-  return html.replaceAll('{{__BODY__}}', '')
+  return html
+    .replaceAll('{{__BODY__}}', '')
+    .replaceAll('{{__FAVICON_HREF__}}', '/favicon.svg')
 }
 
 const devShellPlaceholders: Plugin = {
   name: 'leafwiki-dev-shell-placeholders',
   apply: 'serve',
-  transformIndexHtml: stripDevShellBody,
+  transformIndexHtml: { order: 'pre', handler: stripDevShellBody },
 }
 
 // Requests the dev server forwards to the Go backend. Vite matches a plain

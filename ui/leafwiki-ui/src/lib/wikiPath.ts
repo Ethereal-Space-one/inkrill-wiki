@@ -72,6 +72,16 @@ export function resolveWikiLinkPath(currentPath: string, href: string): string {
   return normalizeWikiRoutePath(url.pathname)
 }
 
+// Shared by the Markdown reader and the live document decorations.
+// File links, page fragments and web URLs are not wiki page lookups.
+export function pageLinkTarget(source: string, href: string) {
+  if (!href || /^(?:[a-z][\w+.-]*:|\/\/|#|\?|\/?assets\/)/i.test(href))
+    return null
+  return href.startsWith('/')
+    ? normalizeWikiRoutePath(href)
+    : resolveWikiLinkPath(source, href)
+}
+
 /**
  * Returns the query string and hash fragment of a Markdown link target.
  *

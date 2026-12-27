@@ -237,10 +237,15 @@ export default class TreeView {
 
     await nodeRow.waitFor({ state: 'visible' });
     await nodeRow.scrollIntoViewIfNeeded();
-    await nodeRow.hover(); // oder mouse.move, s.u.
+    await nodeRow.hover();
 
-    const addButton = nodeRow.locator('button[data-testid="tree-view-action-button-add"]');
-    await addButton.click({ force: true });
+    const addButton = nodeRow.getByTestId('tree-view-action-button-add');
+    if (await addButton.isVisible()) {
+      await addButton.click();
+    } else {
+      await nodeRow.getByTestId('tree-view-action-button-open-more-actions').click();
+      await this.page.getByRole('menuitem', { name: 'Add Page', exact: true }).click();
+    }
 
     const addPageDialog = new AddPageDialog(this.page);
     await addPageDialog.fillTitle(newSubpageTitle);

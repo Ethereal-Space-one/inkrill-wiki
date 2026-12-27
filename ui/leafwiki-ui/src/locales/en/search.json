@@ -39,6 +39,8 @@
     "error": "Search is unavailable. Your filters are unchanged.",
     "retry": "Retry",
     "loading": "Loading results...",
+    "clearConditions": "Clear all filters",
+    "tryAgain": "Clear and try another keyword",
     "noResults": "No results found.",
     "resultSummary_one": "Found <bold>{{count}}</bold> result",
     "resultSummary_other": "Found <bold>{{count}}</bold> results",

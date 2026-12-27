@@ -453,6 +453,10 @@ test('the sidebar divider supports keyboard and mouse resizing without losing th
   const renderedWidth = () => sidebar.evaluate((node) => node.clientWidth);
 
   await page.getByTestId('sidebar-tree-tab-button').press('Shift+Tab');
+  await expect(page.getByTestId('knowledge-search')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(sidebar.locator('.app-layout__logo-n-title a')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await expect(divider).toBeFocused();
   await expect(divider).toHaveCSS('outline-width', '2px');
   await expect(divider).toHaveAttribute('aria-valuemin', '220');

@@ -1,11 +1,12 @@
 import { DIALOG_DELETE_PAGE_CONFIRMATION } from '@/lib/registries'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { PageNode } from '@/lib/api/pages'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
 import { DEFAULT_PAGE_DISPLAY } from '@/lib/pageDisplay'
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render as mount, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type React from 'react'
 import { MemoryRouter } from 'react-router'
@@ -49,6 +50,10 @@ const otherNode: PageNode = {
   path: 'docs/other-page',
 }
 
+function render(element: React.ReactNode) {
+  return mount(element, { wrapper: TooltipProvider })
+}
+
 function renderNode(target: PageNode = node) {
   return render(
     <MemoryRouter>
@@ -72,6 +77,7 @@ beforeEach(() => {
   useDialogsStore.setState({ dialogType: null, dialogProps: null })
   useTreeStore.setState({
     activeNodeId: null,
+    byId: {},
     openNodeIdSet: {},
     openNodeIds: [],
   })
@@ -84,6 +90,41 @@ beforeEach(() => {
 })
 
 describe('TreeNode navigation', () => {
+  it('reveals the live parent titles and exact address on keyboard focus', async () => {
+    const user = userEvent.setup()
+    const grandparent = {
+      ...node,
+      id: 'docs',
+      title: '团队知识',
+      parentId: 'root',
+    }
+    const parent = { ...node, id: 'billing', title: '采购报销' }
+    const target = {
+      ...node,
+      title: '发票申请与退款处理说明',
+      parentId: parent.id,
+      path: 'docs/billing/faq',
+    }
+    useTreeStore.setState({
+      byId: { docs: grandparent, billing: parent, [node.id]: target },
+    })
+    renderNode(target)
+    await user.tab()
+    const hint = await screen.findByTestId('tree-node-details-' + target.id)
+    expect(hint).toHaveTextContent(target.title)
+    expect(hint).toHaveTextContent('团队知识 / 采购报销')
+    expect(hint).toHaveTextContent('/docs/billing/faq')
+    act(() =>
+      useTreeStore.setState((s) => ({
+        byId: { ...s.byId, billing: { ...parent, title: '差旅报销' } },
+      })),
+    )
+    expect(hint).toHaveTextContent('团队知识 / 差旅报销')
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('link')).toHaveFocus()
+    expect(hint).not.toBeInTheDocument()
+  })
+
   it('expands a section from its keyboard button without following the link', async () => {
     const user = userEvent.setup()
     const section = { ...node, kind: 'section' as const, children: [otherNode] }
@@ -143,7 +184,7 @@ describe('TreeNode navigation', () => {
     expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument()
   })
 
-  it('has no modify or unpin actions on a public read-only tree', () => {
+  it('lets public touch readers inspect a full title but offers no modify or unpin actions', async () => {
     useConfigStore.setState({ publicAccess: true })
     render(
       <MemoryRouter>
@@ -151,7 +192,13 @@ describe('TreeNode navigation', () => {
         <PinnedPageItem node={node} onUnpin={vi.fn()} />
       </MemoryRouter>,
     )
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    await userEvent.click(screen.getByTestId('tree-view-action-button-details'))
+    expect(screen.getByRole('dialog')).toHaveTextContent(node.title)
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      '/docs/getting-started',
+    )
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 })
 

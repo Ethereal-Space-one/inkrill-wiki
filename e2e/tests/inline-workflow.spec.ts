@@ -61,9 +61,7 @@ test.describe('one document editing surface', () => {
     await expect(body(page)).toContainText('This must be copied');
   });
 
-  test('filters slash commands at the caret and leaves escaped commands as text', async ({
-    page,
-  }) => {
+  test('filters slash commands and keeps literal text with Shift+Enter', async ({ page }) => {
     const slug = 'slash-' + randomUUID();
     await createPage(page, { slug, title: slug, content: 'Before' });
     await page.goto(toAppPath('/' + slug));
@@ -80,7 +78,7 @@ test.describe('one document editing surface', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.insertText('/h2');
     await expect(option).toBeVisible();
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Shift+Enter');
     await expect(option).toBeHidden();
     await ready(page);
     await page.reload();

@@ -120,3 +120,69 @@ test('Enter and Escape act on the role list before the form', async ({ page }) =
   expect(form.updates).toEqual([users + '/' + editor.id]);
   expect(await form.read(editor)).toMatchObject({ ...editor, email, role: 'viewer' });
 });
+
+test('a filtered account can move out of the results without losing keyboard focus', async ({
+  page,
+}) => {
+  const form = await openUsers(page, created);
+  const { editor, viewer } = form;
+  const filter = page.locator('#user-list-filter');
+  const rows = page.locator('tbody tr');
+  await expect(page.getByTestId('settings-identity')).toContainText(adminUser);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await filter.fill('VIEWER');
+  await expect(rows.filter({ hasText: viewer.email })).toBeVisible();
+  await expect(rows.filter({ hasText: editor.email })).toHaveCount(0);
+  await filter.fill(editor.email.toUpperCase());
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(editor.email);
+  await form.edit(editor);
+  const email = 'changed-' + randomUUID().slice(0, 8) + '@example.org';
+  await form.email.fill(email);
+  await form.save();
+  await expect(filter).toBeFocused();
+  await expect(rows).toContainText([/No matches/]);
+  await page.keyboard.press('Escape');
+  await expect(filter).toHaveValue('');
+  await expect(filter).toBeFocused();
+  await expect(rows.filter({ hasText: email })).toBeVisible();
+  expect(form.updates).toEqual([users + '/' + editor.id]);
+  expect(await form.read(viewer)).toMatchObject(viewer);
+});
+
+test('a pending deletion stays open and reports a failed request against the right account', async ({
+  page,
+}) => {
+  const { viewer, dialog, read } = await openUsers(page, created);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let attempts = 0;
+  await page.route('**' + users + '/' + viewer.id, async (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    attempts++;
+    await pending;
+    await route.fulfill({ status: 503, json: { message: 'Offline' } });
+  });
+  const more = page
+    .locator('tbody tr')
+    .filter({ hasText: viewer.email })
+    .getByTestId('user-actions');
+  await more.click();
+  await expect(page.getByRole('menu')).toContainText(viewer.username);
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  try {
+    await page.getByTestId('delete-user-dialog-button-confirm').click();
+    await expect.poll(() => attempts).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveAttribute('aria-busy', 'true');
+  } finally {
+    release();
+  }
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog).toContainText(viewer.username);
+  await page.getByTestId('delete-user-dialog-button-cancel').click();
+  await expect(more).toBeFocused();
+  expect(await read(viewer)).toMatchObject(viewer);
+});

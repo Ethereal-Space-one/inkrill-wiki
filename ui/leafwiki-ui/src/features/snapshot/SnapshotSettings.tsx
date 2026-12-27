@@ -17,14 +17,14 @@ import { getRestoreStatus } from '@/lib/api/restore'
 import {
   AlertTriangle,
   Download,
-  FileUp,
+  RefreshCw,
   HardDriveDownload,
   History,
   Loader2,
   Trash2,
 } from 'lucide-react'
 import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useSnapshotStore } from '@/stores/snapshot'
@@ -34,6 +34,7 @@ import {
 } from '@/stores/restore'
 import { signInAfterRestore } from '../auth/restoreLoginNotice'
 import { useSetTitle } from '../viewer/setTitle'
+import ArchivePicker from '../importer/ArchivePicker'
 
 export default function SnapshotSettings() {
   const { t } = useTranslation('snapshot')
@@ -83,7 +84,6 @@ export default function SnapshotSettings() {
   const blocked = pending || isRunning || needsIntervention || !!statusError
   const invalidFile =
     uploadFile && (!/\.zip$/i.test(uploadFile.name) || !uploadFile.size)
-  const uploadInputRef = useRef<HTMLInputElement>(null)
 
   useSetTitle({ title: t('pageTitle') })
 
@@ -223,9 +223,46 @@ export default function SnapshotSettings() {
 
   return (
     <div className="settings [overflow-wrap:anywhere] [&_button]:h-auto [&_button]:whitespace-normal">
-      <h1 className="settings__title">{t('pageTitle')}</h1>
-      <p className="settings__section-description">{t('pageDescription')}</p>
-      <p className="settings__section-description">{t('restoreImpact')}</p>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h1 className="settings__title mb-0">{t('pageTitle')}</h1>
+        <span className="sr-only">{t('statusLabel')}</span>
+        {statusError ? (
+          <span>—</span>
+        ) : isLoading ? (
+          <Loader2
+            aria-label={t('loading')}
+            className="text-muted size-4 animate-spin"
+          />
+        ) : (
+          <span
+            className={
+              enabled
+                ? 'settings__pill settings__pill-success'
+                : 'settings__role-pill settings__role-pill--default'
+            }
+          >
+            {enabled ? t('statusEnabled') : t('statusDisabled')}
+          </span>
+        )}
+        {!isLoading && !statusError && enabled && (
+          <Button
+            className="max-sm:mt-2 max-sm:w-full sm:ms-auto"
+            onClick={handleTrigger}
+            disabled={blocked || isListLoading}
+            aria-describedby="snapshot-scope"
+          >
+            {isTriggering ? (
+              <Loader2 className="animate-spin" />
+            ) : (
+              <HardDriveDownload />
+            )}
+            {isTriggering ? t('creating') : t('createNow')}
+          </Button>
+        )}
+      </div>
+      <p className="settings__section-description" id="snapshot-scope">
+        {t('pageDescription')}
+      </p>
 
       {statusError && (
         <div className="settings__section">
@@ -298,135 +335,100 @@ export default function SnapshotSettings() {
         </div>
       )}
 
-      <div className="settings__section">
-        <h2 className="settings__section-title">{t('sectionTitle')}</h2>
-        <p className="settings__section-description">
-          {t('sectionDescription')}
-        </p>
+      {!isLoading && !statusError && !enabled && (
+        <p className="settings__hint mb-5">{t('hintDisabled')}</p>
+      )}
 
-        <div className="settings__preview">
-          <span className="settings__preview-label">{t('statusLabel')}</span>
-          {statusError ? (
-            <span>—</span>
-          ) : isLoading ? (
-            <Loader2 className="text-muted h-4 w-4 animate-spin" />
-          ) : enabled ? (
-            <span className="settings__pill settings__pill-success text-success font-medium">
-              {t('statusEnabled')}
-            </span>
-          ) : (
-            <span className="settings__role-pill settings__role-pill--default">
-              {t('statusDisabled')}
-            </span>
-          )}
-        </div>
-
-        {(isLoading || enabled) && (
-          <>
-            <div className="settings__preview">
-              <span className="settings__preview-label">
-                {t('retentionLabel')}
-              </span>
-              <span className="text-interface-text text-sm">
-                {retentionCount > 0
-                  ? t('retentionValue', { count: retentionCount })
-                  : t('retentionUnlimited')}
-              </span>
-            </div>
-
-            <div className="settings__preview">
-              <span className="settings__preview-label">
-                {t('lastBackupLabel')}
-              </span>
-              <span className="text-interface-text text-sm">
-                {isLoading ? (
-                  <span className="text-muted flex items-center gap-2">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    {t('loading')}
-                  </span>
-                ) : isRunning ? (
-                  <span className="text-muted flex items-center gap-2">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      {!isLoading && !statusError && enabled && (
+        <>
+          <dl className="border-surface-border mb-2 flex flex-wrap gap-x-8 gap-y-2 border-y py-3 text-sm">
+            <div className="flex flex-wrap items-center gap-x-2">
+              <dt className="text-muted">{t('lastBackupLabel')}</dt>
+              <dd
+                aria-live="polite"
+                className="flex items-center gap-2 font-medium tabular-nums"
+              >
+                {isRunning ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
                     {t('running')}
-                  </span>
+                  </>
                 ) : (
                   formatDateTime(lastSnapshotAt ?? undefined) || t('never')
                 )}
-              </span>
+              </dd>
             </div>
-
-            {!isLoading && lastError && (
-              <div className="settings__preview border-error/20 bg-error/5">
-                <span className="settings__preview-label">
-                  {t('lastErrorLabel')}
-                </span>
-                <span className="text-error text-sm">{lastError}</span>
-              </div>
-            )}
-
-            {!isLoading && !lastError && lastPruneError && (
-              <div className="settings__preview border-warning/20 bg-warning/5">
-                <span className="settings__preview-label">
-                  {t('lastPruneErrorLabel')}
-                </span>
-                <span className="text-warning text-sm">{lastPruneError}</span>
-              </div>
-            )}
-          </>
-        )}
-
-        {!isLoading && !statusError && !enabled && (
-          <p className="settings__hint">{t('hintDisabled')}</p>
-        )}
-      </div>
-
-      {!isLoading && enabled && (
-        <>
-          <div className="settings__section">
-            <h2 className="settings__section-title">
-              {t('manualSectionTitle')}
-            </h2>
-            <p className="settings__section-description">
-              {t('manualSectionDescription')}
+            <div className="flex flex-wrap gap-x-2">
+              <dt className="text-muted">{t('retentionLabel')}</dt>
+              <dd className="font-medium">
+                {retentionCount > 0
+                  ? t('retentionValue', { count: retentionCount })
+                  : t('retentionUnlimited')}
+              </dd>
+            </div>
+          </dl>
+          <p className="settings__hint mb-5">{t('sectionDescription')}</p>
+          {(lastError || lastPruneError) && (
+            <p
+              className={
+                lastError
+                  ? 'text-error mb-4 text-sm'
+                  : 'text-warning mb-4 text-sm'
+              }
+              role="alert"
+            >
+              <AlertTriangle aria-hidden className="me-2 inline size-4" />
+              <strong className="me-2">
+                {lastError ? t('lastErrorLabel') : t('lastPruneErrorLabel')}
+              </strong>
+              {lastError || lastPruneError}
             </p>
-            <div className="settings__actions">
+          )}
+          <div className="settings__section">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="settings__section-title mb-0">
+                {t('listSectionTitle')}
+              </h2>
               <Button
-                onClick={handleTrigger}
-                disabled={blocked || isListLoading}
+                variant="outline"
+                size="sm"
+                className="min-h-9 text-sm"
+                disabled={isListLoading || pending}
+                onClick={() => {
+                  if (isRunning) void loadStatus()
+                  void loadList()
+                }}
               >
-                {isTriggering ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <HardDriveDownload className="mr-2 h-4 w-4" />
-                )}
-                {isTriggering ? t('creating') : t('createNow')}
+                <RefreshCw
+                  className={isListLoading ? 'animate-spin' : undefined}
+                />
+                {t('refreshList')}
               </Button>
             </div>
-          </div>
-
-          <div className="settings__section">
-            <h2 className="settings__section-title">{t('listSectionTitle')}</h2>
             <p className="settings__section-description">
               {t('listSectionDescription', {
                 restoreButton: tRestore('restoreButton'),
                 uploadSectionTitle: tRestore('uploadSectionTitle'),
               })}
             </p>
-
-            <p className="settings__hint">{t('checkScope')}</p>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={isListLoading || pending}
-              onClick={() => {
-                if (isRunning) void loadStatus()
-                void loadList()
-              }}
+            <p
+              className="bg-warning/5 mb-3 flex items-start gap-2 rounded-lg p-3 text-[13px] leading-5"
+              id="snapshot-impact"
             >
-              {t('refreshList')}
-            </Button>
+              <AlertTriangle
+                aria-hidden
+                className="text-warning mt-0.5 size-4 shrink-0"
+              />
+              {t('restoreImpact')}
+            </p>
             {isListLoading ? (
-              <Loader2 className="text-muted h-4 w-4 animate-spin" />
+              <span
+                className="text-muted flex items-center gap-2 text-sm"
+                role="status"
+              >
+                <Loader2 className="size-4 animate-spin" />
+                {t('loading')}
+              </span>
             ) : listFailed ? (
               <p role="alert" className="text-error text-sm">
                 {t('listError')}
@@ -434,16 +436,25 @@ export default function SnapshotSettings() {
             ) : snapshots.length === 0 ? (
               <p className="settings__hint">{t('listEmpty')}</p>
             ) : (
-              <div className="flex flex-col gap-2">
+              <div className="divide-surface-border divide-y">
                 {snapshots.map((snap) => (
-                  <div key={snap.id} className="settings__preview flex-wrap">
-                    <div className="flex min-w-0 flex-col">
+                  <div
+                    key={snap.id}
+                    role="group"
+                    aria-label={snap.id}
+                    className="settings__preview mb-0 flex-wrap justify-between rounded-none bg-transparent px-0 py-3"
+                  >
+                    <div className="flex min-w-0 flex-1 basis-36 flex-col gap-0.5">
                       {snap.archiveIssue ? (
                         <>
                           <span className="text-sm font-medium break-all">
                             {snap.id}
                           </span>
                           <span className="text-warning text-sm">
+                            <AlertTriangle
+                              aria-hidden
+                              className="me-1 inline size-4"
+                            />
                             {t(`issue.${snap.archiveIssue}`, {
                               defaultValue: t('issue.unavailable'),
                             })}
@@ -454,13 +465,13 @@ export default function SnapshotSettings() {
                           <span className="text-interface-text text-sm font-medium">
                             {formatDateTime(snap.createdAt) || snap.id}
                           </span>
-                          <span className="text-muted text-xs">
+                          <span className="text-muted text-[13px] tabular-nums">
                             {formatBytes(snap.sizeBytes)}
                           </span>
                         </>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1 max-sm:w-full [&>:is(a,button)]:min-h-9 [&>:is(a,button)]:px-2.5 [&>:is(a,button)]:text-[13px] max-sm:[&>:is(a,button)]:flex-auto pointer-coarse:[&>:is(a,button)]:min-h-11">
                       {snap.archiveIssue ? (
                         <Button variant="outline" size="sm" disabled>
                           {t('download')}
@@ -468,7 +479,7 @@ export default function SnapshotSettings() {
                       ) : (
                         <Button variant="outline" size="sm" asChild>
                           <a href={snapshotDownloadUrl(snap.id)} download>
-                            <Download className="mr-2 h-3.5 w-3.5" />
+                            <Download aria-hidden />
                             {t('download')}
                           </a>
                         </Button>
@@ -478,12 +489,13 @@ export default function SnapshotSettings() {
                           <Button
                             variant="outline"
                             size="sm"
+                            aria-describedby="snapshot-impact"
                             disabled={blocked || Boolean(snap.archiveIssue)}
                           >
                             {restoringId === snap.id ? (
                               <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <History className="mr-2 h-3.5 w-3.5" />
+                              <History aria-hidden />
                             )}
                             {tRestore('restoreButton')}
                           </Button>
@@ -517,6 +529,8 @@ export default function SnapshotSettings() {
                               {tRestore('restoreConfirmCancel')}
                             </AlertDialogCancel>
                             <AlertDialogAction
+                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                              disabled={blocked || Boolean(snap.archiveIssue)}
                               onClick={() => handleRestore(snap.id)}
                             >
                               {tRestore('restoreConfirmAction')}
@@ -527,7 +541,7 @@ export default function SnapshotSettings() {
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <Button
-                            variant="outline"
+                            variant="ghost"
                             size="sm"
                             disabled={
                               blocked ||
@@ -535,12 +549,12 @@ export default function SnapshotSettings() {
                                 snap.archiveIssue !== 'missing' &&
                                 snap.archiveIssue !== 'size_mismatch')
                             }
-                            className="text-error hover:bg-error/10"
+                            className="text-error hover:bg-error/10 hover:text-error"
                           >
                             {deletingId === snap.id ? (
                               <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
                             ) : (
-                              <Trash2 className="mr-2 h-3.5 w-3.5" />
+                              <Trash2 aria-hidden />
                             )}
                             {t('delete')}
                           </Button>
@@ -574,6 +588,8 @@ export default function SnapshotSettings() {
                               {t('deleteConfirmCancel')}
                             </AlertDialogCancel>
                             <AlertDialogAction
+                              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                              disabled={blocked}
                               onClick={() => handleDelete(snap.id)}
                             >
                               {t('deleteConfirmAction')}
@@ -586,6 +602,7 @@ export default function SnapshotSettings() {
                 ))}
               </div>
             )}
+            <p className="settings__hint">{t('checkScope')}</p>
           </div>
 
           <div className="settings__section">
@@ -596,65 +613,23 @@ export default function SnapshotSettings() {
               {tRestore('uploadSectionDescription')}
             </p>
 
-            <div className="settings__preview flex-wrap" role="status">
-              <span className="settings__preview-label">
-                {tRestore('currentFileLabel')}
-              </span>
-              {uploadFile ? (
-                <span
-                  className="settings__preview-filename break-all"
-                  dir="auto"
-                >
-                  {uploadFile.name}
-                </span>
-              ) : (
-                <span className="settings__preview-placeholder">
-                  {tRestore('noFileSelected')}
-                </span>
-              )}
-            </div>
-
-            {invalidFile && (
-              <p role="alert" className="text-error mb-3 text-sm">
-                {t('invalidFile')}
-              </p>
-            )}
+            <ArchivePicker
+              file={uploadFile}
+              onChange={setUploadFile}
+              label={tRestore('currentFileLabel')}
+              empty={tRestore('noFileSelected')}
+              choose={tRestore('uploadSelectButton')}
+              disabled={blocked}
+              error={invalidFile ? t('invalidFile') : undefined}
+            />
             <div className="settings__actions flex-wrap">
-              <input
-                type="file"
-                ref={uploadInputRef}
-                disabled={blocked}
-                accept=".zip"
-                className="hidden"
-                onChange={(e) => {
-                  setUploadFile(e.target.files?.[0] ?? null)
-                }}
-              />
-              <Button
-                variant="outline"
-                disabled={blocked}
-                onClick={() => uploadInputRef.current?.click()}
-              >
-                <FileUp className="mr-2 h-4 w-4" />
-                {tRestore('uploadSelectButton')}
-              </Button>
-
-              {uploadFile && (
-                <Button
-                  variant="ghost"
-                  disabled={blocked}
-                  onClick={() => {
-                    setUploadFile(null)
-                    if (uploadInputRef.current)
-                      uploadInputRef.current.value = ''
-                  }}
-                >
-                  {t('clearFile')}
-                </Button>
-              )}
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button disabled={!uploadFile || !!invalidFile || blocked}>
+                  <Button
+                    variant="outline"
+                    aria-describedby="snapshot-impact"
+                    disabled={!uploadFile || !!invalidFile || blocked}
+                  >
                     {isRestoringUpload ? (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     ) : (
@@ -685,7 +660,11 @@ export default function SnapshotSettings() {
                     <AlertDialogCancel>
                       {tRestore('uploadConfirmCancel')}
                     </AlertDialogCancel>
-                    <AlertDialogAction onClick={handleRestoreFromUpload}>
+                    <AlertDialogAction
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      disabled={!uploadFile || !!invalidFile || blocked}
+                      onClick={handleRestoreFromUpload}
+                    >
                       {tRestore('uploadConfirmAction')}
                     </AlertDialogAction>
                   </AlertDialogFooter>
@@ -701,7 +680,7 @@ export default function SnapshotSettings() {
         <p className="settings__section-description">
           {t('offlineRestoreDescription')}
         </p>
-        <code className="text-interface-text block overflow-x-auto text-sm">
+        <code className="bg-surface-alt text-interface-text block rounded-lg p-3 text-[13px] wrap-anywhere select-all">
           ./inkrill --data-dir ./data restore-snapshot backup.zip
         </code>
         <p className="settings__hint mt-2">

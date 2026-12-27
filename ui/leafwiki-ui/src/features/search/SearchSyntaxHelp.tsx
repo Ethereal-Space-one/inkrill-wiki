@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { CircleHelp } from 'lucide-react'
-import { Ref } from 'react'
+import { ReactNode, Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 
 // Only syntax the search backend actually honours (see buildFuzzyQuery and
@@ -40,7 +40,7 @@ export function SearchSyntaxHelpButton({
       type="button"
       variant="ghost"
       size="icon"
-      className="text-muted hover:text-interface-text h-6 w-6 shrink-0 rounded p-1 hover:bg-transparent"
+      className="text-muted-foreground hover:text-interface-text aria-expanded:bg-selected size-8 shrink-0 rounded-lg"
       aria-label={t('help.buttonLabel')}
       aria-expanded={open}
       aria-controls={panelId}
@@ -53,6 +53,7 @@ export function SearchSyntaxHelpButton({
 }
 
 type SearchSyntaxHelpPanelProps = {
+  children?: ReactNode
   id: string
   open: boolean
 }
@@ -60,6 +61,7 @@ type SearchSyntaxHelpPanelProps = {
 export function SearchSyntaxHelpPanel({
   id,
   open,
+  children,
 }: SearchSyntaxHelpPanelProps) {
   const { t } = useTranslation('search')
 
@@ -69,7 +71,7 @@ export function SearchSyntaxHelpPanel({
       hidden={!open}
       // Focusable so a click into the panel keeps focus in the sidebar.
       tabIndex={-1}
-      className="search__help-panel"
+      className="search__help-panel max-h-[40dvh] shrink-0 overflow-y-auto"
       data-testid="search-syntax-help"
     >
       <p className="search__help-title">{t('help.title')}</p>
@@ -83,6 +85,18 @@ export function SearchSyntaxHelpPanel({
           </div>
         ))}
       </dl>
+      <p className="search__help-title mt-2">{t('filters.title')}</p>
+      <dl>
+        {(['owner', 'status', 'review_date'] as const).map((key) => (
+          <div key={key} className="flex gap-2">
+            <dt>{t(`filters.${key}`)}</dt>
+            <dd>
+              <code>{key}</code>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {children}
     </div>
   )
 }

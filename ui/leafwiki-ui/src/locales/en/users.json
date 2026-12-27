@@ -15,6 +15,7 @@
   "actions": {
     "edit": "Edit",
     "new": "New User",
+    "more": "More actions for {{username}}",
     "changePassword": "Change Password",
     "delete": "Delete"
   },
@@ -48,8 +49,8 @@
   "userForm": {
     "editTitle": "Edit User",
     "newTitle": "New User",
-    "editDescription": "Edit user details",
-    "newDescription": "Create a new user",
+    "editDescription": "Update account details or change what this user can do.",
+    "newDescription": "Set a sign-in password and choose the access this user needs.",
     "cancel": "Cancel",
     "save": "Save",
     "successToast": "User saved successfully",
@@ -61,6 +62,11 @@
     "passwordLabel": "password",
     "passwordPlaceholder": "password",
     "rolePlaceholder": "Select a role",
+    "capabilities": {
+      "viewer": "Can read and search documents, but cannot edit them.",
+      "editor": "Can create and edit documents, but cannot manage users or site settings.",
+      "admin": "Can edit documents, manage users and change site settings."
+    },
     "roleViewer": "Viewer",
     "roleEditor": "Editor",
     "roleAdmin": "Admin",

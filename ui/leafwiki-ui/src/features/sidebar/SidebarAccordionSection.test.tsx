@@ -54,9 +54,10 @@ describe('SidebarAccordionSection', () => {
       />,
     )
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Toggle pinned pages section' }),
-    )
+    const toggle = screen.getByRole('button', { name: 'Pinned' })
+    expect(toggle).toHaveAttribute('title', 'Toggle pinned pages section')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(toggle)
 
     expect(onValueChangeSpy).toHaveBeenCalledWith([])
   })
@@ -70,9 +71,9 @@ describe('SidebarAccordionSection', () => {
       />,
     )
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Toggle pinned pages section' }),
-    )
+    const toggle = screen.getByRole('button', { name: 'Pinned' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
 
     expect(onValueChangeSpy).toHaveBeenCalledWith(['pinned'])
   })

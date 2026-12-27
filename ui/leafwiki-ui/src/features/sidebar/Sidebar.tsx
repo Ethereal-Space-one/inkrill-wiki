@@ -13,7 +13,16 @@ import { useAppMode } from '@/lib/useAppMode'
 import { useHotKeysStore } from '@/stores/hotkeys'
 import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import { useSidebarStore } from '@/stores/sidebar'
-import { JSX, Suspense, useEffect, useMemo, useReducer, useRef } from 'react'
+import {
+  JSX,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+} from 'react'
+import { SlidersHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 const registeredItems = panelItemRegistry.getAllItems()
@@ -24,10 +33,19 @@ const sidebarShortcutIds: Partial<
   [SIDEBAR_SEARCH_PANEL_ID]: 'sidebar.search.open',
 }
 
-export default function Sidebar() {
+export default function Sidebar({
+  brand,
+  search,
+  account,
+}: {
+  brand?: ReactNode
+  search?: ReactNode
+  account?: ReactNode
+} = {}) {
   // Panel item labels are resolved lazily (see PanelItem.label); re-rendering
   // on language change keeps them in sync with the app-wide default language.
-  const { i18n } = useTranslation()
+  const { i18n, t } = useTranslation('viewer')
+  const documentFocused = useLayoutPortalsStore((s) => s.documentFocused)
   const appMode = useAppMode()
   const sidebarVisible = useSidebarStore((s) => s.sidebarVisible)
   const sidebarMode = useSidebarStore((state) => state.sidebarMode)
@@ -136,23 +154,30 @@ export default function Sidebar() {
   }, [hotKeyDefs, registerHotkey, unregisterHotkey])
 
   return (
-    <aside
+    <div
       key={'sidebar'}
       data-testid="sidebar"
       id="sidebar"
       className="sidebar"
+      data-library={appMode === 'view' || undefined}
     >
       {/*
         The actual width is controlled by the parent container (AppLayout)
         so this element just stretches to full width.
       */}
       <div className="sidebar__inner">
+        {brand && <div className="sidebar__brand">{brand}</div>}
         {tabs.length > 0 ? (
           <div className="sidebar__tabs">
+            {search}
             <div className="sidebar__tabs-list">
               {tabs.map((tab) => (
                 <TooltipWrapper
-                  label={tab.label}
+                  label={
+                    appMode === 'view' && tab.id === SIDEBAR_SEARCH_PANEL_ID
+                      ? t('pageSwitcher.advanced')
+                      : tab.label
+                  }
                   key={tab.id}
                   parentClassName="min-w-0 flex-1"
                 >
@@ -160,6 +185,12 @@ export default function Sidebar() {
                     ref={tab.id === SIDEBAR_TREE_PANEL_ID ? treeTab : undefined}
                     data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
                     data-testid={`sidebar-${tab.id}-tab-button`}
+                    type="button"
+                    aria-label={
+                      appMode === 'view' && tab.id === SIDEBAR_SEARCH_PANEL_ID
+                        ? t('pageSwitcher.advanced')
+                        : tab.label
+                    }
                     aria-pressed={sidebarMode === tab.id}
                     onClick={() => {
                       if (
@@ -175,7 +206,15 @@ export default function Sidebar() {
                         : 'sidebar__tab-button--inactive'
                     }`}
                   >
-                    {tab.icon()} <span className="truncate">{tab.label}</span>
+                    {appMode === 'view' &&
+                    tab.id === SIDEBAR_SEARCH_PANEL_ID ? (
+                      <SlidersHorizontal size={16} aria-hidden />
+                    ) : (
+                      tab.icon()
+                    )}{' '}
+                    {appMode !== 'view' && (
+                      <span className="truncate">{tab.label}</span>
+                    )}
                   </button>
                 </TooltipWrapper>
               ))}
@@ -184,16 +223,24 @@ export default function Sidebar() {
         ) : null}
         <div className={`sidebar__content`}>
           {items.map((item) => (
-            <ScrollableContainer key={item.id} hidden={sidebarMode !== item.id}>
+            <ScrollableContainer
+              key={item.id}
+              tree={item.id === SIDEBAR_TREE_PANEL_ID}
+              hidden={sidebarMode !== item.id}
+            >
               <Suspense fallback={null}>
                 {item.render({
-                  active: sidebarVisible && sidebarMode === item.id,
+                  active:
+                    sidebarVisible &&
+                    sidebarMode === item.id &&
+                    (item.id !== SIDEBAR_TREE_PANEL_ID || !documentFocused),
                 })}
               </Suspense>
             </ScrollableContainer>
           ))}
         </div>
+        {account && <div className="sidebar__account">{account}</div>}
       </div>
-    </aside>
+    </div>
   )
 }

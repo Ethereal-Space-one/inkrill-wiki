@@ -8,7 +8,13 @@
   "document": {
     "info": "Document information",
     "focus": "Focus view",
-    "exitFocus": "Exit focus view"
+    "exitFocus": "Exit focus view",
+    "name": "Page name",
+    "welcomePreview": "Preview updated welcome page",
+    "welcomeNote": "Replace only this page’s body using your current save preference. Close the preview to keep the original.",
+    "welcomeKeep": "Keep original",
+    "welcomeApply": "Use updated text",
+    "welcomeChanged": "The page changed. Check the original again."
   },
   "collaboration": {
     "toolDraft": "Unsaved input is kept only on this page. Copy it before leaving or resume when you can edit again.",
@@ -24,7 +30,11 @@
     "renamedOnly": "Path updated. Tags or properties are still unsaved.",
     "pagePreview": "Preview",
     "closePreview": "Close preview",
-    "details": "Page properties",
+    "details": "Name and properties",
+    "sourceHint": "Review, copy or correct the Markdown. Changes take effect only when you apply them to the page.",
+    "copySource": "Copy Markdown",
+    "sourceCopied": "Markdown copied",
+    "sourceCopyError": "Copy failed. Select the source and copy it manually.",
     "source": "Markdown source",
     "applySource": "Apply to document",
     "sourceUnavailable": "The document or connection changed. Copy your edits and reopen the source.",
@@ -32,6 +42,11 @@
     "members": "Online ({{count}})",
     "you": "You",
     "locate": "Go to cursor",
+    "noCursor": "Cursor unavailable",
+    "unsavedShort": "Unsaved",
+    "offlineShort": "Offline",
+    "dismissKeyboard": "Dismiss keyboard",
+    "dismissReturn": "Dismiss return hint",
     "returnToPosition": "Back to your position",
     "write": "Edit inline",
     "read": "Read",
@@ -82,10 +97,14 @@
     "draftManual": "Local draft · manual save",
     "draftNewer": "The saved document has changed. Review both versions before resuming.",
     "draftCurrent": "Current saved text",
-    "draftPreview": "Preview draft"
+    "draftPreview": "Preview draft",
+    "startWriting": "Start writing here or type / to insert",
+    "readerHelp": "Read only. Ask an administrator for editing access."
   },
   "searchLocationUnavailable": "Page opened, but the match could not be located in the displayed text.",
   "layout": {
+    "skipToContent": "Skip to main content",
+    "library": "Library",
     "toggleSidebar": "Toggle sidebar",
     "resizeSidebar": "Resize sidebar",
     "closeSidebar": "Close sidebar"
@@ -165,6 +184,10 @@
     "expand": "Expand table of contents"
   },
   "toolbar": {
+    "locateCurrentPage": "Locate current page",
+    "organizeTree": "Organize tree",
+    "nodeActions": "Actions for “{{title}}”",
+    "pageActions": "Current page actions",
     "moreActions": "More actions",
     "expandAll": "Expand all",
     "collapseAll": "Collapse all",
@@ -191,6 +214,7 @@
     "historyButton": "{{item}} History"
   },
   "treeActions": {
+    "showDetails": "Show full title and location of {{title}}",
     "loading": "Loading...",
     "loadErrorPrefix": "Error: {{error}}",
     "createNewPageTooltip": "Create new page",
@@ -273,6 +297,9 @@
     "title": "Available keyboard shortcuts",
     "description": "A quick overview of shortcuts for the current page mode.",
     "currentMode": "Current page mode: {{mode}}",
+    "inlineHint": "Click in the document to type. Select text to format it, type / on an empty line to insert content or paste Markdown to apply formatting. Check the save status at the top.",
+    "focusBody": "Focus the document body",
+    "saveBody": "Save while writing",
     "dialogHint": "Dialog shortcuts are also included while this dialog is open.",
     "closeButton": "Close",
     "categories": {
@@ -282,6 +309,7 @@
       "dialogs": "Dialogs"
     },
     "modes": {
+      "inline": "inline editing",
       "view": "view",
       "edit": "edit",
       "history": "history",

@@ -23,7 +23,8 @@ type PageHistoryState = {
   selectedRevisionId: string | null
   latestRevisionId: string | null
   restoreBaseline: RestoreBaseline | null
-  restoreConflict: boolean
+  restoreConflictTarget: string | null
+  detailRetry: number
   snapshot: RevisionSnapshot | null
   comparison: RevisionComparison | null
   comparisonMode: ComparisonMode
@@ -41,6 +42,7 @@ type PageHistoryStore = PageHistoryState & {
   update: (patch: Partial<PageHistoryState>) => void
   reset: () => void
   selectRevision: (revisionId: string) => void
+  retryDetail: () => void
   setActiveTab: (tab: HistoryTab) => void
   setComparisonMode: (mode: ComparisonMode) => void
 }
@@ -52,7 +54,8 @@ const initialState: PageHistoryState = {
   selectedRevisionId: null,
   latestRevisionId: null,
   restoreBaseline: null,
-  restoreConflict: false,
+  restoreConflictTarget: null,
+  detailRetry: 0,
   snapshot: null,
   comparison: null,
   comparisonMode: 'current',
@@ -87,7 +90,7 @@ async function loadPageHistoryState(
     loadId,
     activeTab: defaultTab,
     comparisonMode: showChanges && !conflictTarget ? 'previous' : 'current',
-    restoreConflict: !!conflictTarget,
+    restoreConflictTarget: conflictTarget ?? null,
     listLoading: true,
   })
 
@@ -149,7 +152,11 @@ export const usePageHistoryStore = create<PageHistoryStore>((set) => ({
             comparison: null,
           },
     ),
-  setActiveTab: (activeTab) => set({ activeTab, previewError: null }),
+  retryDetail: () => set((state) => ({ detailRetry: state.detailRetry + 1 })),
+  setActiveTab: (activeTab) =>
+    set((state) =>
+      state.activeTab === activeTab ? state : { activeTab, previewError: null },
+    ),
   setComparisonMode: (comparisonMode) =>
     set((state) =>
       state.comparisonMode === comparisonMode
@@ -167,6 +174,7 @@ export function usePageHistory(
   const reset = usePageHistoryStore((state) => state.reset)
   const statePageId = usePageHistoryStore((state) => state.pageId)
   const loadId = usePageHistoryStore((state) => state.loadId)
+  const detailRetry = usePageHistoryStore((state) => state.detailRetry)
   const selectedRevisionId = usePageHistoryStore(
     (state) => state.selectedRevisionId,
   )
@@ -251,6 +259,7 @@ export function usePageHistory(
     }
   }, [
     activeTab,
+    detailRetry,
     enabled,
     loadId,
     pageId,
@@ -299,12 +308,19 @@ export function usePageHistory(
           const { revisions } = await listRevisions(pageId, earlierCursor, 1)
           baseRevisionId = revisions[0]?.id ?? null
         }
-        if (
-          !isCurrent() ||
-          !baseRevisionId ||
-          baseRevisionId === targetRevisionId
-        )
+        if (!isCurrent() || baseRevisionId === targetRevisionId) return
+        if (!baseRevisionId) {
+          // There is no preceding revision to compare with. Read the oldest
+          // snapshot so restore can still show its exact attachment count.
+          if (
+            selectedRevisionId !== latestRevisionId &&
+            !usePageHistoryStore.getState().snapshot
+          ) {
+            const data = await getRevisionSnapshot(pageId, selectedRevisionId)
+            if (isCurrent()) update({ snapshot: data })
+          }
           return
+        }
 
         const data = await compareRevisions(
           pageId,
@@ -333,6 +349,7 @@ export function usePageHistory(
   }, [
     activeTab,
     comparisonMode,
+    detailRetry,
     earlierCursor,
     enabled,
     latestRevisionId,

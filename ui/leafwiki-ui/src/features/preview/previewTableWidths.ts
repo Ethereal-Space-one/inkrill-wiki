@@ -23,7 +23,10 @@ export function remarkCollectTableWidths() {
       if (!parent || index === undefined || offset === undefined) return
 
       const widths = getMarkdownTableWidths(table, parent.children[index + 1])
-      if (widths?.some((width) => width > 0)) widthsByOffset.set(offset, widths)
+      widthsByOffset.set(
+        offset,
+        widths ?? table.children[0].children.map(() => 0),
+      )
     })
     file.data.markdownTableWidths = widthsByOffset
   }
@@ -41,6 +44,12 @@ export function rehypeApplyTableWidths() {
       if (table.tagName !== 'table' || offset === undefined) return
       const widths = widthsByOffset.get(offset)
       if (!widths) return
+      if (!widths.some((width) => width > 0)) {
+        // Use the same minimum cell width as the live editor at screen
+        // sizes. Keep print layout and user-provided HTML untouched.
+        table.properties.dataMarkdownColumns = widths.length
+        return
+      }
 
       const minimum = widths.reduce(
         (total, width) => total + (width || DEFAULT_MARKDOWN_TABLE_WIDTH),

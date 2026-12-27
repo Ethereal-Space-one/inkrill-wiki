@@ -14,10 +14,14 @@ import {
   visualSchema,
   type VisualDraft,
 } from '../editor/visual/model'
+import { clickBelowTitle, withBodyLine } from '../editor/visual/bodyCaret'
 import { retainEditedListOrigin } from '../editor/visual/visualCommands'
-import { visualOrderedListNumbers } from '../editor/visual/visualOrderedListNumbers'
+import { visualBlockDecorations } from '../editor/visual/visualBlockDecorations'
 import { createVisualTableResizing } from '../editor/visual/visualTableResize'
+import type { VisualTablePasteError } from '../editor/visual/visualTablePaste'
 import {
+  compositionBaseline,
+  deferCompositionEnd,
   finishInlineInput,
   preserveInlineInput,
 } from '../editor/visual/visualInlineInput'
@@ -28,10 +32,13 @@ import {
 import { createHeadlineIdAllocator } from '../preview/rehypeLineNumber'
 import { inlineTaskItem } from './inlineCommandActions'
 import { inlineBlockViews, type RegisterInlineBlock } from './InlineBlocksViews'
+import { useTreeStore } from '@/stores/tree'
 import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
 import { livePaste } from './livePaste'
 import { editedTable } from './liveTable'
 import { typingKeys, typedBlock } from './liveTyping'
+import { createPeerLabels } from './peerLabels'
+import { watchInlineViewport } from './inlineViewport'
 import { createSelectionTools } from './selectionTools'
 import {
   readLiveDraft,
@@ -40,17 +47,25 @@ import {
 } from './protectedMarkdown'
 import './liveEditor.css'
 
+export type TablePasteChoice = {
+  focus: () => void
+  values: () => void
+  plain?: () => void
+  cancel: () => void
+}
+
 type LiveOptions = {
   editable: boolean
   inline?: boolean
   onBlock?: RegisterInlineBlock
   offerPasteUndo?: (action: () => void) => () => void
+  onTablePaste?: (choice: TablePasteChoice | null) => void
   onSelectionTools?: (tools: ReactNode) => void
   label: string
   onChange: (markdown: string) => void
   onSelection: (anchor: number, head: number) => void
   onComposition?: (active: boolean) => void
-  onInvalid: () => void
+  onInvalid: (reason?: VisualTablePasteError) => void
 }
 
 type Peer = {
@@ -145,9 +160,9 @@ function patchDocument(state: EditorState, doc: Node) {
 
 // Match the reader's heading anchors, counting all heading levels.
 // Decorations are display-only and never become Markdown or undo steps.
-function headingAnchors(doc: Node) {
+function headingAnchors(doc: Node, source?: string) {
   const allocateId = createHeadlineIdAllocator()
-  const items = inlineLinks(doc)
+  const items = inlineLinks(doc, source)
   doc.descendants((node, pos) => {
     if (node.type !== visualSchema.nodes.heading) return !node.isTextblock
     const id = allocateId(node.textContent)
@@ -163,7 +178,12 @@ function headingAnchors(doc: Node) {
   return DecorationSet.create(doc, items)
 }
 
-function cursors(doc: Node, peers: Peer[], headings: DecorationSet) {
+function cursors(
+  doc: Node,
+  peers: Peer[],
+  headings: DecorationSet,
+  labels: ReturnType<typeof createPeerLabels>,
+) {
   const items: Decoration[] = []
   const valid = (pos: number) =>
     Number.isInteger(pos) && pos >= 0 && pos <= doc.content.size
@@ -190,14 +210,17 @@ function cursors(doc: Node, peers: Peer[], headings: DecorationSet) {
           const caret = document.createElement('span')
           caret.className = 'live-peer-caret'
           caret.dataset.peerHead = String(head)
+          caret.dataset.peerId = clientId
           // The name is presentation only. Text nodes would become part
           // of the paragraph when selected, copied or read by the browser.
           caret.dataset.username = username
           caret.style.setProperty('--peer-color', tint)
           caret.setAttribute('aria-hidden', 'true')
+          labels.show(caret)
           return caret
         },
         {
+          destroy: (node) => labels.remove(node as HTMLElement),
           key: JSON.stringify([clientId, username, tint, head, anchor]),
           // The caret is an empty span painted by CSS. A default widget
           // becomes a non-editable island: Shift+Arrow then spends a step
@@ -230,24 +253,37 @@ export function openLiveEditor(
   initial: string,
   options: LiveOptions,
 ) {
-  const draft = readLiveDraft(initial)
+  function readEditorDraft(source: string, previous?: Node) {
+    const parsed = readLiveDraft(source, previous)
+    return { ...parsed, doc: withBodyLine(parsed.doc) }
+  }
+  const draft = readEditorDraft(initial)
   const resizing = options.inline ? createVisualTableResizing() : null
   let write = createVisualDraftWriter(draft)
   let markdown = initial
   let editable = options.editable
   let dismissPaste: (() => void) | undefined
+  let pendingPaste: TablePasteChoice | undefined
+  function cancelPendingPaste() {
+    if (!pendingPaste) return
+    pendingPaste = undefined
+    options.onTablePaste?.(null)
+  }
   function clearPaste() {
+    cancelPendingPaste()
     dismissPaste?.()
     dismissPaste = undefined
   }
   let plainOnce = false
   let plainShortcut = false
   const anchors = (doc: Node) =>
-    options.inline ? headingAnchors(doc) : DecorationSet.empty
+    options.inline
+      ? headingAnchors(doc, host.dataset.linkSource)
+      : DecorationSet.empty
   let headings = anchors(draft.doc)
   let decorations = headings
   let composing: EditorState | null = null
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const compositionEnd = deferCompositionEnd(finishComposition)
   const localBlocks = new Set<number>()
   let localStructureChanged = false
 
@@ -287,6 +323,7 @@ export function openLiveEditor(
   }
 
   function commit(previous: EditorState, next: EditorState) {
+    if (!previous.selection.eq(next.selection)) cancelPendingPaste()
     let content = markdown
     if (previous.doc !== next.doc) {
       if (!retainedProtected(previous.doc, next.doc)) return reject(previous)
@@ -348,7 +385,7 @@ export function openLiveEditor(
       return reject(previous)
     }
     if (!composing) return commit(previous, next)
-    if (previous.doc === composing.doc) composing = previous
+    composing = compositionBaseline(composing, previous)
     view.updateState(next)
   }
 
@@ -356,15 +393,8 @@ export function openLiveEditor(
     if (!composing || view.isDestroyed || view.composing) return
     const previous = composing
     composing = null
-    if (
-      cancelled &&
-      previous.selection instanceof TextSelection &&
-      !previous.selection.empty &&
-      previous.tr.deleteSelection().doc.eq(view.state.doc)
-    )
-      view.updateState(previous)
-    else commit(previous, finishInlineInput(previous, view.state))
-    if (cancelled) tools?.update()
+    commit(previous, finishInlineInput(previous, view.state, cancelled))
+    if (linksPending) refreshLinks()
     options.onComposition?.(false)
   }
 
@@ -393,7 +423,7 @@ export function openLiveEditor(
         keymap(baseKeymap),
         ...(resizing ? [resizing.plugin] : []),
         tableEditing(),
-        visualOrderedListNumbers,
+        visualBlockDecorations,
       ],
     }),
     domParser,
@@ -420,7 +450,9 @@ export function openLiveEditor(
     },
     handleDOMEvents: {
       click(view, event) {
-        if (!options.inline || !commandView()) return false
+        if (!commandView()) return false
+        if (clickBelowTitle(view, event)) return true
+        if (!options.inline) return false
         return clickInlineMedia(event, (href, anchor) => {
           if (!view.hasFocus()) view.focus()
           tools?.showLink(href, anchor)
@@ -434,6 +466,7 @@ export function openLiveEditor(
         return false
       },
       beforeinput(_view, event) {
+        compositionEnd.beforeInput(event)
         const command =
           event.inputType === 'historyUndo'
             ? undo
@@ -446,23 +479,24 @@ export function openLiveEditor(
         return true
       },
       compositionstart() {
+        compositionEnd.flush()
+        cancelPendingPaste()
         if (!editable) return false
         cancelResize()
-        clearTimeout(timer)
         composing ??= view.state
         tools?.hide()
         options.onComposition?.(true)
         return false
       },
       compositionend(_view, event) {
-        // Wait for the last native mutation before publishing a single edit.
-        timer = setTimeout(finishComposition, 0, event.data === '')
+        compositionEnd.schedule(event)
         return false
       },
       keydown(_view, event) {
         // Let the IME accept or cancel its own candidate without also
         // splitting a paragraph or taking a history step.
         if (event.isComposing || event.keyCode === 229) return true
+        compositionEnd.flush()
         if (event.key === 'Escape') plainOnce = false
         plainShortcut =
           (event.metaKey || event.ctrlKey) &&
@@ -504,39 +538,50 @@ export function openLiveEditor(
         const plain = plainOnce || plainShortcut
         plainOnce = plainShortcut = false
         if (!commandView()) return true
-        let tr: Transaction | null | undefined
+        cancelPendingPaste()
+        const { doc, selection } = view.state
+        const data = event.clipboardData
+        let result: ReturnType<typeof livePaste>
         try {
-          tr =
-            event.clipboardData &&
-            livePaste(view.state, event.clipboardData, plain, !!options.inline)
+          result = data && livePaste(view.state, data, plain, !!options.inline)
         } catch {
-          tr = null
+          result = null
         }
-        if (!tr?.docChanged) {
-          options.onInvalid()
-          return true
-        }
-        const before = view.state.doc
-        dispatch(
-          closeHistory(tr)
-            .setMeta('paste', true)
-            .setMeta('uiEvent', 'paste')
-            .scrollIntoView(),
-        )
-        // Isolate both sides so immediately typing after a paste remains
-        // a separate undo, even inside the normal history grouping delay.
-        dispatch(closeHistory(view.state.tr))
-        const pasted = view.state.doc
-        if (!plain && pasted !== before && options.offerPasteUndo) {
-          dismissPaste = options.offerPasteUndo(() => {
-            // The toast can outlive its paste during an animation. Never undo
-            // a later edit, a remote patch, or another document.
-            if (!commandView() || view.state.doc !== pasted || !dismissPaste)
+        if (result && 'error' in result) {
+          options.onInvalid(result.error)
+        } else if (result && 'values' in result) {
+          if (!options.onTablePaste) {
+            options.onInvalid('mergedCells')
+            return true
+          }
+          // A dialog can outlive its selection, document or write permission.
+          // A stale action must never paste into a different destination.
+          const apply = (asText: boolean) => {
+            if (pendingPaste !== choice) return
+            cancelPendingPaste()
+            if (
+              !commandView() ||
+              view.state.doc !== doc ||
+              !view.state.selection.eq(selection)
+            )
               return
-            undo(view.state, dispatch)
-            view.focus()
-          })
-        }
+            try {
+              dispatchPaste(asText ? result.plain?.() : result.values, false)
+            } catch {
+              options.onInvalid('unsupportedContent')
+            }
+          }
+          const choice: TablePasteChoice = {
+            focus: () => commandView()?.focus(),
+            values: () => apply(false),
+            plain: result.plain ? () => apply(true) : undefined,
+            cancel: () => {
+              if (pendingPaste === choice) cancelPendingPaste()
+            },
+          }
+          pendingPaste = choice
+          options.onTablePaste(choice)
+        } else dispatchPaste(result, plain)
         return true
       },
     },
@@ -550,17 +595,104 @@ export function openLiveEditor(
   // Reading mode renders the ordinary preview next to a hidden editor.
   // Only one surface can own the heading ids. Reuse the cached decorations
   // and update them only when the host actually switches visibility.
+  let linksPending = false
+  const labels = createPeerLabels(host)
+  let activePeers: Peer[] = []
+  function refreshLinks() {
+    if (view.isDestroyed) return
+    linksPending = !!composing || view.composing
+    if (linksPending || !view.dom.querySelector('[data-inline-link]')) return
+    headings = anchors(view.state.doc)
+    decorations = cursors(view.state.doc, activePeers, headings, labels)
+    view.updateState(view.state)
+    tools?.update()
+  }
+  const stopWatchingLinks = options.inline
+    ? useTreeStore.subscribe((tree, previous) => {
+        if (previous.byPath !== tree.byPath) refreshLinks()
+      })
+    : undefined
+
   const visibility = options.inline
-    ? new MutationObserver(() => {
+    ? new MutationObserver((records) => {
         if (view.isDestroyed) return
+        if (records.some((r) => r.attributeName === 'data-link-source'))
+          refreshLinks()
         if (host.hidden) {
+          cancelPendingPaste()
           cancelResize()
           tools?.hide()
         }
         view.updateState(view.state)
       })
     : undefined
-  visibility?.observe(host, { attributeFilter: ['hidden'] })
+  visibility?.observe(host, { attributeFilter: ['hidden', 'data-link-source'] })
+  const stopViewport = options.inline
+    ? watchInlineViewport(view, host)
+    : undefined
+
+  function dispatchPaste(tr: Transaction | null | undefined, plain: boolean) {
+    if (!tr?.docChanged) {
+      options.onInvalid()
+      return
+    }
+    const before = view.state.doc
+    dispatch(
+      closeHistory(tr)
+        .setMeta('paste', true)
+        .setMeta('uiEvent', 'paste')
+        .scrollIntoView(),
+    )
+    // Isolate both sides so immediately typing after a paste remains
+    // a separate undo, even inside the normal history grouping delay.
+    dispatch(closeHistory(view.state.tr))
+    const pasted = view.state.doc
+    if (!plain && pasted !== before && options.offerPasteUndo) {
+      dismissPaste = options.offerPasteUndo(() => {
+        // The toast can outlive its paste during an animation. Never undo
+        // a later edit, a remote patch, or another document.
+        if (!commandView() || view.state.doc !== pasted || !dismissPaste) return
+        undo(view.state, dispatch)
+        view.focus()
+      })
+    }
+  }
+
+  // A peer update can arrive between Shift+Arrow and selectionchange.
+  // A redraw would then restore the previous selection, replacing only
+  // part of the text on the next keystroke. Read both endpoints first.
+  function syncPendingTextSelection() {
+    if (
+      !commandView() ||
+      !view.hasFocus() ||
+      !(view.state.selection instanceof TextSelection)
+    )
+      return
+    const native = view.dom.ownerDocument.getSelection()
+    if (
+      !native?.anchorNode ||
+      !native.focusNode ||
+      !view.dom.contains(native.anchorNode) ||
+      !view.dom.contains(native.focusNode)
+    )
+      return
+    const anchor = view.posAtDOM(native.anchorNode, native.anchorOffset)
+    const head = view.posAtDOM(native.focusNode, native.focusOffset)
+    const { doc, selection } = view.state
+    if (anchor === selection.anchor && head === selection.head) return
+    if (
+      Math.min(anchor, head) < 0 ||
+      Math.max(anchor, head) > doc.content.size ||
+      !doc.resolve(anchor).parent.inlineContent ||
+      !doc.resolve(head).parent.inlineContent
+    )
+      return
+    dispatch(
+      view.state.tr
+        .setSelection(TextSelection.create(doc, anchor, head))
+        .setMeta('addToHistory', false),
+    )
+  }
 
   function commandView() {
     if (
@@ -593,7 +725,7 @@ export function openLiveEditor(
       const { anchor, head } = view.state.selection
       return { anchor, head }
     },
-    locate(position: number) {
+    locate(position: number, peerId?: string) {
       if (
         view.isDestroyed ||
         host.hidden ||
@@ -602,25 +734,35 @@ export function openLiveEditor(
         !Number.isInteger(position)
       )
         return false
-      const caret = view.dom.querySelector<HTMLElement>(
-        `.live-peer-caret[data-peer-head="${position}"]`,
-      )
+      const caret = Array.from(
+        view.dom.querySelectorAll<HTMLElement>(
+          `.live-peer-caret[data-peer-head="${position}"]`,
+        ),
+      ).find((node) => !peerId || node.dataset.peerId === peerId)
       if (!caret) return false
       caret.scrollIntoView({ block: 'center', inline: 'nearest' })
       // A deliberate jump should reveal the name again, without focusing
       // the peer's paragraph or replacing the local selection.
-      caret.getAnimations?.({ subtree: true }).forEach((animation) => {
-        animation.currentTime = 0
-      })
+      labels.show(caret, true)
       return true
     },
-    applyRemote(content: string) {
+    applyRemote(content: string, earlier: string[] = []) {
       if (view.isDestroyed || composing || view.composing) return false
       if (content === markdown) return true
       try {
+        syncPendingTextSelection()
         cancelResize()
-        const incoming = readLiveDraft(content, view.state.doc)
-        const patched = patchDocument(view.state, incoming.doc)
+        // Map the caret through each change. A single replacement spanning
+        // both ends of a paragraph would swallow the untouched selection.
+        // Publish only the final state, after every patch has been verified.
+        let state = view.state
+        for (const step of earlier) {
+          const draft = readEditorDraft(step, state.doc)
+          state = patchDocument(state, draft.doc)
+          if (!state.doc.eq(draft.doc)) return false
+        }
+        const incoming = readEditorDraft(content, state.doc)
+        const patched = patchDocument(state, incoming.doc)
         if (!patched.doc.eq(incoming.doc)) return false
         const next = guardHistory(patched)
         const rebased = writerFor(incoming, next.doc)
@@ -637,7 +779,9 @@ export function openLiveEditor(
     },
     setPeers(peers: Peer[]) {
       if (view.isDestroyed || composing) return
-      decorations = cursors(view.state.doc, peers, headings)
+      syncPendingTextSelection()
+      activePeers = peers
+      decorations = cursors(view.state.doc, peers, headings, labels)
       if (!options.inline || !host.hidden) view.updateState(view.state)
     },
     setEditable(value: boolean) {
@@ -647,7 +791,7 @@ export function openLiveEditor(
       editable = value
       plainOnce = plainShortcut = false
       if (!editable && composing) {
-        clearTimeout(timer)
+        compositionEnd.clear()
         view.updateState(composing)
         composing = null
         options.onComposition?.(false)
@@ -659,9 +803,11 @@ export function openLiveEditor(
       cancelResize()
       resizing?.destroy()
       clearPaste()
-      clearTimeout(timer)
+      compositionEnd.clear()
+      stopWatchingLinks?.()
       visibility?.disconnect()
-      tools?.hide()
+      stopViewport?.()
+      tools?.destroy()
       view.destroy()
     },
   }

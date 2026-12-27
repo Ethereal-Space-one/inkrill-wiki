@@ -124,6 +124,36 @@ describe('saved history comparison', () => {
     )
   })
 
+  it('retries the selected snapshot and comparison without resetting the baseline or the comparison direction', async () => {
+    vi.mocked(listRevisions).mockResolvedValue({
+      revisions: [revision('three'), revision('two'), revision('one')],
+      nextCursor: '',
+    })
+    vi.mocked(getRevisionSnapshot).mockRejectedValueOnce(
+      new Error('unavailable'),
+    )
+    vi.mocked(compareRevisions).mockRejectedValueOnce(new Error('unavailable'))
+    renderHook(() => usePageHistory('document'))
+    const state = usePageHistoryStore.getState
+    await waitFor(() => expect(state().previewError).toBeTruthy())
+    act(() => state().setActiveTab('preview'))
+    expect(state().previewError).toBeTruthy()
+    act(() => state().retryDetail())
+    await waitFor(() => expect(state().snapshot).toEqual(snapshot('two')))
+    act(() => {
+      state().setActiveTab('changes')
+      state().setComparisonMode('previous')
+    })
+    await waitFor(() => expect(state().previewError).toBeTruthy())
+    act(() => state().retryDetail())
+    await waitFor(() =>
+      expect(state().comparison?.base.revision.id).toBe('one'),
+    )
+    expect(state().comparison?.target.revision.id).toBe('two')
+    expect(state().previewError).toBeNull()
+    expect(listRevisions).toHaveBeenCalledOnce()
+  })
+
   it('keeps the observed baseline until a conflict refresh compares the same target against the new head', async () => {
     const page = {
       id: 'document',
@@ -179,7 +209,7 @@ describe('saved history comparison', () => {
         latestRevisionId: 'three',
         assetManifestHash: 'new-assets',
       },
-      restoreConflict: true,
+      restoreConflictTarget: 'one',
       comparisonMode: 'current',
       selectedRevisionId: 'one',
     })
@@ -213,6 +243,39 @@ describe('saved history comparison', () => {
     expect(
       usePageHistoryStore.getState().revisions.map(({ id }) => id),
     ).toEqual(['two'])
+  })
+
+  it('loads an oldest target without a predecessor and ignores a late response after changing revisions', async () => {
+    vi.mocked(listRevisions).mockResolvedValue({
+      revisions: [revision('three'), revision('two'), revision('one')],
+      nextCursor: '',
+    })
+    let resolveOldest!: (value: ReturnType<typeof snapshot>) => void
+    vi.mocked(getRevisionSnapshot).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveOldest = resolve
+        }),
+    )
+    renderHook(() => usePageHistory('document', true, 'changes'))
+    const state = usePageHistoryStore.getState
+    await waitFor(() =>
+      expect(state().comparison?.target.revision.id).toBe('three'),
+    )
+    act(() => state().selectRevision('one'))
+    await waitFor(() =>
+      expect(getRevisionSnapshot).toHaveBeenCalledWith('document', 'one'),
+    )
+    act(() => state().selectRevision('two'))
+    await waitFor(() =>
+      expect(state().comparison?.target.revision.id).toBe('two'),
+    )
+    await act(async () => resolveOldest(snapshot('one')))
+    expect(state().snapshot).toBeNull()
+    expect(state().comparison?.target.revision.id).toBe('two')
+    act(() => state().selectRevision('one'))
+    await waitFor(() => expect(state().snapshot).toEqual(snapshot('one')))
+    expect(state().comparison).toBeNull()
   })
 
   it('does not confuse a containing page with an earlier revision', async () => {

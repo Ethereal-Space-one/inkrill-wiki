@@ -37,6 +37,26 @@
   cursor: pointer;
 }
 
+/* Link captions and actions contain text, unlike the square format icons. */
+.visual-editor__selection:has(.live-link-target) {
+  flex-wrap: nowrap;
+}
+.visual-editor__selection .live-link-target button,
+.visual-editor__selection button.live-link-repair {
+  width: auto;
+  max-width: 100%;
+  font-size: 0.8125rem;
+}
+.visual-editor__selection .live-link-target button {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live-editor img.ProseMirror-selectednode {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
 .live-editor img[src] {
   display: inline-block;
   margin-block: 0;
@@ -80,67 +100,133 @@
   color: var(--color-brand);
 }
 
+.live-peer-host {
+  position: relative;
+}
+
+.live-peer-selection,
+.live-peer-caret,
+.live-peer-label {
+  --peer-ink: color-mix(
+    in srgb,
+    var(--peer-color) 78%,
+    var(--color-foreground)
+  );
+}
+
 .live-peer-selection {
-  background: color-mix(in srgb, var(--peer-color) 23%, transparent);
+  background: color-mix(in srgb, var(--peer-ink) 15%, transparent);
+  box-shadow: inset 0 -1px color-mix(in srgb, var(--peer-ink) 60%, transparent);
   box-decoration-break: clone;
 }
 
 .live-peer-caret {
   position: relative;
   margin-inline: -1px;
-  border-inline-start: 2px solid var(--peer-color);
+  border-inline-start: 2px solid var(--peer-ink);
   pointer-events: none;
   user-select: none;
 }
 
 .live-peer-caret::before {
-  content: attr(data-username);
+  content: '';
   position: absolute;
-  inset-inline-start: -2px;
-  bottom: 100%;
+  inset-inline-start: -4px;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--peer-ink);
+}
+.live-peer-caret:is([data-labelled], [data-located]) {
   z-index: 1;
-  max-width: 9rem;
+}
+
+.live-peer-caret[data-located]::before {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--peer-ink) 20%, transparent);
+}
+
+.live-peer-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: min(8rem, 40%);
+  padding: 2px 7px;
+  border-radius: 1rem;
+  color: var(--color-foreground);
+  background: color-mix(in srgb, var(--peer-ink) 10%, var(--color-background));
+  font: 550 0.6875rem/1.25 var(--font-sans, system-ui);
+  letter-spacing: normal;
+}
+
+.live-peer-label[data-visible] {
+  visibility: visible;
+}
+
+.live-peer-label::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--peer-ink);
+}
+
+.live-peer-label::after {
+  content: attr(data-username);
   overflow: hidden;
-  padding: 0.1rem 0.35rem;
-  border-radius: 0.25rem 0.25rem 0.25rem 0;
-  background: var(--peer-color);
-  color: white;
-  font:
-    500 0.7rem/1.2 system-ui,
-    sans-serif;
   white-space: nowrap;
   text-overflow: ellipsis;
-  animation: live-peer-label 2.8s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-peer-label {
+    animation: live-peer-label 180ms ease-out 2.6s forwards;
+  }
 }
 
 @keyframes live-peer-label {
-  0%,
-  88% {
-    opacity: 1;
-  }
-  100% {
+  to {
     opacity: 0;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .live-peer-caret::before {
-    animation-timing-function: steps(1, end);
+@media (forced-colors: active) {
+  .live-peer-selection {
+    text-decoration: underline dotted;
+  }
+  .live-peer-caret,
+  .live-peer-label {
+    border-color: Highlight;
+  }
+  .live-peer-caret::before,
+  .live-peer-label::before {
+    background: Highlight;
   }
 }
-
 @media (pointer: coarse) {
   .visual-editor__selection button.live-format-button {
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    touch-action: manipulation;
   }
 }
 
 @media print {
   .live-peer-selection {
     background: transparent;
+    box-shadow: none;
   }
 
+  .live-peer-label,
   .live-peer-caret,
   .visual-editor__selection:not([hidden]) {
     display: none;

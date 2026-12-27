@@ -39,6 +39,8 @@
     "error": "Búsqueda no disponible. Se mantienen los filtros.",
     "retry": "Reintentar",
     "loading": "Cargando resultados...",
+    "clearConditions": "Quitar todos los filtros",
+    "tryAgain": "Borrar y probar otra palabra",
     "noResults": "No se encontraron resultados.",
     "resultSummary_one": "Se encontró <bold>{{count}}</bold> resultado",
     "resultSummary_other": "Se encontraron <bold>{{count}}</bold> resultados",

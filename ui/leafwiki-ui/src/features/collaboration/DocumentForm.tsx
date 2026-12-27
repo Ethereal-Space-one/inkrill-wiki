@@ -27,6 +27,7 @@ export type FormRequest = {
   kind: 'source' | 'details'
   base: Snapshot
   target?: BlockSourceTarget
+  line?: number
 }
 
 type Input = string | DetailsInput
@@ -212,6 +213,7 @@ export function DocumentForm({
         <MarkdownSource
           base={base}
           target={resumed ? undefined : request.target}
+          line={resumed ? undefined : request.line}
           initial={
             typeof resumed?.input === 'string' ? resumed.input : undefined
           }

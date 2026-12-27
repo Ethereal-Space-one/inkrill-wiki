@@ -10,6 +10,8 @@ import {
   type SettingsSection,
   useSettingsSectionContext,
 } from '@/lib/registries/settingsSectionRegistry'
+import { useSessionStore } from '@/stores/session'
+import { UserRoleBadge } from '../users/UserRoleBadge'
 import { cn } from '@/lib/utils'
 import { ChevronDown, ExternalLink, Settings } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -18,6 +20,7 @@ import { Link, matchPath, useLocation } from 'react-router'
 
 export default function SettingsNav({ mobile = false }: { mobile?: boolean }) {
   const { t } = useTranslation('settings')
+  const user = useSessionStore((s) => s.user)
   const ctx = useSettingsSectionContext()
   const { pathname } = useLocation()
   const visible = settingsSections.filter((section) =>
@@ -80,8 +83,21 @@ export default function SettingsNav({ mobile = false }: { mobile?: boolean }) {
     >
       {!mobile && (
         <div className="settings-nav__title">
-          <Settings size={18} aria-hidden />
-          {t('nav.title')}
+          <div className="text-foreground flex items-center gap-2 text-lg font-semibold">
+            <Settings size={18} aria-hidden />
+            {t('nav.title')}
+          </div>
+          {user && (
+            <div
+              className="mt-2 flex items-center gap-2 text-sm"
+              data-testid="settings-identity"
+            >
+              <span className="text-muted truncate" title={user.username}>
+                {user.username}
+              </span>
+              <UserRoleBadge role={user.role} />
+            </div>
+          )}
         </div>
       )}
       {(['personal', 'site'] as const).map((group) => {

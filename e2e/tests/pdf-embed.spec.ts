@@ -47,10 +47,10 @@ test.beforeAll(async () => {
 
 async function openPdfPage(page: import('@playwright/test').Page) {
   const loginPage = new LoginPage(page);
-  await loginPage.loginViaApi(user, password);
-  await new ViewPage(page).expectUserLoggedIn();
+  await loginPage.authenticateViaApi(user, password);
   await page.goto(toAppPath(`/${slug}`));
   await expect(page.locator('article>h1')).toHaveText('PDF Page');
+  await new ViewPage(page).expectUserLoggedIn();
 }
 
 test('a pdf asset is embedded as an iframe on desktop', async ({ page }) => {

@@ -3,13 +3,21 @@ import { draftStore } from './draft'
 import { mergeParagraphs } from './merge'
 import { colorMembers, joinDocument, type LiveState } from './session'
 
-const { apiFetch, editor } = vi.hoisted(() => ({
+const { apiFetch, editor, ApiError } = vi.hoisted(() => ({
   apiFetch: vi.fn(),
   editor: vi.fn(),
+  ApiError: class extends Error {
+    constructor(
+      message: string,
+      readonly status: number,
+    ) {
+      super(message)
+    }
+  },
 }))
 vi.mock('@/lib/api/auth', () => ({
   fetchWithAuth: apiFetch,
-  ApiError: class extends Error {},
+  ApiError,
 }))
 vi.mock('./liveEditor', () => ({ openLiveEditor: editor }))
 
@@ -39,9 +47,9 @@ class MockSocket {
   close = vi.fn()
   onclose!: (event: { code: number }) => void
   onmessage!: (message: { data: string }) => void
-  page(page: typeof original, previousVersion?: string) {
+  page(page: typeof original, previousVersion?: string, clientId?: string) {
     this.onmessage({
-      data: JSON.stringify({ type: 'page', page, previousVersion }),
+      data: JSON.stringify({ type: 'page', page, previousVersion, clientId }),
     })
   }
 }
@@ -139,6 +147,35 @@ it('preserves typing across a metadata-only version change and saves against the
     version: 'renamed',
     content,
   })
+  expect(state.status).toBe('saved')
+})
+
+it('does not mistake an explicit version gap for a metadata-only change', async () => {
+  update(original.content + ' local')
+  socket.page({ ...original, version: 'v3', title: 'Rename' }, 'missed')
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state.review?.version).toBe('v3')
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('maps the cancelled IME selection through each remote edit', () => {
+  const { onComposition } = editor.mock.calls[0][2]
+  const apply = vi.spyOn(editor.mock.results[0].value, 'applyRemote')
+  const first = {
+    ...original,
+    version: 'v2',
+    content: 'New ' + original.content,
+  }
+  const last = {
+    ...original,
+    version: 'v3',
+    content: first.content.replace('48', '48 items'),
+  }
+  onComposition(true)
+  socket.page(first, original.version)
+  socket.page(last, first.version)
+  onComposition(false)
+  expect(apply).toHaveBeenCalledExactlyOnceWith(last.content, [first.content])
   expect(state.status).toBe('saved')
 })
 
@@ -338,11 +375,11 @@ it('does not overtake a second tab writing a newer draft within one millisecond'
   expect(owner.read()[0].content).toBe('two')
 })
 
-async function joinInline(canEdit = true) {
+async function joinInline(canEdit = true, page = original, deferJoin = false) {
   connection.destroy()
   editor.mockClear()
   socket = new MockSocket()
-  apiFetch.mockReset().mockResolvedValueOnce({ ...session, canEdit })
+  apiFetch.mockReset().mockResolvedValueOnce({ ...session, canEdit, page })
   const onSelectionTools = vi.fn()
   connection = joinDocument(
     document.createElement('div'),
@@ -356,9 +393,195 @@ async function joinInline(canEdit = true) {
     { inline: true, onSelectionTools },
   )
   await vi.advanceTimersByTimeAsync(0)
-  socket.page(original)
+  if (!deferJoin) socket.page(page)
   return onSelectionTools
 }
+
+it('waits for a first clean live snapshot before opening history', async () => {
+  await joinInline(true, original, true)
+  expect(state.status).toBe('connecting')
+  const ready = connection.readyForHistory()
+  socket.page(original)
+  expect(await ready).toBe(true)
+  expect(state.status).toBe('saved')
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('cancels queued history when typing starts without flushing the draft', async () => {
+  await joinInline(true, original, true)
+  connection.setAutoSave(false)
+  const ready = connection.readyForHistory()
+  update('local only')
+  socket.page(original)
+  expect(await ready).toBe(false)
+  expect(connection.dirty()).toBe(true)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('expires queued history on timeout, lost access or disconnection', async () => {
+  await joinInline(true, original, true)
+  const expired = connection.readyForHistory()
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(await expired).toBe(false)
+  const denied = connection.readyForHistory()
+  socket.onclose({ code: 4403 })
+  expect(await denied).toBe(false)
+  expect(await connection.readyForHistory()).toBe(false)
+  await joinInline(true, original, true)
+  const leaving = connection.readyForHistory()
+  connection.destroy()
+  expect(await leaving).toBe(false)
+})
+
+it('does not offer the committed autosave on reload before the PUT returns', async () => {
+  const page = { ...original, content: '已核', version: 'written' }
+  apiFetch.mockReturnValueOnce(new Promise(() => {}))
+  update(page.content)
+  await vi.advanceTimersByTimeAsync(650)
+  expect(state.status).toBe('saving')
+  const { clientId, version } = JSON.parse(apiFetch.mock.calls[1][1].body)
+  socket.page(page, version, clientId)
+  expect(state.status).toBe('saving')
+  await joinInline(true, page)
+  expect(state.drafts).toEqual([])
+  expect(connection.text()).toBe(page.content)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('skips an identical autosave on entry without deleting an unconfirmed or private draft', async () => {
+  const page = { ...original, content: '已核', version: 'written' }
+  const reader = draftStore('author', 'page', 'reader', 'epoch')
+  draftStore('author', 'page', 'manual', 'epoch').write(
+    page.content,
+    original.version,
+    original.content,
+    true,
+  )
+  apiFetch.mockReturnValueOnce(new Promise(() => {}))
+  update(page.content)
+  await vi.advanceTimersByTimeAsync(650)
+  expect(state.status).toBe('saving')
+  // No room event or HTTP response reached this tab before it left.
+  await joinInline(true, page)
+  expect(state.drafts).toMatchObject([
+    { content: page.content, manualSave: true },
+  ])
+  expect(reader.read()).toHaveLength(2)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('compares recovery candidates with the current room snapshot across a late save', async () => {
+  const saved = { ...original, content: '已核', version: 'written' }
+  const writer = draftStore('author', 'page', 'other', 'epoch')
+  writer.write(saved.content, original.version, original.content)
+  await joinInline()
+  expect(state.drafts).toHaveLength(1)
+  socket.page(saved, original.version)
+  expect(state.drafts).toEqual([])
+  // An undo that happened after sending the write must reappear if the
+  // room reports a newer version than the initial read.
+  writer.write(original.content, original.version, original.content)
+  await joinInline()
+  expect(state.drafts).toEqual([])
+  socket.page(saved, original.version)
+  expect(state.drafts).toMatchObject([{ content: original.content }])
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('only retires the submitting tab backup and waits for the HTTP history result', async () => {
+  const page = { ...original, content: '已核', version: 'written' }
+  const reader = draftStore('author', 'page', 'reader', 'epoch')
+  draftStore('author', 'page', 'other', 'epoch').write(
+    page.content,
+    original.version,
+    original.content,
+  )
+  draftStore('author', 'page', 'manual', 'epoch').write(
+    page.content,
+    'older',
+    'earlier text',
+    true,
+  )
+  const others = reader.read()
+  let finish!: (value: unknown) => void
+  apiFetch.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve
+    }),
+  )
+  update(page.content)
+  await vi.advanceTimersByTimeAsync(650)
+  expect(reader.read()).toHaveLength(3)
+  socket.page(page, original.version, state.clientId)
+  expect(reader.read()).toEqual(others)
+  expect(state.snapshot).toEqual(original)
+  finish({ ...session, page: { ...page, revisionFailed: true } })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state.status).toBe('historyFailed')
+  expect(reader.read()).toEqual(others)
+})
+
+it('preserves later typing and undo relative to the committed save during a delayed response', async () => {
+  const page = { ...original, content: '已核', version: 'written' }
+  const reader = draftStore('author', 'page', 'reader', 'epoch')
+  apiFetch.mockReturnValueOnce(new Promise(() => {}))
+  update(page.content)
+  await vi.advanceTimersByTimeAsync(650)
+  update('已核，继续写')
+  socket.page(page, original.version, state.clientId)
+  expect(reader.read()).toMatchObject([
+    {
+      content: '已核，继续写',
+      original: page.content,
+      version: page.version,
+    },
+  ])
+  update(original.content)
+  window.dispatchEvent(new Event('offline'))
+  await joinInline(true, page)
+  expect(state.drafts).toMatchObject([
+    {
+      content: original.content,
+      original: page.content,
+      version: page.version,
+    },
+  ])
+})
+
+it.each([
+  { reason: 'another tab', clientId: 'other' },
+  { reason: 'missing previous version', previous: '' },
+  { reason: 'different previous version', previous: 'older' },
+  { reason: 'missing new version', version: '' },
+  { reason: 'unsubmitted text', sent: '已' },
+  { reason: 'manual draft', manual: true },
+  { reason: 'site restore', generation: 'new' },
+])(
+  'keeps the backup despite identical broadcast text ($reason)',
+  async (test) => {
+    const page = {
+      ...original,
+      content: '已核',
+      version: test.version ?? 'written',
+      generation: test.generation ?? original.generation,
+    }
+    apiFetch.mockReturnValueOnce(new Promise(() => {}))
+    update(test.sent ?? page.content)
+    await vi.advanceTimersByTimeAsync(650)
+    if (test.sent) update(page.content)
+    if (test.manual) connection.setAutoSave(false)
+    const reader = draftStore('author', 'page', 'reader', 'epoch')
+    const before = reader.read()
+    expect(before).toHaveLength(1)
+    socket.page(
+      page,
+      test.previous ?? original.version,
+      test.clientId ?? state.clientId,
+    )
+    expect(reader.read()).toEqual(before)
+  },
+)
 
 it('removes a withdrawn recovery choice before a queued storage event can arrive', async () => {
   const other = draftStore('author', 'page', 'tab', 'epoch')
@@ -601,6 +824,187 @@ it('does not send an IME candidate or an unresolved draft on flush', async () =>
   expect(apiFetch).toHaveBeenCalledTimes(1)
 })
 
+it('keeps an IME edit between two remote changes and saves only against the last version', async () => {
+  const base = { ...original, content: 'First\n\nMiddle\n\nLast' }
+  await joinInline(true, base)
+  const { onComposition } = editor.mock.calls[0][2]
+  const content = 'Top\n\nMiddle 中文\n\nBottom'
+  apiFetch.mockResolvedValueOnce({
+    ...session,
+    page: { ...base, version: 'saved', content },
+  })
+  onComposition(true)
+  socket.page(
+    { ...base, version: 'v2', content: 'Top\n\nMiddle\n\nLast' },
+    base.version,
+  )
+  socket.page(
+    { ...base, version: 'v3', content: 'Top\n\nMiddle\n\nBottom' },
+    'v2',
+  )
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state.snapshot).toEqual(base)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+  update('First\n\nMiddle 中文\n\nLast')
+  onComposition(false)
+  expect(connection.text()).toBe(content)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+  expect(JSON.parse(apiFetch.mock.calls[1][1].body)).toMatchObject({
+    version: 'v3',
+    content,
+  })
+  expect(state.status).toBe('saved')
+})
+
+function stockPage(version: string, stock: number, note = 'Initial') {
+  return { ...original, version, content: `Stock ${stock}\n\n${note}` }
+}
+
+it.each([
+  { reason: 'a missing update', previous: 'missed' },
+  { reason: 'an external restore', previous: undefined },
+])(
+  'still requires review after $reason inside a buffered sequence',
+  async ({ previous }) => {
+    const { onComposition } = editor.mock.calls[0][2]
+    onComposition(true)
+    socket.page(stockPage('v2', 36), original.version)
+    socket.page(stockPage('v3', 24), previous)
+    socket.page(stockPage('v4', 12), 'v3')
+    update(original.content + ' local')
+    onComposition(false)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(state.status).toBe('conflict')
+    expect(state.review?.version).toBe('v4')
+    expect(connection.text()).toBe(original.content + ' local')
+    expect(apiFetch).toHaveBeenCalledTimes(1)
+  },
+)
+
+it('keeps the local IME edit and reviews a buffered conflict against the newest remote text', async () => {
+  const { onComposition } = editor.mock.calls[0][2]
+  const latest = stockPage('v3', 24, 'Updated')
+  onComposition(true)
+  socket.page(stockPage('v2', 24), original.version)
+  socket.page(latest, 'v2')
+  update('Stock 12\n\nInitial')
+  onComposition(false)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state).toMatchObject({
+    status: 'conflict',
+    review: { version: latest.version },
+    conflict: latest.content,
+  })
+  expect(connection.text()).toBe('Stock 12\n\nInitial')
+  expect(state.review?.plan?.resolve(['local'])).toBe('Stock 12\n\nUpdated')
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it.each(['auto', 'manual'])(
+  'rebases later typing past a delayed %s save echo and two remote updates',
+  async (mode) => {
+    const own = stockPage('own', 48, 'First')
+    const saved = stockPage('saved', 24, 'First and second')
+    let release!: (value: unknown) => void
+    apiFetch
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = resolve
+        }),
+      )
+      .mockResolvedValueOnce({ ...session, page: saved })
+    connection.setAutoSave(mode === 'auto')
+    update(own.content)
+    if (mode === 'manual') void connection.saveNow()
+    else await vi.advanceTimersByTimeAsync(650)
+    socket.page(own, original.version, state.clientId)
+    update(own.content + ' and second')
+    socket.page(stockPage('v2', 36, 'First'), own.version)
+    socket.page(stockPage('v3', 24, 'First'), 'v2')
+    expect(state.status).toBe('saving')
+    release({ ...session, page: own })
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(connection.text()).toBe(saved.content)
+    if (mode === 'manual') {
+      expect(state.status).toBe('pending')
+      expect(await connection.flush()).toBe(false)
+      expect(apiFetch).toHaveBeenCalledTimes(2)
+      await connection.saveNow()
+    }
+    expect(state.status).toBe('saved')
+    expect(apiFetch).toHaveBeenCalledTimes(3)
+    expect(JSON.parse(apiFetch.mock.calls[2][1].body)).toMatchObject({
+      version: 'v3',
+      content: saved.content,
+    })
+  },
+)
+
+it('retries a 409 once against the last of two ordered broadcasts', async () => {
+  const saved = stockPage('saved', 24, 'Initial local')
+  apiFetch
+    .mockRejectedValueOnce(new ApiError('Conflict', 409))
+    .mockResolvedValueOnce({
+      ...session,
+      page: saved,
+    })
+  update(original.content + ' local')
+  await vi.advanceTimersByTimeAsync(650)
+  expect(state.status).toBe('saving')
+  socket.page(stockPage('v2', 36), original.version)
+  socket.page(stockPage('v3', 24), 'v2')
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state.status).toBe('saved')
+  expect(apiFetch).toHaveBeenCalledTimes(3)
+  expect(JSON.parse(apiFetch.mock.calls[2][1].body)).toMatchObject({
+    version: 'v3',
+    content: saved.content,
+  })
+})
+
+it('merges both ends around a local edit in one paragraph and ignores a duplicate broadcast', async () => {
+  const { onComposition } = editor.mock.calls[0][2]
+  const first = {
+    ...original,
+    version: 'v2',
+    content: 'New ' + original.content,
+  }
+  const last = {
+    ...original,
+    version: 'v3',
+    content: first.content.replace('48', '48 items'),
+  }
+  connection.setAutoSave(false)
+  onComposition(true)
+  socket.page(first, original.version)
+  socket.page(first, original.version)
+  socket.page(last, first.version)
+  update(original.content.replace('Stock', 'Sto已核ck'))
+  onComposition(false)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(connection.text()).toBe('New Sto已核ck 48 items\n\nInitial')
+  expect(state.snapshot).toEqual(last)
+  expect(state.status).toBe('pending')
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the latest snapshot for review when a burst exceeds the replay limit', async () => {
+  const { onComposition } = editor.mock.calls[0][2]
+  onComposition(true)
+  let previous = original.version
+  for (let i = 1; i <= 18; i++) {
+    socket.page(stockPage('v' + i, i), previous)
+    previous = 'v' + i
+  }
+  update(original.content + ' local')
+  onComposition(false)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state.review?.version).toBe('v18')
+  expect(connection.text()).toBe(original.content + ' local')
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
 it('limits a navigation wait without cancelling or retrying the pending save', async () => {
   let release!: (value: unknown) => void
   apiFetch.mockReturnValueOnce(
@@ -696,7 +1100,7 @@ it('jump targets must be active editors with a cursor on the confirmed local ver
     expect(connection.locate(id)).toBe(false)
   }
   expect(connection.locate(peer.clientId)).toBe(true)
-  expect(locate).toHaveBeenCalledExactlyOnceWith(4)
+  expect(locate).toHaveBeenCalledExactlyOnceWith(4, peer.clientId)
   update('rebase required')
   expect(connection.locate(peer.clientId)).toBe(false)
   expect(locate).toHaveBeenCalledTimes(1)
@@ -903,3 +1307,82 @@ it.each([false, true])(
     }
   },
 )
+it.each(['Initial', 'Local note'])(
+  'keeps buffered local typing if an intermediate shared edit was later overwritten (%s)',
+  async (note) => {
+    const { onComposition } = editor.mock.calls[0][2]
+    connection.setAutoSave(false)
+    onComposition(true)
+    socket.page(stockPage('v2', 24), original.version)
+    socket.page(stockPage('v3', 36), 'v2')
+    const local = stockPage('mine', 24, note).content
+    update(local)
+    onComposition(false)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(connection.text()).toBe(local)
+    expect(state.status).toBe('conflict')
+    expect(state.review?.version).toBe('v3')
+    expect(state.review?.plan?.resolve(['local'])).toBe(local)
+    expect(
+      draftStore('author', 'page', 'reader', 'epoch').read()[0].content,
+    ).toBe(local)
+    expect(apiFetch).toHaveBeenCalledTimes(1)
+  },
+)
+
+it('retains a shared table cell during review even when a different local cell is still dirty', async () => {
+  const table = (stock: number, note: string) =>
+    '| Item | Qty | Note |\n| --- | --- | --- |\n| Tea | ' +
+    stock +
+    ' | ' +
+    note +
+    ' |'
+  const base = { ...original, content: table(48, 'Initial') }
+  await joinInline(true, base)
+  const { onComposition } = editor.mock.calls[0][2]
+  onComposition(true)
+  socket.page(
+    { ...base, content: table(24, 'Initial'), version: 'v2' },
+    base.version,
+  )
+  socket.page({ ...base, content: table(36, 'Initial'), version: 'v3' }, 'v2')
+  update(table(24, 'Local'))
+  onComposition(false)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state.status).toBe('conflict')
+  expect(state.review?.plan?.resolve(['local'])).toBe(table(24, 'Local'))
+  expect(state.review?.plan?.resolve(['remote'])).toBe(table(36, 'Local'))
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('keeps matching edits without review when later peer edits stay independent', async () => {
+  const { onComposition } = editor.mock.calls[0][2]
+  onComposition(true)
+  socket.page(stockPage('v2', 24), original.version)
+  socket.page(stockPage('v3', 24, 'Later'), 'v2')
+  update(stockPage('mine', 24).content)
+  onComposition(false)
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state.status).toBe('saved')
+  expect(connection.text()).toBe(stockPage('v3', 24, 'Later').content)
+  expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('lets a peer overwrite a confirmed save after its own delayed echo', async () => {
+  let complete!: (value: unknown) => void
+  apiFetch.mockReturnValueOnce(
+    new Promise((r) => {
+      complete = r
+    }),
+  )
+  const own = stockPage('own', 24)
+  update(own.content)
+  await vi.advanceTimersByTimeAsync(650)
+  socket.page(own, original.version, state.clientId)
+  socket.page(stockPage('v2', 36), own.version)
+  complete({ ...session, page: own })
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(state.status).toBe('saved')
+  expect(connection.text()).toBe(stockPage('v2', 36).content)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+})

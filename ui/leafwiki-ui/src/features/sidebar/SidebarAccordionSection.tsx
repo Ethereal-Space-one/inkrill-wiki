@@ -31,8 +31,17 @@ export function SidebarAccordionSection({
       className={cn('sidebar-accordion-section', className)}
     >
       <AccordionPrimitive.Header className="sidebar-accordion-section__header">
-        <AccordionPrimitive.Trigger asChild id={undefined}>
-          <button type="button" className="sidebar-accordion-section__title">
+        <AccordionPrimitive.Trigger asChild>
+          <button
+            type="button"
+            className="sidebar-accordion-section__title"
+            title={collapseToggleLabel}
+          >
+            <ChevronDown
+              aria-hidden="true"
+              size={14}
+              className="sidebar-accordion-section__chevron"
+            />
             {icon}
             <span>{title}</span>
             {typeof count === 'number' && (
@@ -40,18 +49,9 @@ export function SidebarAccordionSection({
             )}
           </button>
         </AccordionPrimitive.Trigger>
-        <div className="sidebar-accordion-section__actions">
-          {actions}
-          <AccordionPrimitive.Trigger asChild>
-            <button
-              type="button"
-              className="sidebar-accordion-section__trigger"
-              aria-label={collapseToggleLabel}
-            >
-              <ChevronDown size={14} />
-            </button>
-          </AccordionPrimitive.Trigger>
-        </div>
+        {actions && (
+          <div className="sidebar-accordion-section__actions">{actions}</div>
+        )}
       </AccordionPrimitive.Header>
       <AccordionPrimitive.Content className="sidebar-accordion-section__panel data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down overflow-hidden">
         <div className="sidebar-accordion-section__content">{children}</div>

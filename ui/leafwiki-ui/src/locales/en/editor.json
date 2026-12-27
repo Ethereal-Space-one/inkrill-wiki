@@ -5,18 +5,18 @@
     "descriptionSuffix": ". Choose which one you meant."
   },
   "slugInput": {
-    "label": "Slug",
-    "placeholder": "Page slug",
+    "label": "Last part of the path",
+    "placeholder": "For example, guide",
     "generateErrorFallback": "Error generating slug"
   },
   "addPageDialog": {
     "dateTitleTooltip": "Set title to today's date"
   },
   "editPageMetadataDialog": {
-    "dialogTitle": "Edit {{item}} metadata",
-    "dialogDescription": "Change metadata of the {{item}}",
-    "titleLabel": "Title",
-    "titlePlaceholder": "{{item}} title",
+    "dialogTitle": "Rename {{item}}",
+    "dialogDescription": "The new name appears in the tree. Headings in the body stay the same.",
+    "titleLabel": "{{item}} name",
+    "titlePlaceholder": "{{item}} name",
     "pathPrefix": "Path:",
     "cancelButton": "Cancel",
     "saveButton": "Change",
@@ -150,7 +150,7 @@
       "true": "True",
       "false": "False"
     },
-    "metadataTitle": "Metadata",
+    "metadataTitle": "Tags and properties",
     "tagsHeading": "Tags",
     "propertiesHeading": "Properties",
     "removeFieldAriaLabel": "Remove frontmatter field {{field}}",
@@ -234,6 +234,7 @@
       "label": "Line format",
       "insertBelow": "Add a line below"
     },
+    "keepSlash": "Keep text",
     "formatMenu": "Format menu",
     "noFormats": "No matching formats",
     "uploading": "Uploading…",
@@ -297,6 +298,8 @@
       "deleteHint": "Delete this table and its contents? You can undo this change.",
       "pasteTitle": "Convert spreadsheet cells?",
       "pasteValues": "Paste as values",
+      "pasteTable": "Paste as table",
+      "pasteText": "Paste original text",
       "pasteError": {
         "mergedCells": "This table contains merged cells. Unmerge them in the spreadsheet, then copy again.",
         "multilineCell": "This table contains line breaks inside cells. Use a single line per cell or attach the spreadsheet.",
@@ -305,7 +308,7 @@
         "outOfBounds": "The copied block does not fit here. Select the starting cell or a range of the same size, and add rows or columns as needed."
       },
       "pasteConvert": {
-        "mergedCells": "The clipboard contains merged cells. Pasting as values keeps text in the top-left cell of each merge, leaves the other cells blank, and converts line breaks to spaces. Formatting and link destinations are dropped.",
+        "mergedCells": "Markdown tables cannot merge cells. Each merged value goes in the top-left cell, with the others left blank. Line breaks are kept. Text styles and link destinations are removed.",
         "multilineCell": "The clipboard contains line breaks inside cells. Pasting as values replaces them with spaces and drops formatting and link destinations."
       }
     },

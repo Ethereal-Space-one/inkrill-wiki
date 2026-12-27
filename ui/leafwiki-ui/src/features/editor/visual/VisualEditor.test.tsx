@@ -152,6 +152,17 @@ describe('VisualEditor', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('types into a temporary paragraph after clicking below a standalone title', () => {
+    const { onChange } = openEditor('# 旧文档\n')
+    fireEvent.click(view.dom, { clientY: 180 })
+    expect(view.state.selection.$from.parent.type.name).toBe('paragraph')
+    expect(onChange).not.toHaveBeenCalled()
+    typeText('第一段')
+    expect(view.dom.querySelector('h1')).toHaveTextContent('旧文档')
+    expect(view.dom.querySelector('p')).toHaveTextContent('第一段')
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['==核对==', 'flexible-marker-default'],
     ['=r=核**对**==', 'flexible-marker-red'],
