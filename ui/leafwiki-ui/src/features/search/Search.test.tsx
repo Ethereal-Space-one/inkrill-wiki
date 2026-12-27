@@ -372,6 +372,44 @@ describe('Search', () => {
     expect(searchPagesMock).toHaveBeenCalledWith('Ping', 0, 10, [], {})
   })
 
+  it('preserves an imported multiline tag as a single search filter', async () => {
+    renderSearch('/?tags=ops%0Areview')
+    await act(async () => {})
+
+    expect(searchPagesMock).toHaveBeenCalledWith('', 0, 10, ['ops\nreview'], {})
+  })
+
+  it('refreshes when a multiline tag becomes two distinct tags', async () => {
+    function Navigate() {
+      const navigate = useNavigate()
+      return (
+        <button onClick={() => navigate('/?tags=ops&tags=review')}>
+          Two tags
+        </button>
+      )
+    }
+    render(
+      <MemoryRouter initialEntries={['/?tags=ops%0Areview']}>
+        <Navigate />
+        <Search active />
+      </MemoryRouter>,
+    )
+    await act(async () => {})
+    expect(searchPagesMock).toHaveBeenCalledWith('', 0, 10, ['ops\nreview'], {})
+    await act(async () => {
+      fireEvent.click(screen.getByText('Two tags'))
+    })
+    await act(async () => vi.advanceTimersByTime(PAST_DEBOUNCE_MS))
+    expect(searchPagesMock).toHaveBeenCalledTimes(2)
+    expect(searchPagesMock).toHaveBeenLastCalledWith(
+      '',
+      0,
+      10,
+      ['ops', 'review'],
+      {},
+    )
+  })
+
   it('keeps filtering by tag and shows the hint when a tag is combined with a too-short query', async () => {
     renderSearch('/?tags=howto')
 

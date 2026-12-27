@@ -1789,8 +1789,14 @@
                             "type": "string"
                         },
                         "collectionFormat": "multi",
-                        "description": "Tags a page must all carry; repeat the parameter or separate tags with commas",
+                        "description": "Tags a page must all carry; repeat the parameter or separate tags with commas (see tag_mode)",
                         "name": "tags",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Set to exact to treat each repeated tag parameter as one literal tag (including commas); otherwise legacy comma-separated splitting applies",
+                        "name": "tag_mode",
                         "in": "query"
                     },
                     {
@@ -2189,8 +2195,14 @@
                             "type": "string"
                         },
                         "collectionFormat": "multi",
-                        "description": "Already selected tags; repeat the parameter or separate tags with commas",
+                        "description": "Already selected tags; repeat the parameter or separate tags with commas (see tag_mode)",
                         "name": "selected",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Set to exact to treat each repeated tag parameter as one literal tag (including commas); otherwise legacy comma-separated splitting applies",
+                        "name": "tag_mode",
                         "in": "query"
                     }
                 ],
@@ -2259,10 +2271,16 @@
                             "type": "string"
                         },
                         "collectionFormat": "multi",
-                        "description": "Tags a page must all carry; repeat the parameter or separate tags with commas",
+                        "description": "Tags a page must all carry; repeat the parameter or separate tags with commas (see tag_mode)",
                         "name": "tags",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Set to exact to treat each repeated tag parameter as one literal tag (including commas); otherwise legacy comma-separated splitting applies",
+                        "name": "tag_mode",
+                        "in": "query"
                     }
                 ],
                 "responses": {

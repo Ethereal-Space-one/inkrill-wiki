@@ -93,7 +93,8 @@ function SearchPanel({ active = false }: SearchProps) {
   // lasts longer than the search debounce. Only commit it on compositionend.
   const [composition, setComposition] = useState<string | null>(null)
   const activeTags = searchParams.getAll('tags')
-  const activeTagsKey = activeTags.join('\n')
+  // Preserve tag boundaries, including newlines in imported YAML strings.
+  const activeTagsKey = JSON.stringify(activeTags)
   const debouncedActiveTagsKey = useDebounce(activeTagsKey, 180)
 
   const filterKey = JSON.stringify(readSearchFilters(searchParams))
@@ -146,7 +147,7 @@ function SearchPanel({ active = false }: SearchProps) {
     if (!ready) return null
     return {
       query: isSearchableQuery(debouncedQuery) ? debouncedQuery : '',
-      tags: debouncedActiveTagsKey ? debouncedActiveTagsKey.split('\n') : [],
+      tags: JSON.parse(debouncedActiveTagsKey) as string[],
       filters,
       page,
       attempt,

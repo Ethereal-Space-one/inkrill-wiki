@@ -2436,12 +2436,17 @@ paths:
         type: string
       - collectionFormat: multi
         description: Tags a page must all carry; repeat the parameter or separate
-          tags with commas
+          tags with commas (see tag_mode)
         in: query
         items:
           type: string
         name: tags
         type: array
+      - description: Set to exact to treat each repeated tag parameter as one literal
+          tag (including commas); otherwise legacy comma-separated splitting applies
+        in: query
+        name: tag_mode
+        type: string
       - description: Section ID, including the section itself and descendants
         in: query
         name: section
@@ -2736,12 +2741,17 @@ paths:
         type: integer
       - collectionFormat: multi
         description: Already selected tags; repeat the parameter or separate tags
-          with commas
+          with commas (see tag_mode)
         in: query
         items:
           type: string
         name: selected
         type: array
+      - description: Set to exact to treat each repeated tag parameter as one literal
+          tag (including commas); otherwise legacy comma-separated splitting applies
+        in: query
+        name: tag_mode
+        type: string
       produces:
       - application/json
       responses:
@@ -2789,13 +2799,18 @@ paths:
       parameters:
       - collectionFormat: multi
         description: Tags a page must all carry; repeat the parameter or separate
-          tags with commas
+          tags with commas (see tag_mode)
         in: query
         items:
           type: string
         name: tags
         required: true
         type: array
+      - description: Set to exact to treat each repeated tag parameter as one literal
+          tag (including commas); otherwise legacy comma-separated splitting applies
+        in: query
+        name: tag_mode
+        type: string
       produces:
       - application/json
       responses:

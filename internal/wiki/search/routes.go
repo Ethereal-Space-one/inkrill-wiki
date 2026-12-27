@@ -54,7 +54,8 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 //	@Produce		json
 //	@Security		BearerAuth
 //	@Param			q		query		string				false	"Search text; required unless a filter is given. At most 256 characters (after trimming surrounding whitespace) and 12 search terms; AND, OR and NOT don't count as terms"
-//	@Param			tags	query		[]string			false	"Tags a page must all carry; repeat the parameter or separate tags with commas"	collectionFormat(multi)
+//	@Param			tags	query		[]string			false	"Tags a page must all carry; repeat the parameter or separate tags with commas (see tag_mode)"	collectionFormat(multi)
+//	@Param		tag_mode	query		string			false	"Set to exact to treat each repeated tag parameter as one literal tag (including commas); otherwise legacy comma-separated splitting applies"
 //	@Param			section	query		string				false	"Section ID, including the section itself and descendants"
 //	@Param			owner	query		string				false	"Exact owner property or list member"
 //	@Param			status	query		string				false	"Exact status property"
@@ -145,7 +146,14 @@ func queryTags(c *gin.Context, key string) []string {
 	}
 
 	result := make([]string, 0, len(values))
+	exact := c.Query("tag_mode") == "exact"
 	for _, value := range values {
+		if exact {
+			if tag := strings.TrimSpace(value); tag != "" {
+				result = append(result, tag)
+			}
+			continue
+		}
 		result = append(result, splitTags(value)...)
 	}
 	return result

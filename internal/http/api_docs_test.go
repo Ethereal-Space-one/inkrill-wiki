@@ -488,12 +488,12 @@ func assertOperation(t *testing.T, doc map[string]any, spec opSpec) {
 
 func TestAPIDocs_Tags_DescribeReadOperations(t *testing.T) {
 	list := apiReadGroupGET("/tags", "tags")
-	list.query = map[string]queryParam{"q": {"string", false}, "limit": {"integer", false}, "selected": {"array", false}}
+	list.query = map[string]queryParam{"q": {"string", false}, "limit": {"integer", false}, "selected": {"array", false}, "tag_mode": {"string", false}}
 	list.arrayOf = "TagCount"
 	list.arrayOfProps = map[string]string{"tag": "string", "count": "integer"}
 
 	pages := apiReadGroupGET("/tags/pages", "tags")
-	pages.query = map[string]queryParam{"tags": {"array", true}}
+	pages.query = map[string]queryParam{"tags": {"array", true}, "tag_mode": {"string", false}}
 	pages.arrayOf = "TaggedPage"
 	pages.arrayOfProps = map[string]string{
 		"id": "string", "title": "string", "path": "string", "excerpt": "string", "tags": "array",
@@ -530,7 +530,7 @@ func TestAPIDocs_Search_DescribeReadOperations(t *testing.T) {
 	search := apiReadGroupGET("/search", "search")
 	search.query = map[string]queryParam{
 		"section": {"string", false}, "owner": {"string", false}, "status": {"string", false}, "review_date": {"string", false},
-		"q": {"string", false}, "tags": {"array", false}, "offset": {"integer", false}, "limit": {"integer", false},
+		"q": {"string", false}, "tags": {"array", false}, "tag_mode": {"string", false}, "offset": {"integer", false}, "limit": {"integer", false},
 	}
 	search.okRef = "SearchResult"
 	search.okProps = map[string]string{"limit": "integer", "offset": "integer", "count": "integer", "items": "array", "tag_facets": "array"}
