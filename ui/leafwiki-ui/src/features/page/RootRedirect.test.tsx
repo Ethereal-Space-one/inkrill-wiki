@@ -1,6 +1,6 @@
 import { useTreeStore } from '@/stores/tree'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import RootRedirect from './RootRedirect'
 
@@ -45,6 +45,27 @@ describe('library landing', () => {
     start()
     fireEvent.click(screen.getByRole('button'))
     expect(reloadTree).toHaveBeenCalledOnce()
+  })
+  it('keeps search criteria on landing without forwarding unrelated parameters', async () => {
+    useTreeStore.setState({
+      tree: { ...root, children: [{ ...root, id: 'a', path: 'first' }] },
+      loading: false,
+      error: null,
+    })
+    function Destination() {
+      return <p>{useLocation().search}</p>
+    }
+    const search =
+      '?tags=ops%2Creview&tags=b&tag_mode=exact&q=test&searchPage=2&owner=Alex'
+    render(
+      <MemoryRouter initialEntries={['/' + search + '&unrelated=x']}>
+        <Routes>
+          <Route path="/" element={<RootRedirect />} />
+          <Route path="/first" element={<Destination />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText(search)).toBeVisible()
   })
   it('opens the first page of a populated library', async () => {
     useTreeStore.setState({

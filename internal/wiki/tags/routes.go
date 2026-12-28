@@ -55,7 +55,8 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 //	@Security		BearerAuth
 //	@Param			q			query		string			false	"Prefix filter on the tag name; trimmed and lowercased before matching"
 //	@Param			limit		query		integer			false	"Maximum number of tags; values below 1 mean 50, values above 200 mean 200"	default(50)
-//	@Param			selected	query		[]string		false	"Already selected tags; repeat the parameter or separate tags with commas"	collectionFormat(multi)
+//	@Param			selected	query		[]string		false	"Already selected tags; repeat the parameter or separate tags with commas (see tag_mode)"	collectionFormat(multi)
+//	@Param		tag_mode	query		string			false	"Set to exact to treat each repeated tag parameter as one literal tag (including commas); otherwise legacy comma-separated splitting applies"
 //	@Success		200			{array}		dto.TagCount	"Tags with page counts; empty array when nothing matches"
 //	@Failure		400			{object}	dto.ErrorResponse	"limit is not an integer (code tags_invalid_limit)"
 //	@Failure		401			{object}	dto.LegacyError		"No valid session while public access is off, an invalid, revoked or expired API key (when API-key management is enabled), or a rejected trusted-proxy identity (when reverse-proxy authentication is enabled)"
@@ -93,7 +94,8 @@ func (r *Routes) handleGetTags(c *gin.Context) {
 //	@Tags			tags
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Param			tags	query		[]string			true	"Tags a page must all carry; repeat the parameter or separate tags with commas"	collectionFormat(multi)
+//	@Param			tags	query		[]string			true	"Tags a page must all carry; repeat the parameter or separate tags with commas (see tag_mode)"	collectionFormat(multi)
+//	@Param		tag_mode	query		string			false	"Set to exact to treat each repeated tag parameter as one literal tag (including commas); otherwise legacy comma-separated splitting applies"
 //	@Success		200		{array}		dto.TaggedPage		"Matching pages; empty array when none match"
 //	@Failure		400		{object}	dto.ErrorResponse	"No non-empty tag given (code tags_missing_param)"
 //	@Failure		401		{object}	dto.LegacyError		"No valid session while public access is off, an invalid, revoked or expired API key (when API-key management is enabled), or a rejected trusted-proxy identity (when reverse-proxy authentication is enabled)"
@@ -135,7 +137,14 @@ func queryTags(c *gin.Context, key string) []string {
 	}
 
 	result := make([]string, 0, len(values))
+	exact := c.Query("tag_mode") == "exact"
 	for _, value := range values {
+		if exact {
+			if tag := strings.TrimSpace(value); tag != "" {
+				result = append(result, tag)
+			}
+			continue
+		}
 		result = append(result, splitTags(value)...)
 	}
 	return result

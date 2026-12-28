@@ -22,6 +22,7 @@ export async function fetchTags(
 ): Promise<TagCount[]> {
   const params = new URLSearchParams({ limit: String(limit) })
   if (filter) params.set('q', filter)
+  if (selected.some((tag) => tag.includes(','))) params.set('tag_mode', 'exact')
   for (const tag of selected) {
     params.append('selected', tag)
   }
@@ -33,6 +34,8 @@ export async function fetchPagesByTags(
   signal?: AbortSignal,
 ): Promise<TaggedPage[]> {
   const params = new URLSearchParams()
+  // A comma is valid in one imported tag; opt out of legacy CSV parsing.
+  if (tags.some((tag) => tag.includes(','))) params.set('tag_mode', 'exact')
   for (const tag of tags) {
     params.append('tags', tag)
   }

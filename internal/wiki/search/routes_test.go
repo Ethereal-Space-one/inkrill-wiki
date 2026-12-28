@@ -517,3 +517,57 @@ func TestSearchRoutes_Search_BoundsLimitAndOffset(t *testing.T) {
 		})
 	}
 }
+
+// TestSearchRoutes_ExactTagsDistinguishLiteralComma preserves the legacy CSV
+// contract while using an explicit exact mode for tags read from frontmatter.
+func TestSearchRoutes_ExactTagsDistinguishLiteralComma(t *testing.T) {
+	router, _ := newSearchRouter(t, signedIn,
+		searchPage{"Literal", "literal", "Unique components text.", []string{"ops,review"}},
+		searchPage{"Split", "split", "Unique components text.", []string{"ops", "review"}},
+	)
+	cases := []struct {
+		query, path string
+		status      int
+	}{
+		{"tags=ops%2Creview", "split", 200},
+		{"tags=ops,review", "split", 200},
+		{"tags=ops&tags=review", "split", 200},
+		{"tags=ops%2Creview&tag_mode=exact", "literal", 200},
+		{"tags=OPS%2CREVIEW&tag_mode=exact&q=components", "literal", 200},
+		{"tags=ops&tags=review&tag_mode=exact", "split", 200},
+		{"tags=%20&tag_mode=exact", "", 400},
+		{"tags=ops%2Creview&tags=unknown&tag_mode=exact", "", 200},
+	}
+	for _, tc := range cases {
+		t.Run(tc.query, func(t *testing.T) {
+			rec := get(router, "/api/search?"+tc.query)
+			if rec.Code != tc.status {
+				t.Fatalf("status=%d want %d: %s", rec.Code, tc.status, rec.Body.String())
+			}
+			if tc.status != 200 {
+				return
+			}
+			var body struct {
+				Items []struct {
+					Path string `json:"path"`
+				} `json:"items"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if tc.path == "" {
+				if len(body.Items) != 0 {
+					t.Fatalf("expected empty, got %+v", body.Items)
+				}
+				return
+			}
+			if len(body.Items) != 1 || body.Items[0].Path != tc.path {
+				t.Fatalf("items=%+v want %s only", body.Items, tc.path)
+			}
+		})
+	}
+	anon, _ := newSearchRouter(t, noSession)
+	if rec := get(anon, "/api/search?tags=ops%2Creview&tag_mode=exact"); rec.Code != 401 {
+		t.Fatalf("anonymous status=%d", rec.Code)
+	}
+}

@@ -77,6 +77,8 @@ export async function searchPages(
     if (value?.trim()) params.set(key, value)
   }
   if (query) params.set('q', query)
+  // A comma is valid in one imported tag; opt out of legacy CSV parsing.
+  if (tags.some((tag) => tag.includes(','))) params.set('tag_mode', 'exact')
   for (const tag of tags) {
     params.append('tags', tag)
   }

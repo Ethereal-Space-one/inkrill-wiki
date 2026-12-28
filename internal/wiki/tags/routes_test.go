@@ -212,3 +212,58 @@ func TestTagsRoutes_InvalidQuery_ReturnsExactErrorBody(t *testing.T) {
 		})
 	}
 }
+
+// Check selected facets and page lists with exact comma-bearing tags, while
+// retaining the pre-existing CSV and repeated-parameter wire behavior.
+func TestTagsRoutes_ExactTagsDistinguishLiteralComma(t *testing.T) {
+	router := newTagsRouter(t, signedIn,
+		tagsPage{"Literal", "literal", []string{"ops,review", "literal-narrow"}},
+		tagsPage{"Split", "split", []string{"ops", "review", "split-narrow"}},
+	)
+	cases := []struct {
+		query, key, want string
+		status           int
+	}{
+		{"/api/tags?selected=ops%2Creview", "tag", "split-narrow", 200},
+		{"/api/tags?selected=ops%2Creview&tag_mode=exact", "tag", "literal-narrow", 200},
+		{"/api/tags?selected=ops&selected=review&tag_mode=exact", "tag", "split-narrow", 200},
+		{"/api/tags/pages?tags=ops%2Creview", "path", "split", 200},
+		{"/api/tags/pages?tags=ops%2Creview&tag_mode=exact", "path", "literal", 200},
+		{"/api/tags/pages?tags=ops&tags=review&tag_mode=exact", "path", "split", 200},
+		{"/api/tags/pages?tags=%20&tag_mode=exact", "path", "", 400},
+		{"/api/tags/pages?tags=ops%2Creview&tags=unknown&tag_mode=exact", "path", "", 200},
+	}
+	for _, tc := range cases {
+		t.Run(tc.query, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.query, nil))
+			if rec.Code != tc.status {
+				t.Fatalf("status=%d want %d: %s", rec.Code, tc.status, rec.Body.String())
+			}
+			if tc.status != 200 {
+				return
+			}
+			var body []map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if len(body) != 0 {
+					t.Fatalf("expected empty got %+v", body)
+				}
+				return
+			}
+			if len(body) != 1 || body[0][tc.key] != tc.want {
+				t.Fatalf("items=%+v want %s only", body, tc.want)
+			}
+		})
+	}
+	anon := newTagsRouter(t, noSession)
+	for _, p := range []string{"/api/tags?selected=ops%2Creview&tag_mode=exact", "/api/tags/pages?tags=ops%2Creview&tag_mode=exact"} {
+		rec := httptest.NewRecorder()
+		anon.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		if rec.Code != 401 {
+			t.Fatalf("anonymous status=%d for %s", rec.Code, p)
+		}
+	}
+}
