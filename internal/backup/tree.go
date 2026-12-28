@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +18,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 	"github.com/go-git/go-git/v5/plumbing/format/gitignore"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 )
 
 // This file implements LeafWiki's git backup using git plumbing rather than the
@@ -464,10 +467,32 @@ func (r *Repository) filesUnder(treeHash plumbing.Hash, dirPath string) (map[str
 	return out, nil
 }
 
+// Compare remote siblings and local edits with the same rules. macOS
+// resolves canonical equivalents even on case-sensitive APFS. Simple
+// lowercase misses aliases such as Greek sigma and final sigma.
+func livePathKey(name string, caseFold bool) string {
+	if caseFold {
+		if runtime.GOOS == "windows" {
+			return strings.ToUpper(name)
+		}
+		name = cases.Fold().String(name)
+	}
+	if runtime.GOOS == "darwin" {
+		name = norm.NFC.String(name)
+	}
+	return name
+}
+
 func (r *Repository) flattenTree(treeHash plumbing.Hash, prefix string, out map[string]plumbing.Hash) error {
 	tree, err := object.GetTree(r.repo.Storer, treeHash)
 	if err != nil {
 		return err
+	}
+	// Reject ambiguous sibling names before materializing either spelling.
+	// Otherwise the next backup could silently delete one of the Git entries.
+	var folded map[string]string
+	if r.liveFSCaseInsensitive || runtime.GOOS == "darwin" {
+		folded = make(map[string]string, len(tree.Entries))
 	}
 	for _, entry := range tree.Entries {
 		if err := validateTreeEntryName(entry.Name); err != nil {
@@ -475,6 +500,13 @@ func (r *Repository) flattenTree(treeHash plumbing.Hash, prefix string, out map[
 				return fmt.Errorf("%w (in %q)", err, prefix)
 			}
 			return err
+		}
+		if folded != nil {
+			key := livePathKey(entry.Name, r.liveFSCaseInsensitive)
+			if other, found := folded[key]; found {
+				return fmt.Errorf("cannot restore %q and %q under %q on this filesystem", other, entry.Name, prefix)
+			}
+			folded[key] = entry.Name
 		}
 		name := entry.Name
 		if prefix != "" {
@@ -547,7 +579,7 @@ func liveFiles(dir string) (map[string]plumbing.Hash, error) {
 
 // syncContentFromRemote copies files that exist in commitHash's content subtree
 // into the live content directories. It is additive: files already present
-// locally are kept as-is (local wins) and nothing is deleted.
+// locally are kept as-is (local wins), except a pristine starter site.
 //
 // It runs once, on the first contact with a remote that already has history,
 // before the wiki loads its tree. That way this instance starts in sync with the
@@ -563,11 +595,35 @@ func (r *Repository) syncContentFromRemote(commitHash plumbing.Hash) (int, error
 
 	targets := r.cfg.contentTargets()
 
-	synced := 0
-	for _, t := range targets {
+	// Check both trees before modifying either one. A rejected attachment
+	// must not replace the starter or add pages to a running wiki.
+	trees := make([]map[string]plumbing.Hash, len(targets))
+	for i, t := range targets {
 		files, err := r.filesUnder(commit.TreeHash, t.treePath)
 		if err != nil {
-			return synced, fmt.Errorf("read remote %s tree: %w", t.treePath, err)
+			return 0, fmt.Errorf("read remote %s tree: %w", t.treePath, err)
+		}
+		trees[i] = files
+	}
+	synced := 0
+	for i, t := range targets {
+		files := trees[i]
+		if t.liveDir == r.cfg.RootDir {
+			if seed := pristineWelcome(r.cfg, files); seed != nil {
+				// The complete local tree is the verified seed. Use exact Git
+				// names so a case-only rename with a new body becomes a delete
+				// and a write, in that order. Ambiguous siblings were rejected
+				// while reading the tree.
+				changes := planContentChanges(seed, files, seed, false, true)
+				if len(changes.conflicts) != 0 {
+					return synced, &pullConflictError{Paths: changes.conflicts}
+				}
+				if err := r.applyMaterialize([]targetPlan{{target: t, contentChanges: changes}}); err != nil {
+					return synced, err
+				}
+				synced += len(changes.writes) + len(changes.deletes)
+				continue
+			}
 		}
 		for rel, blobHash := range files {
 			livePath, err := resolveLivePath(t.liveDir, rel)
@@ -704,10 +760,10 @@ func (r *Repository) planMaterialize(baseCommit, remoteCommit *object.Commit) ([
 // file the OS would write over, so it is found through a case-folded lookup.
 func planContentChanges(base, remote, live map[string]plumbing.Hash, caseFold, checkConflicts bool) contentChanges {
 	var liveFolded map[string]plumbing.Hash
-	if caseFold {
+	if caseFold || runtime.GOOS == "darwin" {
 		liveFolded = make(map[string]plumbing.Hash, len(live))
 		for k, v := range live {
-			liveFolded[strings.ToLower(k)] = v
+			liveFolded[livePathKey(k, caseFold)] = v
 		}
 	}
 
@@ -723,7 +779,7 @@ func planContentChanges(base, remote, live map[string]plumbing.Hash, caseFold, c
 		liveHash, liveOK := live[rel]
 		folded := false
 		if !liveOK && liveFolded != nil {
-			liveHash, liveOK = liveFolded[strings.ToLower(rel)]
+			liveHash, liveOK = liveFolded[livePathKey(rel, caseFold)]
 			folded = liveOK
 		}
 		if liveOK == remoteOK && liveHash == remoteHash {
