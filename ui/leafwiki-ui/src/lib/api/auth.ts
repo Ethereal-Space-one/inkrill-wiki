@@ -3,6 +3,7 @@ import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
 import { API_BASE_URL } from '../config'
 import { accountChanged, sessionGuard, withSessionLock } from './browserSession'
+import { clearCsrfToken, csrfToken, rememberCsrfToken } from './csrf'
 import { ApiLocalizedError, isApiLocalizedErrorResponse } from './errors'
 
 const t = (key: string) => i18next.t(key, { ns: 'auth' })
@@ -46,21 +47,6 @@ export class ApiError extends Error {
     super(message)
     this.name = 'ApiError'
     this.status = status
-  }
-}
-
-function getCsrfTokenFromCookie(): string | null {
-  if (typeof document === 'undefined') return null
-
-  const hostMatch =
-    document.cookie.match(/(?:^|;\s*)__Host-leafwiki_csrf=([^;]+)/) ??
-    document.cookie.match(/(?:^|;\s*)leafwiki_csrf=([^;]+)/)
-
-  if (!hostMatch) return null
-  try {
-    return decodeURIComponent(hostMatch[1])
-  } catch {
-    return hostMatch[1]
   }
 }
 
@@ -148,7 +134,9 @@ async function postLoginRequest<T>(
     throw new Error(t('login.errorFallback'))
   }
 
-  return (await res.json()) as T
+  const data = (await res.json()) as T
+  if (!isLoginChallenge(data)) rememberCsrfToken(res)
+  return data
 }
 
 function signIn<T extends AuthResponse | LoginChallenge>(
@@ -260,6 +248,7 @@ export async function acceptInvite(
 }
 
 function clearLocalSession() {
+  clearCsrfToken()
   useSessionStore.setState({ user: null, accessTokenExpiresAt: null })
 }
 
@@ -274,8 +263,8 @@ function rotateCookies() {
 
 function sendLogout() {
   const headers = new Headers()
-  const csrfToken = getCsrfTokenFromCookie()
-  if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
+  const token = csrfToken()
+  if (token) headers.set('X-CSRF-Token', token)
   return fetch(`${API_BASE_URL}/api/auth/logout`, {
     method: 'POST',
     credentials: 'include',
@@ -306,6 +295,7 @@ export async function logout() {
       if (renewed.ok) {
         const data: AuthResponse = await renewed.json()
         check(data.user.id)
+        rememberCsrfToken(renewed)
         useSessionStore.setState({
           user: data.user,
           accessTokenExpiresAt: data.accessTokenExpiresAt,
@@ -384,8 +374,8 @@ export async function fetchWithAuth<T = unknown>(
   const doFetch = async (): Promise<Response> => {
     if (!authDisabled && !httpRemoteUserEnabled) checkAccount()
     if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
-      const csrfToken = getCsrfTokenFromCookie()
-      if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
+      const token = csrfToken()
+      if (token) headers.set('X-CSRF-Token', token)
     }
     const url = `${API_BASE_URL}${path}`
     if (onUploadProgress && originalBody instanceof FormData) {
@@ -566,6 +556,7 @@ export function ensureRefresh(): Promise<void> {
       }
       const data: AuthResponse = await res.json()
       check(data.user.id)
+      rememberCsrfToken(res)
       useSessionStore.setState({
         user: data.user,
         accessTokenExpiresAt: data.accessTokenExpiresAt,
