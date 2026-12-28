@@ -615,51 +615,106 @@ func (r *Repository) syncContentFromRemote(commitHash plumbing.Hash) (int, error
 	synced := 0
 	for i, t := range targets {
 		files := trees[i]
+		var seed map[string]plumbing.Hash
 		if t.liveDir == r.cfg.RootDir {
-			if seed := pristineWelcome(r.cfg, files); seed != nil {
-				// The complete local tree is the verified seed. Use exact Git
-				// names so a case-only rename with a new body becomes a delete
-				// and a write, in that order. Ambiguous siblings were rejected
-				// while reading the tree.
-				changes := planContentChanges(seed, files, seed, false, true)
-				if len(changes.conflicts) != 0 {
-					return synced, &pullConflictError{Paths: changes.conflicts}
-				}
-				if err := r.applyMaterialize([]targetPlan{{target: t, contentChanges: changes}}); err != nil {
-					return synced, err
-				}
-				synced += len(changes.writes) + len(changes.deletes)
-				continue
-			}
+			seed = pristineWelcome(r.cfg, files)
+		}
+		// Keep the two original files until the other documents and both
+		// replacement blobs have been read. Never truncate a live file.
+		type replacement struct {
+			path string
+			data []byte
+		}
+		pending := make(map[string]replacement, len(seed))
+		starters := make(map[string]string, len(seed))
+		for name := range seed {
+			starters[livePathKey(name, r.liveFSCaseInsensitive)] = name
 		}
 		for rel, blobHash := range files {
 			livePath, err := resolveLivePath(t.liveDir, rel)
 			if err != nil {
 				return synced, err
 			}
-			if _, err := os.Stat(livePath); err == nil {
-				continue // keep the local copy; never overwrite
-			} else if !os.IsNotExist(err) {
-				return synced, err
+			// A case-only rename must keep the spelling from Git.
+			var starter string
+			if len(seed) != 0 && !strings.Contains(rel, "/") {
+				starter = starters[livePathKey(rel, r.liveFSCaseInsensitive)]
+			}
+			if starter == "" {
+				if _, err := os.Stat(livePath); err == nil {
+					continue // local wins
+				} else if !os.IsNotExist(err) {
+					return synced, err
+				}
 			}
 			content, err := r.readBlob(blobHash)
 			if err != nil {
 				return synced, fmt.Errorf("read remote blob for %s: %w", rel, err)
 			}
+			if starter != "" {
+				pending[starter] = replacement{livePath, content}
+				continue
+			}
 			if err := os.MkdirAll(filepath.Dir(livePath), 0o755); err != nil {
 				return synced, err
 			}
-			if err := os.WriteFile(livePath, content, 0o644); err != nil {
+			wrote, err := createMissingContent(livePath, content)
+			if err != nil {
+				return synced, err
+			}
+			if wrote {
+				synced++
+				slog.Debug("backup: synced remote content", "path", t.treePath+"/"+rel)
+			}
+		}
+		for name, want := range seed {
+			if files[name] == want {
+				continue
+			}
+			original := filepath.Join(t.liveDir, name)
+			data, err := os.ReadFile(original)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return synced, err
+			}
+			if plumbing.ComputeHash(plumbing.BlobObject, data) != want {
+				continue // saved during first contact
+			}
+			if err := os.Remove(original); err != nil {
 				return synced, err
 			}
 			synced++
-			slog.Debug("backup: synced remote content", "path", t.treePath+"/"+rel)
+			if next, ok := pending[name]; ok {
+				if _, err := createMissingContent(next.path, next.data); err != nil {
+					return synced, err
+				}
+			}
 		}
 	}
 	if synced > 0 {
 		slog.Info("backup: synced content from remote into the local data directory", "files", synced)
 	}
 	return synced, nil
+}
+
+// First contact is additive. Another writer can save between the lookup
+// and the blob read, so creation itself must also be exclusive.
+func createMissingContent(path string, data []byte) (bool, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		if os.IsExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	_, err = f.Write(data)
+	closeErr := f.Close()
+	if err != nil {
+		return false, err
+	}
+	return true, closeErr
 }
 
 // materializeContent writes the remote tree's content subtree into the live

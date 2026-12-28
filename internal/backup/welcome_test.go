@@ -9,6 +9,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/storage"
 	"github.com/perber/wiki/internal/core/markdown"
 	"github.com/perber/wiki/internal/test_utils"
 )
@@ -220,5 +221,98 @@ func TestFirstContactWelcomeCaseVariants(t *testing.T) {
 				t.Fatalf("remote spelling lost: %v (%v)", names, err)
 			}
 		})
+	}
+}
+
+// Inject a completed local save after the initial scan, while the remote
+// blob is being read. No timers or goroutine scheduling are involved.
+type saveDuringRead struct {
+	storage.Storer
+	target plumbing.Hash
+	save   func()
+}
+
+func (s *saveDuringRead) EncodedObject(kind plumbing.ObjectType, hash plumbing.Hash) (plumbing.EncodedObject, error) {
+	obj, err := s.Storer.EncodedObject(kind, hash)
+	if err == nil && kind == plumbing.BlobObject && hash == s.target && s.save != nil {
+		s.save()
+		s.save = nil
+	}
+	return obj, err
+}
+
+func TestFirstContactKeepsSavesDuringBlobRead(t *testing.T) {
+	for _, name := range []string{welcomeFile, ".order.json", "local.md"} {
+		t.Run(name, func(t *testing.T) {
+			cfg := newWelcomeConfig(t, initBareRemote(t))
+			cfg.RemoteURL, cfg.Path = "", ""
+			r, err := Init(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			blob, err := r.writeBlob([]byte("remote version"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			entries := []object.TreeEntry{{Name: name, Mode: filemode.Regular, Hash: blob}}
+			if name == ".order.json" {
+				page, err := r.writeBlob([]byte("page"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				entries = append(entries, object.TreeEntry{Name: "remote.md", Mode: filemode.Regular, Hash: page})
+			}
+			root, err := r.writeTree(entries)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tree, err := r.writeTree([]object.TreeEntry{{Name: "root", Mode: filemode.Dir, Hash: root}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			commit, err := r.commitTree(tree, nil, "import")
+			if err != nil {
+				t.Fatal(err)
+			}
+			hook := &saveDuringRead{Storer: r.repo.Storer, target: blob, save: func() {
+				writeFileHelper(t, cfg.RootDir, name, "locally saved")
+			}}
+			r.repo.Storer = hook
+			if _, err := r.syncContentFromRemote(commit); err != nil {
+				t.Fatal(err)
+			}
+			if hook.save != nil {
+				t.Fatal("local save did not run")
+			}
+			readFileEqual(t, filepath.Join(cfg.RootDir, name), "locally saved")
+		})
+	}
+}
+
+func TestFirstContactMissingBlobKeepsStarter(t *testing.T) {
+	cfg := newWelcomeConfig(t, initBareRemote(t))
+	cfg.RemoteURL, cfg.Path = "", ""
+	r, err := Init(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := plumbing.ComputeHash(plumbing.BlobObject, []byte("unavailable content"))
+	root, err := r.writeTree([]object.TreeEntry{{Name: welcomeFile, Mode: filemode.Regular, Hash: missing}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := r.writeTree([]object.TreeEntry{{Name: "root", Mode: filemode.Dir, Hash: root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit, err := r.commitTree(tree, nil, "incomplete remote")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.syncContentFromRemote(commit); err == nil {
+		t.Fatal("missing blob accepted")
+	}
+	if pristineWelcome(cfg, map[string]plumbing.Hash{welcomeFile: missing}) == nil {
+		t.Fatal("failed read changed the starter")
 	}
 }
