@@ -8,15 +8,19 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 	"github.com/go-git/go-git/v5/plumbing/format/gitignore"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 )
 
 // This file implements LeafWiki's git backup using git plumbing rather than the
@@ -464,10 +468,100 @@ func (r *Repository) filesUnder(treeHash plumbing.Hash, dirPath string) (map[str
 	return out, nil
 }
 
+// Go maps both forms of sigma to Σ and both i and dotless ı to I.
+// Some Windows volumes keep these names distinct. Test each non-ASCII
+// uppercase mapping once on this volume, before using it in any lookup.
+// The generated file is outside the content trees and is never a user path.
+func (r *Repository) checkWindowsCase(name string) error {
+	for _, ch := range name {
+		if ch <= unicode.MaxASCII || ch == unicode.ToUpper(ch) {
+			continue
+		}
+		if _, known := r.windowsCase[ch]; known {
+			continue
+		}
+		upper := unicode.ToUpper(ch)
+		same, err := probeUppercase(r.repoDir, ch, upper)
+		if err != nil {
+			return fmt.Errorf("check filename case for %U: %w", ch, err)
+		}
+		if r.windowsCase == nil {
+			r.windowsCase = make(map[rune]rune)
+		}
+		if !same {
+			upper = ch
+		}
+		r.windowsCase[ch] = upper
+	}
+	return nil
+}
+
+func probeUppercase(dir string, ch, upper rune) (bool, error) {
+	f, err := os.CreateTemp(dir, ".leafwiki-case-*-"+string(ch))
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	if err := f.Close(); err != nil {
+		return false, err
+	}
+	info, err := os.Stat(f.Name())
+	if err != nil {
+		return false, err
+	}
+	other, err := os.Stat(strings.TrimSuffix(f.Name(), string(ch)) + string(upper))
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return os.SameFile(info, other), nil
+}
+
+func (r *Repository) windowsUpper(ch rune) rune {
+	if ch <= unicode.MaxASCII {
+		return unicode.ToUpper(ch)
+	}
+	if upper, ok := r.windowsCase[ch]; ok {
+		return upper
+	}
+	return ch
+}
+
+// Compare remote siblings and local edits with the same rules. macOS
+// resolves canonical equivalents even on case-sensitive APFS. Simple
+// lowercase misses aliases such as Greek sigma and final sigma.
+func (r *Repository) livePathKey(name string) string {
+	if r.liveFSCaseInsensitive {
+		if runtime.GOOS == "windows" {
+			return strings.Map(r.windowsUpper, name)
+		}
+		if runtime.GOOS == "darwin" {
+			// Canonically order combining marks before folding can turn
+			// them into base letters (e.g. Greek U+0345 becomes iota).
+			name = norm.NFD.String(name)
+		}
+		// The pinned x/text release folds upper- and lowercase Cherokee
+		// in opposite directions. Canonicalize the folded form too.
+		name = strings.ToLower(cases.Fold().String(name))
+	}
+	if runtime.GOOS == "darwin" {
+		name = norm.NFC.String(name)
+	}
+	return name
+}
+
 func (r *Repository) flattenTree(treeHash plumbing.Hash, prefix string, out map[string]plumbing.Hash) error {
 	tree, err := object.GetTree(r.repo.Storer, treeHash)
 	if err != nil {
 		return err
+	}
+	// Reject ambiguous sibling names before materializing either spelling.
+	// Otherwise the next backup could silently delete one of the Git entries.
+	var folded map[string]string
+	if r.liveFSCaseInsensitive || runtime.GOOS == "darwin" {
+		folded = make(map[string]string, len(tree.Entries))
 	}
 	for _, entry := range tree.Entries {
 		if err := validateTreeEntryName(entry.Name); err != nil {
@@ -475,6 +569,18 @@ func (r *Repository) flattenTree(treeHash plumbing.Hash, prefix string, out map[
 				return fmt.Errorf("%w (in %q)", err, prefix)
 			}
 			return err
+		}
+		if folded != nil {
+			if runtime.GOOS == "windows" {
+				if err := r.checkWindowsCase(entry.Name); err != nil {
+					return err
+				}
+			}
+			key := r.livePathKey(entry.Name)
+			if other, found := folded[key]; found {
+				return fmt.Errorf("cannot restore %q and %q under %q on this filesystem", other, entry.Name, prefix)
+			}
+			folded[key] = entry.Name
 		}
 		name := entry.Name
 		if prefix != "" {
@@ -547,7 +653,7 @@ func liveFiles(dir string) (map[string]plumbing.Hash, error) {
 
 // syncContentFromRemote copies files that exist in commitHash's content subtree
 // into the live content directories. It is additive: files already present
-// locally are kept as-is (local wins) and nothing is deleted.
+// locally are kept as-is (local wins), except a pristine starter site.
 //
 // It runs once, on the first contact with a remote that already has history,
 // before the wiki loads its tree. That way this instance starts in sync with the
@@ -563,40 +669,119 @@ func (r *Repository) syncContentFromRemote(commitHash plumbing.Hash) (int, error
 
 	targets := r.cfg.contentTargets()
 
-	synced := 0
-	for _, t := range targets {
+	// Check both trees before modifying either one. A rejected attachment
+	// must not replace the starter or add pages to a running wiki.
+	trees := make([]map[string]plumbing.Hash, len(targets))
+	for i, t := range targets {
 		files, err := r.filesUnder(commit.TreeHash, t.treePath)
 		if err != nil {
-			return synced, fmt.Errorf("read remote %s tree: %w", t.treePath, err)
+			return 0, fmt.Errorf("read remote %s tree: %w", t.treePath, err)
+		}
+		trees[i] = files
+	}
+	synced := 0
+	for i, t := range targets {
+		files := trees[i]
+		var seed map[string]plumbing.Hash
+		if t.liveDir == r.cfg.RootDir {
+			seed = pristineWelcome(r.cfg, files)
+		}
+		// Keep the two original files until the other documents and both
+		// replacement blobs have been read. Never truncate a live file.
+		type replacement struct {
+			path string
+			data []byte
+		}
+		pending := make(map[string]replacement, len(seed))
+		starters := make(map[string]string, len(seed))
+		for name := range seed {
+			starters[r.livePathKey(name)] = name
 		}
 		for rel, blobHash := range files {
 			livePath, err := resolveLivePath(t.liveDir, rel)
 			if err != nil {
 				return synced, err
 			}
-			if _, err := os.Stat(livePath); err == nil {
-				continue // keep the local copy; never overwrite
-			} else if !os.IsNotExist(err) {
-				return synced, err
+			// A case-only rename must keep the spelling from Git.
+			var starter string
+			if len(seed) != 0 && !strings.Contains(rel, "/") {
+				starter = starters[r.livePathKey(rel)]
+			}
+			if starter == "" {
+				if _, err := os.Stat(livePath); err == nil {
+					continue // local wins
+				} else if !os.IsNotExist(err) {
+					return synced, err
+				}
 			}
 			content, err := r.readBlob(blobHash)
 			if err != nil {
 				return synced, fmt.Errorf("read remote blob for %s: %w", rel, err)
 			}
+			if starter != "" {
+				pending[starter] = replacement{livePath, content}
+				continue
+			}
 			if err := os.MkdirAll(filepath.Dir(livePath), 0o755); err != nil {
 				return synced, err
 			}
-			if err := os.WriteFile(livePath, content, 0o644); err != nil {
+			wrote, err := createMissingContent(livePath, content)
+			if err != nil {
+				return synced, err
+			}
+			if wrote {
+				synced++
+				slog.Debug("backup: synced remote content", "path", t.treePath+"/"+rel)
+			}
+		}
+		for name, want := range seed {
+			if files[name] == want {
+				continue
+			}
+			original := filepath.Join(t.liveDir, name)
+			data, err := os.ReadFile(original)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return synced, err
+			}
+			if plumbing.ComputeHash(plumbing.BlobObject, data) != want {
+				continue // saved during first contact
+			}
+			if err := os.Remove(original); err != nil {
 				return synced, err
 			}
 			synced++
-			slog.Debug("backup: synced remote content", "path", t.treePath+"/"+rel)
+			if next, ok := pending[name]; ok {
+				if _, err := createMissingContent(next.path, next.data); err != nil {
+					return synced, err
+				}
+			}
 		}
 	}
 	if synced > 0 {
 		slog.Info("backup: synced content from remote into the local data directory", "files", synced)
 	}
 	return synced, nil
+}
+
+// First contact is additive. Another writer can save between the lookup
+// and the blob read, so creation itself must also be exclusive.
+func createMissingContent(path string, data []byte) (bool, error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		if os.IsExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	_, err = f.Write(data)
+	closeErr := f.Close()
+	if err != nil {
+		return false, err
+	}
+	return true, closeErr
 }
 
 // materializeContent writes the remote tree's content subtree into the live
@@ -678,9 +863,16 @@ func (r *Repository) planMaterialize(baseCommit, remoteCommit *object.Commit) ([
 		if err != nil {
 			return nil, fmt.Errorf("read live %s: %w", t.liveDir, err)
 		}
+		if runtime.GOOS == "windows" && r.liveFSCaseInsensitive {
+			for name := range live {
+				if err := r.checkWindowsCase(name); err != nil {
+					return nil, err
+				}
+			}
+		}
 		plans = append(plans, targetPlan{
 			target:         t,
-			contentChanges: planContentChanges(baseFiles, remoteFiles, live, r.liveFSCaseInsensitive, baseCommit != nil),
+			contentChanges: r.planContentChanges(baseFiles, remoteFiles, live, baseCommit != nil),
 		})
 	}
 	return plans, nil
@@ -699,15 +891,15 @@ func (r *Repository) planMaterialize(baseCommit, remoteCommit *object.Commit) ([
 //     applying the remote change would discard a local change.
 //   - Otherwise the remote version is written, or the file deleted.
 //
-// With caseFold, a live file recorded under a different case than the tree
+// On a case-insensitive filesystem, a live file recorded under a different case than the tree
 // path (a local rename on a case-insensitive filesystem) is the same physical
 // file the OS would write over, so it is found through a case-folded lookup.
-func planContentChanges(base, remote, live map[string]plumbing.Hash, caseFold, checkConflicts bool) contentChanges {
+func (r *Repository) planContentChanges(base, remote, live map[string]plumbing.Hash, checkConflicts bool) contentChanges {
 	var liveFolded map[string]plumbing.Hash
-	if caseFold {
+	if r.liveFSCaseInsensitive || runtime.GOOS == "darwin" {
 		liveFolded = make(map[string]plumbing.Hash, len(live))
 		for k, v := range live {
-			liveFolded[strings.ToLower(k)] = v
+			liveFolded[r.livePathKey(k)] = v
 		}
 	}
 
@@ -723,7 +915,7 @@ func planContentChanges(base, remote, live map[string]plumbing.Hash, caseFold, c
 		liveHash, liveOK := live[rel]
 		folded := false
 		if !liveOK && liveFolded != nil {
-			liveHash, liveOK = liveFolded[strings.ToLower(rel)]
+			liveHash, liveOK = liveFolded[r.livePathKey(rel)]
 			folded = liveOK
 		}
 		if liveOK == remoteOK && liveHash == remoteHash {

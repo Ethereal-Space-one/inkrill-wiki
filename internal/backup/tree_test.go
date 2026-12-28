@@ -221,7 +221,8 @@ func TestPlanContentChanges_PerPathCases_PlansExpectedChanges(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := planContentChanges(tc.base, tc.remote, tc.live, tc.caseFold, !tc.unbornBranch)
+			r := &Repository{liveFSCaseInsensitive: tc.caseFold}
+			got := r.planContentChanges(tc.base, tc.remote, tc.live, !tc.unbornBranch)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("planContentChanges() = %+v, want %+v", got, tc.want)
 			}

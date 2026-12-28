@@ -68,6 +68,9 @@ type Repository struct {
 	// uses it to avoid treating two differently-cased paths that the OS
 	// resolves to the same physical file as unrelated.
 	liveFSCaseInsensitive bool
+	// Windows volumes may have different Unicode case tables. Like the Git
+	// tree operations using it, this cache is private to Init or guarded by mu.
+	windowsCase map[rune]rune
 
 	// skippedNames holds the local paths buildDirTree already left out
 	// because validateTreeEntryName refuses them, so each is warned about
@@ -95,13 +98,20 @@ func (r *Repository) SyncedContentOnInit() bool {
 // be configured case-sensitive. A probe failure (e.g. read-only dir) is
 // treated as case-sensitive, the safer default (Linux behaviour).
 func probeCaseInsensitiveFilesystem(dir string) bool {
-	probe := filepath.Join(dir, ".leafwiki-case-probe")
-	if err := os.WriteFile(probe, nil, 0o644); err != nil {
+	// dir is the site's data directory. Never truncate an existing file to probe it.
+	probe, err := os.CreateTemp(dir, ".leafwiki-case-probe-*")
+	if err != nil {
 		return false
 	}
-	defer func() { _ = os.Remove(probe) }()
-	_, err := os.Stat(filepath.Join(dir, ".LEAFWIKI-CASE-PROBE"))
-	return err == nil
+	defer func() { _ = os.Remove(probe.Name()) }()
+	info, err := probe.Stat()
+	_ = probe.Close()
+	if err != nil {
+		return false
+	}
+	upper := strings.ToUpper(filepath.Base(probe.Name()))
+	other, err := os.Stat(filepath.Join(dir, upper))
+	return err == nil && os.SameFile(info, other)
 }
 
 // Init opens an existing repo at repoDir or initialises a new one.
