@@ -2,6 +2,7 @@ import type { ContentWidth } from '@/lib/contentWidth'
 import type { ApiLocalizedErrorResponse } from './errors'
 import i18next from '@/lib/i18n'
 import { API_BASE_URL } from '../config'
+import { configTokenReceiver } from './csrf'
 import {
   ApiLocalizedError,
   isApiLocalizedErrorResponse,
@@ -51,7 +52,9 @@ export type Config = {
 }
 
 export async function getConfig(): Promise<Config> {
-  const res = await fetch(`${API_BASE_URL}/api/config`)
+  const receiveToken = configTokenReceiver()
+  const res = await fetch(`${API_BASE_URL}/api/config`, { cache: 'no-store' })
+  receiveToken(res)
   if (!res.ok) {
     const errorText = await res.text()
     const fallbackMessage = i18next.t('configLoad.fetchErrorFallback', {
