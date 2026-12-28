@@ -1,3 +1,4 @@
+import { setTagFilters, tagLabel } from '@/lib/tagFilters'
 import { SIDEBAR_SEARCH_PANEL_ID } from '@/lib/registries'
 import { useSidebarStore } from '@/stores/sidebar'
 import { Page } from '@/lib/api/pages'
@@ -43,8 +44,7 @@ export function PageMetadata({ page, onTagClick }: Props) {
       (prev) => {
         const next = new URLSearchParams(prev)
         next.delete('q')
-        next.delete('tags')
-        next.append('tags', tag)
+        setTagFilters(next, [tag])
         return next
       },
       { replace: true },
@@ -67,7 +67,7 @@ export function PageMetadata({ page, onTagClick }: Props) {
                 className="page-metadata__tag-chip"
                 onClick={() => handleTagClick(tag)}
               >
-                {tag}
+                {tagLabel(tag)}
               </button>
             ))}
           </div>

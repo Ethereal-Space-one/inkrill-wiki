@@ -1,3 +1,4 @@
+import { readTagFilters, setTagFilters, tagLabel } from '@/lib/tagFilters'
 import i18next from '@/lib/i18n'
 import { Trans } from 'react-i18next'
 import { ListView, ListViewList, ListViewStatus } from '@/components/ListView'
@@ -35,6 +36,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useOptimistic,
   useRef,
@@ -71,7 +73,8 @@ function describeFilters(query: string, tags: readonly string[]) {
   if (query && tags.length)
     return t('results.filterQueryWithTags', { query, count: tags.length })
   if (query) return t('results.filterQuery', { query })
-  if (tags.length === 1) return t('results.filterTagged', { tag: tags[0] })
+  if (tags.length === 1)
+    return t('results.filterTagged', { tag: tagLabel(tags[0]) })
   return tags.length
     ? t('results.filterTaggedWith', { count: tags.length })
     : ''
@@ -92,7 +95,7 @@ function SearchPanel({ active = false }: SearchProps) {
   // Keep unfinished IME text local to the field, even if composition
   // lasts longer than the search debounce. Only commit it on compositionend.
   const [composition, setComposition] = useState<string | null>(null)
-  const activeTags = searchParams.getAll('tags')
+  const activeTags = readTagFilters(searchParams)
   // Preserve tag boundaries, including newlines in imported YAML strings.
   const activeTagsKey = JSON.stringify(activeTags)
   const debouncedActiveTagsKey = useDebounce(activeTagsKey, 180)
@@ -199,57 +202,52 @@ function SearchPanel({ active = false }: SearchProps) {
       : t('tags.selected', { count: activeTags.length })
   const activeFilterLabel = describeFilters(activeQueryLabel, activeTags)
 
-  const applyFilters = (values: SearchFilters, clearTags = false) => {
-    // The entire filters panel remounts when the URL filters change.
-    searchInputRef.current?.focus({ preventScroll: true })
-    const next = new URLSearchParams(searchParams)
-    if (clearTags) next.delete('tags')
-    for (const key of searchFilterKeys) {
-      const value = values[key]
-      if (value) next.set(key, value)
-      else next.delete(key)
-    }
-    next.delete('searchPage')
-    if (next.toString() === searchParams.toString()) return
+  // React Router can commit a navigation after the next interaction. Its
+  // functional search setter reads the last render, not queued changes.
+  // Compose edits immediately and rebase on navigation (including Back).
+  const latestParams = useRef(searchParams)
+  useLayoutEffect(() => {
+    latestParams.current = searchParams
+  }, [searchParams])
+
+  const changeSearch = (edit: (next: URLSearchParams) => void) => {
+    const next = new URLSearchParams(latestParams.current)
+    edit(next)
+    if (next.toString() === latestParams.current.toString()) return
+    latestParams.current = next
     setActiveIndex(0)
     setSearchParams(next, { replace: true })
   }
 
+  const applyFilters = (values: SearchFilters, clearTags = false) => {
+    // The entire filters panel remounts when the URL filters change.
+    searchInputRef.current?.focus({ preventScroll: true })
+    changeSearch((next) => {
+      if (clearTags) setTagFilters(next, [])
+      for (const key of searchFilterKeys) {
+        const value = values[key]
+        if (value) next.set(key, value)
+        else next.delete(key)
+      }
+      next.delete('searchPage')
+    })
+  }
+
   const toggleActiveTag = (tag: string) => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        next.delete('searchPage')
-        const current = next.getAll('tags')
-        next.delete('tags')
-        if (current.includes(tag)) {
-          current
-            .filter((existingTag) => existingTag !== tag)
-            .forEach((existingTag) => next.append('tags', existingTag))
-        } else {
-          ;[...current, tag].forEach((existingTag) =>
-            next.append('tags', existingTag),
-          )
-        }
-        return next
-      },
-      { replace: true },
-    )
-    setActiveIndex(0)
+    changeSearch((next) => {
+      const current = readTagFilters(next)
+      setTagFilters(
+        next,
+        current.includes(tag)
+          ? current.filter((value) => value !== tag)
+          : [...current, tag],
+      )
+    })
   }
 
   const clearActiveTags = () => {
     searchInputRef.current?.focus({ preventScroll: true })
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        next.delete('searchPage')
-        next.delete('tags')
-        return next
-      },
-      { replace: true },
-    )
-    setActiveIndex(0)
+    changeSearch((next) => setTagFilters(next, []))
   }
 
   const rememberResult = useSearchReturn(
@@ -300,16 +298,10 @@ function SearchPanel({ active = false }: SearchProps) {
   }, [clampedActiveIndex, hasResults])
 
   const setResultPage = (index: number) => {
-    setActiveIndex(0)
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (index > 0) next.set('searchPage', String(index + 1))
-        else next.delete('searchPage')
-        return next
-      },
-      { replace: true },
-    )
+    changeSearch((next) => {
+      if (index > 0) next.set('searchPage', String(index + 1))
+      else next.delete('searchPage')
+    })
   }
   const resetEmptyPage = useEffectEvent(() => setResultPage(0))
 
@@ -360,21 +352,15 @@ function SearchPanel({ active = false }: SearchProps) {
   }
 
   const updateQuery = (nextQuery: string) => {
-    if (nextQuery === inputQuery) return
+    if (nextQuery === (latestParams.current.get('q') ?? '')) return
     startTransition(() => {
       setInputQuery(nextQuery)
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          next.delete('searchPage')
-          if (nextQuery) next.set('q', nextQuery)
-          else next.delete('q')
-          return next
-        },
-        { replace: true },
-      )
+      changeSearch((next) => {
+        next.delete('searchPage')
+        if (nextQuery) next.set('q', nextQuery)
+        else next.delete('q')
+      })
     })
-    setActiveIndex(0)
   }
 
   const clearSearch = () => {
@@ -564,7 +550,7 @@ function SearchPanel({ active = false }: SearchProps) {
                         data-testid={`tags-filter-${tag}`}
                       >
                         <span className="browse-tags__tag-filter-label">
-                          {tag}
+                          {tagLabel(tag)}
                         </span>
                         <span className="browse-tags__tag-filter-count">
                           {count}
@@ -741,7 +727,18 @@ function SearchPanel({ active = false }: SearchProps) {
                   }}
                   item={item}
                   query={activeQueryLabel}
-                  onClick={(event) => rememberResult(event, item.page_id)}
+                  onClick={(event) => {
+                    // Enter and clicks can still reach the previous list
+                    // before the router commits a filter or page change.
+                    if (
+                      latestParams.current.toString() !==
+                      searchParams.toString()
+                    ) {
+                      event.preventDefault()
+                      return
+                    }
+                    rememberResult(event, item.page_id)
+                  }}
                   isSelected={index === clampedActiveIndex}
                   onFocus={() => setActiveIndex(index)}
                 />

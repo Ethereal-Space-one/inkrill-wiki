@@ -1,3 +1,4 @@
+import { searchFilterKeys } from '@/lib/api/search'
 import { Button } from '@/components/ui/button'
 import { NODE_KIND_PAGE } from '@/lib/api/pages'
 import { DIALOG_ADD_PAGE } from '@/lib/registries'
@@ -27,8 +28,28 @@ export default function RootRedirect() {
   }
 
   const first = tree?.children?.[0]
-  if (first && !error)
-    return <Navigate to={`/${first.path}`} replace state={location.state} />
+  if (first && !error) {
+    // A link to the library can carry a saved search. Forward only search
+    // parameters, including repeated tags, when resolving its first page.
+    const keys = new Set<string>([
+      'q',
+      'tags',
+      'tag_mode',
+      'searchPage',
+      ...searchFilterKeys,
+    ])
+    const search = new URLSearchParams()
+    for (const [key, value] of new URLSearchParams(location.search)) {
+      if (keys.has(key)) search.append(key, value)
+    }
+    return (
+      <Navigate
+        to={{ pathname: `/${first.path}`, search: search.toString() }}
+        replace
+        state={location.state}
+      />
+    )
+  }
 
   return (
     <section

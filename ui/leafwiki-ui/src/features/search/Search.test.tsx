@@ -372,6 +372,124 @@ describe('Search', () => {
     expect(searchPagesMock).toHaveBeenCalledWith('Ping', 0, 10, [], {})
   })
 
+  it.each([
+    ['tags=ops,review', ['ops', 'review']],
+    ['tags=ops%2Creview&tags=active', ['ops', 'review', 'active']],
+    ['tags=ops%2Creview&tag_mode=exact&tags=active', ['ops,review', 'active']],
+    ['tags=ops&tags=ops&tags=%20&tags=review', ['ops', 'review']],
+  ] as const)('opens a saved search with %s', async (query, tags) => {
+    renderSearch('/?' + query)
+    await act(async () => {})
+    expect(searchPagesMock).toHaveBeenCalledWith('', 0, 10, tags, {})
+  })
+
+  it('shows one selected facet and clears it once for a mixed-case saved tag', async () => {
+    searchPagesMock.mockResolvedValue({
+      ...twoResults,
+      tag_facets: [{ tag: 'ops,review', count: 2 }],
+    })
+    renderSearch('/?tags=OPS%2CReview&tag_mode=exact&q=manual')
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('search-tags-accordion-trigger'))
+    const chip = screen.getByTestId('tags-filter-ops,review')
+    expect(chip).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByTestId('tags-filter-OPS,Review')).toBeNull()
+    fireEvent.click(chip)
+    await act(async () => {
+      vi.advanceTimersByTime(PAST_DEBOUNCE_MS)
+    })
+    expect(searchPagesMock).toHaveBeenLastCalledWith('manual', 0, 10, [], {})
+  })
+
+  it('ignores blank tag parameters instead of issuing an invalid request', async () => {
+    renderSearch('/?tags=&tags=%20')
+    await act(async () => {
+      vi.advanceTimersByTime(PAST_DEBOUNCE_MS)
+    })
+    expect(searchPagesMock).not.toHaveBeenCalled()
+  })
+
+  it('distinguishes a line break from a space while filtering by the original value', async () => {
+    vi.mocked(fetchTags).mockResolvedValueOnce([
+      { tag: 'ops\nreview', count: 1 },
+      { tag: 'ops review', count: 1 },
+    ])
+    renderSearch()
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('search-tags-accordion-trigger'))
+    const multiline = screen.getByTestId('tags-filter-ops\nreview', {
+      collapseWhitespace: false,
+    })
+    expect(multiline).toHaveTextContent('ops ↵ review')
+    expect(
+      screen.getByTestId('tags-filter-ops review', {
+        collapseWhitespace: false,
+      }),
+    ).toHaveTextContent('ops review')
+    fireEvent.click(multiline)
+    await act(async () => {
+      vi.advanceTimersByTime(PAST_DEBOUNCE_MS)
+    })
+    expect(searchPagesMock).toHaveBeenLastCalledWith(
+      '',
+      0,
+      10,
+      ['ops\nreview'],
+      {},
+    )
+  })
+
+  it('keeps a literal tag when typing before the router commits', async () => {
+    vi.mocked(fetchTags).mockResolvedValueOnce([
+      { tag: 'ops,review', count: 1 },
+    ])
+    renderSearch()
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('search-tags-accordion-trigger'))
+
+    // Batch two actions to simulate clicking again during a slow transition.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('tags-filter-ops,review'))
+      fireEvent.change(screen.getByTestId('search-input'), {
+        target: { value: '收货核对' },
+      })
+    })
+    await act(async () => vi.advanceTimersByTime(PAST_DEBOUNCE_MS))
+
+    expect(searchPagesMock).toHaveBeenLastCalledWith(
+      '收货核对',
+      0,
+      10,
+      ['ops,review'],
+      {},
+    )
+  })
+
+  it('keeps the applied owner when paging before the router commits', async () => {
+    searchPagesMock.mockResolvedValue({ ...twoResults, count: 21 })
+    renderSearch('/?q=manual&tags=ops%2Creview&tag_mode=exact')
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('search-filters-toggle'))
+    fireEvent.change(screen.getByTestId('search-filter-owner'), {
+      target: { value: 'Alex' },
+    })
+    const next = screen.getByRole('button', {
+      name: i18next.t('pagination.next', { ns: 'common' }),
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('search-filters-apply'))
+      fireEvent.click(next)
+    })
+
+    expect(searchPagesMock).toHaveBeenLastCalledWith(
+      'manual',
+      10,
+      10,
+      ['ops,review'],
+      { owner: 'Alex' },
+    )
+  })
+
   it('preserves an imported multiline tag as a single search filter', async () => {
     renderSearch('/?tags=ops%0Areview')
     await act(async () => {})
@@ -403,6 +521,15 @@ describe('Search', () => {
     expect(searchPagesMock).toHaveBeenCalledTimes(2)
     expect(searchPagesMock).toHaveBeenLastCalledWith(
       '',
+      0,
+      10,
+      ['ops', 'review'],
+      {},
+    )
+
+    await typeQuery('abc')
+    expect(searchPagesMock).toHaveBeenLastCalledWith(
+      'abc',
       0,
       10,
       ['ops', 'review'],
@@ -1277,4 +1404,52 @@ describe('Search', () => {
       expect(getHelpPanel()).toBeVisible()
     })
   })
+
+  it.each(['click', 'Enter'])(
+    'does not reopen a stale result on %s before a new filter commits',
+    async (action) => {
+      function Address() {
+        const location = useLocation()
+        return (
+          <output data-testid="address">
+            {location.pathname}
+            {location.search}
+          </output>
+        )
+      }
+      searchPagesMock.mockResolvedValue(twoResults)
+      render(
+        <MemoryRouter
+          initialEntries={['/docs/start?q=Pi&tag_mode=exact&tags=ops%2Creview']}
+        >
+          <Address />
+          <Search active />
+        </MemoryRouter>,
+      )
+      await act(async () => {})
+      const previous = screen.getByTestId('search-result-card-p1')
+      const input = screen.getByTestId('search-input')
+      fireEvent.click(screen.getByTestId('search-filters-toggle'))
+      fireEvent.change(screen.getByTestId('search-filter-owner'), {
+        target: { value: 'Alex' },
+      })
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('search-filters-apply'))
+        if (action === 'click') fireEvent.click(previous)
+        else fireEvent.keyDown(input, { key: 'Enter' })
+      })
+
+      const url = () =>
+        new URL(screen.getByTestId('address').textContent!, 'http://localhost')
+      expect(url().pathname).toBe('/docs/start')
+      expect(url().searchParams.get('owner')).toBe('Alex')
+      expect(url().searchParams.getAll('tags')).toEqual(['ops,review'])
+      // Once the matching list commits the same card must work normally.
+      fireEvent.click(screen.getByTestId('search-result-card-p1'))
+      await act(async () => {})
+      expect(url().pathname).toBe('/docs/pi')
+      expect(url().searchParams.get('owner')).toBe('Alex')
+    },
+  )
 })
