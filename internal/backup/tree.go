@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
@@ -467,13 +468,74 @@ func (r *Repository) filesUnder(treeHash plumbing.Hash, dirPath string) (map[str
 	return out, nil
 }
 
+// Go maps both forms of sigma to Σ and both i and dotless ı to I.
+// Some Windows volumes keep these names distinct. Test each non-ASCII
+// uppercase mapping once on this volume, before using it in any lookup.
+// The generated file is outside the content trees and is never a user path.
+func (r *Repository) checkWindowsCase(name string) error {
+	for _, ch := range name {
+		if ch <= unicode.MaxASCII || ch == unicode.ToUpper(ch) {
+			continue
+		}
+		if _, known := r.windowsCase[ch]; known {
+			continue
+		}
+		upper := unicode.ToUpper(ch)
+		same, err := probeUppercase(r.repoDir, ch, upper)
+		if err != nil {
+			return fmt.Errorf("check filename case for %U: %w", ch, err)
+		}
+		if r.windowsCase == nil {
+			r.windowsCase = make(map[rune]rune)
+		}
+		if !same {
+			upper = ch
+		}
+		r.windowsCase[ch] = upper
+	}
+	return nil
+}
+
+func probeUppercase(dir string, ch, upper rune) (bool, error) {
+	f, err := os.CreateTemp(dir, ".leafwiki-case-*-"+string(ch))
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	if err := f.Close(); err != nil {
+		return false, err
+	}
+	info, err := os.Stat(f.Name())
+	if err != nil {
+		return false, err
+	}
+	other, err := os.Stat(strings.TrimSuffix(f.Name(), string(ch)) + string(upper))
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return os.SameFile(info, other), nil
+}
+
+func (r *Repository) windowsUpper(ch rune) rune {
+	if ch <= unicode.MaxASCII {
+		return unicode.ToUpper(ch)
+	}
+	if upper, ok := r.windowsCase[ch]; ok {
+		return upper
+	}
+	return ch
+}
+
 // Compare remote siblings and local edits with the same rules. macOS
 // resolves canonical equivalents even on case-sensitive APFS. Simple
 // lowercase misses aliases such as Greek sigma and final sigma.
-func livePathKey(name string, caseFold bool) string {
-	if caseFold {
+func (r *Repository) livePathKey(name string) string {
+	if r.liveFSCaseInsensitive {
 		if runtime.GOOS == "windows" {
-			return strings.ToUpper(name)
+			return strings.Map(r.windowsUpper, name)
 		}
 		if runtime.GOOS == "darwin" {
 			// Canonically order combining marks before folding can turn
@@ -509,7 +571,12 @@ func (r *Repository) flattenTree(treeHash plumbing.Hash, prefix string, out map[
 			return err
 		}
 		if folded != nil {
-			key := livePathKey(entry.Name, r.liveFSCaseInsensitive)
+			if runtime.GOOS == "windows" {
+				if err := r.checkWindowsCase(entry.Name); err != nil {
+					return err
+				}
+			}
+			key := r.livePathKey(entry.Name)
 			if other, found := folded[key]; found {
 				return fmt.Errorf("cannot restore %q and %q under %q on this filesystem", other, entry.Name, prefix)
 			}
@@ -628,7 +695,7 @@ func (r *Repository) syncContentFromRemote(commitHash plumbing.Hash) (int, error
 		pending := make(map[string]replacement, len(seed))
 		starters := make(map[string]string, len(seed))
 		for name := range seed {
-			starters[livePathKey(name, r.liveFSCaseInsensitive)] = name
+			starters[r.livePathKey(name)] = name
 		}
 		for rel, blobHash := range files {
 			livePath, err := resolveLivePath(t.liveDir, rel)
@@ -638,7 +705,7 @@ func (r *Repository) syncContentFromRemote(commitHash plumbing.Hash) (int, error
 			// A case-only rename must keep the spelling from Git.
 			var starter string
 			if len(seed) != 0 && !strings.Contains(rel, "/") {
-				starter = starters[livePathKey(rel, r.liveFSCaseInsensitive)]
+				starter = starters[r.livePathKey(rel)]
 			}
 			if starter == "" {
 				if _, err := os.Stat(livePath); err == nil {
@@ -796,9 +863,16 @@ func (r *Repository) planMaterialize(baseCommit, remoteCommit *object.Commit) ([
 		if err != nil {
 			return nil, fmt.Errorf("read live %s: %w", t.liveDir, err)
 		}
+		if runtime.GOOS == "windows" && r.liveFSCaseInsensitive {
+			for name := range live {
+				if err := r.checkWindowsCase(name); err != nil {
+					return nil, err
+				}
+			}
+		}
 		plans = append(plans, targetPlan{
 			target:         t,
-			contentChanges: planContentChanges(baseFiles, remoteFiles, live, r.liveFSCaseInsensitive, baseCommit != nil),
+			contentChanges: r.planContentChanges(baseFiles, remoteFiles, live, baseCommit != nil),
 		})
 	}
 	return plans, nil
@@ -817,15 +891,15 @@ func (r *Repository) planMaterialize(baseCommit, remoteCommit *object.Commit) ([
 //     applying the remote change would discard a local change.
 //   - Otherwise the remote version is written, or the file deleted.
 //
-// With caseFold, a live file recorded under a different case than the tree
+// On a case-insensitive filesystem, a live file recorded under a different case than the tree
 // path (a local rename on a case-insensitive filesystem) is the same physical
 // file the OS would write over, so it is found through a case-folded lookup.
-func planContentChanges(base, remote, live map[string]plumbing.Hash, caseFold, checkConflicts bool) contentChanges {
+func (r *Repository) planContentChanges(base, remote, live map[string]plumbing.Hash, checkConflicts bool) contentChanges {
 	var liveFolded map[string]plumbing.Hash
-	if caseFold || runtime.GOOS == "darwin" {
+	if r.liveFSCaseInsensitive || runtime.GOOS == "darwin" {
 		liveFolded = make(map[string]plumbing.Hash, len(live))
 		for k, v := range live {
-			liveFolded[livePathKey(k, caseFold)] = v
+			liveFolded[r.livePathKey(k)] = v
 		}
 	}
 
@@ -841,7 +915,7 @@ func planContentChanges(base, remote, live map[string]plumbing.Hash, caseFold, c
 		liveHash, liveOK := live[rel]
 		folded := false
 		if !liveOK && liveFolded != nil {
-			liveHash, liveOK = liveFolded[livePathKey(rel, caseFold)]
+			liveHash, liveOK = liveFolded[r.livePathKey(rel)]
 			folded = liveOK
 		}
 		if liveOK == remoteOK && liveHash == remoteHash {

@@ -68,6 +68,9 @@ type Repository struct {
 	// uses it to avoid treating two differently-cased paths that the OS
 	// resolves to the same physical file as unrelated.
 	liveFSCaseInsensitive bool
+	// Windows volumes may have different Unicode case tables. Like the Git
+	// tree operations using it, this cache is private to Init or guarded by mu.
+	windowsCase map[rune]rune
 
 	// skippedNames holds the local paths buildDirTree already left out
 	// because validateTreeEntryName refuses them, so each is warned about
