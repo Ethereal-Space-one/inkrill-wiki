@@ -62,6 +62,8 @@ func TestFirstContactChecksAssetsBeforeReplacingStarter(t *testing.T) {
 		{"sharp-s", "ß.png", "ss.png"},
 		{"dotted-i", "i.png", "İ.png"},
 		{"dotless-i", "i.png", "ı.png"},
+		{"cherokee", "Ꭰ.png", "ꭰ.png"},
+		{"combining-order", "α\u0345\u0301.png", "α\u0301\u0345.png"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Use the host volume to decide which pairs must be rejected.
@@ -70,11 +72,16 @@ func TestFirstContactChecksAssetsBeforeReplacingStarter(t *testing.T) {
 			if tc.name != "invalid-name" {
 				probe := t.TempDir()
 				writeFileHelper(t, probe, tc.first, "probe")
-				if _, err := os.Stat(filepath.Join(probe, tc.second)); os.IsNotExist(err) {
+				second, err := os.OpenFile(filepath.Join(probe, tc.second), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+				if err == nil {
+					if err := second.Close(); err != nil {
+						t.Fatal(err)
+					}
 					reject = false
-				} else if err != nil {
+				} else if !os.IsExist(err) {
 					t.Fatal(err)
 				}
+				t.Logf("%q and %q alias on this volume: %t", tc.first, tc.second, reject)
 			}
 			bare := initBareRemote(t)
 			cfg := newWelcomeConfig(t, bare)
@@ -128,7 +135,12 @@ func TestFirstContactChecksAssetsBeforeReplacingStarter(t *testing.T) {
 
 // The same alias check must protect an existing local edit during a later pull.
 func TestPullPreservesEditedFileUnderUnicodeAlias(t *testing.T) {
-	for _, tc := range [][2]string{{"café.md", "cafe\u0301.md"}, {"Σ.md", "ς.md"}} {
+	for _, tc := range [][2]string{
+		{"café.md", "cafe\u0301.md"},
+		{"Σ.md", "ς.md"},
+		{"Ꭰ.md", "ꭰ.md"},
+		{"α\u0345\u0301.md", "α\u0301\u0345.md"},
+	} {
 		t.Run(tc[0], func(t *testing.T) {
 			bare := initBareRemote(t)
 			r, root := newRepoWithRemote(t, bare)

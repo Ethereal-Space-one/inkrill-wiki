@@ -9,6 +9,34 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 )
 
+func TestInit_CaseProbePreservesExistingFiles(t *testing.T) {
+	wantFold := filesystemIsCaseInsensitive(t)
+	for _, name := range []string{".leafwiki-case-probe", ".LEAFWIKI-CASE-PROBE"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			cfg := Config{
+				RootDir:   filepath.Join(dir, "root"),
+				AssetsDir: filepath.Join(dir, "assets"),
+			}.WithSettingsDefaults()
+			writeFileHelper(t, cfg.RootDir, "page.md", "page")
+			writeFileHelper(t, dir, name, "keep me")
+			for range 2 {
+				repo, err := Init(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				readFileEqual(t, filepath.Join(dir, name), "keep me")
+				if repo.liveFSCaseInsensitive != wantFold {
+					t.Fatalf("detected case folding = %t, want %t", repo.liveFSCaseInsensitive, wantFold)
+				}
+				if matches, err := filepath.Glob(filepath.Join(dir, ".leafwiki-case-probe-*")); err != nil || len(matches) != 0 {
+					t.Fatalf("unexpected probe files: %v (%v)", matches, err)
+				}
+			}
+		})
+	}
+}
+
 func TestInit_InitializesNewRepo(t *testing.T) {
 	tmpDir := t.TempDir()
 	rootDir := filepath.Join(tmpDir, "root")

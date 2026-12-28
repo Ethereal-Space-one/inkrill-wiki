@@ -475,7 +475,14 @@ func livePathKey(name string, caseFold bool) string {
 		if runtime.GOOS == "windows" {
 			return strings.ToUpper(name)
 		}
-		name = cases.Fold().String(name)
+		if runtime.GOOS == "darwin" {
+			// Canonically order combining marks before folding can turn
+			// them into base letters (e.g. Greek U+0345 becomes iota).
+			name = norm.NFD.String(name)
+		}
+		// The pinned x/text release folds upper- and lowercase Cherokee
+		// in opposite directions. Canonicalize the folded form too.
+		name = strings.ToLower(cases.Fold().String(name))
 	}
 	if runtime.GOOS == "darwin" {
 		name = norm.NFC.String(name)
