@@ -402,6 +402,8 @@ describe('VisualEditor', () => {
 
     const picker = screen.getByRole('dialog', { name: 'Table size' })
     expect(picker).toBeVisible()
+    expect(within(picker).getByText('Insert on this blank line')).toBeVisible()
+    expect(within(picker).queryByRole('radio')).toBeNull()
     fireEvent.click(
       within(picker).getByRole('button', { name: '2 rows × 3 columns' }),
     )
@@ -675,13 +677,34 @@ describe('VisualEditor', () => {
     selectText('Keep these words.')
     chooseLineAction('Table')
     const picker = screen.getByRole('dialog', { name: 'Table size' })
+    expect(
+      within(picker).getByRole('radio', { name: 'Below this paragraph' }),
+    ).toBeChecked()
     fireEvent.click(
       within(picker).getByRole('button', { name: '2 rows × 3 columns' }),
     )
     expect(view.dom.querySelector('table')).not.toBeNull()
-    expect(onChange.mock.lastCall?.[0]).toContain(
-      'Keep these words.\n\n> Existing quote',
+    expect(onChange.mock.lastCall?.[0]).toMatch(
+      /^Keep these words\.\n\n\|[\s\S]+\|\n\n> Existing quote$/,
     )
+  })
+
+  it('inserts above only on request and cancels without writing', () => {
+    const { onChange } = openEditor('## Heading')
+    moveCaretTo('Heading')
+    chooseLineAction('Table')
+    const above = () =>
+      screen.getByRole('radio', { name: 'Above this paragraph' })
+    fireEvent.click(above())
+    fireEvent.keyDown(above(), { key: 'Escape' })
+    expect(onChange).not.toHaveBeenCalled()
+    chooseLineAction('Table')
+    expect(above()).not.toBeChecked()
+    fireEvent.click(above())
+    fireEvent.click(screen.getByRole('button', { name: '2 rows × 3 columns' }))
+    expect(onChange.mock.lastCall?.[0]).toMatch(/^\|[\s\S]+\|\n\n## Heading$/)
+    applyFormat('undo')
+    expect(onChange.mock.lastCall?.[0]).toBe('## Heading')
   })
 
   it.each([

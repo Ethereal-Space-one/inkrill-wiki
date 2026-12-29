@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { browserFetch, createPage, expectOk, pageByPathUrl } from '../helpers/api';
+import { inlineCommand } from '../helpers/inlineCommand';
 import { loginEditor, placeCaret } from '../helpers/visualEditor';
 import { toAppPath } from '../pages/appPath';
 
@@ -28,7 +29,7 @@ async function open(page: Page, paragraph: string) {
   return { editor, text: editor.locator('p').first(), read };
 }
 
-test('keeps the first paragraph and its heading clear when selecting the last line', async ({
+test('keeps one stationary toolbar and preserves the selection on keyboard navigation', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -39,72 +40,126 @@ test('keeps the first paragraph and its heading clear when selecting the last li
   );
   const before = await read();
   await placeCaret(text);
+  const toolbar = page.getByTestId('live-toolbar');
+  await expect(toolbar).toHaveRole('toolbar');
+  await expect(toolbar).toHaveAttribute('aria-keyshortcuts', 'Alt+F10');
+  const bar = await toolbar.boundingBox();
   const original = await text.boundingBox();
   await page.keyboard.press('Shift+ArrowLeft');
   await page.keyboard.press('Shift+ArrowLeft');
-  const panel = page.getByTestId('live-selection-tools');
-  await expect(panel).toBeVisible();
-  await expect(panel).toHaveCSS('animation-name', 'none');
-  await expect(panel.locator('button[tabindex="0"]')).toHaveCount(1);
-  await expect
-    .poll(() =>
-      panel.evaluate((el) => {
-        const paragraph = document.querySelector('article .live-editor p')!.getBoundingClientRect();
-        const range = document.createRange();
-        range.selectNodeContents(document.querySelector('article .live-editor h1')!);
-        const heading = range.getBoundingClientRect();
-        const tools = el.getBoundingClientRect();
-        const gap = paragraph.top - tools.bottom;
-        const clear =
-          tools.left >= heading.right ||
-          tools.right <= heading.left ||
-          tools.top >= heading.bottom ||
-          tools.bottom <= heading.top;
-        return clear && gap >= 0 && gap <= 24;
-      }),
-    )
-    .toBe(true);
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('复核');
+  await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
+  await expect(toolbar.locator('button[tabindex="0"]')).toHaveCount(1);
+  expect(await toolbar.boundingBox()).toEqual(bar);
   expect(await text.boundingBox()).toEqual(original);
+  const heading = await editor.locator('h1').boundingBox();
+  expect(bar!.y + bar!.height).toBeLessThanOrEqual(heading!.y);
   await page.keyboard.press('Alt+F10');
+  await expect(page.getByTestId('live-command-bold')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('live-command-italic')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('live-command-bold')).toBeFocused();
   await page.keyboard.press('End');
-  await expect(page.getByTestId('live-format-link')).toBeFocused();
+  await expect(page.getByTestId('live-commands')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(toolbar.locator('button:enabled').first()).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(panel).toBeHidden();
+  await expect(toolbar).toBeVisible();
   await expect(editor).toBeFocused();
   await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('复核');
   expect((await read()).version).toEqual(before.version);
 });
 
-test('releasing a format button after a peer edits the selected text cannot format the replacement', async ({
-  page,
-}) => {
-  const { editor, text, read } = await open(page, '开始复核此项');
-  const peer = await page.context().newPage();
-  try {
-    await peer.goto(page.url());
-    await expect(peer.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
-    await placeCaret(text);
-    for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
-    const bold = page.getByTestId('live-format-bold');
-    await expect(bold).toBeVisible();
-    // Dispatch both ends onto the same control even if the toolbar moves.
-    await bold.dispatchEvent('pointerdown', { button: 0, pointerType: 'mouse' });
-    // The remote caret can be the first DOM child before the text arrives.
-    // Move by visible characters, independent of presence decorations.
-    await placeCaret(peer.locator('article .live-editor p').first());
-    await peer.keyboard.press('ArrowLeft');
-    await peer.keyboard.press('ArrowLeft');
-    await peer.keyboard.press('Shift+ArrowLeft');
-    expect(await peer.evaluate(() => getSelection()?.toString())).toBe('核');
-    await peer.keyboard.insertText('查');
-    await expect(text).toHaveText('开始复查此项', { timeout: 12000 });
-    await bold.dispatchEvent('pointerup', { button: 0, pointerType: 'mouse' });
-    await bold.dispatchEvent('click');
-    await expect(editor.locator('strong')).toHaveCount(0);
-    await expect.poll(async () => (await read()).content.trim()).toBe('# Review\n\n开始复查此项');
-    await bold.click();
-    await expect(editor.locator('strong')).toHaveText('开始复查此项');
-  } finally {
-    await peer.close();
-  }
-});
+for (const input of ['mouse', 'keyboard']) {
+  test(
+    'releasing a format button after a peer edit cannot format the replacement via ' + input,
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1365, height: 768 });
+      const { editor, text, read } = await open(page, '开始复核此项');
+      const peer = await page.context().newPage();
+      try {
+        await peer.goto(page.url());
+        await expect(peer.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+        await placeCaret(text);
+        for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
+        const bold = page.getByTestId('live-command-bold');
+        await expect(bold).toBeVisible();
+        if (input === 'mouse') {
+          // Send the press and release to the same button even if its location changes.
+          await bold.dispatchEvent('pointerdown', { button: 0, pointerType: 'mouse' });
+        } else {
+          await page.keyboard.press('Alt+F10');
+          await expect(bold).toBeFocused();
+          await page.keyboard.down('Space');
+        }
+        // The remote caret can be the first DOM child before the text arrives.
+        // Move by visible characters, independent of presence decorations.
+        await placeCaret(peer.locator('article .live-editor p').first());
+        await peer.keyboard.press('ArrowLeft');
+        await peer.keyboard.press('ArrowLeft');
+        await peer.keyboard.press('Shift+ArrowLeft');
+        expect(await peer.evaluate(() => getSelection()?.toString())).toBe('核');
+        await peer.keyboard.insertText('查');
+        await expect(text).toHaveText('开始复查此项', { timeout: 12000 });
+        if (input === 'mouse') {
+          await bold.dispatchEvent('pointerup', { button: 0, pointerType: 'mouse' });
+          await bold.dispatchEvent('click', { detail: 1 });
+        } else {
+          await expect(bold).toBeFocused();
+          await page.keyboard.up('Space');
+        }
+        await expect(editor.locator('strong')).toHaveCount(0);
+        await expect
+          .poll(async () => (await read()).content.trim())
+          .toBe('# Review\n\n开始复查此项');
+        await bold.click();
+        await expect(editor.locator('strong')).toHaveText('开始复查此项');
+      } finally {
+        await peer.close();
+      }
+    },
+  );
+}
+
+for (const width of [1365, 320]) {
+  test(
+    'reveals an offscreen selection before a second press can change it at width ' + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      const content = [
+        '库存复核',
+        ...Array.from({ length: 54 }, (_, index) => '第' + index + '项'),
+      ].join('\n\n');
+      const { editor, text, read } = await open(page, content);
+      const before = await read();
+      await placeCaret(text);
+      await page.keyboard.press('Shift+ArrowLeft');
+      await page.keyboard.press('Shift+ArrowLeft');
+      await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('复核');
+      // Finish the native key selection and its caret scrolling first. A real
+      // scroll gesture starts after the user sees the selected word.
+      await page.locator('#scroll-container').evaluate(async (el) => {
+        await new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        );
+        el.scrollTop = el.scrollHeight;
+        await new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        );
+      });
+      await expect(text).not.toBeInViewport();
+      await inlineCommand(page, 'bold');
+      await expect(text).toBeInViewport();
+      await expect(editor.locator('strong')).toHaveCount(0);
+      expect((await read()).version).toEqual(before.version);
+      await inlineCommand(page, 'bold');
+      await expect(text.locator('strong')).toHaveText('复核');
+      await expect
+        .poll(async () => (await read()).content.trim())
+        .toBe(before.content.trim().replace('复核', '**复核**'));
+      await inlineCommand(page, 'undo');
+      await expect.poll(async () => (await read()).content).toBe(before.content);
+    },
+  );
+}

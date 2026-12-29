@@ -1,3 +1,4 @@
+import { inlineCommand } from '../helpers/inlineCommand';
 import { randomUUID } from 'node:crypto';
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { browserFetch, createPage, expectOk, pageByPathUrl } from '../helpers/api';
@@ -58,12 +59,6 @@ async function paste(
     },
     { text, html, mode },
   );
-}
-
-async function action(page: Page, command: 'undo' | 'redo' | 'pastePlain') {
-  await page.getByTestId('live-commands').click();
-  if (command === 'pastePlain') await page.getByTestId('live-panel-insert').click();
-  await page.getByTestId('live-command-' + command).click();
 }
 
 const mergedSheet = [
@@ -145,7 +140,7 @@ test.describe('smart paste on a live document', () => {
     await expect(editor).toHaveText('保留');
     await saved(page);
     expect(await source()).toBe('保留');
-    await action(page, 'redo');
+    await inlineCommand(page, 'redo');
     await expect(editor.locator('h2')).toHaveText('项目笔记');
     await saved(page);
     expect(await source()).toBe(stored);
@@ -232,11 +227,11 @@ test.describe('smart paste on a live document', () => {
     expect(stored).toContain('一行<br>二行');
     expect(stored).toContain('核对\\|完成');
     expect(writes).toEqual([stored]);
-    await action(page, 'undo');
+    await inlineCommand(page, 'undo');
     await expect(editor).toHaveText('保留');
     await saved(page);
     expect(await source()).toBe('保留');
-    await action(page, 'redo');
+    await inlineCommand(page, 'redo');
     await checkGrid('0042');
     await saved(page);
     expect(await source()).toBe(stored);
@@ -316,7 +311,7 @@ test.describe('smart paste on a live document', () => {
     await placeCaret(editor.locator('p'));
     await paste(editor, '**字面**', '<b>字面</b>', 'literal');
     await expect(editor).toHaveText('保留**字面**');
-    await action(page, 'pastePlain');
+    await inlineCommand(page, 'pastePlain');
     const pending = page.getByTestId('live-plain-paste');
     await expect(pending).toBeVisible();
     await paste(editor, '\n\n## 标题\n\n**原文**');
@@ -344,7 +339,7 @@ test.describe('smart paste on a live document', () => {
     const { editor, source } = await documentForPaste(page, '前后');
     const pending = page.getByTestId('live-plain-paste');
     await placeCaret(editor.locator('p'), 1);
-    await action(page, 'pastePlain');
+    await inlineCommand(page, 'pastePlain');
     await expect(pending).toBeInViewport();
     await page.getByTestId('live-cancel-plain-paste').click();
     await expect(pending).toHaveCount(0);
@@ -353,12 +348,11 @@ test.describe('smart paste on a live document', () => {
     await expect(editor.locator('strong')).toHaveText('重点');
     await page.keyboard.press('ControlOrMeta+z');
     await expect(editor).toHaveText('前后');
-    await action(page, 'pastePlain');
+    await inlineCommand(page, 'pastePlain');
     await page.keyboard.press('Escape');
     await expect(pending).toHaveCount(0);
-    await action(page, 'pastePlain');
+    await inlineCommand(page, 'pastePlain');
     await page.getByTestId('live-commands').click();
-    await page.getByTestId('live-panel-insert').click();
     await expect(page.getByTestId('live-command-pastePlain')).toHaveAttribute(
       'aria-checked',
       'true',

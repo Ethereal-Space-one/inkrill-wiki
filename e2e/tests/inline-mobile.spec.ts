@@ -174,7 +174,7 @@ test('the paste undo action stays above an overlay keyboard', async ({ page }) =
   await expect.poll(read).toBe('保留');
 });
 
-test('double-tapping a word exposes its formatting controls and saves the selected word in bold', async ({
+test('double-tapping a word keeps a single docked toolbar and saves the selected word in bold', async ({
   page,
   browserName,
 }) => {
@@ -191,7 +191,8 @@ test('double-tapping a word exposes its formatting controls and saves the select
   await page.waitForTimeout(85);
   await tap();
   await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('复核');
-  const panel = page.getByTestId('live-selection-tools');
+  await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
+  const panel = page.getByTestId('live-toolbar');
   await expect(panel).toBeVisible();
   await page.setViewportSize(short);
   await expect(panel).toBeInViewport({ ratio: 0.99 });
@@ -215,14 +216,20 @@ test('double-tapping a word exposes its formatting controls and saves the select
       panel.evaluate((el) => {
         const r = el.getBoundingClientRect();
         const bounds = document.getElementById('scroll-container')!.getBoundingClientRect();
-        const trigger = document.querySelector('.inline-command-trigger')!.getBoundingClientRect();
+        const buttons = [...el.querySelectorAll('button')]
+          .map((b) => b.getBoundingClientRect())
+          .filter((b) => b.width);
         return (
-          r.top >= bounds.bottom && r.right <= trigger.left && Math.abs(r.top - trigger.top) < 2
+          r.top >= bounds.bottom &&
+          r.bottom <= innerHeight &&
+          buttons.every(
+            (b) => b.left >= 0 && b.right <= innerWidth && Math.abs(b.top - buttons[0].top) < 2,
+          )
         );
       }),
     )
     .toBe(true);
-  const bold = page.getByTestId('live-format-bold');
+  const bold = page.getByTestId('live-command-bold');
   await expect(bold).toBeInViewport({ ratio: 0.99 });
   await bold.tap();
   await expect.poll(read).toBe('**复核** review 文件\n\n周一完成');
@@ -266,11 +273,11 @@ for (const mode of ['layout', 'visual only']) {
           viewport.dispatchEvent(new Event('resize'));
         }, short.height);
       }
-      const insert = page.getByTestId('live-insert');
-      await expect(insert).toBeVisible();
+      const toolbar = page.getByTestId('live-toolbar');
+      await expect(toolbar).toBeVisible();
       await expect
         .poll(() =>
-          insert.evaluate((el) => {
+          toolbar.evaluate((el) => {
             const box = el.getBoundingClientRect();
             const scroller = document.getElementById('scroll-container')!.getBoundingClientRect();
             return (
@@ -353,7 +360,6 @@ test('a long upload name cannot cover the file actions or delete confirmation', 
   await page.setViewportSize(short);
   await editor.locator('p').tap();
   await page.getByTestId('live-commands').tap();
-  await page.getByTestId('live-panel-insert').tap();
   await page.getByTestId('live-command-files').tap();
   const manager = page.getByRole('dialog');
   const name = 'notes-'.repeat(15) + 'review.txt';

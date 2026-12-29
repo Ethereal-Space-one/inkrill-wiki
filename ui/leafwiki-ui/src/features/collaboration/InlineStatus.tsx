@@ -257,7 +257,11 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
                 : ''
           }
         />
-        <span className="truncate">{description}</span>
+        <span className="truncate">
+          {status === 'pending' && !alert && !state.manualSave
+            ? t('unsavedShort')
+            : description}
+        </span>
         {!alert && (status === 'pending' || status === 'offline') && (
           <b className="inline-save-summary" aria-hidden>
             {status === 'pending' ? t('unsavedShort') : t('offlineShort')}

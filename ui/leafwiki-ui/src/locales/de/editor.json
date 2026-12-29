@@ -212,6 +212,12 @@
   },
   "visual": {
     "inlineLabel": "Format",
+    "moreCommands": "Weitere Bearbeitungswerkzeuge",
+    "placeCaret": "Zuerst im Dokument eine Position wählen.",
+    "revealTarget": "Zurück an der ursprünglichen Position. Bitte prüfen und erneut versuchen.",
+    "targetChanged": "Die Position hat sich geändert. Bitte erneut auswählen.",
+    "restrictedFormat": "Dieses Format ist hier nicht verfügbar",
+    "applyColor": "Aktuelle Textfarbe anwenden",
     "inlineCommands": "Formatieren und einfügen",
     "pastePlainOnce": "Einmal als Klartext einfügen",
     "pastePlainHint": "Beim nächsten Einfügen bleibt der Originaltext erhalten. Esc zum Abbrechen.",
@@ -305,6 +311,9 @@
     },
     "table": {
       "size": "Tabellengröße",
+      "belowParagraph": "Unter diesem Absatz",
+      "aboveParagraph": "Über diesem Absatz",
+      "replaceEmpty": "In dieser Leerzeile einfügen",
       "headerHint": "Die erste Zeile ist die Kopfzeile.",
       "dimensions": "{{rows}} Zeilen × {{columns}} Spalten",
       "target": "Zeile {{row}} · Spalte {{column}}",

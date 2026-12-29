@@ -28,12 +28,6 @@
   ) {
   color: var(--color-destructive);
 }
-.inline-status .inline-command-trigger {
-  height: 2rem;
-  font-size: 0.8rem;
-  gap: 0.3rem;
-  padding-inline: 0.5rem;
-}
 .inline-status [data-status='saved'] {
   color: var(--color-muted-foreground);
 }

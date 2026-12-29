@@ -54,10 +54,10 @@ import {
   wrapInList,
 } from 'prosemirror-schema-list'
 import {
+  EditorState,
   Selection,
   TextSelection,
   type Command,
-  type EditorState,
   type Transaction,
 } from 'prosemirror-state'
 import { isInTable } from 'prosemirror-tables'
@@ -142,25 +142,29 @@ export const formatMarks = {
 // A mixed selection becomes uniform on the first click, then clears on the next.
 const toggleOptions = { removeWhenPresent: false }
 
+const paragraphFormat = chainCommands(
+  setBlockType(nodes.paragraph),
+  removeListFormat,
+  (state, dispatch, view) =>
+    !touchesBlock(state, listTypes) && lift(state, dispatch, view),
+)
+const heading = (level: number) =>
+  blockFormat('block', setBlockType(nodes.heading, { level }))
+
 export const actions: Partial<Record<VisualAction, Command>> = {
-  paragraph: chainCommands(
-    setBlockType(nodes.paragraph),
-    removeListFormat,
-    (state, dispatch, view) =>
-      !touchesBlock(state, listTypes) && lift(state, dispatch, view),
-  ),
-  heading1: setBlockType(nodes.heading, { level: 1 }),
-  heading2: setBlockType(nodes.heading, { level: 2 }),
-  heading3: setBlockType(nodes.heading, { level: 3 }),
-  heading4: setBlockType(nodes.heading, { level: 4 }),
-  heading5: setBlockType(nodes.heading, { level: 5 }),
-  heading6: setBlockType(nodes.heading, { level: 6 }),
-  bulletList: listFormat(nodes.bullet_list, false),
-  orderedList: listFormat(nodes.ordered_list, false),
-  taskList: listFormat(nodes.bullet_list, true),
+  paragraph: blockFormat('paragraph', paragraphFormat),
+  heading1: heading(1),
+  heading2: heading(2),
+  heading3: heading(3),
+  heading4: heading(4),
+  heading5: heading(5),
+  heading6: heading(6),
+  bulletList: blockFormat('list', listFormat(nodes.bullet_list, false)),
+  orderedList: blockFormat('list', listFormat(nodes.ordered_list, false)),
+  taskList: blockFormat('list', listFormat(nodes.bullet_list, true)),
   table: insertVisualTable(2, 3),
-  quote: quoteFormat,
-  codeBlock: codeBlockFormat,
+  quote: blockFormat('block', quoteFormat),
+  codeBlock: blockFormat('block', codeBlockFormat),
   bold: toggleMark(marks.strong, null, toggleOptions),
   italic: toggleMark(marks.em, null, toggleOptions),
   strikethrough: toggleMark(marks.strike, null, toggleOptions),
@@ -169,6 +173,80 @@ export const actions: Partial<Record<VisualAction, Command>> = {
   redo: (state, dispatch) =>
     redo(state, dispatch && ((tr) => dispatch(restoreQuickInsertCaret(tr)))),
   ...visualTableActions,
+}
+
+// A list item must begin with a paragraph. When converting an individual
+// block, unwrap it and apply the new format in one undoable transaction.
+function blockFormat(
+  target: 'paragraph' | 'list' | 'block',
+  command: Command,
+): Command {
+  return (state, dispatch, view) => {
+    const { selection } = state
+    const { $from, $to } = selection
+    if (!(selection instanceof TextSelection) || !$from.sameParent($to))
+      return command(state, dispatch, view)
+
+    const fromQuote =
+      target === 'list' &&
+      $from.depth === 2 &&
+      $from.node(-1).type === nodes.blockquote &&
+      $from.node(-1).childCount === 1
+    const fromHeading =
+      target === 'list' &&
+      $from.parent.type === nodes.heading &&
+      !ancestor($from, listTypes)
+    const fromList =
+      target === 'block' &&
+      $from.depth >= 3 &&
+      $from.node(-1).type === nodes.list_item &&
+      $from.index(-1) === 0 &&
+      $from.node(-3).type !== nodes.list_item
+
+    const send =
+      dispatch &&
+      ((tr: Transaction) => {
+        retainListOrigin($from.parent, tr.selection.$from.parent)
+        dispatch(tr)
+      })
+    if (!fromHeading && !fromList && !fromQuote)
+      return command(state, send, view)
+
+    // The toolbar probes every heading at every caret movement. A single
+    // lead paragraph can always be lifted here. Avoid splitting and copying
+    // its entire list (and recording an origin) just to test availability.
+    if (!dispatch && fromList) {
+      if (command === quoteFormat)
+        return !touchesBlock(state, [nodes.blockquote])
+      if (command === codeBlockFormat) return canFormatCodeBlock(state)
+      return true
+    }
+
+    let converted = false
+    paragraphFormat(state, (reset) => {
+      const body = EditorState.create({
+        doc: reset.doc,
+        selection: reset.selection,
+      })
+      if (send) retainListOrigin($from.parent, body.selection.$from.parent)
+      converted = command(
+        body,
+        send &&
+          ((changed) => {
+            for (const step of changed.steps) reset.step(step)
+            reset.setSelection(
+              Selection.fromJSON(reset.doc, changed.selection.toJSON()),
+            )
+            retainListOrigin(
+              body.selection.$from.parent,
+              reset.selection.$from.parent,
+            )
+            send(reset.scrollIntoView())
+          }),
+      )
+    })
+    return converted
+  }
 }
 
 function ancestor($pos: ResolvedPos, types: NodeType[]) {
@@ -261,7 +339,7 @@ const outdentedOrderedItems = new WeakMap<
   { originalOwner: Node; remainingOwner: Node; itemOffset: number }
 >()
 
-export function retainListOrigin(before: Node, after: Node) {
+function retainListOrigin(before: Node, after: Node) {
   const origin = listOrigins.get(before)
   if (origin && before !== after) listOrigins.set(after, origin)
 }
@@ -436,10 +514,7 @@ function quoteFormat(state: EditorState, dispatch?: Parameters<Command>[1]) {
   return wrapQuote(state, dispatch)
 }
 
-function codeBlockFormat(
-  state: EditorState,
-  dispatch?: Parameters<Command>[1],
-) {
+function canFormatCodeBlock(state: EditorState) {
   const { from, to } = state.selection
   let safe = true
   state.doc.nodesBetween(from, to, (node) => {
@@ -454,8 +529,15 @@ function codeBlockFormat(
       safe = false
     return false
   })
-  if (!safe) return false
+  return safe
+}
 
+function codeBlockFormat(
+  state: EditorState,
+  dispatch?: Parameters<Command>[1],
+) {
+  if (!canFormatCodeBlock(state)) return false
+  const { from, to } = state.selection
   const tr = state.tr.setBlockType(from, to, nodes.code_block, (node) =>
     node.type === nodes.code_block ? node.attrs : null,
   )

@@ -212,6 +212,12 @@
   },
   "visual": {
     "inlineLabel": "Formato",
+    "moreCommands": "Más herramientas de edición",
+    "placeCaret": "Haz clic en el documento para elegir una posición.",
+    "revealTarget": "Has vuelto a la posición original. Compruébala y vuelve a intentarlo.",
+    "targetChanged": "La posición ha cambiado. Vuelve a seleccionarla.",
+    "restrictedFormat": "Este formato no está disponible aquí",
+    "applyColor": "Aplicar el color de texto actual",
     "inlineCommands": "Formato e inserción",
     "pastePlainOnce": "Pegar una vez como texto sin formato",
     "pastePlainHint": "El próximo pegado conservará el texto original. Pulsa Esc para cancelar.",
@@ -305,6 +311,9 @@
     },
     "table": {
       "size": "Tamaño de la tabla",
+      "belowParagraph": "Debajo del párrafo",
+      "aboveParagraph": "Encima del párrafo",
+      "replaceEmpty": "Insertar en la línea vacía",
       "headerHint": "La primera fila es el encabezado.",
       "dimensions": "{{rows}} filas × {{columns}} columnas",
       "target": "Fila {{row}} · Columna {{column}}",

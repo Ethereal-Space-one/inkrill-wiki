@@ -14,6 +14,7 @@ import {
   type UploadSummary,
 } from '../assets/assetBatch'
 import { inlineAssetReferences } from './inlineAssetReferences'
+import { inlineTargetStatus } from './inlineCommandTarget'
 import { clipboardTemplate } from './livePaste'
 import { markdownSlice } from '../editor/visual/visualInput'
 import { hasTableSpans } from '../editor/visual/visualTablePaste'
@@ -47,8 +48,13 @@ export function useInlineAssets(
   }
 
   function picker(mode: AssetPickerMode) {
-    const state = session.current?.commandView()?.state
-    if (!state) return
+    const original = session.current?.commandView()
+    if (!original) return
+    const { state } = original
+    // File management and explicit reference actions work without a caret.
+    // Never treat opening or closing the manager as choosing an insertion site.
+    const placed = inlineTargetStatus(original) === 'ready'
+    if (mode !== 'files' && !placed) return
     useDialogsStore.getState().openDialog(DIALOG_ASSET_MANAGER, {
       pageId,
       mode,
@@ -56,10 +62,15 @@ export function useInlineAssets(
         session.current?.commandView(),
       ),
       isRenamingRef: renaming,
-      onInsert: (markdown: string) => insert(state, markdown),
+      onInsert: (markdown: string) =>
+        placed &&
+        inlineTargetStatus(session.current?.commandView(), state) === 'ready' &&
+        insert(state, markdown),
       onCloseFocus: () => {
         const view = session.current?.commandView()
-        if (!view) return
+        if (!view || view !== original) return
+        if (!placed && (view.state === state || view.state.selection.empty))
+          return
         view.focus()
         // ProseMirror ignores scroll requests while the picker owns focus.
         if (!view.state.selection.empty)

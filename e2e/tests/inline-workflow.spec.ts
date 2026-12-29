@@ -1,3 +1,4 @@
+import { inlineCommand } from '../helpers/inlineCommand';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { type Page, expect, test } from '@playwright/test';
@@ -17,11 +18,6 @@ const ready = async (page: Page) => {
   await expect(page.getByTestId('edit-page-button')).toHaveCount(0);
   await expect(body(page)).toHaveAttribute('contenteditable', 'true');
 };
-async function command(page: Page, name: string) {
-  await page.getByTestId('live-commands').click();
-  await page.getByTestId('live-panel-insert').click();
-  await page.getByTestId('live-command-' + name).click();
-}
 
 test.describe('one document editing surface', () => {
   test.skip(
@@ -155,7 +151,7 @@ test.describe('one document editing surface', () => {
     await ready(page);
     await body(page).locator('p').last().click();
     await page.keyboard.press('End');
-    await command(page, 'image');
+    await inlineCommand(page, 'image');
     const chooser = page.waitForEvent('filechooser');
     await page.getByTestId('asset-upload-dropzone').click();
     await (await chooser).setFiles(path.resolve(__dirname, '../assets/upload-test.png'));
@@ -192,7 +188,7 @@ test.describe('one document editing surface', () => {
       release();
       expect((await done).ok()).toBeTruthy();
       await ready(page);
-      await command(page, 'attachment');
+      await inlineCommand(page, 'attachment');
       await expect(page.getByTestId('asset-item').filter({ hasText: 'pending.txt' })).toBeVisible();
       const stored = (await read()).content;
       expect(stored).toContain('First new');

@@ -1,10 +1,3 @@
-.inline-status .inline-command-trigger b {
-  font:
-    550 1.0625rem/1 system-ui,
-    sans-serif;
-  letter-spacing: -0.045em;
-}
-
 .inline-command-menu {
   scroll-padding-block: 0.375rem;
 }
@@ -48,25 +41,6 @@
   outline-offset: -2px;
 }
 
-.inline-command-menu__marks {
-  position: relative;
-}
-.inline-command-menu__marks::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block: 25%;
-  border-inline-end: 1px solid var(--color-border);
-}
-
-.inline-block-choices [aria-expanded] {
-  font-weight: 550;
-  margin-inline-end: 0.25rem;
-}
-.inline-block-choices [aria-expanded]:not([data-highlighted]) {
-  background: var(--color-surface-alt);
-}
-
 .inline-command-menu__alignment > :last-child {
   grid-column: span 3;
 }
@@ -79,16 +53,6 @@
 .inline-command-menu__delete [data-highlighted] {
   color: var(--color-destructive);
   background: color-mix(in srgb, var(--color-destructive) 9%, transparent);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .inline-block-choices [aria-expanded] svg:last-child {
-    transition: transform 160ms ease-out;
-  }
-}
-
-.inline-block-choices [aria-expanded='true'] svg:last-child {
-  transform: rotate(180deg);
 }
 
 .visual-editor__menu:has(.inline-slash-query) {
@@ -123,40 +87,176 @@
   overscroll-behavior: contain;
 }
 
-/* Keep the insert shortcut beside Aa when there is room in the header.
-   Phones use the named menu sections and the existing keyboard dock. */
-@container document (width >= 35rem) {
-  html:not([data-inline-keyboard]) .inline-status .inline-insert-trigger {
-    display: inline-flex;
-    height: var(--tool-size);
-    font-size: 0.8125rem;
-    font-weight: 500;
-  }
-}
-
-.inline-command-menu__sections {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 0.125rem;
-  margin-bottom: 0.25rem;
-  padding: 0.125rem;
-  border-radius: 0.75rem;
-  background: var(--color-surface-alt);
-}
-.inline-command-menu__sections .ui-menu-item[aria-checked='true'] {
-  background: var(--color-popover);
-  color: var(--color-foreground);
-  box-shadow: 0 1px 3px rgb(20 24 26 / 0.12);
-  font-weight: 550;
-}
-.inline-command-menu__sections .ui-menu-item[aria-checked]::after {
-  content: none;
-}
 .inline-command-menu__target {
   font-size: 0.8125rem;
   color: var(--color-muted-foreground);
   font-variant-numeric: tabular-nums;
   text-align: center;
   padding-block: 0.25rem;
+}
+.inline-command-menu.inline-block-choices {
+  width: 12rem;
+}
+.inline-command-extra + .inline-command-extra {
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--color-border);
+}
+
+@media screen {
+  @container document (width >= 23rem) {
+    .app-layout__document-bar
+      .page-viewer__subheader-inner:has(.inline-toolbar) {
+      .page-viewer__subheader-main {
+        flex: 0 1 auto;
+        max-inline-size: min(22cqi, 11rem);
+      }
+      .inline-bar {
+        flex: 1 1 0;
+      }
+      .inline-status > [role='status'] {
+        flex: none;
+        max-inline-size: min(19cqi, 9rem);
+        &:is(
+            [data-status='saved'],
+            [data-status='pending'],
+            [data-status='saving']
+          ):not(.text-destructive) {
+          inline-size: 5.375rem;
+          justify-content: center;
+        }
+      }
+    }
+  }
+  .inline-toolbar,
+  .inline-tool-group,
+  .inline-paint {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .inline-toolbar {
+    --slot: 32px;
+    min-width: var(--slot);
+    flex: 1 1 0;
+    order: -1;
+    justify-content: center;
+    color: var(--color-interface-text);
+  }
+  .inline-tool-group + .inline-tool-group::before {
+    content: '';
+    height: 16px;
+    width: 1px;
+    margin-inline: 6px;
+    background: var(--color-border);
+  }
+  .inline-toolbar button {
+    position: relative;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-width: 0;
+    flex: none;
+    width: var(--slot);
+    height: var(--slot);
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    &:disabled {
+      color: var(--color-muted-foreground);
+      opacity: 0.44;
+      cursor: default;
+    }
+    svg {
+      width: 17px;
+      height: 17px;
+      stroke-width: 1.85;
+    }
+    &[data-tool='block'] {
+      gap: 3px;
+      width: 78px;
+      padding: 0 4px;
+    }
+    &[data-testid='live-command-color'] {
+      width: 19px;
+    }
+    &[data-testid='live-command-color'] svg,
+    &[data-tool='block'] svg {
+      width: 13px;
+      height: 13px;
+    }
+    &[data-testid='live-command-applyColor'] span {
+      font:
+        600 16px/17px system-ui,
+        sans-serif;
+      width: 16px;
+      border-bottom: 3px solid;
+    }
+    &[aria-pressed='mixed']::after {
+      content: '';
+      position: absolute;
+      bottom: 3px;
+      width: 15px;
+      border-bottom: 2px dashed;
+    }
+  }
+  .page-viewer__subheader[data-document]
+    .inline-toolbar
+    button:is([aria-current='true'], [aria-pressed='true']) {
+    background: var(--color-brand);
+    color: var(--color-primary-foreground, var(--color-background));
+    opacity: 1;
+  }
+  .page-viewer__subheader[data-document]
+    .inline-toolbar
+    button[data-testid='live-command-applyColor'][aria-pressed='true'] {
+    background: var(--color-selected);
+    color: var(--color-interface-text);
+  }
+  .inline-toolbar button[data-tool='more'] {
+    color: var(--color-muted-foreground);
+  }
+  @media (pointer: coarse), (max-width: 767px) {
+    .inline-toolbar {
+      --slot: 40px;
+    }
+    .inline-toolbar button[data-testid='live-command-color'] {
+      width: var(--slot);
+    }
+  }
+  @container document (width < 23rem) {
+    html:not([data-inline-keyboard]) .inline-toolbar {
+      inline-size: var(--slot);
+      order: 0;
+    }
+  }
+  html[data-inline-keyboard] .inline-bar .inline-toolbar {
+    position: fixed;
+    z-index: 5;
+    top: calc(var(--writing-bottom) - 47px);
+    height: 47px;
+    inset-inline: 0;
+    background: var(--color-background);
+  }
+  html[data-inline-keyboard]:has([data-testid='live-link-tools'][data-docked])
+    .inline-bar
+    .inline-toolbar {
+    left: min(20rem, calc(100vw - 96px));
+  }
+}
+@media screen {
+  @container document (216px <= width < 23rem) {
+    html:not([data-inline-keyboard])
+      .inline-status:not(:has([data-testid='live-save']))
+      .inline-toolbar {
+      inline-size: calc(2 * var(--slot));
+    }
+  }
+  @container document (23rem <= width < 59rem) {
+    @media (pointer: fine) and (min-width: 768px) {
+      .inline-toolbar {
+        --slot: 29px;
+      }
+    }
+  }
 }

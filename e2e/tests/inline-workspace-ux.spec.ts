@@ -131,18 +131,18 @@ test.describe('touch workspace', () => {
     const { editor } = await open(page);
     await editor.locator('p').tap();
     await page.setViewportSize({ width: 390, height: 310 });
-    const insert = page.getByTestId('live-insert');
+    const insert = page.getByTestId('live-toolbar');
     await expect(insert).toBeInViewport({ ratio: 1 });
     await expect(page.locator('.knowledge-search').first()).toBeHidden();
     expect((await page.locator('#scroll-container').boundingBox())!.y).toBeLessThan(52);
-    await insert.tap();
-    for (const command of ['image', 'attachment', 'bulletList']) {
+    await expect(insert).toHaveCSS('position', 'fixed');
+    for (const command of ['bold', 'link', 'bulletList']) {
       await expect(page.getByTestId('live-command-' + command)).toBeInViewport({ ratio: 0.99 });
     }
     await page.getByTestId('live-command-bulletList').tap();
     await expect(editor.locator('ul li')).toContainText('Tea');
     await page.locator('.inline-dismiss-keyboard').tap();
-    await expect(insert).toBeHidden();
+    await expect(insert).not.toHaveCSS('position', 'fixed');
     await expect(page.locator('.knowledge-search').first()).toBeVisible();
     await expect(editor.locator('ul li')).toContainText('Tea');
   });

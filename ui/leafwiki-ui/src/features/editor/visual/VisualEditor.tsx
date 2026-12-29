@@ -226,7 +226,10 @@ export default function VisualEditor({
         <VisualTableHandles session={session} editor={ui.editor} />
       )}
       {session && ui?.tablePickerOpen && (
-        <VisualTableSizePicker session={session} />
+        <VisualTableSizePicker
+          session={session}
+          replaceEmpty={session.tableReplacesEmpty}
+        />
       )}
       {session && tablePaste && (
         <VisualTableConfirmation

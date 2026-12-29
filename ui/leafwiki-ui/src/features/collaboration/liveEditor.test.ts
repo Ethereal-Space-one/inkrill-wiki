@@ -6,6 +6,8 @@ import type { EditorView } from 'prosemirror-view'
 import { MemoryRouter } from 'react-router'
 import { focusDocumentBody } from '../editor/visual/bodyCaret'
 import { openLiveEditor } from './liveEditor'
+import { runInlineCommand } from './inlineCommandActions'
+import { visualFormatState } from '../editor/visual/visualFormatState'
 import { matches, replaceMatches } from './inlineFindMatches'
 import { tableGrid } from './liveTable'
 import { readLiveDraft, sameProtectedBlocks } from './protectedMarkdown'
@@ -313,27 +315,26 @@ describe('live Markdown editor', () => {
     ['italic', '*正文*'],
     ['strikethrough', '~~正文~~'],
     ['inlineCode', '`正文`'],
-  ])(
-    'applies %s via the floating tools without collapsing a backward selection',
+  ] as const)(
+    'applies %s in place without a second toolbar or collapsing a backward selection',
     (format, expected) => {
       const onSelectionTools = vi.fn()
       const { onChange, onInvalid } = start('正文', true, {
         inline: true,
         onSelectionTools,
       })
+      view.focus()
       select(3, 1)
-      const panel = render(onSelectionTools.mock.lastCall?.[0])
-      const button = panel.getByTestId('live-format-' + format)
-      expect(button).toHaveAttribute('aria-pressed', 'false')
-      fireEvent.click(button)
+      expect(visualFormatState(view.state).pressed[format]).toBe(false)
+      runInlineCommand(view, format)
       expect(view.state.selection.anchor).toBe(3)
       expect(view.state.selection.head).toBe(1)
       expect(onChange).toHaveBeenCalledExactlyOnceWith(expected)
-      panel.rerender(onSelectionTools.mock.lastCall?.[0])
-      expect(button).toHaveAttribute('aria-pressed', 'true')
+      expect(visualFormatState(view.state).pressed[format]).toBe(true)
       expect(undo(view.state, view.dispatch)).toBe(true)
       expect(onChange).toHaveBeenLastCalledWith('正文')
       expect(onInvalid).not.toHaveBeenCalled()
+      expect(onSelectionTools).not.toHaveBeenCalled()
     },
   )
 
@@ -371,60 +372,29 @@ describe('live Markdown editor', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('exposes selection tools to the keyboard and dismisses them with Escape', async () => {
-    const onSelectionTools = vi.fn()
-    start('选择内容', true, { inline: true, onSelectionTools })
-    vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(
-      new DOMRect(0, 0, 320, 580),
-    )
-    vi.spyOn(view, 'coordsAtPos').mockReturnValue({
-      left: 294,
-      right: 294,
-      top: 89,
-      bottom: 109,
-    })
-    view.focus()
-    select(1, 3)
-    const tools = render(onSelectionTools.mock.lastCall?.[0])
-    const panel = tools.getByTestId('live-selection-tools')
-    await waitFor(() => expect(panel).toBeVisible())
-    const button = tools.getByTestId('live-format-bold')
-    fireEvent.keyDown(view.dom, { key: 'F10', altKey: true })
-    expect(button).toHaveFocus()
-    fireEvent.keyDown(button, { key: 'Escape' })
-    expect(view.dom).toHaveFocus()
-    expect(panel).not.toBeVisible()
-    expect(view.state.selection.to).toBe(3)
-  })
-
-  it('hides the inline tools on IME start, loss of permissions, collapsed selections, and teardown', () => {
-    const onSelectionTools = vi.fn()
-    const { live, onChange } = start('正文', true, {
-      inline: true,
-      onSelectionTools,
-    })
-    select(1, 3)
-    const panel = render(onSelectionTools.mock.lastCall?.[0])
-    const staleButton = panel.getByTestId('live-format-bold')
-    fireEvent.compositionStart(view.dom)
-    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
-    fireEvent.click(staleButton)
-    fireEvent.compositionEnd(view.dom, { data: '' })
-    live.setEditable(false)
-    select(1, 2)
-    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
-    fireEvent.click(staleButton)
-    live.setEditable(true)
-    expect(onSelectionTools.mock.lastCall?.[0]).toBeTruthy()
-    fireEvent.click(staleButton)
-    expect(onChange).not.toHaveBeenCalled()
-    select(1)
-    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
-    select(1, 3)
-    live.destroy()
-    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
-    editor = undefined
-  })
+  it.each(['composition', 'permissions', 'selection', 'destroy'])(
+    'dismisses the link preview on %s without exposing any formatting panel',
+    (reason) => {
+      const onSelectionTools = vi.fn()
+      const { live, onChange } = start('https://example.org', true, {
+        inline: true,
+        onSelectionTools,
+      })
+      fireEvent.click(view.dom.querySelector('[data-inline-link]')!)
+      expect(onSelectionTools.mock.lastCall?.[0].props.testId).toBe(
+        'live-link-tools',
+      )
+      if (reason === 'composition') fireEvent.compositionStart(view.dom)
+      if (reason === 'permissions') live.setEditable(false)
+      if (reason === 'selection') select(1, 3)
+      if (reason === 'destroy') {
+        live.destroy()
+        editor = undefined
+      }
+      expect(onSelectionTools).toHaveBeenLastCalledWith(null)
+      expect(onChange).not.toHaveBeenCalled()
+    },
+  )
 
   it('does not offer tools to a reader, in the dialog, or inside a fenced code block', () => {
     const onSelectionTools = vi.fn()

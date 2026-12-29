@@ -212,6 +212,12 @@
   },
   "visual": {
     "inlineLabel": "Format",
+    "moreCommands": "More editing tools",
+    "placeCaret": "Click in the document to choose a position first.",
+    "revealTarget": "Back at the original position. Check it and try again.",
+    "targetChanged": "The editing position changed. Select it again.",
+    "restrictedFormat": "This format is unavailable here",
+    "applyColor": "Apply current text color",
     "inlineCommands": "Format & insert",
     "pastePlainOnce": "Paste as plain text once",
     "pastePlainHint": "The next paste will keep the original text. Press Esc to cancel.",
@@ -305,6 +311,9 @@
     },
     "table": {
       "size": "Table size",
+      "belowParagraph": "Below this paragraph",
+      "aboveParagraph": "Above this paragraph",
+      "replaceEmpty": "Insert on this blank line",
       "headerHint": "The first row is the header.",
       "dimensions": "{{rows}} rows × {{columns}} columns",
       "target": "Row {{row}} · Column {{column}}",

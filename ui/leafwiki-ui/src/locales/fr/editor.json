@@ -212,6 +212,12 @@
   },
   "visual": {
     "inlineLabel": "Format",
+    "moreCommands": "Autres outils de mise en forme",
+    "placeCaret": "Cliquez dans le document pour choisir un emplacement.",
+    "revealTarget": "Retour à la position initiale. Vérifiez puis réessayez.",
+    "targetChanged": "La position a changé. Sélectionnez-la à nouveau.",
+    "restrictedFormat": "Ce format est indisponible ici",
+    "applyColor": "Appliquer la couleur actuelle",
     "inlineCommands": "Format et insertion",
     "pastePlainOnce": "Coller une fois en texte brut",
     "pastePlainHint": "Le prochain collage conservera le texte original. Échap pour annuler.",
@@ -305,6 +311,9 @@
     },
     "table": {
       "size": "Taille du tableau",
+      "belowParagraph": "Sous ce paragraphe",
+      "aboveParagraph": "Au-dessus de ce paragraphe",
+      "replaceEmpty": "Insérer sur cette ligne vide",
       "headerHint": "La première ligne sert d’en-tête.",
       "dimensions": "{{rows}} lignes × {{columns}} colonnes",
       "target": "Ligne {{row}} · Colonne {{column}}",

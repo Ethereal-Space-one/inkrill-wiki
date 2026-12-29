@@ -1,6 +1,5 @@
 import type { Node, ResolvedPos } from 'prosemirror-model'
 import {
-  Selection,
   TextSelection,
   type EditorState,
   type Transaction,
@@ -10,7 +9,6 @@ import { visualSchema } from './model'
 import {
   actions,
   isVisualActionAvailable,
-  retainListOrigin,
   type VisualAction,
 } from './visualCommands'
 
@@ -146,39 +144,5 @@ export function prepareVisualLineAction(
 
   const selection = TextSelection.create(state.doc, target.position)
   const selected = state.apply(state.tr.setSelection(selection))
-  const toList = listFormats.some((format) => format === action)
-  const fromQuote =
-    toList &&
-    $target.depth === 2 &&
-    $target.node(-1).type === nodes.blockquote &&
-    $target.node(-1).childCount === 1
-  const direct = fromQuote ? null : applyBlockFormat(selected, action)
-  if (direct) {
-    retainListOrigin($target.parent, direct.selection.$from.parent)
-    return direct
-  }
-
-  // Reuse the body transition for block formats that need to be unwrapped.
-  const fromHeading = $target.parent.type === nodes.heading && toList
-  const fromList =
-    (action.startsWith('heading') ||
-      action === 'quote' ||
-      action === 'codeBlock') &&
-    $target.depth >= 3 &&
-    $target.node(-1).type === nodes.list_item &&
-    $target.index(-1) === 0 &&
-    $target.node(-3).type !== nodes.list_item
-  if (!fromHeading && !fromList && !fromQuote) return null
-
-  const reset = applyBlockFormat(selected, 'paragraph')
-  if (!reset) return null
-  const body = selected.apply(reset)
-  retainListOrigin($target.parent, body.selection.$from.parent)
-  const changed = applyBlockFormat(body, action)
-  if (!changed) return null
-
-  for (const step of changed.steps) reset.step(step)
-  reset.setSelection(Selection.fromJSON(reset.doc, changed.selection.toJSON()))
-  retainListOrigin(body.selection.$from.parent, reset.selection.$from.parent)
-  return reset.scrollIntoView()
+  return applyBlockFormat(selected, action)
 }

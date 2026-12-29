@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { browserFetch, createPage, expectOk, pageByPathUrl } from '../helpers/api';
+import { inlineCommand } from '../helpers/inlineCommand';
 import { loginEditor, placeCaret } from '../helpers/visualEditor';
 import { toAppPath } from '../pages/appPath';
 
@@ -18,11 +19,14 @@ async function openDocument(page: Page, content: string) {
       .content;
   };
   async function run(action: string) {
-    await page.getByTestId('live-commands').click();
-    if (['link', 'table'].includes(action)) await page.getByTestId('live-panel-insert').click();
-    if (['addColumn', 'addRow', 'resetTableWidths'].includes(action))
-      await page.getByTestId('live-panel-table').click();
-    await page.getByTestId('live-command-' + action).click();
+    if (['addColumn', 'addRow', 'resetTableWidths'].includes(action)) {
+      const table = page.getByTestId('live-command-table');
+      if (await table.isVisible()) await table.click();
+      else await page.getByTestId('live-commands').click();
+      await page.getByTestId('live-command-' + action).click();
+    } else {
+      await inlineCommand(page, action);
+    }
   }
   return { editor, saved, run };
 }
@@ -81,6 +85,27 @@ test.describe('inline document commands', () => {
     await expect(link).toBeHidden();
   });
 
+  test('converts a marked heading to a list in one step and restores it with one undo', async ({
+    page,
+  }) => {
+    const original = '## **自由讨论**\n\n后文';
+    const { editor, run, saved } = await openDocument(page, original);
+    await placeCaret(editor.locator('h2'));
+    await run('bulletList');
+    await expect(editor.locator('li strong')).toHaveText('自由讨论');
+    await run('undo');
+    await expect(editor.locator('h2 strong')).toHaveText('自由讨论');
+    await expect.poll(saved).toBe(original);
+    await run('redo');
+    await expect.poll(saved).toMatch(/^[-+*] \*\*自由讨论\*\*\n\n后文$/);
+    await page.reload();
+    await expect(editor.locator('li strong')).toHaveText('自由讨论');
+    await placeCaret(editor.locator('li p'));
+    await run('heading2');
+    await expect(editor.locator('h2 strong')).toHaveText('自由讨论');
+    await expect.poll(saved).toBe(original);
+  });
+
   test.describe('touch media', () => {
     test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
     test('keeps the selection visible across formatting, insert and table tools', async ({
@@ -88,9 +113,9 @@ test.describe('inline document commands', () => {
     }) => {
       const content = '本周复核事项\n\n|名称|备注|\n|---|---|\n|茶叶|核对|';
       const { editor, saved } = await openDocument(page, content);
-      const menu = page.getByTestId('live-command-menu');
       const trigger = page.getByTestId('live-commands');
-      const group = (name: string) => page.getByTestId('live-panel-' + name);
+      const toolbar = page.getByTestId('live-toolbar');
+      await expect(toolbar).toHaveRole('toolbar');
       const selection = () => page.evaluate(() => getSelection()?.toString());
       const paragraph = editor.locator(':scope > p').first();
       const cell = editor.locator('td p').last();
@@ -100,19 +125,18 @@ test.describe('inline document commands', () => {
         await page.keyboard.press('Shift+ArrowLeft');
         const label = target === cell ? '核对' : '事项';
         await expect.poll(selection).toBe(label);
-        await trigger.tap();
-        await expect(group('format')).toHaveAttribute('aria-checked', 'true');
-        await expect(page.getByTestId('live-command-bold')).toBeVisible();
-        await expect(page.getByTestId('live-command-files')).toHaveCount(0);
-        await expect(group('table')).toHaveCount(target === cell ? 1 : 0);
-        await group('insert').tap();
-        await expect(page.getByTestId('live-command-files')).toBeInViewport();
-        await expect(page.getByTestId('live-command-attachment')).toBeEnabled();
-        await expect(page.getByTestId('live-command-deleteTable')).toHaveCount(0);
+        await expect(toolbar.getByTestId('live-command-bold')).toBeVisible();
+        const table = toolbar.getByTestId('live-command-table');
+        const directTable = target === cell && (await table.isVisible());
+        await (directTable ? table : trigger).tap();
+        const menu = page.getByTestId(directTable ? 'live-table-menu' : 'live-command-menu');
         if (target === cell) {
-          await group('table').tap();
           await expect(page.getByTestId('live-table-target')).toHaveText('Row 2 · Column 2');
           await expect(page.getByTestId('live-command-addColumn')).toBeEnabled();
+        } else {
+          await expect(page.getByTestId('live-command-files')).toBeVisible();
+          await expect(page.getByTestId('live-command-attachment')).toBeEnabled();
+          await expect(page.getByTestId('live-command-deleteTable')).toHaveCount(0);
         }
         await expect(menu).toBeInViewport({ ratio: 0.99 });
         await expect
@@ -205,12 +229,37 @@ test.describe('inline document commands', () => {
     await expect.poll(saved).toBe(original);
   });
 
+  test('cancels table placement, inserts above on request and undoes without losing text', async ({
+    page,
+  }) => {
+    const original = '## 标题\n\n保留整段正文';
+    const { editor, run, saved } = await openDocument(page, original);
+    await placeCaret(editor.locator('p'), 3);
+    await page.keyboard.press('Shift+ArrowLeft');
+    await run('table');
+    const above = page.locator('input[type="radio"][value="above"]');
+    await above.check();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeFocused();
+    await expect(editor.locator('table')).toHaveCount(0);
+    expect(await saved()).toBe(original);
+    await run('table');
+    await expect(above).not.toBeChecked();
+    await above.check();
+    await page.locator('button[data-size="2-2"]').click();
+    await expect.poll(saved).toMatch(/^## 标题\n\n\|[\s\S]+\|\n\n保留整段正文$/);
+    await run('undo');
+    await expect(editor.locator('table')).toHaveCount(0);
+    await expect.poll(saved).toBe(original);
+  });
+
   test('inserts a table, types into a new column, moves with Tab and adds a row', async ({
     page,
   }) => {
-    const { editor, run, saved } = await openDocument(page, '表后说明');
+    const { editor, run, saved } = await openDocument(page, '表前说明');
     await placeCaret(editor.locator('p'));
     await run('table');
+    await expect(page.locator('input[type="radio"][value="below"]')).toBeChecked();
     await page.locator('button[data-size="2-2"]').click();
     await expect(editor).toBeFocused();
     await page.keyboard.insertText('名称');
@@ -229,7 +278,7 @@ test.describe('inline document commands', () => {
     const markdown = await saved();
     expect(markdown).toMatch(/名称.*数量.*备注/);
     expect(markdown).toContain('茶');
-    expect(markdown).toContain('表后说明');
+    expect(markdown).toMatch(/^表前说明\n\n\|/);
     await page.reload();
     await expect(editor.locator('tr')).toHaveCount(3);
     await expect(editor.locator('th').last()).toHaveText('备注');

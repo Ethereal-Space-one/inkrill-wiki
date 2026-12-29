@@ -30,7 +30,7 @@ import {
 } from 'prosemirror-state'
 import { CellSelection, cellAround, isInTable } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -43,7 +43,10 @@ import {
   visualLineInsertions,
 } from './visualLineCommands'
 import type { openVisualSession } from './visualSession'
-import { insertedCellSelection } from './visualTableCommands'
+import {
+  insertedCellSelection,
+  type TablePlacement,
+} from './visualTableCommands'
 
 type Session = ReturnType<typeof openVisualSession>
 const sizeChoices = Array.from({ length: 8 }, (_, index) => index + 1)
@@ -56,12 +59,16 @@ const sizeKeys = {
 
 export function VisualTableSizePicker({
   session,
+  replaceEmpty = false,
 }: {
+  replaceEmpty?: boolean
   session: Pick<Session, 'createTable' | 'closeTablePicker'> & {
     handle: Pick<Session['handle'], 'focus'>
   }
 }) {
   const { t } = useTranslation('editor')
+  const placementGroup = useId()
+  const [placement, setPlacement] = useState<TablePlacement>('below')
   const [size, setSize] = useState({ rows: 2, columns: 3 })
   const [hover, setHover] = useState<typeof size | null>(null)
   const grid = useRef<HTMLDivElement>(null)
@@ -90,6 +97,28 @@ export function VisualTableSizePicker({
       >
         <DialogTitle>{t('visual.table.size')}</DialogTitle>
         <DialogDescription>{t('visual.table.headerHint')}</DialogDescription>
+        {replaceEmpty ? (
+          <p className="text-sm">{t('visual.table.replaceEmpty')}</p>
+        ) : (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {(['below', 'above'] as const).map((side) => (
+              <label
+                className="inline-flex min-h-8 cursor-pointer items-center gap-1.5"
+                key={side}
+              >
+                <input
+                  type="radio"
+                  className="accent-primary"
+                  name={placementGroup}
+                  value={side}
+                  checked={placement === side}
+                  onChange={() => setPlacement(side)}
+                />
+                {t(`visual.table.${side}Paragraph`)}
+              </label>
+            ))}
+          </div>
+        )}
         <div
           className="visual-editor__table-grid"
           ref={grid}
@@ -122,7 +151,7 @@ export function VisualTableSizePicker({
                       Math.max(1, Math.min(limit, columns + delta[1])),
                     )
                   }}
-                  onClick={() => session.createTable(rows, columns)}
+                  onClick={() => session.createTable(rows, columns, placement)}
                 />
               )
             }),

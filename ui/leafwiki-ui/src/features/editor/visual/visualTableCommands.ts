@@ -26,7 +26,13 @@ import { visualSchema } from './model'
 
 const { nodes } = visualSchema
 
-export function insertVisualTable(rows: number, columns: number): Command {
+export type TablePlacement = 'above' | 'below'
+
+export function insertVisualTable(
+  rows: number,
+  columns: number,
+  placement: TablePlacement = 'below',
+): Command {
   return (state, dispatch) => {
     const { $from, $to } = state.selection
     if (
@@ -54,9 +60,11 @@ export function insertVisualTable(rows: number, columns: number): Command {
       ),
     )
     const tr = state.tr
-    const position = $from.before()
-    if ($from.parent.content.size) tr.insert(position, table)
-    else tr.replaceWith(position, position + $from.parent.nodeSize, table)
+    const replaceEmpty = !$from.parent.content.size
+    const position =
+      replaceEmpty || placement === 'above' ? $from.before() : $from.after()
+    if (replaceEmpty) tr.replaceWith(position, $from.after(), table)
+    else tr.insert(position, table)
     if (position + table.nodeSize === tr.doc.content.size) {
       tr.insert(tr.doc.content.size, nodes.paragraph.create())
     }

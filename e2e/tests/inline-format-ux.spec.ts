@@ -1,3 +1,4 @@
+import { inlineCommand } from '../helpers/inlineCommand';
 import { randomUUID } from 'node:crypto';
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { browserFetch, createPage, expectOk, pageByPathUrl } from '../helpers/api';
@@ -59,7 +60,7 @@ test('selection link keeps the target and removes only text styles with one undo
 }) => {
   const { body, read } = await fixture(page, '**复核**');
   await selectLastTwo(page, body.locator('p'));
-  await page.getByTestId('live-format-link').click();
+  await inlineCommand(page, 'link');
   await page.locator('#link-url').fill('https://example.org/docs');
   await expect(page.getByTestId('link-destination-kind')).toHaveText('External link');
   await expect(page.locator('#link-page-options')).toHaveCount(0);
@@ -69,8 +70,8 @@ test('selection link keeps the target and removes only text styles with one undo
   await expect.poll(read).toContain('https://example.org/docs');
   const formatted = await read();
   expect(formatted).toContain('**');
-  await expect(page.getByTestId('live-format-clear')).toBeVisible();
-  await page.getByTestId('live-format-clear').click();
+  await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
+  await inlineCommand(page, 'clear');
   await expect(body.locator('strong')).toHaveCount(0);
   await expect.poll(read).toBe('[复核](https://example.org/docs)');
   await page.keyboard.press('ControlOrMeta+z');
@@ -87,15 +88,14 @@ test('same-title links at 320px show paths, cancel keeps the selection and only 
   for (const slug of names) await createPage(page, { title: same, slug, content: 'Review' });
   const { body, read, slug } = await fixture(page, '请复核');
   await selectLastTwo(page, body.locator('p'));
-  const link = page.getByTestId('live-format-link');
-  await link.click();
+  await inlineCommand(page, 'link');
   await expect(page.locator('#link-url')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('#link-url')).toBeHidden();
   await expect(body).toBeFocused();
   await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('复核');
   expect(await read()).toBe('请复核');
-  await link.click();
+  await inlineCommand(page, 'link');
   const url = page.locator('#link-url');
   await url.fill(same);
   const options = page.locator('#link-page-options').getByRole('option');
@@ -141,17 +141,15 @@ test('the block picker reflects the current format and keeps advanced headings r
 }) => {
   const { body, read } = await fixture(page, '## Review');
   await placeCaret(body.locator('h2'));
-  const open = page.getByTestId('live-commands');
-  await open.click();
+
   const current = page.getByTestId('live-command-block');
   await expect(current).toHaveText('Heading 2');
   await expect(page.getByTestId('live-command-heading5')).toBeHidden();
-  await expect(page.getByTestId('live-command-taskList')).toBeInViewport();
+  await expect(page.getByTestId('live-command-bold')).toBeInViewport();
   await current.click();
   await page.getByTestId('live-command-heading5').click();
   await expect(body.locator('h5')).toHaveText('Review');
   await expect.poll(read).toBe('##### Review');
-  await open.click();
   await expect(current).toHaveText('Heading 5');
   await current.click();
   await page.getByTestId('live-command-paragraph').click();
@@ -232,7 +230,8 @@ for (const width of [320, 1280]) {
         page,
         '- [x] 整理反馈\n- [ ] 时间复核\n- [ ] 安排交接\n\n|名称|状态|\n|---|---|\n|甲|待复核|',
       );
-      const tools = page.getByTestId('live-selection-tools');
+      const tools = page.getByTestId('live-toolbar');
+      await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
       for (const line of [body.locator('li p').nth(1), body.locator('td p').last()]) {
         await selectLastTwo(page, line);
         await expect(tools).toBeInViewport({ ratio: 0.99 });
@@ -284,7 +283,7 @@ test.describe('touch command query', () => {
     const { body, read } = await fixture(page, '');
     await body.locator('p').first().tap();
     await page.setViewportSize({ width: 320, height: 310 });
-    await expect(page.getByTestId('live-insert')).toBeInViewport();
+    await expect(page.getByTestId('live-toolbar')).toBeInViewport();
     await page.keyboard.insertText('/h2');
     const option = page.getByRole('option', { name: 'Heading 2' });
     await expect(option).toBeInViewport({ ratio: 0.99 });
@@ -336,4 +335,69 @@ test('color presets fit a narrow screen and do not write before confirmation', a
   await expect(body).toBeFocused();
   await expect.poll(selected).toBe('复核');
   await expect.poll(read).toBe(original);
+});
+
+test('a single desktop strip keeps commands and active formatting stable through autosave', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1716, height: 1156 });
+  const original = '# Weekly\n\n请复核';
+  const { body, read } = await fixture(page, original);
+  const strip = page.getByTestId('live-toolbar');
+  const button = (action: string) => strip.getByTestId('live-command-' + action);
+  await button('table').click();
+  await expect(page.getByText('Click in the document to choose a position first.')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await read()).toBe(original);
+  await selectLastTwo(page, body.locator('p'));
+  const boxes = () =>
+    strip.locator('button').evaluateAll((els) =>
+      els.map((el) => {
+        const { x, y, width } = el.getBoundingClientRect();
+        return [el.dataset.testid, x, y, width];
+      }),
+    );
+  const before = await boxes();
+  expect(new Set(before.map((b) => b[2])).size).toBe(1);
+  for (const key of [
+    'undo',
+    'redo',
+    'heading1',
+    'heading2',
+    'heading3',
+    'bold',
+    'italic',
+    'strikethrough',
+    'inlineCode',
+    'applyColor',
+    'color',
+    'clear',
+    'bulletList',
+    'orderedList',
+    'taskList',
+    'quote',
+    'link',
+    'image',
+    'attachment',
+    'table',
+  ]) {
+    await expect(button(key)).toBeInViewport({ ratio: 1 });
+  }
+  await button('bold').click();
+  await expect(button('bold')).toHaveAttribute('aria-pressed', 'true');
+  expect(await boxes()).toEqual(before);
+  await button('color').click();
+  const dialog = page.getByRole('dialog', { name: 'Text color' });
+  await dialog.getByRole('radio', { name: 'Blue' }).check();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect.poll(read).toContain('#245acc');
+  await button('clear').click();
+  await expect.poll(read).toBe(original);
+  await button('applyColor').click();
+  await expect(body.locator('[data-visual-text-color="#245acc"]')).toHaveText('复核');
+  await expect.poll(read).toContain('#245acc');
+  await button('undo').click();
+  await expect.poll(read).toBe(original);
+  expect(await boxes()).toEqual(before);
+  await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
 });

@@ -62,7 +62,8 @@ test.describe('inline document actions', () => {
     const text = page.locator('article .live-editor > p').first();
     const title = header.getByTestId('document-info');
     const format = header.getByTestId('live-commands');
-    await expect(header.getByRole('toolbar')).toHaveCount(1);
+    await expect(header.getByRole('toolbar')).toHaveCount(2);
+    await expect(header.getByTestId('live-toolbar')).toHaveCount(1);
     await page.evaluate(() => document.fonts.ready);
     for (const width of [1440, 1280, 820, 768, 767, 390, 320]) {
       await page.setViewportSize({ width, height: 800 });
@@ -346,11 +347,14 @@ test.describe('inline document actions', () => {
     await doc.locator('p').click();
     await page.keyboard.press('End');
     await page.keyboard.press('Shift+ArrowLeft');
-    await expect(page.getByTestId('live-selection-tools')).toBeVisible();
+    await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
     await page.keyboard.press('Alt+F10');
-    await expect(page.getByTestId('live-format-bold')).toBeFocused();
+    await expect(page.getByTestId('live-command-bold')).toBeFocused();
     await page.keyboard.press('ArrowRight');
-    await expect(page.getByTestId('live-format-italic')).toBeFocused();
+    const italic = page.getByTestId('live-command-italic');
+    await expect(
+      (await italic.isVisible()) ? italic : page.getByTestId('live-commands'),
+    ).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(doc).toBeFocused();
     await page.keyboard.press('ArrowLeft');
@@ -430,9 +434,10 @@ test.describe('inline document actions', () => {
       await openDocument(page);
       const trigger = page.getByTestId('live-commands');
       const p = page.locator('article .live-editor p').first();
+      await p.tap();
       const before = await p.boundingBox();
       await trigger.tap();
-      await page.getByTestId('live-panel-insert').tap();
+      await expect(page.getByTestId('live-panel-insert')).toHaveCount(0);
       const last = page.getByTestId('live-command-pastePlain');
       await last.scrollIntoViewIfNeeded();
       // Fractional device pixels may clip a fraction of the bottom border.

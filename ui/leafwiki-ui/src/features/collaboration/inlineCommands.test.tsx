@@ -57,9 +57,8 @@ function start(content: string, onSelectionTools?: (tools: ReactNode) => void) {
   return { view, select, markdown, onInvalid, onChange }
 }
 
-function menu() {
+function toolbar() {
   render(<InlineCommands session={{ current: live }} />)
-  fireEvent.keyDown(screen.getByTestId('live-commands'), { key: 'Enter' })
 }
 
 function beginResize(view: ReturnType<typeof start>['view']) {
@@ -244,11 +243,11 @@ describe('inline document commands', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('formats a selection through the menu and restores the editor focus', async () => {
+  it('formats a selection from the fixed toolbar and restores the editor focus', async () => {
     const { view, select, markdown } = start('今日计划')
     view.focus()
     select(3, 5)
-    menu()
+    toolbar()
     fireEvent.click(await screen.findByTestId('live-command-bold'))
     await waitFor(() => expect(view.hasFocus()).toBe(true))
     expect(markdown()).toBe('今日**计划**')
@@ -277,8 +276,7 @@ describe('inline document commands', () => {
   it('leaves the new content alone when the link dialog outlives its target', async () => {
     const { select, onChange } = start('旧标题')
     select(1, 4)
-    menu()
-    fireEvent.click(await screen.findByTestId('live-panel-insert'))
+    toolbar()
     fireEvent.click(await screen.findByTestId('live-command-link'))
     const dialog = useDialogsStore.getState().dialogProps!
     expect(dialog.selectedText).toBe('旧标题')
@@ -396,18 +394,12 @@ describe('inline format choices', () => {
     view.focus()
     select(1, 5)
     const before = view.state
-    menu()
+    toolbar()
     const trigger = screen.getByTestId('live-commands')
     expect(trigger).toHaveAccessibleName(trigger.title)
-    const format = await screen.findByTestId('live-panel-format')
-    await waitFor(() => expect(format).toHaveFocus())
-    fireEvent.keyDown(format, { key: 'ArrowRight' })
-    const insert = screen.getByTestId('live-panel-insert')
-    expect(insert).toHaveFocus()
-    fireEvent.keyDown(insert, { key: 'ArrowRight' })
-    const bold = await screen.findByTestId('live-command-bold')
-    expect(bold).toHaveAttribute('role', 'menuitemcheckbox')
-    expect(bold).toHaveAttribute('aria-checked', 'mixed')
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
+    const bold = screen.getByTestId('live-command-bold')
+    await waitFor(() => expect(bold).toHaveAttribute('aria-pressed', 'mixed'))
     expect(bold.title).toMatch(/\((Cmd|Ctrl)\+B\)/)
     await waitFor(() => expect(bold).toHaveFocus())
     fireEvent.keyDown(bold, { key: 'ArrowRight', isComposing: true })
@@ -416,7 +408,7 @@ describe('inline format choices', () => {
     fireEvent.keyDown(bold, { key: 'ArrowRight' })
     const italic = screen.getByTestId('live-command-italic')
     expect(italic).toHaveFocus()
-    expect(italic).toHaveAttribute('aria-checked', 'false')
+    expect(italic).toHaveAttribute('aria-pressed', 'false')
     fireEvent.keyDown(italic, { key: 'ArrowLeft' })
     expect(bold).toHaveFocus()
     fireEvent.keyDown(bold, { key: 'Escape' })
@@ -428,24 +420,19 @@ describe('inline format choices', () => {
 
   it('skips disabled insertion choices and leaves the editor alone on outside focus', async () => {
     const { view, onChange } = start('本周计划')
-    menu()
-    const insert = await screen.findByTestId('live-panel-insert')
-    fireEvent.click(insert)
-    const link = await screen.findByTestId('live-command-link')
-    const paste = screen.getByTestId('live-command-pastePlain')
-    expect(screen.getByTestId('live-command-image')).toHaveAttribute(
-      'data-disabled',
-    )
-    expect(screen.getByTestId('live-command-attachment')).toHaveAttribute(
-      'data-disabled',
-    )
-    fireEvent.keyDown(insert, { key: 'ArrowRight' })
-    expect(link).toHaveFocus()
+    toolbar()
+    const link = screen.getByTestId('live-command-link')
+    const more = screen.getByTestId('live-commands')
+    expect(screen.getByTestId('live-command-image')).toBeDisabled()
+    expect(screen.getByTestId('live-command-attachment')).toBeDisabled()
+    link.focus()
     fireEvent.keyDown(link, { key: 'ArrowRight' })
     const table = screen.getByTestId('live-command-table')
     expect(table).toHaveFocus()
-    fireEvent.keyDown(table, { key: 'ArrowRight' })
-    expect(paste).toHaveFocus()
+    fireEvent.keyDown(table, { key: 'End' })
+    expect(more).toHaveFocus()
+    fireEvent.keyDown(more, { key: 'Enter' })
+    expect(await screen.findByTestId('live-command-pastePlain')).toBeVisible()
     view.focus()
     await waitFor(() =>
       expect(screen.queryByTestId('live-command-menu')).toBeNull(),
@@ -457,47 +444,60 @@ describe('inline format choices', () => {
   it('separates text, file and cell actions without changing the table selection', async () => {
     const { view, onChange } = start('|A|B|\n|---|---|\n|x|y|')
     const original = view.state
-    menu()
-    expect(await screen.findByTestId('live-panel-format')).toHaveAttribute(
-      'aria-checked',
-      'true',
+    toolbar()
+    view.focus()
+    await waitFor(() =>
+      expect(screen.getByTestId('live-command-table')).toHaveAttribute(
+        'aria-haspopup',
+        'menu',
+      ),
     )
+    const trigger = screen.getByTestId('live-command-table')
     expect(screen.getByTestId('live-command-bold')).toBeVisible()
     expect(screen.queryByTestId('live-command-deleteRow')).toBeNull()
-    expect(screen.queryByTestId('live-command-attachment')).toBeNull()
-    fireEvent.click(screen.getByTestId('live-panel-insert'))
     expect(screen.getByTestId('live-command-attachment')).toBeVisible()
-    expect(screen.queryByTestId('live-command-table')).toBeNull()
-    fireEvent.click(screen.getByTestId('live-panel-table'))
-    expect(screen.getByTestId('live-command-deleteRow')).toBeVisible()
-    expect(screen.queryByTestId('live-command-attachment')).toBeNull()
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    expect(await screen.findByTestId('live-command-deleteRow')).toBeVisible()
+    expect(screen.getByTestId('live-command-attachment')).toBeVisible()
     expect(view.state).toBe(original)
     expect(onChange).not.toHaveBeenCalled()
   })
 
   it('returns keyboard focus to the trigger when no text was selected', async () => {
     start('文字')
-    menu()
+    toolbar()
     const trigger = screen.getByTestId('live-commands')
-    const format = await screen.findByTestId('live-panel-format')
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    const format = await screen.findByTestId('live-command-codeBlock')
     fireEvent.keyDown(format, { key: 'Escape' })
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 
   it('shows the active block, keeps H1–3 visible and expands advanced levels', async () => {
     const { view, markdown } = start('## Overview')
-    menu()
+    toolbar()
+    view.focus()
     const current = await screen.findByTestId('live-command-block')
+    await waitFor(() => expect(current).toHaveTextContent('Heading 2'))
     expect(current).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByTestId('live-command-heading2')).toHaveAttribute(
       'aria-current',
       'true',
     )
     expect(screen.queryByTestId('live-command-heading5')).toBeNull()
-    fireEvent.click(current)
+    fireEvent.keyDown(current, { key: 'Enter' })
     fireEvent.click(await screen.findByTestId('live-command-heading5'))
     await waitFor(() => expect(view.hasFocus()).toBe(true))
     expect(markdown()).toBe('##### Overview')
+  })
+
+  it('requires a deliberate position before insertion, even with an implicit initial caret', () => {
+    const { onChange, view } = start('# Title')
+    toolbar()
+    fireEvent.click(screen.getByTestId('live-command-table'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(view.hasFocus()).toBe(false)
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it('keeps a slash query out of drafts and applies only a confirmed command', () => {

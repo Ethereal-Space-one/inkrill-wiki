@@ -186,7 +186,10 @@ test.describe('Visual editor table regression', () => {
     await expect(sizeButton(page, 2)).toBeFocused();
     await page.keyboard.press('Enter');
     await expectTableSize(editor.getByRole('table'), 2, 2);
-    await expect(editor.locator(':scope > p')).toHaveText('Neighbor');
+    // A table inserted after the last paragraph leaves an empty typing line at the end.
+    await expect(editor.locator(':scope > p')).toHaveText(['Neighbor', '']);
+    await expect(editor.locator(':scope > p:first-child')).toHaveText('Neighbor');
+    await expect(editor.locator(':scope > p:last-child')).toHaveText('');
   });
 
   test('E05 row and column handles select a band; the commands move data and align a column', async ({

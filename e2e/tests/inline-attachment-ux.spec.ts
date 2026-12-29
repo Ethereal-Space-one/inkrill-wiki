@@ -1,3 +1,4 @@
+import { inlineCommand } from '../helpers/inlineCommand';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,9 +20,7 @@ async function setup(page: Page) {
 }
 
 async function manage(page: Page) {
-  await page.getByTestId('live-commands').click();
-  await page.getByTestId('live-panel-insert').click();
-  await page.getByTestId('live-command-files').click();
+  await inlineCommand(page, 'files');
   await expect(page.getByRole('dialog')).toBeVisible();
 }
 
@@ -55,9 +54,7 @@ test.describe('inline attachments', () => {
     await page.reload();
     await expect(doc).toHaveAttribute('contenteditable', 'true');
     await doc.locator('p').click();
-    await page.getByTestId('live-commands').click();
-    await page.getByTestId('live-panel-insert').click();
-    await page.getByTestId('live-command-attachment').click();
+    await inlineCommand(page, 'attachment');
     for (const name of names) {
       const label = rows.filter({ hasText: name }).locator('.asset-item__filename');
       await expect(label).toBeVisible();

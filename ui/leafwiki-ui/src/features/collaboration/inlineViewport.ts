@@ -82,8 +82,7 @@ export function watchInlineViewport(view: EditorView, host: HTMLElement) {
       height <= 380 ||
       Math.max(restingHeight, window.innerHeight) - height >= 110
     writingMode(
-      compact &&
-        !!document.querySelector('.inline-bar .inline-command-trigger'),
+      compact && !!document.querySelector('.inline-bar .inline-toolbar'),
     )
     const dock = writing ? toolsHeight : 0
     const bounds = scroller.getBoundingClientRect()

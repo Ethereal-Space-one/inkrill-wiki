@@ -2,7 +2,12 @@ import { baseKeymap, toggleMark } from 'prosemirror-commands'
 import { closeHistory, history, redo, undo } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
 import { DOMParser, type Node, type ParseOptions } from 'prosemirror-model'
-import { EditorState, TextSelection, type Transaction } from 'prosemirror-state'
+import {
+  EditorState,
+  TextSelection,
+  type Command,
+  type Transaction,
+} from 'prosemirror-state'
 import { columnResizingPluginKey, tableEditing } from 'prosemirror-tables'
 import { ReplaceStep } from 'prosemirror-transform'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
@@ -31,6 +36,11 @@ import {
 } from '../editor/visual/visualInput'
 import { createHeadlineIdAllocator } from '../preview/rehypeLineNumber'
 import { inlineTaskItem } from './inlineCommandActions'
+import {
+  inlineTargetStatus,
+  revealInlineTarget,
+  trackInlineTarget,
+} from './inlineCommandTarget'
 import { inlineBlockViews, type RegisterInlineBlock } from './InlineBlocksViews'
 import { useTreeStore } from '@/stores/tree'
 import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
@@ -329,7 +339,7 @@ export function openLiveEditor(
     options.onInvalid()
   }
 
-  function commit(previous: EditorState, next: EditorState) {
+  function commit(previous: EditorState, next: EditorState, placed?: boolean) {
     if (!previous.selection.eq(next.selection)) cancelPendingPaste()
     let content = markdown
     if (previous.doc !== next.doc) {
@@ -349,6 +359,7 @@ export function openLiveEditor(
     }
     view.updateState(next)
     tools?.update()
+    target?.update(placed)
     if (content !== markdown) {
       markdown = content
       options.onChange(content)
@@ -393,7 +404,12 @@ export function openLiveEditor(
     } catch {
       return reject(previous)
     }
-    if (!composing) return commit(previous, next)
+    if (!composing)
+      return commit(
+        previous,
+        next,
+        tr.selectionSet && editable && !host.hidden ? true : undefined,
+      )
     composing = compositionBaseline(composing, previous)
     view.updateState(next)
   }
@@ -415,6 +431,16 @@ export function openLiveEditor(
     'aria-readonly': String(!editable),
   })
 
+  function visibleFormat(command: Command): Command {
+    if (!options.inline) return command
+    return (state, dispatch, view) => {
+      if (!view) return false
+      const status = inlineTargetStatus(view, state)
+      if (status === 'offscreen') revealInlineTarget(view, state)
+      return status !== 'ready' || command(state, dispatch, view)
+    }
+  }
+
   const view: EditorView = new EditorView(host, {
     state: EditorState.create({
       doc: draft.doc,
@@ -424,8 +450,8 @@ export function openLiveEditor(
           'Mod-z': undo,
           'Shift-Mod-z': redo,
           'Mod-y': redo,
-          'Mod-b': toggleMark(marks.strong),
-          'Mod-i': toggleMark(marks.em),
+          'Mod-b': visibleFormat(toggleMark(marks.strong)),
+          'Mod-i': visibleFormat(toggleMark(marks.em)),
           Escape: () => tools?.escape() ?? false,
           ...typingKeys(!!options.inline),
         }),
@@ -462,6 +488,7 @@ export function openLiveEditor(
         if (!commandView()) return false
         if (clickBelowTitle(view, event)) return true
         if (!options.inline) return false
+        target?.update(true)
         return clickInlineMedia(event, (href, anchor) => {
           if (!view.hasFocus()) view.focus()
           tools?.showLink(href, anchor)
@@ -469,6 +496,7 @@ export function openLiveEditor(
       },
       focus(view) {
         if (options.inline && editable && !host.hidden && !composing) {
+          target?.update(true)
           const { anchor, head } = view.state.selection
           options.onSelection(anchor, head)
         }
@@ -494,6 +522,7 @@ export function openLiveEditor(
         cancelResize()
         composing ??= view.state
         tools?.hide()
+        target?.update()
         options.onComposition?.(true)
         return false
       },
@@ -602,6 +631,9 @@ export function openLiveEditor(
     },
   })
 
+  const target = options.inline
+    ? trackInlineTarget(view, commandView)
+    : undefined
   const tools =
     options.inline && options.onSelectionTools
       ? createSelectionTools(view, options.onSelectionTools, commandView)
@@ -637,6 +669,7 @@ export function openLiveEditor(
           cancelPendingPaste()
           cancelResize()
           tools?.hide()
+          target?.update(false)
         }
         view.updateState(view.state)
       })
@@ -795,6 +828,7 @@ export function openLiveEditor(
         write = rebased
         markdown = content
         tools?.update()
+        target?.update()
         return true
       } catch {
         return false
@@ -820,8 +854,11 @@ export function openLiveEditor(
         composing = null
         options.onComposition?.(false)
       }
+      // Regranting write permission must not revive a pending menu or dialog.
+      if (!editable && target) view.updateState(view.state.apply(view.state.tr))
       view.setProps({ editable: () => editable, attributes })
       tools?.update()
+      target?.update(false)
     },
     destroy() {
       setPlainOnce(false)
@@ -834,6 +871,7 @@ export function openLiveEditor(
       stopViewport?.()
       tools?.destroy()
       view.destroy()
+      target?.destroy()
     },
   }
 }

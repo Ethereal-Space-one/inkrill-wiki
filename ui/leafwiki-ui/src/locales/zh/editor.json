@@ -212,6 +212,12 @@
   },
   "visual": {
     "inlineLabel": "格式",
+    "moreCommands": "更多编辑操作",
+    "placeCaret": "请先点击正文，指定编辑位置。",
+    "revealTarget": "已回到原位置，请确认后再操作。",
+    "targetChanged": "编辑位置已变化，请重新选择。",
+    "restrictedFormat": "此处无法应用该格式",
+    "applyColor": "应用当前字色",
     "inlineCommands": "格式与插入",
     "pastePlainOnce": "下次粘贴原文",
     "pastePlainHint": "下一次粘贴将保留原文，按 Esc 取消。",
@@ -305,6 +311,9 @@
     },
     "table": {
       "size": "表格尺寸",
+      "belowParagraph": "本段下方",
+      "aboveParagraph": "本段上方",
+      "replaceEmpty": "在当前空行插入",
       "headerHint": "第一行用作表头。",
       "dimensions": "{{rows}} 行 × {{columns}} 列",
       "target": "第 {{row}} 行 · 第 {{column}} 列",

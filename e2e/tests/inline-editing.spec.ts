@@ -1,3 +1,4 @@
+import { inlineCommand } from '../helpers/inlineCommand';
 import { randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { browserFetch, createPage, expectOk, pageByPathUrl } from '../helpers/api';
@@ -68,18 +69,19 @@ test.describe('direct editing on the reading route', () => {
         await page.keyboard.press('End');
         for (let i = 0; i < 2; i++) await page.keyboard.press('Shift+ArrowLeft');
         expect(await page.evaluate(() => getSelection()?.toString())).toBe('计划');
-        const tools = page.getByTestId('live-selection-tools');
+        const tools = page.getByTestId('live-toolbar');
+        await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
         await expect(tools).toBeVisible();
         const bounds = await tools.boundingBox();
         expect(bounds!.x).toBeGreaterThanOrEqual(0);
         expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width + 1);
-        await page.getByTestId('live-format-bold').click();
+        await inlineCommand(page, 'bold');
         await expect(p.locator('strong')).toHaveText('计划');
         await page.keyboard.press('ControlOrMeta+s');
         await ready(page);
         expect((await read()).content).toContain('今日**计划**');
         await page.keyboard.press('Escape');
-        await expect(tools).toBeHidden();
+        await expect(tools).toBeVisible();
         await expect(page.getByTestId('live-mode')).toHaveCount(0);
         await page.getByTestId('toolbar-overflow-button').click();
         await page.getByTestId('live-preview-menu-item').click();

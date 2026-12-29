@@ -9,7 +9,7 @@ const enabled = process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_
 const initial = '## Release notes\n\nStock 48\n\nFinal review';
 const article = (p: Page) => p.locator('article.page-viewer__content');
 const editor = (p: Page) => article(p).locator('.live-editor');
-const tools = (p: Page) => p.getByTestId('live-selection-tools');
+const toolbar = (p: Page) => p.getByTestId('live-toolbar');
 const request = <T>(p: Page, url: string, method = 'GET', body?: unknown) =>
   browserFetch<T>(p, toAppPath(url), { method, body });
 
@@ -40,14 +40,14 @@ async function checkRole(p: Page, role: Role) {
     await expect(editor(p)).toBeVisible();
     await expect(editor(p)).toHaveAttribute('contenteditable', 'true');
     await expect(p.getByTestId('edit-page-button')).toBeHidden();
-    await expect(p.getByTestId('live-commands')).toBeVisible();
+    await expect(toolbar(p)).toBeVisible();
   } else {
     await expect(editor(p)).toBeHidden();
-    await expect(p.getByTestId('live-commands')).toBeHidden();
+    await expect(toolbar(p)).toBeHidden();
     await expect(article(p).locator('[contenteditable=true]')).toHaveCount(0);
     await expect(article(p).getByRole('heading', { name: 'Release notes' })).toBeVisible();
     await expect(p.getByTestId('edit-page-button')).toBeHidden();
-    await expect(tools(p)).toBeHidden();
+    await expect(p.getByTestId('live-selection-tools')).toHaveCount(0);
   }
 }
 
@@ -144,8 +144,10 @@ test.describe('inline presence on ordinary pages', () => {
     await expect(caret).toHaveAttribute('data-username', writer.username);
     await expect(caret).toBeVisible();
     await expect(editor(page).locator('.live-peer-selection')).toContainText('48');
-    await expect(tools(page)).toBeHidden();
-    await expect(tools(writer.p)).toBeVisible();
+    await expect(toolbar(page)).toBeVisible();
+    await expect(toolbar(writer.p)).toBeVisible();
+    await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
+    await expect(writer.p.getByTestId('live-selection-tools')).toHaveCount(0);
     expect(await room.content()).toBe(initial);
 
     // Intercept the browser's actual copy command before it replaces the host clipboard.
@@ -167,7 +169,7 @@ test.describe('inline presence on ordinary pages', () => {
     });
     await reader.p.keyboard.press('ControlOrMeta+c');
     await expect(paragraph).toHaveAttribute('data-copied', 'Stock 48');
-    await expect(tools(reader.p)).toBeHidden();
+    await expect(toolbar(reader.p)).toBeHidden();
     await expect(caret).toHaveCount(1);
     const snapshot = expectOk(await request<Snapshot>(reader.p, room.url), 'read as viewer');
     expect(snapshot.canEdit).toBe(false);
@@ -228,10 +230,36 @@ test.describe('inline presence on ordinary pages', () => {
           };
         });
       }
+      // Peer names may change the available width. The strip must keep its
+      // leading edge and a single row of accessible, non-overlapping buttons.
       async function controls() {
+        const strip = toolbar(page);
+        await expect(page.getByTestId('live-commands')).toBeInViewport({ ratio: 0.99 });
+        await expect
+          .poll(() =>
+            strip.evaluate((el) => {
+              const row = el.getBoundingClientRect();
+              const buttons = [...el.querySelectorAll('button')].map((b) =>
+                b.getBoundingClientRect(),
+              );
+              return (
+                buttons.length > 0 &&
+                buttons.every(
+                  (b, i) =>
+                    b.width > 0 &&
+                    b.top >= row.top - 1 &&
+                    b.bottom <= row.bottom + 1 &&
+                    b.left >= row.left - 1 &&
+                    b.right <= row.right + 1 &&
+                    (i === 0 || b.left >= buttons[i - 1].right - 1),
+                )
+              );
+            }),
+          )
+          .toBe(true);
         return page
           .locator(
-            'header [data-testid="live-status"],header [data-testid="live-commands"],header [data-testid="toolbar-overflow-button"]',
+            'header [data-testid="live-status"],header [data-testid="live-toolbar"],header [data-testid="toolbar-overflow-button"]',
           )
           .evaluateAll((nodes) =>
             nodes.map((n) => {
@@ -414,7 +442,8 @@ test.describe('inline presence on ordinary pages', () => {
       expect(p.url()).toBe(originalURL);
     };
     await selectStock(p);
-    await expect(tools(p)).toBeVisible();
+    await expect(toolbar(p)).toBeVisible();
+    await expect(p.getByTestId('live-selection-tools')).toHaveCount(0);
     await expect(editor(page).locator('.live-peer-caret')).toHaveAttribute(
       'data-username',
       username,
