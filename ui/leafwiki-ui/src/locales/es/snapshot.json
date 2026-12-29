@@ -37,6 +37,7 @@
   "offlineRestoreDescription": "Si no puedes acceder a los ajustes de administración, detén el servicio y conserva una copia del directorio de datos actual. A continuación, ejecuta este comando en el servidor:",
   "offlineRestoreHint": "En Windows, usa <executable>{{windowsExecutable}}</executable> en lugar de ./inkrill. Indica el directorio de datos de tu instalación y la ruta del ZIP de la copia de seguridad. Si el directorio de datos aún no existe, créalo antes de restaurar. Reinicia el servicio cuando el comando se complete correctamente.",
   "listEmpty": "Todavía no hay copias de seguridad.",
+  "recordId": "ID de copia",
   "columnDate": "Creada",
   "columnSize": "Tamaño",
   "download": "Descargar",

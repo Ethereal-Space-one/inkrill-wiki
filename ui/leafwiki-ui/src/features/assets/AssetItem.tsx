@@ -235,9 +235,9 @@ export function AssetItem({
           />
         ) : (
           <div className="min-w-0">
-            <span title={baseName} className="asset-item__filename block">
+            <bdi title={baseName} className="asset-item__filename block">
               {baseName}
-            </span>
+            </bdi>
             {references && (
               <div
                 data-testid="asset-reference-count"

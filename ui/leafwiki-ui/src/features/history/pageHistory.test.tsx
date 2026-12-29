@@ -124,6 +124,67 @@ describe('saved history comparison', () => {
     )
   })
 
+  it('previews the new head after restore, including a retry, without changing the next page’s default', async () => {
+    const state = usePageHistoryStore.getState
+    vi.mocked(listRevisions)
+      .mockResolvedValueOnce({
+        revisions: [revision('before'), revision('old')],
+        nextCursor: '',
+      })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({
+        revisions: [revision('restored'), revision('before'), revision('old')],
+        nextCursor: '',
+      })
+      .mockResolvedValueOnce({
+        revisions: [revision('new', 'other'), revision('previous', 'other')],
+        nextCursor: '',
+      })
+    const { rerender } = renderHook(({ id }) => usePageHistory(id), {
+      initialProps: { id: 'document' },
+    })
+    await waitFor(() => expect(state().snapshot).toEqual(snapshot('old')))
+    await act(async () => reloadPageHistory('document', 'preview', 'latest'))
+    expect(state().listError).toBeTruthy()
+    expect(state().snapshot).toBeNull()
+    expect(state().selectedRevisionId).toBeNull()
+    await act(async () =>
+      reloadPageHistory(
+        'document',
+        state().activeTab,
+        state().initialSelection,
+      ),
+    )
+    await waitFor(() => expect(state().snapshot).toEqual(snapshot('restored')))
+    expect(state()).toMatchObject({
+      selectedRevisionId: 'restored',
+      latestRevisionId: 'restored',
+      activeTab: 'preview',
+    })
+    expect(getRevisionSnapshot).not.toHaveBeenCalledWith('document', 'before')
+    rerender({ id: 'other' })
+    await waitFor(() => expect(state().selectedRevisionId).toBe('previous'))
+  })
+
+  it('clears stale detail when a post-restore list is empty', async () => {
+    vi.mocked(listRevisions)
+      .mockResolvedValueOnce({
+        revisions: [revision('before'), revision('old')],
+        nextCursor: '',
+      })
+      .mockResolvedValueOnce({ revisions: [], nextCursor: '' })
+    renderHook(() => usePageHistory('document'))
+    const state = usePageHistoryStore.getState
+    await waitFor(() => expect(state().snapshot).toEqual(snapshot('old')))
+    await act(async () => reloadPageHistory('document', 'preview', 'latest'))
+    expect(state()).toMatchObject({
+      selectedRevisionId: null,
+      latestRevisionId: null,
+      snapshot: null,
+      restoreBaseline: null,
+    })
+  })
+
   it('retries the selected snapshot and comparison without resetting the baseline or the comparison direction', async () => {
     vi.mocked(listRevisions).mockResolvedValue({
       revisions: [revision('three'), revision('two'), revision('one')],
@@ -195,7 +256,8 @@ describe('saved history comparison', () => {
       latestRevisionId: 'two',
       assetManifestHash: 'old-assets',
     })
-    await act(async () => reloadPageHistory('document', 'changes', 'one'))
+    const selection = { conflictTarget: 'one' }
+    await act(async () => reloadPageHistory('document', 'changes', selection))
     await waitFor(() =>
       expect(compareRevisions).toHaveBeenLastCalledWith(
         'document',
@@ -209,11 +271,11 @@ describe('saved history comparison', () => {
         latestRevisionId: 'three',
         assetManifestHash: 'new-assets',
       },
-      restoreConflictTarget: 'one',
+      initialSelection: selection,
       comparisonMode: 'current',
       selectedRevisionId: 'one',
     })
-    await act(async () => reloadPageHistory('document', 'changes', 'one'))
+    await act(async () => reloadPageHistory('document', 'changes', selection))
     expect(usePageHistoryStore.getState().selectedRevisionId).toBe('four')
   })
 

@@ -30,6 +30,53 @@ test.describe('inline attachments', () => {
     'Inline editing required',
   );
 
+  test('distinguishes long Chinese attachment versions before insertion and after reload', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    const doc = await setup(page);
+    const prefix = '产品评审纪要及负责人安排和下一阶段联合验收详细说明';
+    const names = [prefix + '更新版.txt', prefix + '修订版.txt'];
+    await manage(page);
+    await page
+      .getByRole('dialog')
+      .locator('input[type=file]')
+      .setInputFiles(
+        names.map((name, index) => ({
+          name,
+          mimeType: 'text/plain',
+          buffer: Buffer.from('version ' + index),
+        })),
+      );
+    const rows = page.getByTestId('asset-item');
+    await expect(rows).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await expect(doc).toHaveAttribute('contenteditable', 'true');
+    await doc.locator('p').click();
+    await page.getByTestId('live-commands').click();
+    await page.getByTestId('live-command-attachment').click();
+    for (const name of names) {
+      const label = rows.filter({ hasText: name }).locator('.asset-item__filename');
+      await expect(label).toBeVisible();
+      expect(
+        await label.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+        ),
+      ).toBe(true);
+    }
+    await rows.filter({ hasText: names[1] }).getByTestId('asset-insert-default-button').click();
+    const link = doc.locator('[data-inline-link]');
+    await expect(link).toHaveText(names[1]);
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    await page.reload();
+    await expect(link).toHaveText(names[1]);
+    const href = await link.getAttribute('data-inline-link');
+    expect(decodeURIComponent(href!)).toContain('/' + names[1]);
+    const response = await page.request.get(toAppPath(href!));
+    expect(await response.text()).toBe('version 1');
+  });
+
   test('tracks usage and removes a link without losing the file or its label', async ({ page }) => {
     const doc = await setup(page);
     await manage(page);

@@ -16,6 +16,10 @@ import { useViewerStore } from '../viewer/viewer'
 export type HistoryTab = 'changes' | 'preview' | 'raw' | 'assets'
 export type ComparisonMode = 'previous' | 'current'
 
+// Keep the opening intent across list retries. A fresh visit can start one
+// version back, but a successful restore must show the newly saved head.
+type InitialSelection = 'previous' | 'latest' | { conflictTarget: string }
+
 type PageHistoryState = {
   pageId: string
   loadId: number
@@ -23,7 +27,7 @@ type PageHistoryState = {
   selectedRevisionId: string | null
   latestRevisionId: string | null
   restoreBaseline: RestoreBaseline | null
-  restoreConflictTarget: string | null
+  initialSelection: InitialSelection
   detailRetry: number
   snapshot: RevisionSnapshot | null
   comparison: RevisionComparison | null
@@ -54,7 +58,7 @@ const initialState: PageHistoryState = {
   selectedRevisionId: null,
   latestRevisionId: null,
   restoreBaseline: null,
-  restoreConflictTarget: null,
+  initialSelection: 'previous',
   detailRetry: 0,
   snapshot: null,
   comparison: null,
@@ -75,11 +79,12 @@ async function loadPageHistoryState(
   pageId: string,
   defaultTab: HistoryTab,
   cancelled = () => false,
-  conflictTarget?: string,
+  initialSelection: InitialSelection = defaultTab === 'changes'
+    ? 'latest'
+    : 'previous',
 ) {
   const { update } = usePageHistoryStore.getState()
   const loadId = ++nextLoadId
-  const showChanges = defaultTab === 'changes'
   // Capture the page that was visible when history opened. Refreshing only
   // the version at confirmation time could authorize unseen changes.
   const page = useViewerStore.getState().page
@@ -89,8 +94,8 @@ async function loadPageHistoryState(
     pageId,
     loadId,
     activeTab: defaultTab,
-    comparisonMode: showChanges && !conflictTarget ? 'previous' : 'current',
-    restoreConflictTarget: conflictTarget ?? null,
+    comparisonMode: initialSelection === 'latest' ? 'previous' : 'current',
+    initialSelection,
     listLoading: true,
   })
 
@@ -105,11 +110,14 @@ async function loadPageHistoryState(
     const newest = revisions[0]
     // If a revision was pruned or moved beyond the first page, leave the
     // current one selected. Never silently substitute another restore target.
-    const initiallySelected = conflictTarget
-      ? (revisions.find(({ id }) => id === conflictTarget) ?? newest)
-      : showChanges
-        ? newest
-        : (revisions[1] ?? newest)
+    let initiallySelected = newest
+    if (initialSelection === 'previous') {
+      initiallySelected = revisions[1] ?? newest
+    } else if (typeof initialSelection === 'object') {
+      initiallySelected =
+        revisions.find(({ id }) => id === initialSelection.conflictTarget) ??
+        newest
+    }
     update({
       revisions,
       nextCursor,
@@ -394,8 +402,8 @@ export async function loadMorePageHistory() {
 export async function reloadPageHistory(
   pageId: string,
   defaultTab: HistoryTab = 'preview',
-  conflictTarget?: string,
+  initialSelection?: InitialSelection,
 ) {
   if (usePageHistoryStore.getState().pageId !== pageId) return
-  await loadPageHistoryState(pageId, defaultTab, undefined, conflictTarget)
+  await loadPageHistoryState(pageId, defaultTab, undefined, initialSelection)
 }

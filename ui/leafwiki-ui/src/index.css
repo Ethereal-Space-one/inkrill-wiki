@@ -748,7 +748,11 @@
   }
 
   .asset-item__filename {
-    @apply text-interface-text truncate text-sm hover:underline;
+    /* Version labels and collision numbers are often at the end. Keep them
+       visible on touch screens, including older transliterated filenames. */
+    @apply text-interface-text text-sm leading-snug hover:underline;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
   }
 
   .asset-item__filename--editing-input {
@@ -809,7 +813,7 @@
   }
 
   .asset-manager__list-container {
-    @apply h-96;
+    @apply h-96 max-h-[45dvh];
   }
 
   .asset-manager__loading {
@@ -833,6 +837,18 @@
     @apply max-w-2xl;
   }
 
+  /* With the on-screen keyboard open, keep room for a wrapped name and
+     the file actions. The upload prompt stays visible and tappable. */
+  @media (max-height: 420px) {
+    .asset-manager-dialog__content .asset-manager__dropzone-icon {
+      display: none;
+    }
+
+    .asset-manager-dialog__content .asset-manager__list-container {
+      max-height: 60dvh;
+    }
+  }
+
   /* AssetPreviewTooltip */
   .asset-preview-tooltip__content {
     @apply border-surface-border bg-surface z-50 max-w-sm rounded border p-2 shadow-lg;
@@ -844,6 +860,7 @@
 
   .asset-preview-tooltip__file {
     @apply text-interface-text flex items-center gap-2 text-sm;
+    overflow-wrap: anywhere;
   }
 
   /* Sign in, verification and password recovery share one responsive shell. */
@@ -2131,6 +2148,7 @@
   .page-history__section-heading,
   .page-history__asset-name {
     @apply text-sm font-medium;
+    overflow-wrap: anywhere;
   }
 
   .page-history__asset-meta {

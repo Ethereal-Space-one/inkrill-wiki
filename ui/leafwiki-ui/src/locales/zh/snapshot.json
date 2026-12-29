@@ -37,6 +37,7 @@
   "offlineRestoreDescription": "无法使用管理员设置时，先停止服务，并保留当前数据目录的副本。然后在服务器上运行以下命令：",
   "offlineRestoreHint": "Windows 下用 <executable>{{windowsExecutable}}</executable> 替换 ./inkrill。请按实际部署替换数据目录和备份 ZIP 的路径。若数据目录尚不存在，请先创建该目录。命令成功后再重启服务。",
   "listEmpty": "暂无备份。",
+  "recordId": "备份编号",
   "columnDate": "创建时间",
   "columnSize": "大小",
   "download": "下载",

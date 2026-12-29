@@ -17,6 +17,47 @@ import (
 
 const testAssetMaxBytes int64 = 1024
 
+func TestHanAttachmentRoundTrip(t *testing.T) {
+	service := NewAssetService(t.TempDir(), tree.NewSlugService(nil))
+	page := &tree.PageNode{ID: "a7b3", Slug: "review"}
+	for _, tc := range []struct{ input, stored, body string }{
+		{"评审纪要-V2.txt", "评审纪要-V2.txt", "first"},
+		{"评审纪要-v2.txt", "评审纪要-v2-1.txt", "second"},
+	} {
+		file, _, err := test_utils.CreateMultipartFile(tc.input, []byte(tc.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		url, err := service.SaveAssetForPage(page, file, tc.input, testAssetMaxBytes)
+		_ = file.Close()
+		if err != nil || url != "/assets/a7b3/"+tc.stored {
+			t.Fatalf("saved %q as %q, err %v", tc.input, url, err)
+		}
+	}
+	if _, err := service.RenameAsset(page, "评审纪要-v2-1.txt", "评审纪要-v2.txt"); err == nil {
+		t.Fatal("rename accepted a case variant of another attachment")
+	}
+	for _, invalid := range []string{"../评审.txt", "评审/上周.txt", "评审--版本.txt", "评审:版本.txt", "评审 .txt"} {
+		if _, err := service.RenameAsset(page, "评审纪要-V2.txt", invalid); err == nil {
+			t.Fatalf("accepted invalid filename %q", invalid)
+		}
+	}
+	if _, err := service.RenameAsset(page, "评审纪要-V2.txt", "评审纪要-初稿.txt"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"评审纪要-初稿.txt": "first", "评审纪要-v2-1.txt": "second"} {
+		f, err := service.OpenAsset(page.ID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(f)
+		_ = f.Close()
+		if err != nil || string(got) != want {
+			t.Fatalf("read %q as %q, err %v", name, got, err)
+		}
+	}
+}
+
 func TestSaveAndListAsset(t *testing.T) {
 	tmp := t.TempDir()
 	page := &tree.PageNode{Slug: "lonely-page", ID: "a7b3"}

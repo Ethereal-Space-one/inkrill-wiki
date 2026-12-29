@@ -162,3 +162,36 @@ export function buildRevisionAssetUrl(
     normalizedAssetName,
   )}`
 }
+
+// Unlike a manifest entry, a Markdown URL has already been escaped by the
+// renderer. Change its owner without escaping the path, query or fragment twice.
+export function resolveRevisionAssetUrl(
+  pageId: string,
+  revisionId: string,
+  src: string,
+) {
+  const path = src.startsWith('assets/') ? '/' + src : src
+  const prefix = `/assets/${pageId}/`
+  if (!path.startsWith(prefix)) return src
+  const relative = path.slice(prefix.length)
+  const [name] = relative.split(/[?#]/, 1)
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(name)
+  } catch {
+    // Legacy filenames can contain literal percent signs.
+    decoded = name
+  }
+  if (
+    !decoded ||
+    decoded === '.' ||
+    decoded === '..' ||
+    /[/\\]/.test(decoded)
+  ) {
+    return src
+  }
+  return (
+    buildRevisionAssetUrl(pageId, revisionId, decoded) +
+    relative.slice(name.length)
+  )
+}

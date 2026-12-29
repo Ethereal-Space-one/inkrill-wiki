@@ -37,6 +37,7 @@
   "offlineRestoreDescription": "If you can’t use the administrator settings, stop the service and keep a copy of the current data directory. Run this command on the server:",
   "offlineRestoreHint": "On Windows, use <executable>{{windowsExecutable}}</executable> in place of ./inkrill. Use your deployment’s data directory and the path to the backup ZIP. If the data directory does not exist yet, create it before restoring. Restart the service after the command succeeds.",
   "listEmpty": "No backups yet.",
+  "recordId": "Backup ID",
   "columnDate": "Created",
   "columnSize": "Size",
   "download": "Download",

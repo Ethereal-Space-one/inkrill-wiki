@@ -37,6 +37,7 @@
   "offlineRestoreDescription": "Si vous ne pouvez pas accéder aux paramètres d’administration, arrêtez le service et conservez une copie du répertoire de données actuel. Exécutez ensuite cette commande sur le serveur :",
   "offlineRestoreHint": "Sous Windows, utilisez <executable>{{windowsExecutable}}</executable> à la place de ./inkrill. Indiquez le répertoire de données de votre installation et le chemin du ZIP de sauvegarde. Si le répertoire de données n’existe pas encore, créez-le avant la restauration. Redémarrez le service une fois la commande exécutée avec succès.",
   "listEmpty": "Aucune sauvegarde pour le moment.",
+  "recordId": "Identifiant",
   "columnDate": "Créée le",
   "columnSize": "Taille",
   "download": "Télécharger",

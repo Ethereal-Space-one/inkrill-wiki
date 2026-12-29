@@ -37,6 +37,7 @@
   "offlineRestoreDescription": "Wenn Sie die Administratoreinstellungen nicht nutzen können, stoppen Sie den Dienst und bewahren Sie eine Kopie des aktuellen Datenverzeichnisses auf. Führen Sie danach auf dem Server den folgenden Befehl aus:",
   "offlineRestoreHint": "Verwenden Sie unter Windows <executable>{{windowsExecutable}}</executable> anstelle von ./inkrill. Geben Sie das Datenverzeichnis Ihrer Installation und den Pfad zur ZIP-Sicherungsdatei an. Legen Sie das Datenverzeichnis vor der Wiederherstellung an, falls es noch nicht existiert. Starten Sie den Dienst neu, sobald der Befehl erfolgreich ausgeführt wurde.",
   "listEmpty": "Noch keine Sicherungen vorhanden.",
+  "recordId": "Sicherungs-ID",
   "columnDate": "Erstellt",
   "columnSize": "Größe",
   "download": "Herunterladen",

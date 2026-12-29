@@ -491,6 +491,12 @@ func TestAssetRoutes_Upload_StoredName(t *testing.T) {
 		// standard library strips the directory part before the app sees the name.
 		{"../evil.txt", "evil.txt"},
 		{"my file.txt", "my-file.txt"},
+		{"产品评审纪要-更新版.txt", "产品评审纪要-更新版.txt"},
+		{"产品评审纪要-修订版.txt", "产品评审纪要-修订版.txt"},
+		{"产品评审纪要-修订版.txt", "产品评审纪要-修订版-1.txt"},
+		{"../产品评审  2026（草稿）.txt", "产品评审-2026-草稿.txt"},
+		{"产品评审第１版.txt", "产品评审第1版.txt"},
+		{"产品评审第２版.txt", "产品评审第2版.txt"},
 	}
 	for _, tt := range tests {
 		test_utils.AssertResponse(t, f.upload(f.pageID, "file", tt.filename, "x"), http.StatusCreated, `{"file":"`+f.assetURL(tt.wantName)+`"}`)

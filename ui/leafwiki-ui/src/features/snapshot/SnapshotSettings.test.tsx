@@ -1,6 +1,7 @@
 import { getRestoreStatus, type RestoreStatus } from '@/lib/api/restore'
 import { useRestoreStore } from '@/stores/restore'
 import { useSnapshotStore } from '@/stores/snapshot'
+import { useUserSettingsStore } from '@/stores/userSettings'
 import {
   act,
   cleanup,
@@ -8,6 +9,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
@@ -45,6 +47,88 @@ afterEach(() => {
   cleanup()
   useSnapshotStore.setState(useSnapshotStore.getInitialState(), true)
   useRestoreStore.setState(useRestoreStore.getInitialState(), true)
+  useUserSettingsStore.setState(useUserSettingsStore.getInitialState(), true)
+})
+
+it('distinguishes same-minute and same-second backups in the list and both confirmations', () => {
+  vi.mocked(getRestoreStatus).mockResolvedValue({
+    running: false,
+    phase: null,
+    done: false,
+  })
+  useUserSettingsStore.setState({ dateFormat: 'iso', timeFormat: '24h' })
+  const date = new Date('2026-12-10T15:20:32')
+  const chosen = 'snapshot-20261210-072732-2'
+  const remove = vi.fn()
+  const trigger = vi.fn()
+  useSnapshotStore.setState({
+    enabled: true,
+    remove,
+    snapshots: [
+      { id: chosen, createdAt: date.toISOString(), sizeBytes: 1024 },
+      {
+        id: 'snapshot-20261210-072732',
+        createdAt: date.toISOString(),
+        sizeBytes: 1024,
+      },
+      {
+        id: 'snapshot-20261210-072731',
+        createdAt: new Date(date.getTime() - 1000).toISOString(),
+        sizeBytes: 1024,
+      },
+    ],
+  })
+  useRestoreStore.setState({ trigger })
+  render(<SnapshotSettings />)
+
+  const row = screen.getByRole('group', { name: chosen })
+  expect(within(row).getByText(chosen)).toBeVisible()
+  expect(screen.getByText('snapshot-20261210-072732')).toBeVisible()
+  expect(screen.getByText(/15:20:31/)).toBeVisible()
+  const stamp = row.querySelector('time')!
+  expect(stamp).toHaveAttribute('datetime', date.toISOString())
+  expect(stamp).toHaveTextContent(/2026-12-10 15:20:32 UTC[+-]\d\d:\d\d/)
+  for (const name of ['Restore', 'Delete']) {
+    fireEvent.click(within(row).getByRole('button', { name }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByText(chosen)).toBeVisible()
+    expect(dialog.querySelector('time')?.textContent).toBe(stamp.textContent)
+    expect(within(dialog).getByText(/KiB/)).toBeVisible()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  }
+  expect(trigger).not.toHaveBeenCalled()
+  expect(remove).not.toHaveBeenCalled()
+})
+
+it('uses the preferred clock and avoids presenting an invalid metadata timestamp', () => {
+  vi.mocked(getRestoreStatus).mockResolvedValue({
+    running: false,
+    phase: null,
+    done: false,
+  })
+  useUserSettingsStore.setState({ dateFormat: 'dmy_dot', timeFormat: '12h' })
+  const createdAt = '2026-10-17T15:03:07'
+  useSnapshotStore.setState({
+    enabled: true,
+    lastSnapshotAt: createdAt,
+    snapshots: [
+      { id: 'healthy', createdAt, sizeBytes: 1024 },
+      {
+        id: 'unreadable',
+        createdAt: '0001-01-01T00:00:00Z',
+        sizeBytes: 0,
+        archiveIssue: 'metadata',
+      },
+    ],
+  })
+  render(<SnapshotSettings />)
+  expect(screen.getAllByText(/17\.10\.2026 3:03:07 PM/)).toHaveLength(2)
+  const invalid = screen.getByRole('group', { name: 'unreadable' })
+  expect(within(invalid).getByText('unreadable')).toBeVisible()
+  expect(invalid.querySelector('time')).toBeNull()
+  expect(
+    within(invalid).getByRole('button', { name: 'Restore' }),
+  ).toBeDisabled()
 })
 
 it('shows the offline restore command even when there are no saved backups', () => {
