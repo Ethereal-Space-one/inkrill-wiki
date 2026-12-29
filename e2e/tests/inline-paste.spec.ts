@@ -1,8 +1,8 @@
-import { inlineCommand } from '../helpers/inlineCommand';
+import { inlineCommand, openInlineMenu } from '../helpers/inlineCommand';
 import { randomUUID } from 'node:crypto';
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { browserFetch, createPage, expectOk, pageByPathUrl } from '../helpers/api';
-import { loginEditor, placeCaret } from '../helpers/visualEditor';
+import { loginEditor, openLineMenu, placeCaret } from '../helpers/visualEditor';
 import { toAppPath } from '../pages/appPath';
 
 const saved = (page: Page) =>
@@ -93,8 +93,7 @@ test.describe('smart paste on a live document', () => {
     await expect(sheet).toHaveCSS('background-color', 'rgb(21, 23, 22)');
     const top = () => editor.evaluate((element) => element.getBoundingClientRect().top);
     const before = await top();
-    await page.getByTestId('live-commands').click();
-    await expect(page.getByTestId('live-command-menu')).toBeVisible();
+    await openInlineMenu(page);
     expect(Math.abs((await top()) - before)).toBeLessThan(1);
     await page.keyboard.press('Escape');
     await page.emulateMedia({ media: 'print' });
@@ -304,6 +303,30 @@ test.describe('smart paste on a live document', () => {
     }
   });
 
+  test('one literal paste from the line menu targets that paragraph, then restores smart paste', async ({
+    page,
+  }) => {
+    const { editor, source } = await documentForPaste(page, '上段\n\n下段');
+    const first = editor.locator('p').first();
+    const last = editor.locator('p').last();
+    await placeCaret(first);
+    const menu = await openLineMenu(page, last);
+    await menu.getByTestId('live-command-pastePlain').click();
+    await expect(page.getByTestId('live-plain-paste')).toBeVisible();
+    await paste(editor, '**保留**');
+    await expect(page.getByTestId('live-plain-paste')).toHaveCount(0);
+    await expect(last).toHaveText('下段**保留**');
+    await paste(editor, ' *解析*');
+    await expect(last.locator('em')).toHaveText('解析');
+    await expect(first).toHaveText('上段');
+    await saved(page);
+    expect(await source()).toContain('*解析*');
+    await page.reload();
+    await saved(page);
+    await expect(last).toHaveText('下段**保留** 解析');
+    await expect(first).toHaveText('上段');
+  });
+
   test('literal shortcut and menu each apply to one paste only, across multiple paragraphs', async ({
     page,
   }) => {
@@ -352,7 +375,7 @@ test.describe('smart paste on a live document', () => {
     await page.keyboard.press('Escape');
     await expect(pending).toHaveCount(0);
     await inlineCommand(page, 'pastePlain');
-    await page.getByTestId('live-commands').click();
+    await openInlineMenu(page);
     await expect(page.getByTestId('live-command-pastePlain')).toHaveAttribute(
       'aria-checked',
       'true',

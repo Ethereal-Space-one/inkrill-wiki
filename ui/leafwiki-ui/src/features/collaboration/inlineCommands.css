@@ -94,169 +94,100 @@
   text-align: center;
   padding-block: 0.25rem;
 }
-.inline-command-menu.inline-block-choices {
-  width: 12rem;
-}
 .inline-command-extra + .inline-command-extra {
   margin-top: 0.25rem;
   padding-top: 0.25rem;
   border-top: 1px solid var(--color-border);
 }
 
+/* Keyboard-only menus use a one-off anchor at the caret. No button or
+   layout space remains in the document header. */
+.inline-key-anchor {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
 @media screen {
-  @container document (width >= 23rem) {
-    .app-layout__document-bar
-      .page-viewer__subheader-inner:has(.inline-toolbar) {
-      .page-viewer__subheader-main {
-        flex: 0 1 auto;
-        max-inline-size: min(22cqi, 11rem);
+  .visual-editor__selection[data-inline-selection]:not([hidden]) {
+    --inline-slot: 2rem;
+    gap: 1px;
+    flex-wrap: nowrap;
+    .inline-divider {
+      width: 1px;
+      height: 1rem;
+      margin-inline: 3px;
+      background: var(--color-border);
+    }
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      width: var(--inline-slot);
+      height: var(--inline-slot);
+      border-radius: 6px;
+      touch-action: manipulation;
+      cursor: pointer;
+      color: var(--color-interface-text);
+      &:disabled {
+        opacity: 0.4;
+        cursor: default;
       }
-      .inline-bar {
-        flex: 1 1 0;
+      &:enabled:is(:hover, [data-state='open']) {
+        background: var(--color-selected);
       }
-      .inline-status > [role='status'] {
-        flex: none;
-        max-inline-size: min(19cqi, 9rem);
-        &:is(
-            [data-status='saved'],
-            [data-status='pending'],
-            [data-status='saving']
-          ):not(.text-destructive) {
-          inline-size: 5.375rem;
-          justify-content: center;
+      &:focus-visible {
+        outline: 2px solid var(--color-ring);
+        outline-offset: -2px;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        stroke-width: 1.8;
+      }
+      &[data-tool='bold'] svg {
+        stroke-width: 2.4;
+      }
+    }
+    .inline-paint {
+      display: flex;
+      min-width: 0;
+      button:first-child {
+        width: calc(var(--inline-slot) - 5px);
+        span {
+          font:
+            600 16px/17px system-ui,
+            sans-serif;
+          border-bottom: 3px solid;
+          min-width: 14px;
+        }
+      }
+      button:last-child {
+        width: calc(var(--inline-slot) - 12px);
+        svg {
+          width: 13px;
         }
       }
     }
-  }
-  .inline-toolbar,
-  .inline-tool-group,
-  .inline-paint {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-  }
-  .inline-toolbar {
-    --slot: 32px;
-    min-width: var(--slot);
-    flex: 1 1 0;
-    order: -1;
-    justify-content: center;
-    color: var(--color-interface-text);
-  }
-  .inline-tool-group + .inline-tool-group::before {
-    content: '';
-    height: 16px;
-    width: 1px;
-    margin-inline: 6px;
-    background: var(--color-border);
-  }
-  .inline-toolbar button {
-    position: relative;
-    display: inline-flex;
-    justify-content: center;
-    align-items: center;
-    min-width: 0;
-    flex: none;
-    width: var(--slot);
-    height: var(--slot);
-    border-radius: 8px;
-    font-size: 13px;
-    cursor: pointer;
-    &:disabled {
-      color: var(--color-muted-foreground);
-      opacity: 0.44;
-      cursor: default;
-    }
-    svg {
-      width: 17px;
-      height: 17px;
-      stroke-width: 1.85;
-    }
-    &[data-tool='block'] {
-      gap: 3px;
-      width: 78px;
-      padding: 0 4px;
-    }
-    &[data-testid='live-command-color'] {
-      width: 19px;
-    }
-    &[data-testid='live-command-color'] svg,
-    &[data-tool='block'] svg {
-      width: 13px;
-      height: 13px;
-    }
-    &[data-testid='live-command-applyColor'] span {
-      font:
-        600 16px/17px system-ui,
-        sans-serif;
-      width: 16px;
-      border-bottom: 3px solid;
-    }
-    &[aria-pressed='mixed']::after {
-      content: '';
-      position: absolute;
-      bottom: 3px;
-      width: 15px;
-      border-bottom: 2px dashed;
-    }
-  }
-  .page-viewer__subheader[data-document]
-    .inline-toolbar
-    button:is([aria-current='true'], [aria-pressed='true']) {
-    background: var(--color-brand);
-    color: var(--color-primary-foreground, var(--color-background));
-    opacity: 1;
-  }
-  .page-viewer__subheader[data-document]
-    .inline-toolbar
-    button[data-testid='live-command-applyColor'][aria-pressed='true'] {
-    background: var(--color-selected);
-    color: var(--color-interface-text);
-  }
-  .inline-toolbar button[data-tool='more'] {
-    color: var(--color-muted-foreground);
-  }
-  @media (pointer: coarse), (max-width: 767px) {
-    .inline-toolbar {
-      --slot: 40px;
-    }
-    .inline-toolbar button[data-testid='live-command-color'] {
-      width: var(--slot);
-    }
-  }
-  @container document (width < 23rem) {
-    html:not([data-inline-keyboard]) .inline-toolbar {
-      inline-size: var(--slot);
-      order: 0;
-    }
-  }
-  html[data-inline-keyboard] .inline-bar .inline-toolbar {
-    position: fixed;
-    z-index: 5;
-    top: calc(var(--writing-bottom) - 47px);
-    height: 47px;
-    inset-inline: 0;
-    background: var(--color-background);
-  }
-  html[data-inline-keyboard]:has([data-testid='live-link-tools'][data-docked])
-    .inline-bar
-    .inline-toolbar {
-    left: min(20rem, calc(100vw - 96px));
-  }
-}
-@media screen {
-  @container document (216px <= width < 23rem) {
-    html:not([data-inline-keyboard])
-      .inline-status:not(:has([data-testid='live-save']))
-      .inline-toolbar {
-      inline-size: calc(2 * var(--slot));
-    }
-  }
-  @container document (23rem <= width < 59rem) {
-    @media (pointer: fine) and (min-width: 768px) {
-      .inline-toolbar {
-        --slot: 29px;
+    @media (pointer: coarse), (max-width: 767px) {
+      --inline-slot: 40px;
+      gap: 0;
+      .inline-divider {
+        margin-inline: 1px;
       }
+      .inline-paint button:last-child {
+        width: 32px;
+      }
+    }
+  }
+  .visual-editor__selection[data-inline-selection][data-docked]:not([hidden]) {
+    justify-content: center;
+    gap: 0;
+    button {
+      flex: 0 1 auto;
     }
   }
 }

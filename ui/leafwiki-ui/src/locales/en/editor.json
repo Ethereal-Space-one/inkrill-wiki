@@ -254,7 +254,13 @@
       "apply": "Apply"
     },
     "lineMenu": {
-      "label": "Line format",
+      "label": "Block formatting and insertion",
+      "current": "Current block",
+      "add": "Insert",
+      "remove": "Remove {{format}}",
+      "checkedHint": "Remove the task marker before switching to a regular list.",
+      "typing": "Typing styles",
+      "mixedHint": "This selection includes different structures. Select each block separately to use unavailable formats.",
       "insertBelow": "Add a line below"
     },
     "keepSlash": "Keep text",

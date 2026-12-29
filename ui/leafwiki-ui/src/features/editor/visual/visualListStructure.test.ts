@@ -1,5 +1,10 @@
 import { history, redo, undo, undoDepth } from 'prosemirror-history'
-import { EditorState, TextSelection, type Command } from 'prosemirror-state'
+import {
+  AllSelection,
+  EditorState,
+  TextSelection,
+  type Command,
+} from 'prosemirror-state'
 import { describe, expect, it, vi } from 'vitest'
 import { readVisualDraft, writeVisualDraft } from './model'
 import {
@@ -10,7 +15,7 @@ import {
   isVisualActionAvailable,
   type VisualAction,
 } from './visualCommands'
-import { visualFormatState } from './visualFormatState'
+import { activeLineFormats, visualFormatState } from './visualFormatState'
 import {
   findVisualLineTarget,
   prepareVisualLineAction,
@@ -54,6 +59,258 @@ function blocked(state: EditorState, action: VisualAction) {
   expect(actions[action]!(state, send)).toBe(false)
   expect(send).not.toHaveBeenCalled()
 }
+
+const examples = {
+  paragraph: 'Target',
+  bulletList: '- Target',
+  orderedList: '1. Target',
+  taskList: '- [ ] Target',
+  quote: '> Target',
+  codeBlock: '```\nTarget\n```',
+}
+const formats = Object.keys(examples) as (keyof typeof examples)[]
+
+describe('contextual block commands', () => {
+  // The five pairs of matching actions cancel. The 20 other pairs replace
+  // and all ten transitions to/from plain text share the same command path.
+  for (const from of formats) {
+    it.each(formats.filter((to) => from !== 'paragraph' || to !== from))(
+      from + ' → %s round trips as one undoable change',
+      (to) => {
+        const source = 'Before\n\n' + examples[from] + '\n\nAfter'
+        const { state, target, draft } = sample(source)
+        const expected = to === from ? 'paragraph' : to
+        expect(activeLineFormats(state.selection.$from)).toEqual([from])
+        expect(isVisualActionAvailable(state, to)).toBe(true)
+        const tr = prepareVisualLineAction(state, target, to)!
+        expect(tr).not.toBeNull()
+        const changed = state.apply(tr)
+        expect(activeLineFormats(changed.selection.$from)).toEqual([expected])
+        expect(apply(state, actions[to]!).doc.eq(changed.doc)).toBe(true)
+        const saved = writeVisualDraft(draft, changed.doc)
+        expect(saved).toBe('Before\n\n' + examples[expected] + '\n\nAfter')
+        expect(readVisualDraft(saved).doc.eq(changed.doc)).toBe(true)
+        expect(undoDepth(changed)).toBe(1)
+        const restored = apply(changed, undo)
+        expect(restored.doc.eq(state.doc)).toBe(true)
+        expect(apply(restored, redo).doc.eq(changed.doc)).toBe(true)
+      },
+    )
+  }
+
+  it.each([1, 2, 3, 4, 5, 6])(
+    'can toggle heading %i back to a rich paragraph',
+    (level) => {
+      const { state, draft } = sample(
+        '#'.repeat(level) + ' **Target** [Ref](/doc)',
+      )
+      const action = ('heading' + level) as VisualAction
+      expect(activeLineFormats(state.selection.$from)).toEqual([action])
+      expect(writeVisualDraft(draft, apply(state, actions[action]!).doc)).toBe(
+        '**Target** [Ref](/doc)',
+      )
+    },
+  )
+
+  it.each([
+    ['> 4. Target', 'orderedList', '> Target'],
+    ['> 4. Target', 'quote', '4. Target'],
+    ['> 4. Target', 'paragraph', 'Target'],
+    ['> ```\n> Target\n> ```', 'quote', '```\nTarget\n```'],
+    ['> ```\n> Target\n> ```', 'codeBlock', '> Target'],
+    ['> ```\n> Target\n> ```', 'paragraph', 'Target'],
+    [
+      '> Before\n>\n> Target\n>\n> After',
+      'orderedList',
+      '> Before\n\n1. Target\n\n> After',
+    ],
+  ] as const)(
+    'removes only the requested layer of %s via %s',
+    (source, action, expected) => {
+      const { state, draft } = sample(source)
+      expect(activeLineFormats(state.selection.$from)).toContain('quote')
+      const changed = apply(state, actions[action]!)
+      const saved = writeVisualDraft(draft, changed.doc)
+      expect(saved).toBe(expected)
+      expect(readVisualDraft(saved).doc.eq(changed.doc)).toBe(true)
+      expect(apply(changed, undo).doc.eq(state.doc)).toBe(true)
+    },
+  )
+
+  it.each([
+    'Target\n\n- Tail',
+    '- Target\n\nTail',
+    'Target\n\n- [x] Done\n\nTail',
+    'Target\n\n> Tail\n>\n> Untouched',
+    '> Target\n\nTail',
+    'Target\n\n| A |\n| --- |\n| B |\n\nTail',
+  ])(
+    'rejects partially convertible multi-block selections in either direction: %s',
+    (source) => {
+      const { state, draft } = sample(source, 'Target', 'Tail')
+      const { from, to } = state.selection
+      for (const direction of [true, false]) {
+        const selection = TextSelection.create(
+          state.doc,
+          direction ? from : to + 1,
+          direction ? to + 1 : from,
+        )
+        const selected = state.apply(state.tr.setSelection(selection))
+        for (const action of [
+          'codeBlock',
+          'heading2',
+          'paragraph',
+          'quote',
+          'orderedList',
+        ] as const)
+          blocked(selected, action)
+        expect(selected.selection.eq(selection)).toBe(true)
+        expect(undoDepth(selected)).toBe(0)
+        expect(writeVisualDraft(draft, selected.doc)).toBe(source)
+      }
+    },
+  )
+
+  it('keeps select-all safe for plain documents and refuses a mixed list', () => {
+    function whole(source: string) {
+      const { state } = sample(source)
+      return state.apply(state.tr.setSelection(new AllSelection(state.doc)))
+    }
+    const selected = whole('Target\n\nNext')
+    const changed = apply(selected, actions.codeBlock!)
+    expect(
+      changed.doc.children.every((node) => node.type.name === 'code_block'),
+    ).toBe(true)
+    blocked(whole('Target\n\n- Next'), 'codeBlock')
+  })
+
+  it('converts all plain paragraphs to code together', () => {
+    const { state } = sample('Target\n\nTail', 'Target', 'Tail')
+    const selected = state.apply(
+      state.tr.setSelection(
+        TextSelection.create(
+          state.doc,
+          state.selection.from,
+          state.selection.to + 1,
+        ),
+      ),
+    )
+    const changed = apply(selected, actions.codeBlock!)
+    expect(changed.doc.children.map((node) => node.type.name)).toEqual([
+      'code_block',
+      'code_block',
+    ])
+    expect(apply(changed, undo).doc.eq(state.doc)).toBe(true)
+  })
+
+  it.each([
+    ['4. [x] Target', 'taskList', '4. Target'],
+    ['4. [x] Target', 'orderedList', '- [x] Target'],
+    ['4. [x] Target', 'bulletList', '- [x] Target'],
+    ['4. [ ] Target', 'orderedList', '- [ ] Target'],
+    ['- [x] Target', 'orderedList', '1. [x] Target'],
+    [
+      '4. [x] Before\n5. [x] Target\n6. [ ] After',
+      'taskList',
+      '4. [x] Before\n5. Target\n6. [ ] After',
+    ],
+    ['- [x] Target\n  - Child', 'taskList', '- Target\n  - Child'],
+  ] as const)(
+    'separates numbering and completion in %s via %s',
+    (source, action, expected) => {
+      const { state, draft, target } = sample(source)
+      if (source.startsWith('4.'))
+        expect(activeLineFormats(state.selection.$from)).toEqual([
+          'taskList',
+          'orderedList',
+        ])
+      const changed = state.apply(
+        prepareVisualLineAction(state, target, action)!,
+      )
+      const saved = writeVisualDraft(draft, changed.doc)
+      expect(saved).toBe(expected)
+      expect(readVisualDraft(saved).doc.eq(changed.doc)).toBe(true)
+      expect(undoDepth(changed)).toBe(1)
+      expect(apply(changed, undo).doc.eq(state.doc)).toBe(true)
+    },
+  )
+
+  it('never silently loses completion on a format change', () => {
+    const { state } = sample('- [x] Target')
+    for (const action of [
+      'bulletList',
+      'quote',
+      'codeBlock',
+      'heading2',
+    ] as const)
+      blocked(state, action)
+    expect(apply(state, actions.taskList!).doc.textContent).toBe('Target')
+  })
+
+  it('preserves mixed task checkboxes when changing the marker on a selection', () => {
+    const { state, draft } = sample(
+      '- [x] Target\n- [ ] Last',
+      'Target',
+      'Last',
+    )
+    const selected = state.apply(
+      state.tr.setSelection(
+        TextSelection.create(
+          state.doc,
+          state.selection.from,
+          state.selection.to + 2,
+        ),
+      ),
+    )
+    blocked(selected, 'bulletList')
+    const numbered = apply(selected, actions.orderedList!)
+    expect(writeVisualDraft(draft, numbered.doc)).toBe(
+      '1. [x] Target\n2. [ ] Last',
+    )
+    expect(apply(numbered, actions.orderedList!).doc.eq(state.doc)).toBe(true)
+  })
+
+  it.each([
+    [
+      '- [x] Owner\n\n  > Target\n- After',
+      'codeBlock',
+      '- [x] Owner\n\n  ```\n  Target\n  ```\n- After',
+    ],
+    [
+      '- [x] Owner\n\n  ```\n  Target\n  ```\n- After',
+      'quote',
+      '- [x] Owner\n\n  > Target\n- After',
+    ],
+  ] as const)(
+    'replaces the continuation style without nesting or changing the owner: %s',
+    (source, action, expected) => {
+      const { state, draft } = sample(source)
+      const changed = apply(state, actions[action]!)
+      expect(writeVisualDraft(draft, changed.doc)).toBe(expected)
+      expect(apply(changed, undo).doc.eq(state.doc)).toBe(true)
+    },
+  )
+
+  it('keeps an outer quote when only part of the enclosed list is targeted', () => {
+    const { state } = sample('> 2. Before\n> 3. Target\n> 4. After')
+    blocked(state, 'quote')
+    expect(activeLineFormats(state.selection.$from)).toEqual([
+      'orderedList',
+      'quote',
+    ])
+  })
+
+  it('restores a completed middle row in a numbered list after a save and reopen', () => {
+    const source = '4. Before\n5. [x] Target\n6. After'
+    const { state, draft } = sample(source)
+    const changed = apply(state, actions.orderedList!)
+    const saved = writeVisualDraft(draft, changed.doc)
+    expect(saved).toBe('4. Before\n\n- [x] Target\n\n5. After')
+    const reopened = sample(saved)
+    const restored = apply(reopened.state, actions.orderedList!)
+    expect(writeVisualDraft(reopened.draft, restored.doc)).toBe(source)
+  })
+})
 
 describe('formatting inside list items', () => {
   it.each(['Target', '> Target', '> > Target', '## Target', '**Target**'])(

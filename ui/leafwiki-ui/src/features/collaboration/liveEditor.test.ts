@@ -96,6 +96,46 @@ afterEach(() => {
 })
 
 describe('live Markdown editor', () => {
+  it('repairs a missed mouse click after refocusing without taking over a drag or touch', () => {
+    const { onChange } = start('__Legacy__\n\nFinal review', true, {
+      inline: true,
+    })
+    view.focus()
+    const lines = view.dom.querySelectorAll('p')
+    const startPos = positionOf('Legacy')
+    const end = positionOf('Final review') + 12
+    const hit = vi
+      .spyOn(view, 'posAtCoords')
+      .mockReturnValue({ pos: end, inside: end - 13, affinity: 0 })
+    const click = (extra = {}) =>
+      fireEvent(
+        lines[1],
+        new PointerEvent('click', {
+          pointerType: 'mouse',
+          detail: 1,
+          bubbles: true,
+          ...extra,
+        }),
+      )
+    select(startPos, startPos + 3)
+    click()
+    expect(view.state.selection.empty).toBe(false)
+    select(startPos)
+    click({ pointerType: 'touch' })
+    click({ shiftKey: true })
+    click({ detail: 2 })
+    expect(hit).not.toHaveBeenCalled()
+    hit.mockReturnValueOnce({ pos: startPos, inside: 0, affinity: 0 })
+    click()
+    expect(view.state.selection.from).toBe(startPos)
+    click()
+    expect(view.state.selection.from).toBe(end)
+    expect(lines[1].contains(document.getSelection()?.anchorNode ?? null)).toBe(
+      true,
+    )
+    expect(onChange).not.toHaveBeenCalled()
+    expect(undo(view.state)).toBe(false)
+  })
   it('reserves assigned suffixes across nested and top-level headings after remote changes', () => {
     const source = '## 部署\n\n> #### 部署\n\n部署-1\n---\n\n## 部署'
     const { live, onChange } = start(source, true, { inline: true })

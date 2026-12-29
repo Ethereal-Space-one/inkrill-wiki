@@ -20,9 +20,8 @@ async function openDocument(page: Page, content: string) {
   };
   async function run(action: string) {
     if (['addColumn', 'addRow', 'resetTableWidths'].includes(action)) {
-      const table = page.getByTestId('live-command-table');
-      if (await table.isVisible()) await table.click();
-      else await page.getByTestId('live-commands').click();
+      await page.getByTestId('live-command-table').click();
+      await expect(page.getByTestId('live-table-menu')).toBeVisible();
       await page.getByTestId('live-command-' + action).click();
     } else {
       await inlineCommand(page, action);
@@ -114,8 +113,8 @@ test.describe('inline document commands', () => {
       const content = '本周复核事项\n\n|名称|备注|\n|---|---|\n|茶叶|核对|';
       const { editor, saved } = await openDocument(page, content);
       const trigger = page.getByTestId('live-commands');
-      const toolbar = page.getByTestId('live-toolbar');
-      await expect(toolbar).toHaveRole('toolbar');
+      const toolbar = page.getByTestId('live-selection-toolbar');
+      await expect(toolbar).toBeHidden();
       const selection = () => page.evaluate(() => getSelection()?.toString());
       const paragraph = editor.locator(':scope > p').first();
       const cell = editor.locator('td p').last();
@@ -125,6 +124,7 @@ test.describe('inline document commands', () => {
         await page.keyboard.press('Shift+ArrowLeft');
         const label = target === cell ? '核对' : '事项';
         await expect.poll(selection).toBe(label);
+        await expect(toolbar).toHaveRole('toolbar');
         await expect(toolbar.getByTestId('live-command-bold')).toBeVisible();
         const table = toolbar.getByTestId('live-command-table');
         const directTable = target === cell && (await table.isVisible());
@@ -134,6 +134,8 @@ test.describe('inline document commands', () => {
           await expect(page.getByTestId('live-table-target')).toHaveText('Row 2 · Column 2');
           await expect(page.getByTestId('live-command-addColumn')).toBeEnabled();
         } else {
+          await expect(page.getByTestId('live-command-bold')).toHaveCount(1);
+          await expect(menu.getByTestId('live-command-link')).toHaveCount(0);
           await expect(page.getByTestId('live-command-files')).toBeVisible();
           await expect(page.getByTestId('live-command-attachment')).toBeEnabled();
           await expect(page.getByTestId('live-command-deleteTable')).toHaveCount(0);

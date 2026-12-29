@@ -397,15 +397,7 @@ html[data-inline-keyboard] .app-layout__find-root {
     /* Keep the footer inside the column's clipping bounds. Only shorten
        the scrolling article, including when the keyboard overlays it. */
     .app-layout__content-row {
-      margin-bottom: max(48px, calc(100dvh - var(--writing-bottom) + 48px));
-    }
-    .app-layout__header::before {
-      content: '';
-      position: fixed;
-      top: calc(var(--writing-bottom) - 48px);
-      inset-inline: 0;
-      border-top: 1px solid var(--color-surface-border);
-      pointer-events: none;
+      margin-bottom: max(0px, calc(100dvh - var(--writing-bottom)));
     }
     .app-layout__header {
       top: var(--writing-top);
@@ -433,14 +425,14 @@ html[data-inline-keyboard] .app-layout__find-root {
     }
     .visual-editor__selection[data-docked]:not([hidden]) {
       height: 40px;
-      width: min(20rem, calc(100vw - 96px));
+      width: calc(100vw - 8px);
       box-shadow: none;
       border: 0;
       border-radius: 0;
       padding: 0;
       gap: 0;
       flex-wrap: nowrap;
-      border-inline-end: 1px solid var(--color-surface-border);
+      border-top: 1px solid var(--color-surface-border);
       background: var(--color-background);
     }
     .visual-editor__selection[data-docked] button {

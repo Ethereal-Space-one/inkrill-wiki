@@ -1,3 +1,4 @@
+import { isInTable } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
 
 // Only the document column scrolls. Mobile keyboards can shrink the layout,
@@ -81,10 +82,11 @@ export function watchInlineViewport(view: EditorView, host: HTMLElement) {
     const compact =
       height <= 380 ||
       Math.max(restingHeight, window.innerHeight) - height >= 110
-    writingMode(
-      compact && !!document.querySelector('.inline-bar .inline-toolbar'),
-    )
-    const dock = writing ? toolsHeight : 0
+    writingMode(compact && host.classList.contains('inline-document'))
+    const dock =
+      writing && (!view.state.selection.empty || isInTable(view.state))
+        ? toolsHeight
+        : 0
     const bounds = scroller.getBoundingClientRect()
     const y = viewport?.offsetTop ?? 0
     const top = Math.max(bounds.top, y)
@@ -128,7 +130,7 @@ export function watchInlineViewport(view: EditorView, host: HTMLElement) {
     typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null
   observer?.observe(scroller)
   if (article) observer?.observe(article)
-  const events = ['focus', 'blur', 'input', 'compositionend', 'keyup']
+  const events = ['focus', 'blur', 'input', 'compositionend', 'keyup', 'click']
   for (const event of events) dom.addEventListener(event, schedule)
   const trackTools = () => {
     if (writing) schedule()

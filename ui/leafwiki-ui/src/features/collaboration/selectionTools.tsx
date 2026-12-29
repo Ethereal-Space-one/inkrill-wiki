@@ -10,7 +10,7 @@ import { VisualSelectionTools } from '../editor/visual/VisualSelectionTools'
 import { MarkdownLink } from '../preview/MarkdownLink'
 import '../editor/visual/visualEditor.css'
 
-// Only link previews belong beside the text. Formatting lives in the toolbar.
+// Keep link previews separate from the mutually exclusive text selection tools.
 export function createSelectionTools(
   view: EditorView,
   render: (tools: ReactNode) => void,
@@ -22,7 +22,14 @@ export function createSelectionTools(
   let dismiss: (() => boolean) | undefined
   const session = {
     view,
-    handle: { focus: () => view.focus() },
+    // Escape can originate in the link preview itself or in ProseMirror.
+    // Release the preview in both cases so cell tools can take over.
+    handle: {
+      focus: () => {
+        hide()
+        if (!view.isDestroyed) view.focus()
+      },
+    },
     onSelectionEscape(handler?: () => boolean) {
       dismiss = handler
     },

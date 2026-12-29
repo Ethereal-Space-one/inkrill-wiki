@@ -16,6 +16,7 @@ import {
 import { inlineAssetReferences } from './inlineAssetReferences'
 import { inlineTargetStatus } from './inlineCommandTarget'
 import { clipboardTemplate } from './livePaste'
+import { visualSchema } from '../editor/visual/model'
 import { markdownSlice } from '../editor/visual/visualInput'
 import { hasTableSpans } from '../editor/visual/visualTablePaste'
 import {
@@ -34,20 +35,35 @@ export function useInlineAssets(
   const summary = useRef<UploadSummary | undefined>(undefined)
   const renaming = useRef(false)
 
-  function insert(origin: EditorState, markdown: string) {
+  function insert(origin: EditorState, markdown: string, below = false) {
     const view = commandTarget(session.current, origin)
     if (!view) return false
     try {
       const slice = markdownSlice(markdown)
       if (!slice.size) return false
-      const tr = view.state.tr.replaceSelection(slice)
+      // A line insertion is one history entry. Do not create a paragraph
+      // until the picker confirms, and never replace the text on that line.
+      const { selection, tr } = origin
+      const { $from } = selection
+      if (below && $from.parent.content.size) {
+        // A sibling task would change progress and renumber the list. Keep
+        // the new paragraph inside its own item (also for nested quotes).
+        const pos = $from.after()
+        const parent = $from.node(-1)
+        const index = $from.indexAfter(-1)
+        const paragraph = visualSchema.nodes.paragraph
+        if (!parent.canReplaceWith(index, index, paragraph)) return false
+        tr.insert(pos, paragraph.create())
+        tr.setSelection(TextSelection.create(tr.doc, pos + 1))
+      }
+      tr.replaceSelection(slice)
       return tr.docChanged && dispatchInline(view, tr.scrollIntoView())
     } catch {
       return false
     }
   }
 
-  function picker(mode: AssetPickerMode) {
+  function picker(mode: AssetPickerMode, below = false) {
     const original = session.current?.commandView()
     if (!original) return
     const { state } = original
@@ -65,7 +81,7 @@ export function useInlineAssets(
       onInsert: (markdown: string) =>
         placed &&
         inlineTargetStatus(session.current?.commandView(), state) === 'ready' &&
-        insert(state, markdown),
+        insert(state, markdown, below),
       onCloseFocus: () => {
         const view = session.current?.commandView()
         if (!view || view !== original) return

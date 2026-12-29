@@ -54,6 +54,7 @@ import {
   wrapInList,
 } from 'prosemirror-schema-list'
 import {
+  AllSelection,
   EditorState,
   Selection,
   TextSelection,
@@ -150,7 +151,7 @@ const paragraphFormat = chainCommands(
     !touchesBlock(state, listTypes) && lift(state, dispatch, view),
 )
 const heading = (level: number) =>
-  blockFormat('block', setBlockType(nodes.heading, { level }))
+  blockFormat('block', setBlockType(nodes.heading, { level }), level)
 
 export const actions: Partial<Record<VisualAction, Command>> = {
   paragraph: blockFormat('paragraph', paragraphFormat),
@@ -181,25 +182,95 @@ export const actions: Partial<Record<VisualAction, Command>> = {
 function blockFormat(
   target: 'paragraph' | 'list' | 'block',
   command: Command,
+  headingLevel?: number,
 ): Command {
   return (state, dispatch, view) => {
     const { selection } = state
     const { $from, $to } = selection
+    const range = listRange(state)
     // Removing a top-level item would promote its children to unrelated
     // blocks. Switching list types, in contrast, keeps its full content.
-    if (target !== 'list' && wouldDetachChildren(state)) return false
-    if (!(selection instanceof TextSelection) || !$from.sameParent($to))
+    if (target !== 'list' && wouldDetachChildren(state, range)) return false
+    if (
+      !(selection instanceof TextSelection) &&
+      !(selection instanceof AllSelection)
+    )
+      return false
+    if (selection instanceof AllSelection || !$from.sameParent($to)) {
+      // ProseMirror setBlockType silently skips incompatible nodes. A mixed
+      // selection must succeed as a whole or leave every paragraph alone.
+      if (
+        touchesBlock(state, [
+          nodes.table,
+          nodes.protected_block,
+          nodes.horizontal_rule,
+        ])
+      )
+        return false
+      // Wrapping across a quote boundary could also wrap paragraphs outside
+      // the selection. Keep same-quote operations local to sibling blocks.
+      if (
+        touchesBlock(state, [nodes.blockquote]) &&
+        (!($from.depth > 1 && $to.depth === $from.depth) ||
+          $from.before(-1) !== $to.before(-1))
+      )
+        return false
+      if (target !== 'list' && !range && touchesBlock(state, listTypes)) {
+        if (
+          isItemQuote($from) &&
+          (command === quoteFormat || target === 'paragraph')
+        )
+          return liftItemQuote(state, dispatch)
+        return false
+      }
+      if (target === 'block' && range) return false
       return command(state, dispatch, view)
+    }
+    const send =
+      dispatch &&
+      ((tr: Transaction) => {
+        retainListOrigin($from.parent, tr.selection.$from.parent)
+        dispatch(tr)
+      })
+    const code = $from.parent.type === nodes.code_block
+    const title = $from.parent.type === nodes.heading
+    const quoted = $from.depth > 1 && $from.node(-1).type === nodes.blockquote
+    if (command === quoteFormat && ancestor($from, [nodes.blockquote]))
+      return unquoteLine(state, send)
+    if (
+      (code && command === codeBlockFormat) ||
+      (title && headingLevel === $from.parent.attrs.level)
+    )
+      return setBlockType(nodes.paragraph)(state, send)
+    // Changing between list markers is safe, but changing a completed task
+    // into a heading, code or quote would silently erase completion.
+    if (
+      target === 'block' &&
+      range?.list.child(range.start).attrs.checked === true
+    )
+      return false
+    if (target === 'paragraph') {
+      // A plain paragraph removes the innermost wrapper as well as its
+      // heading, code or list row. Never cross the owning list item.
+      if (
+        (quoted && (title || code)) ||
+        (range && $from.node(range.depth - 1).type === nodes.blockquote)
+      )
+        return replaceBlock(state, unquoteLine, send)
+      return command(state, send, view)
+    }
 
     const fromQuote =
-      target === 'list' &&
-      $from.depth === 2 &&
-      $from.node(-1).type === nodes.blockquote &&
-      $from.node(-1).childCount === 1
-    const fromHeading =
-      target === 'list' &&
-      $from.parent.type === nodes.heading &&
-      !ancestor($from, listTypes)
+      (target === 'list' ||
+        command === codeBlockFormat ||
+        headingLevel !== undefined) &&
+      quoted &&
+      $from.parent.type === nodes.paragraph &&
+      (target !== 'list' || !ancestor($from, listTypes))
+    const fromTextStyle =
+      (title || code) &&
+      ((target === 'list' && !ancestor($from, listTypes)) ||
+        command === quoteFormat)
     const fromList =
       target === 'block' &&
       $from.depth >= 3 &&
@@ -207,54 +278,73 @@ function blockFormat(
       $from.index(-1) === 0 &&
       $from.node(-3).type !== nodes.list_item
 
-    const send =
-      dispatch &&
-      ((tr: Transaction) => {
-        retainListOrigin($from.parent, tr.selection.$from.parent)
-        dispatch(tr)
-      })
-    if (!fromHeading && !fromList && !fromQuote)
+    if (!fromTextStyle && !fromList && !fromQuote)
       return command(state, send, view)
 
     // The toolbar probes every heading at every caret movement. A single
     // lead paragraph can always be lifted here. Avoid splitting and copying
     // its entire list (and recording an origin) just to test availability.
-    if (
-      fromList &&
-      command === quoteFormat &&
-      touchesBlock(state, [nodes.blockquote])
-    )
-      return false
     if (!dispatch && fromList) {
       if (command === codeBlockFormat) return canFormatCodeBlock(state)
       return true
     }
-
-    let converted = false
-    paragraphFormat(state, (reset) => {
-      const body = EditorState.create({
-        doc: reset.doc,
-        selection: reset.selection,
-      })
-      if (send) retainListOrigin($from.parent, body.selection.$from.parent)
-      converted = command(
-        body,
-        send &&
-          ((changed) => {
-            for (const step of changed.steps) reset.step(step)
-            reset.setSelection(
-              Selection.fromJSON(reset.doc, changed.selection.toJSON()),
-            )
-            retainListOrigin(
-              body.selection.$from.parent,
-              reset.selection.$from.parent,
-            )
-            send(reset.scrollIntoView())
-          }),
-      )
-    })
-    return converted
+    return replaceBlock(state, command, send)
   }
+}
+
+function replaceBlock(
+  state: EditorState,
+  command: Command,
+  send?: Parameters<Command>[1],
+) {
+  const { $from } = state.selection
+  let converted = false
+  paragraphFormat(state, (reset) => {
+    const body = EditorState.create({
+      doc: reset.doc,
+      selection: reset.selection,
+    })
+    if (send) retainListOrigin($from.parent, body.selection.$from.parent)
+    converted = command(
+      body,
+      send &&
+        ((changed) => {
+          for (const step of changed.steps) reset.step(step)
+          reset.setSelection(
+            Selection.fromJSON(reset.doc, changed.selection.toJSON()),
+          )
+          retainListOrigin(
+            body.selection.$from.parent,
+            reset.selection.$from.parent,
+          )
+          send(reset.scrollIntoView())
+        }),
+    )
+  })
+  return converted
+}
+
+function unquoteLine(state: EditorState, dispatch?: Parameters<Command>[1]) {
+  const { $from } = state.selection
+  if (isItemQuote($from)) return liftItemQuote(state, dispatch)
+  const quote = ancestor($from, [nodes.blockquote])
+  if (!quote) return false
+  // If a quote surrounds a list, removing it is local only when it contains
+  // this single row. Never lift a child or its owner out of another list.
+  if (
+    $from.depth !== quote + 1 &&
+    ($from.depth !== quote + 3 ||
+      !listTypes.includes($from.node(quote + 1).type) ||
+      $from.node(quote + 2).type !== nodes.list_item ||
+      $from.node(quote + 1).childCount !== 1 ||
+      $from.node(quote + 2).childCount !== 1 ||
+      $from.node(quote - 1).type === nodes.list_item)
+  )
+    return false
+  const range = $from.blockRange($from, (node) => node === $from.node(quote))
+  if (!range || liftTarget(range) !== quote - 1) return false
+  dispatch?.(state.tr.lift(range, quote - 1).scrollIntoView())
+  return true
 }
 
 function ancestor($pos: ResolvedPos, types: NodeType[]) {
@@ -464,10 +554,39 @@ function listFormat(type: NodeType, task: boolean): Command {
     const end = existing?.end ?? list.childCount
     const position = $from.before(depth)
     const selected = list.children.slice(start, end)
-    const checkedValue = (item: Node) =>
-      task ? (item.attrs.checked ?? false) : null
+    const ordered = list.type === nodes.ordered_list
+    const allTasks = selected.every((item) => item.attrs.checked !== null)
+    const anyTasks = selected.some((item) => item.attrs.checked !== null)
+    const hasDone = selected.some((item) => item.attrs.checked === true)
+    const mayUnwrap =
+      existing &&
+      $from.node(depth - 1).type !== nodes.list_item &&
+      !wouldDetachChildren(state, existing)
+    if (
+      existing &&
+      ((task && allTasks && !ordered && mayUnwrap) ||
+        (!task && !anyTasks && type === list.type))
+    ) {
+      return !!mayUnwrap && removeListFormat(state, dispatch)
+    }
+    // A numbered task has two independent controls. Removing the task keeps
+    // its number. Removing the number keeps its checkbox and completion.
+    const removeTask = task && allTasks
+    const removeNumber = !task && allTasks && ordered
+    if (!task && hasDone && type === list.type && !removeNumber) return false
+    const destination = removeNumber
+      ? nodes.bullet_list
+      : task && anyTasks
+        ? list.type
+        : type
+    const checkedValue = (item: Node) => {
+      if (removeTask) return null
+      if (task) return item.attrs.checked ?? false
+      if (removeNumber || hasDone) return item.attrs.checked
+      return null
+    }
 
-    if (list.type === type) {
+    if (list.type === destination) {
       list.forEach((item, offset, index) => {
         if (index < start || index >= end) return
         const checked = checkedValue(item)
@@ -477,7 +596,7 @@ function listFormat(type: NodeType, task: boolean): Command {
             checked,
           })
       })
-      if (!existing && type === nodes.ordered_list) {
+      if (!existing && destination === nodes.ordered_list) {
         continueOrderedList(
           tr,
           position,
@@ -495,7 +614,10 @@ function listFormat(type: NodeType, task: boolean): Command {
           item.content,
         ),
       )
-      const changed = type.create({ spread: list.attrs.spread }, converted)
+      const changed = destination.create(
+        { spread: list.attrs.spread },
+        converted,
+      )
       if (list.type === nodes.ordered_list) {
         listOrigins.set(changed, {
           order: list.attrs.order + start,
@@ -517,7 +639,7 @@ function listFormat(type: NodeType, task: boolean): Command {
           Number(end < list.childCount && item >= end)
         return $pos.pos + 2 * boundaries
       })
-      if (type === nodes.ordered_list) {
+      if (destination === nodes.ordered_list) {
         const origin =
           start === 0 && end === list.childCount
             ? listOrigins.get(list)

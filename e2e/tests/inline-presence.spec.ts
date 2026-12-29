@@ -9,7 +9,7 @@ const enabled = process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_
 const initial = '## Release notes\n\nStock 48\n\nFinal review';
 const article = (p: Page) => p.locator('article.page-viewer__content');
 const editor = (p: Page) => article(p).locator('.live-editor');
-const toolbar = (p: Page) => p.getByTestId('live-toolbar');
+const toolbar = (p: Page) => p.getByTestId('live-selection-toolbar');
 const request = <T>(p: Page, url: string, method = 'GET', body?: unknown) =>
   browserFetch<T>(p, toAppPath(url), { method, body });
 
@@ -40,14 +40,14 @@ async function checkRole(p: Page, role: Role) {
     await expect(editor(p)).toBeVisible();
     await expect(editor(p)).toHaveAttribute('contenteditable', 'true');
     await expect(p.getByTestId('edit-page-button')).toBeHidden();
-    await expect(toolbar(p)).toBeVisible();
+    await expect(p.getByTestId('live-toolbar')).toHaveCount(0);
   } else {
     await expect(editor(p)).toBeHidden();
     await expect(toolbar(p)).toBeHidden();
     await expect(article(p).locator('[contenteditable=true]')).toHaveCount(0);
     await expect(article(p).getByRole('heading', { name: 'Release notes' })).toBeVisible();
     await expect(p.getByTestId('edit-page-button')).toBeHidden();
-    await expect(p.getByTestId('live-selection-tools')).toHaveCount(0);
+    await expect(p.getByTestId('visual-line-handle')).toBeHidden();
   }
 }
 
@@ -144,10 +144,9 @@ test.describe('inline presence on ordinary pages', () => {
     await expect(caret).toHaveAttribute('data-username', writer.username);
     await expect(caret).toBeVisible();
     await expect(editor(page).locator('.live-peer-selection')).toContainText('48');
-    await expect(toolbar(page)).toBeVisible();
+    // Only my local selection can show my formatting tools.
+    await expect(toolbar(page)).toBeHidden();
     await expect(toolbar(writer.p)).toBeVisible();
-    await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
-    await expect(writer.p.getByTestId('live-selection-tools')).toHaveCount(0);
     expect(await room.content()).toBe(initial);
 
     // Intercept the browser's actual copy command before it replaces the host clipboard.
@@ -230,18 +229,19 @@ test.describe('inline presence on ordinary pages', () => {
           };
         });
       }
-      // Peer names may change the available width. The strip must keep its
-      // leading edge and a single row of accessible, non-overlapping buttons.
+      // Joining peers must not shift the page title or reading controls.
       async function controls() {
-        const strip = toolbar(page);
-        await expect(page.getByTestId('live-commands')).toBeInViewport({ ratio: 0.99 });
+        const strip = page.locator('header.app-layout__header');
+        await expect(toolbar(page)).toBeHidden();
+        await expect(page.getByTestId('toolbar-overflow-button')).toBeInViewport({ ratio: 0.99 });
         await expect
           .poll(() =>
             strip.evaluate((el) => {
               const row = el.getBoundingClientRect();
-              const buttons = [...el.querySelectorAll('button')].map((b) =>
-                b.getBoundingClientRect(),
-              );
+              const buttons = [...el.querySelectorAll('button')]
+                .map((b) => b.getBoundingClientRect())
+                .filter((b) => b.width && b.height)
+                .sort((a, b) => a.left - b.left);
               return (
                 buttons.length > 0 &&
                 buttons.every(
@@ -259,7 +259,7 @@ test.describe('inline presence on ordinary pages', () => {
           .toBe(true);
         return page
           .locator(
-            'header [data-testid="live-status"],header [data-testid="live-toolbar"],header [data-testid="toolbar-overflow-button"]',
+            'header [data-testid="live-status"],header [data-testid="document-info"],header [data-testid="toolbar-overflow-button"]',
           )
           .evaluateAll((nodes) =>
             nodes.map((n) => {
@@ -443,7 +443,7 @@ test.describe('inline presence on ordinary pages', () => {
     };
     await selectStock(p);
     await expect(toolbar(p)).toBeVisible();
-    await expect(p.getByTestId('live-selection-tools')).toHaveCount(0);
+    await expect(p.getByTestId('visual-line-handle')).toBeHidden();
     await expect(editor(page).locator('.live-peer-caret')).toHaveAttribute(
       'data-username',
       username,

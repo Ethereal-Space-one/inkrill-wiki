@@ -21,6 +21,9 @@ import { readLiveDraft } from './protectedMarkdown'
 let live: ReturnType<typeof openLiveEditor>
 
 beforeEach(() => {
+  vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 640, 480),
+  )
   Object.defineProperties(Range.prototype, {
     getClientRects: { configurable: true, value: () => [] },
     getBoundingClientRect: { configurable: true, value: () => new DOMRect() },
@@ -28,6 +31,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   live?.destroy()
   useDialogsStore.getState().closeDialog()
   Reflect.deleteProperty(Range.prototype, 'getClientRects')
@@ -47,6 +51,13 @@ function start(content: string, onSelectionTools?: (tools: ReactNode) => void) {
     onSelection: vi.fn(),
   })
   const view = live.commandView()!
+  const table = view.dom.querySelector('.tableWrapper')
+  if (table)
+    vi.spyOn(table, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 480, 260),
+    )
+  vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+  vi.spyOn(view, 'coordsAtPos').mockReturnValue(new DOMRect(80, 120, 0, 20))
   const select = (from: number, to = from) =>
     view.dispatch(
       view.state.tr.setSelection(
@@ -243,7 +254,7 @@ describe('inline document commands', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('formats a selection from the fixed toolbar and restores the editor focus', async () => {
+  it('formats a selection from the contextual toolbar and restores the editor focus', async () => {
     const { view, select, markdown } = start('今日计划')
     view.focus()
     select(3, 5)
@@ -251,6 +262,10 @@ describe('inline document commands', () => {
     fireEvent.click(await screen.findByTestId('live-command-bold'))
     await waitFor(() => expect(view.hasFocus()).toBe(true))
     expect(markdown()).toBe('今日**计划**')
+    const panel = screen.getByTestId('live-selection-toolbar')
+    await waitFor(() => expect(panel).toBeVisible())
+    fireEvent.keyDown(view.dom, { key: 'Escape', keyCode: 27 })
+    expect(panel).not.toBeVisible()
     expect(view.state.selection).toMatchObject({ from: 3, to: 5 })
     runInlineCommand(view, 'undo')
     expect(markdown()).toBe('今日计划')
@@ -395,10 +410,12 @@ describe('inline format choices', () => {
     select(1, 5)
     const before = view.state
     toolbar()
-    const trigger = screen.getByTestId('live-commands')
+    expect(screen.queryByTestId('live-toolbar')).toBeNull()
+    const trigger = await screen.findByTestId('live-commands')
     expect(trigger).toHaveAccessibleName(trigger.title)
-    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
     const bold = screen.getByTestId('live-command-bold')
+    await waitFor(() => expect(bold).toBeVisible())
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
     await waitFor(() => expect(bold).toHaveAttribute('aria-pressed', 'mixed'))
     expect(bold.title).toMatch(/\((Cmd|Ctrl)\+B\)/)
     await waitFor(() => expect(bold).toHaveFocus())
@@ -418,21 +435,25 @@ describe('inline format choices', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('skips disabled insertion choices and leaves the editor alone on outside focus', async () => {
+  it('shows disabled picker items only in the contextual menu and respects outside focus', async () => {
     const { view, onChange } = start('本周计划')
     toolbar()
-    const link = screen.getByTestId('live-command-link')
-    const more = screen.getByTestId('live-commands')
-    expect(screen.getByTestId('live-command-image')).toBeDisabled()
-    expect(screen.getByTestId('live-command-attachment')).toBeDisabled()
-    link.focus()
-    fireEvent.keyDown(link, { key: 'ArrowRight' })
-    const table = screen.getByTestId('live-command-table')
-    expect(table).toHaveFocus()
-    fireEvent.keyDown(table, { key: 'End' })
-    expect(more).toHaveFocus()
-    fireEvent.keyDown(more, { key: 'Enter' })
-    expect(await screen.findByTestId('live-command-pastePlain')).toBeVisible()
+    view.focus()
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
+    const menu = await screen.findByTestId('live-command-menu')
+    expect(menu).toBeVisible()
+    expect(screen.getByTestId('live-command-image')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(screen.getByTestId('live-command-attachment')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(screen.getByTestId('live-command-pastePlain')).toBeVisible()
+    await waitFor(() =>
+      expect(menu.contains(document.activeElement)).toBe(true),
+    )
     view.focus()
     await waitFor(() =>
       expect(screen.queryByTestId('live-command-menu')).toBeNull(),
@@ -441,63 +462,96 @@ describe('inline format choices', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('separates text, file and cell actions without changing the table selection', async () => {
+  it('shows table controls only in the active table and keeps the selection intact', async () => {
     const { view, onChange } = start('|A|B|\n|---|---|\n|x|y|')
     const original = view.state
     toolbar()
     view.focus()
-    await waitFor(() =>
-      expect(screen.getByTestId('live-command-table')).toHaveAttribute(
-        'aria-haspopup',
-        'menu',
-      ),
-    )
-    const trigger = screen.getByTestId('live-command-table')
-    expect(screen.getByTestId('live-command-bold')).toBeVisible()
+    const trigger = await screen.findByTestId('live-command-table')
+    await waitFor(() => expect(trigger).toBeVisible())
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
+    expect(screen.queryByTestId('live-command-bold')).toBeNull()
     expect(screen.queryByTestId('live-command-deleteRow')).toBeNull()
-    expect(screen.getByTestId('live-command-attachment')).toBeVisible()
     fireEvent.keyDown(trigger, { key: 'Enter' })
     expect(await screen.findByTestId('live-command-deleteRow')).toBeVisible()
-    expect(screen.getByTestId('live-command-attachment')).toBeVisible()
+    expect(screen.queryByTestId('live-command-attachment')).toBeNull()
     expect(view.state).toBe(original)
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('returns keyboard focus to the trigger when no text was selected', async () => {
-    start('文字')
+  it('returns keyboard focus to the original caret when the menu closes', async () => {
+    const { view, select } = start('文字')
     toolbar()
-    const trigger = screen.getByTestId('live-commands')
-    fireEvent.keyDown(trigger, { key: 'Enter' })
+    view.focus()
+    select(2)
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
     const format = await screen.findByTestId('live-command-codeBlock')
     fireEvent.keyDown(format, { key: 'Escape' })
-    await waitFor(() => expect(trigger).toHaveFocus())
+    await waitFor(() => expect(view.hasFocus()).toBe(true))
+    expect(view.state.selection.from).toBe(2)
+    expect(screen.queryByTestId('live-command-menu')).toBeNull()
   })
 
-  it('shows the active block, keeps H1–3 visible and expands advanced levels', async () => {
+  it('shows all heading levels together and marks the active block', async () => {
     const { view, markdown } = start('## Overview')
     toolbar()
     view.focus()
-    const current = await screen.findByTestId('live-command-block')
-    await waitFor(() => expect(current).toHaveTextContent('Heading 2'))
-    expect(current).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
+    const menu = await screen.findByTestId('live-command-menu')
+    expect(menu).toHaveTextContent('Heading 2')
     expect(screen.getByTestId('live-command-heading2')).toHaveAttribute(
       'aria-current',
       'true',
     )
-    expect(screen.queryByTestId('live-command-heading5')).toBeNull()
-    fireEvent.keyDown(current, { key: 'Enter' })
-    fireEvent.click(await screen.findByTestId('live-command-heading5'))
+    fireEvent.click(screen.getByTestId('live-command-heading5'))
     await waitFor(() => expect(view.hasFocus()).toBe(true))
     expect(markdown()).toBe('##### Overview')
   })
 
-  it('requires a deliberate position before insertion, even with an implicit initial caret', () => {
+  it('does not expose any insertion control for an implicit initial caret', () => {
     const { onChange, view } = start('# Title')
     toolbar()
-    fireEvent.click(screen.getByTestId('live-command-table'))
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
+    expect(screen.queryByTestId('live-commands')).toBeNull()
+    expect(screen.queryByTestId('live-command-table')).toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(view.hasFocus()).toBe(false)
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('waits for the end of a drag, keeps a backwards range and hides the strip on collapse', async () => {
+    const { view, select, markdown } = start('今日计划')
+    view.focus()
+    toolbar()
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
+    fireEvent.keyDown(await screen.findByTestId('live-command-codeBlock'), {
+      key: 'Escape',
+    })
+    await waitFor(() => expect(view.hasFocus()).toBe(true))
+    fireEvent.pointerDown(view.dom, { button: 0, pointerId: 1 })
+    select(5, 3)
+    const bar = await screen.findByTestId('live-selection-toolbar')
+    expect(bar).not.toBeVisible()
+    fireEvent.pointerUp(document, { pointerId: 1 })
+    await waitFor(() => expect(bar).toBeVisible())
+    fireEvent.click(screen.getByTestId('live-command-bold'))
+    expect(markdown()).toBe('今日**计划**')
+    expect(view.state.selection).toMatchObject({ anchor: 5, head: 3 })
+    select(2)
+    await waitFor(() => expect(bar).not.toBeInTheDocument())
+  })
+
+  it('does not retarget a pending selection button after another selection', async () => {
+    const { view, select, onChange } = start('甲乙丙丁')
+    view.focus()
+    select(1, 3)
+    toolbar()
+    const b = await screen.findByTestId('live-command-bold')
+    fireEvent.pointerDown(b)
+    select(3, 5)
+    fireEvent.click(b)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(view.state.selection).toMatchObject({ from: 3, to: 5 })
   })
 
   it('keeps a slash query out of drafts and applies only a confirmed command', () => {

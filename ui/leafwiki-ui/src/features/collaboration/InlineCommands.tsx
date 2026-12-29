@@ -6,6 +6,7 @@ import {
 import {
   isVisualLineInsertion,
   prepareVisualLineAction,
+  type VisualLineTarget,
 } from '../editor/visual/visualLineCommands'
 import { InlineSlashMenu } from './InlineSlashMenu'
 import { Button } from '@/components/ui/button'
@@ -31,12 +32,12 @@ import {
   ChevronDown,
   ClipboardType,
   FolderOpen,
-  ChevronsRight,
+  Ellipsis,
   RemoveFormatting,
   Unlink,
 } from 'lucide-react'
 import { TextSelection, type EditorState } from 'prosemirror-state'
-import { isInTable, selectedRect } from 'prosemirror-tables'
+import { CellSelection, isInTable, selectedRect } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -50,7 +51,10 @@ import {
   isItemQuote,
   type VisualAction,
 } from '../editor/visual/visualCommands'
-import { visualFormatState } from '../editor/visual/visualFormatState'
+import {
+  activeLineFormats,
+  visualFormatState,
+} from '../editor/visual/visualFormatState'
 import {
   VisualTableConfirmation,
   VisualTableSizePicker,
@@ -76,13 +80,11 @@ import {
   revealInlineTarget,
   subscribeInlineTarget,
 } from './inlineCommandTarget'
-import {
-  groups,
-  menuPlacement,
-  toolbarKeys,
-  useInlineToolbar,
-  type Tool,
-} from './inlineToolbar'
+import { menuPlacement } from './inlineToolbar'
+import { InlineSelectionBar } from './InlineSelectionBar'
+import { moveAcross } from '../editor/visual/menuNavigation'
+import { trackSelectionPointer } from '../editor/visual/visualSelectionPointer'
+type Tool = VisualAction | 'color' | 'clear'
 import './inlineCommands.css'
 
 const bindings = [
@@ -102,30 +104,6 @@ const hints = new Map<VisualAction, ShortcutId>([
   ['italic', 'editor.format.italic'],
 ])
 
-// Radix handles up/down, typeahead and Escape. Also allow horizontal travel
-// through the icon strips and pairs without registering global shortcuts.
-function moveAcross(event: React.KeyboardEvent<HTMLDivElement>) {
-  if (
-    event.defaultPrevented ||
-    event.nativeEvent.isComposing ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey ||
-    (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
-  )
-    return
-  const enabled = Array.from(
-    event.currentTarget.querySelectorAll<HTMLElement>(
-      '[role^="menuitem"]:not([data-disabled])',
-    ),
-  )
-  const index = enabled.findIndex((item) => item === event.target)
-  if (index < 0) return
-  event.preventDefault()
-  enabled[index + (event.key === 'ArrowRight' ? 1 : -1)]?.focus()
-}
-
 const menuClass =
   'visual-editor__block-menu inline-command-menu page-operation-list w-80 max-w-[calc(100vw-1rem)]'
 
@@ -139,16 +117,24 @@ export function InlineCommands({
   session,
   picker,
   composing = false,
+  linkPreview = false,
   plainPastePending = false,
 }: {
   session: SessionRef
   composing?: boolean
+  linkPreview?: boolean
   plainPastePending?: boolean
-  picker?: (kind: AssetPickerMode) => void
+  picker?: (kind: AssetPickerMode, below?: boolean) => void
 }) {
   const { t } = useTranslation('editor')
   const findRoot = useLayoutPortalsStore((s) => s.findRoot)
-  const { bar, visible, menu, setMenu } = useInlineToolbar()
+  const [menu, setMenu] = useState<'more' | 'table'>()
+  const [anchor, setAnchor] = useState<{ left: number; top: number }>()
+  const [lineState, setLineState] = useState<EditorState>()
+  const more = useRef<HTMLButtonElement>(null)
+  const table = useRef<HTMLButtonElement>(null)
+  const [pointer, setPointer] =
+    useState<ReturnType<typeof trackSelectionPointer>>()
   const [editor, setEditor] = useState<EditorView>()
   const [live, setLive] = useState<EditorState>()
   const [placed, setPlaced] = useState(false)
@@ -168,12 +154,9 @@ export function InlineCommands({
     prompt.current = undefined
   }
   const returnFocus = useRef(false)
-  const keyboard = useRef(false)
   const state = menu || dialog ? saved : live
-  const label = t('visual.inlineCommands')
   const rejected = t('visual.targetChanged')
   const focus = () => session.current?.commandView()?.focus()
-  const more = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     let detach: (() => void) | undefined
     let frame: number
@@ -194,7 +177,13 @@ export function InlineCommands({
         if (active) dismissPrompt()
         setPlaced(active)
       }
-      detach = subscribeInlineTarget(view, refresh)
+      const pointer = trackSelectionPointer(view.dom)
+      setPointer(pointer)
+      const unsubscribe = subscribeInlineTarget(view, refresh)
+      detach = () => {
+        pointer.destroy()
+        unsubscribe()
+      }
       refresh()
     }
     frame = requestAnimationFrame(connect)
@@ -204,6 +193,31 @@ export function InlineCommands({
       dismissPrompt()
     }
   }, [session, composing])
+
+  useEffect(() => {
+    if (!menu) return
+    const width = window.innerWidth
+    function dismiss(event: Event) {
+      if (
+        event.type === 'resize' &&
+        width === window.innerWidth &&
+        navigator.maxTouchPoints
+      )
+        return
+      setMenu(undefined)
+      setAnchor(undefined)
+      returnFocus.current = false
+    }
+    // A resize or page scroll invalidates the anchor. Never let a detached
+    // submenu float above a different line or a replacement selection.
+    const scroller = editor?.dom.closest('#scroll-container')
+    window.addEventListener('resize', dismiss)
+    scroller?.addEventListener('scroll', dismiss)
+    return () => {
+      window.removeEventListener('resize', dismiss)
+      scroller?.removeEventListener('scroll', dismiss)
+    }
+  }, [menu, editor])
 
   function target(snapshot?: EditorState): EditorView | undefined {
     const view = session.current?.commandView()
@@ -222,35 +236,45 @@ export function InlineCommands({
       if (event.defaultPrevented || event.isComposing || composing) return
       const view = session.current?.commandView()
       if (!view?.hasFocus() || event.target !== view.dom) return
-      if (
-        event.altKey &&
-        event.key === 'F10' &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.shiftKey
-      ) {
+      const altMenu = event.key === 'F10' && event.altKey && !event.shiftKey
+      const selectionMenu =
+        !view.state.selection.empty &&
+        (event.key === 'ContextMenu' ||
+          (event.key === 'F10' && event.shiftKey && !event.altKey))
+      if ((altMenu || selectionMenu) && !event.ctrlKey && !event.metaKey) {
         if (
           document.querySelector(
             '[data-testid="live-link-tools"]:not([hidden])',
           )
         )
           return
-        if (bar.current) bar.current.dataset.keyboard = ''
         event.preventDefault()
-        const bold = bar.current?.querySelector<HTMLButtonElement>(
-          '[data-testid="live-command-bold"]',
-        )
-        if (!bold) {
-          keyboard.current = true
-          more.current?.dispatchEvent(
-            new KeyboardEvent('keydown', {
-              key: 'Enter',
-              bubbles: true,
-              cancelable: true,
-            }),
-          )
-        } else
-          (bold.disabled ? more.current : bold)?.focus({ preventScroll: true })
+        if (inlineTargetStatus(view) !== 'ready') {
+          if (revealInlineTarget(view)) toast.info(t('visual.revealTarget'))
+          return
+        }
+        // The visible selection toolbar handles Alt+F10 itself. Use a
+        // temporary caret anchor for a collapsed or dismissed selection.
+        if (more.current && !more.current.closest('[hidden]')) {
+          if (selectionMenu)
+            more.current.dispatchEvent(
+              new KeyboardEvent('keydown', {
+                key: 'Enter',
+                bubbles: true,
+                cancelable: true,
+              }),
+            )
+          else more.current.focus({ preventScroll: true })
+          return
+        }
+        const { left, bottom } = view.coordsAtPos(view.state.selection.head)
+        returnFocus.current = false
+        setPlaced(true)
+        setLive(view.state)
+        setAnchor({ left, top: bottom })
+        setSaved(view.state)
+        setSpace(undefined)
+        setMenu('more')
         return
       }
       if (!(event.ctrlKey || event.metaKey)) return
@@ -274,12 +298,12 @@ export function InlineCommands({
     }
     document.addEventListener('keydown', shortcut)
     return () => document.removeEventListener('keydown', shortcut)
-  }, [session, rejected, t, composing, bar])
+  }, [session, rejected, t, composing])
 
-  function insert(view: EditorView, action: VisualAction) {
+  function insert(view: EditorView, action: VisualAction, below = false) {
     if (action === 'link')
       openInlineLink(() => session.current?.commandView(), view.state, rejected)
-    if (action === 'image' || action === 'attachment') picker?.(action)
+    if (action === 'image' || action === 'attachment') picker?.(action, below)
     if (action === 'table') {
       setSaved(view.state)
       setDialog('table')
@@ -287,7 +311,7 @@ export function InlineCommands({
   }
 
   function execute(
-    action: Exclude<Tool, 'block'> | 'applyColor' | 'unlink',
+    action: Tool | 'applyColor' | 'unlink',
     snapshot?: EditorState,
   ) {
     if (composing) return
@@ -318,7 +342,17 @@ export function InlineCommands({
   const inTable = !!(placed && state && isInTable(state))
   const rect = state && inTable && selectedRect(state)
   const color = placed && state && readVisualTextColor(state)
+  const selected = !!(state && placed && !state.selection.empty)
+  const showStyles =
+    selected &&
+    (format?.hasSelection || state?.selection instanceof CellSelection)
   const block = format?.block
+  const activeBlocks =
+    state &&
+    block !== 'mixed' &&
+    state.selection.$from.sameParent(state.selection.$to)
+      ? activeLineFormats(state.selection.$from)
+      : []
   const blockLabel =
     block && block !== 'mixed'
       ? t(`visual.command.${block}`)
@@ -330,7 +364,7 @@ export function InlineCommands({
   const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 
   function info(action: VisualAction) {
-    const title =
+    const name =
       action === 'quote' &&
       placed &&
       state &&
@@ -348,11 +382,19 @@ export function InlineCommands({
       (needsPicker && !picker) ||
       ((placed || action === 'undo' || action === 'redo') &&
         (!state || !isVisualActionAvailable(state, action)))
+    const title =
+      !disabled &&
+      activeBlocks.includes(action) &&
+      action !== 'paragraph' &&
+      action !== 'table' &&
+      !(action === 'quote' && state && isItemQuote(state.selection.$from))
+        ? t('visual.lineMenu.remove', { format: name })
+        : name
     return {
       title,
       checked,
       disabled,
-      current: block === action,
+      current: block === action || activeBlocks.includes(action),
       hint: shortcut
         ? `${title} (${getShortcutDisplayLabel(shortcut, isMac)})`
         : title,
@@ -400,7 +442,7 @@ export function InlineCommands({
   const clearDisabled =
     composing || !state || !placed || !canClearInlineStyles(state)
   function button(
-    action: Exclude<Tool, 'block'> | 'applyColor',
+    action: Tool | 'applyColor',
     title: string,
     icon: React.ReactNode,
     disabled: boolean,
@@ -424,7 +466,7 @@ export function InlineCommands({
         data-local-escape=""
         aria-current={current || undefined}
         disabled={disabled}
-        tabIndex={action === 'bold' ? 0 : -1}
+        tabIndex={-1}
         onMouseDown={(e) => e.preventDefault()}
         onPointerDown={(event) => remember(event.currentTarget)}
         onPointerCancel={() => {
@@ -485,86 +527,141 @@ export function InlineCommands({
       </div>
     </>
   )
-  const headings = [
-    'paragraph',
-    'heading1',
-    'heading2',
-    'heading3',
-    'heading4',
-    'heading5',
-    'heading6',
-  ] as const
-  function extra(tool: Tool) {
-    if (tool === 'block')
-      return items(...headings.filter((action) => !visible.has(action)))
-    if (tool === 'color' || tool === 'clear') {
-      const isColor = tool === 'color'
-      const Icon = isColor ? Baseline : RemoveFormatting
-      return (
-        <DropdownMenuItem
-          key={tool}
-          data-testid={'live-command-' + tool}
-          disabled={isColor ? colorDisabled : clearDisabled}
-          onSelect={() => execute(tool, saved)}
-        >
-          <Icon aria-hidden />
-          <span>
-            {t(isColor ? 'visual.textColor.label' : 'visual.clearStyles')}
-          </span>
-        </DropdownMenuItem>
-      )
+  function utilities(snapshot?: EditorState, line?: VisualLineTarget) {
+    const position = line?.doc.resolve(line.position)
+    const canType =
+      position?.parent.isTextblock && !position.parent.type.spec.code
+    function place() {
+      if (!line) return target(snapshot)
+      const view = snapshot && commandTarget(session.current, snapshot)
+      if (!view || line.doc !== view.state.doc) {
+        toast.error(rejected)
+        return
+      }
+      if (!position?.parent.isTextblock) return
+      if (
+        !inlineTargetPlaced(view) ||
+        !position.sameParent(view.state.selection.$from)
+      ) {
+        const tr = view.state.tr.setSelection(
+          TextSelection.create(line.doc, position.end()),
+        )
+        if (!dispatchInline(view, tr)) return
+      }
+      return target(view.state)
     }
-    if (tool === 'table' && inTable) return null
-    return item(tool)
-  }
-  function overflow() {
     return (
       <>
-        {inTable && !visible.has('table') && tableTools}
-        {groups.map((group) => {
-          const hidden = group.filter(
-            (tool) =>
-              !visible.has(tool) &&
-              !tool.startsWith('heading') &&
-              !(inTable && (tool === 'block' || tool === 'table')),
-          )
-          if (!hidden.length) return null
-          return (
-            <div
-              key={group[0]}
-              className="inline-command-extra grid grid-cols-2"
-            >
-              {hidden.map((tool) =>
-                tool === 'block' ? (
-                  <div key={tool} className="col-span-2 grid grid-cols-2">
-                    {extra(tool)}
-                  </div>
-                ) : (
-                  extra(tool)
-                ),
-              )}
-            </div>
-          )
-        })}
+        {line && canType && (
+          <div
+            className="inline-command-extra grid grid-cols-6"
+            role="group"
+            aria-label={t('visual.lineMenu.typing')}
+          >
+            {(
+              [
+                'bold',
+                'italic',
+                'strikethrough',
+                'inlineCode',
+                'applyColor',
+                'color',
+              ] as const
+            ).map((action) => {
+              const Icon =
+                action === 'color'
+                  ? ChevronDown
+                  : action === 'applyColor'
+                    ? Baseline
+                    : formatIcons[action]
+              const title =
+                action === 'color'
+                  ? t('visual.textColor.label')
+                  : action === 'applyColor'
+                    ? t('visual.applyColor')
+                    : t('visual.command.' + action)
+              const same =
+                !!snapshot &&
+                placed &&
+                snapshot.selection.$from.sameParent(position)
+              return (
+                <DropdownMenuItem
+                  key={action}
+                  data-testid={'live-command-' + action}
+                  title={title}
+                  textValue={title}
+                  aria-label={title}
+                  className="justify-center px-0"
+                  data-line-handoff={action === 'color' ? '' : undefined}
+                  aria-current={
+                    (same &&
+                      action !== 'color' &&
+                      action !== 'applyColor' &&
+                      format?.pressed[action] === true) ||
+                    undefined
+                  }
+                  onSelect={() => {
+                    const view = place()
+                    if (view) execute(action, view.state)
+                  }}
+                >
+                  <Icon
+                    aria-hidden
+                    style={
+                      action === 'applyColor'
+                        ? { color: paint ?? 'currentColor' }
+                        : undefined
+                    }
+                  />
+                </DropdownMenuItem>
+              )
+            })}
+          </div>
+        )}
         <div className="inline-command-extra grid grid-cols-2">
-          {!inTable && item('codeBlock')}
-          {picker && (
+          {(['undo', 'redo'] as const).map((action) => {
+            const Icon = formatIcons[action]
+            return (
+              <DropdownMenuItem
+                key={action}
+                data-testid={'live-command-' + action}
+                disabled={
+                  !snapshot || !isVisualActionAvailable(snapshot, action)
+                }
+                onSelect={() => {
+                  const view =
+                    snapshot && commandTarget(session.current, snapshot)
+                  if (!view) {
+                    toast.error(rejected)
+                    return
+                  }
+                  runInlineCommand(view, action)
+                  returnFocus.current = true
+                  view.focus()
+                }}
+              >
+                <Icon aria-hidden />
+                {t('visual.command.' + action)}
+              </DropdownMenuItem>
+            )
+          })}
+          {picker && (!line || canType) && (
             <DropdownMenuItem
               data-testid="live-command-files"
-              onSelect={() => picker('files')}
+              data-line-handoff=""
+              onSelect={() => {
+                if (line) {
+                  if (place()) picker('files', true)
+                } else if (
+                  snapshot &&
+                  commandTarget(session.current, snapshot)
+                ) {
+                  picker('files')
+                } else toast.error(rejected)
+              }}
             >
-              <FolderOpen aria-hidden="true" />
+              <FolderOpen aria-hidden />
               <span>{t('dialog.title', { ns: 'assets' })}</span>
-            </DropdownMenuItem>
-          )}
-          {format?.pressed.link && state && !state.selection.empty && (
-            <DropdownMenuItem
-              data-testid="live-command-unlink"
-              disabled={!isVisualActionAvailable(state, 'link')}
-              onSelect={() => execute('unlink', saved)}
-            >
-              <Unlink aria-hidden />
-              <span>{t('visual.unlink')}</span>
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
@@ -572,8 +669,9 @@ export function InlineCommands({
             role="menuitemcheckbox"
             aria-checked={plainPastePending}
             className="odd:col-span-2"
+            disabled={!!line && !position?.parent.isTextblock}
             onSelect={() => {
-              if (!target(saved)) return
+              if (!place()) return
               returnFocus.current = true
               session.current?.pastePlainOnce(!plainPastePending)
             }}
@@ -586,15 +684,100 @@ export function InlineCommands({
     )
   }
 
-  function dropdown(kind: 'block' | 'table' | 'more') {
-    const isBlock = kind === 'block'
+  function overflow() {
+    return (
+      <>
+        {inTable && anchor && tableTools}
+        {!inTable && (
+          <>
+            <div className="inline-command-menu__target">{blockLabel}</div>
+            {state && state.selection.$from.sameParent(state.selection.$to) && (
+              <ListFormatHint position={state.selection.$from} />
+            )}
+            {state &&
+              !state.selection.$from.sameParent(state.selection.$to) &&
+              !isVisualActionAvailable(state, 'codeBlock') && (
+                <div className="text-muted-foreground px-2 py-1 text-xs">
+                  {t('visual.lineMenu.mixedHint')}
+                </div>
+              )}
+            <div className="grid grid-cols-7">
+              {icons(
+                'paragraph',
+                'heading1',
+                'heading2',
+                'heading3',
+                'heading4',
+                'heading5',
+                'heading6',
+              )}
+            </div>
+            <div className="inline-command-extra grid grid-cols-2">
+              {items(
+                'bulletList',
+                'orderedList',
+                'taskList',
+                'quote',
+                'codeBlock',
+                'table',
+              )}
+            </div>
+          </>
+        )}
+        {(!showStyles || anchor) && (
+          <div className="inline-command-extra grid grid-cols-2">
+            {items('bold', 'italic', 'strikethrough', 'inlineCode', 'link')}
+            <DropdownMenuItem
+              data-testid="live-command-applyColor"
+              disabled={colorDisabled}
+              onSelect={() => execute('applyColor', saved)}
+            >
+              <Baseline
+                aria-hidden
+                style={{ color: paint ?? 'currentColor' }}
+              />
+              {t('visual.applyColor')}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              data-testid="live-command-color"
+              disabled={colorDisabled}
+              onSelect={() => execute('color', saved)}
+            >
+              <Baseline aria-hidden />
+              {t('visual.textColor.label')}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              data-testid="live-command-clear"
+              disabled={clearDisabled}
+              onSelect={() => execute('clear', saved)}
+            >
+              <RemoveFormatting aria-hidden />
+              {t('visual.clearStyles')}
+            </DropdownMenuItem>
+          </div>
+        )}
+        <div className="inline-command-extra grid grid-cols-2">
+          {items('image', 'attachment')}
+          {selected && format?.pressed.link && (
+            <DropdownMenuItem
+              data-testid="live-command-unlink"
+              disabled={!state || !isVisualActionAvailable(state, 'link')}
+              onSelect={() => execute('unlink', saved)}
+            >
+              <Unlink aria-hidden />
+              {t('visual.unlink')}
+            </DropdownMenuItem>
+          )}
+        </div>
+        {utilities(saved)}
+      </>
+    )
+  }
+
+  function dropdown(kind: 'table' | 'more') {
     const isMore = kind === 'more'
-    const title = isBlock
-      ? t('visual.blockFormats') + ' · ' + blockLabel
-      : isMore
-        ? t('visual.moreCommands')
-        : t('visual.command.table')
-    const testId = isMore ? 'live-commands' : 'live-command-' + kind
+    const title = t(isMore ? 'visual.moreCommands' : 'visual.command.table')
+    const trigger = isMore ? more : table
     return (
       <DropdownMenu
         key={kind}
@@ -603,106 +786,58 @@ export function InlineCommands({
         onOpenChange={(open) => {
           if (!open) {
             setMenu((current) => (current === kind ? undefined : current))
+            if (anchor) setAnchor(undefined)
             return
           }
           const view = session.current?.commandView()
-          const trigger = bar.current?.querySelector<HTMLElement>(
-            '[data-testid="' + testId + '"]',
-          )
+          if (!view || !trigger.current || !target(view.state)) return
           returnFocus.current = false
-          setSaved(view?.state)
-          setSpace(
-            view && trigger && inlineTargetStatus(view) === 'ready'
-              ? menuPlacement(view, trigger, isBlock ? 192 : 320)
-              : undefined,
-          )
+          setSaved(view.state)
+          setSpace(menuPlacement(view, trigger.current, 320))
           setMenu(kind)
         }}
       >
-        <DropdownMenuTrigger
-          asChild
-          disabled={composing || (isBlock && inTable)}
-        >
+        <DropdownMenuTrigger asChild disabled={composing}>
           <button
+            ref={trigger}
             type="button"
             data-tool={kind}
-            title={isBlock && inTable ? t('visual.restrictedFormat') : title}
+            title={title}
             aria-label={title}
-            data-testid={testId}
-            ref={isMore ? more : undefined}
-            tabIndex={
-              isMore && (!visible.has('bold') || info('bold').disabled) ? 0 : -1
-            }
-            aria-current={kind === 'table' || undefined}
+            data-testid={isMore ? 'live-commands' : 'live-command-table'}
+            tabIndex={-1}
+            className={anchor ? 'inline-key-anchor' : undefined}
+            style={anchor}
           >
-            {isBlock ? (
-              <>
-                <span className="truncate">{blockLabel}</span>
-                <ChevronDown aria-hidden />
-              </>
-            ) : isMore ? (
-              <ChevronsRight aria-hidden />
+            {isMore ? (
+              <Ellipsis aria-hidden />
             ) : (
               <formatIcons.table aria-hidden />
             )}
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          align="end"
+          align={anchor ? 'start' : 'end'}
           sideOffset={6}
           collisionPadding={8}
-          data-testid={isMore ? 'live-command-menu' : 'live-' + kind + '-menu'}
+          data-testid={isMore ? 'live-command-menu' : 'live-table-menu'}
           aria-label={title}
-          className={menuClass + (isBlock ? ' inline-block-choices' : '')}
+          className={menuClass}
           onKeyDown={moveAcross}
           {...space}
           onEscapeKeyDown={() => {
-            if (
-              saved &&
-              (!saved.selection.empty || keyboard.current) &&
-              commandTarget(session.current, saved)
-            )
+            if (saved && commandTarget(session.current, saved))
               returnFocus.current = true
           }}
-          onCloseAutoFocus={(event) => {
-            keyboard.current = false
-            restoreFocus(event)
-          }}
-          onFocusCapture={(event) => {
-            if (
-              isMore &&
-              keyboard.current &&
-              event.target === event.currentTarget
-            ) {
-              const node = event.currentTarget
-              requestAnimationFrame(() =>
-                node
-                  .querySelector<HTMLElement>(
-                    '[data-testid="live-command-bold"]:not([data-disabled])',
-                  )
-                  ?.focus(),
-              )
-            }
-          }}
+          onCloseAutoFocus={restoreFocus}
         >
-          {!inTable &&
-            placed &&
-            state &&
-            state.selection.$from.sameParent(state.selection.$to) && (
-              <ListFormatHint position={state.selection.$from} />
-            )}
-          {isBlock
-            ? items(...headings.filter((action) => !visible.has(action)))
-            : isMore
-              ? overflow()
-              : tableTools}
+          {isMore ? overflow() : tableTools}
         </DropdownMenuContent>
       </DropdownMenu>
     )
   }
 
   function direct(tool: Tool) {
-    if (tool === 'block' || (tool === 'table' && inTable)) return dropdown(tool)
     if (tool === 'color')
       return (
         <span key={tool} className="inline-paint">
@@ -791,7 +926,11 @@ export function InlineCommands({
         <VisualLineHandle
           view={editor}
           composing={composing}
+          suppressed={selected || !!dialog || !!menu || !live}
+          onOpenChange={(open) => setLineState(open ? editor.state : undefined)}
+          extraItems={(line) => utilities(lineState, line)}
           canApply={(target, action) =>
+            (!!picker || (action !== 'image' && action !== 'attachment')) &&
             !!prepareVisualLineAction(editor.state, target, action)
           }
           apply={(line, action) => {
@@ -811,7 +950,7 @@ export function InlineCommands({
               }
               if (tr.selectionSet && !dispatchInline(editor, tr)) return false
               if (!target(editor.state)) return false
-              insert(editor, action)
+              insert(editor, action, true)
               return true
             }
             return dispatchInline(editor, tr.scrollIntoView())
@@ -819,29 +958,37 @@ export function InlineCommands({
         />
       )}
       <InlineSlashMenu session={session} open={insert} />
-      <div
-        ref={bar}
-        role="toolbar"
-        aria-label={label}
-        aria-keyshortcuts="Alt+F10"
-        className="inline-toolbar"
-        data-testid="live-toolbar"
-        onKeyDown={(event) => toolbarKeys(event, focus)}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget))
-            delete event.currentTarget.dataset.keyboard
-        }}
-      >
-        {groups.map((group) => {
-          const shown = group.filter((tool) => visible.has(tool))
-          return shown.length ? (
-            <div className="inline-tool-group" key={group[0]}>
-              {shown.map(direct)}
-            </div>
-          ) : null
-        })}
-        {dropdown('more')}
-      </div>
+      {anchor
+        ? createPortal(dropdown('more'), document.body)
+        : editor &&
+          !editor.isDestroyed &&
+          live &&
+          !linkPreview &&
+          !composing &&
+          !dialog &&
+          !lineState &&
+          (selected || inTable) && (
+            <InlineSelectionBar
+              selectionPointer={pointer}
+              view={editor}
+              selection={live.selection}
+              menuOpen={!!menu}
+            >
+              {inTable && dropdown('table')}
+              {showStyles && (
+                <>
+                  {(
+                    ['bold', 'italic', 'strikethrough', 'inlineCode'] as const
+                  ).map(direct)}
+                  <span className="inline-divider" aria-hidden />
+                  {direct('link')}
+                  {direct('color')}
+                  {direct('clear')}
+                </>
+              )}
+              {dropdown('more')}
+            </InlineSelectionBar>
+          )}
       {dialog === 'table' && (
         <VisualTableSizePicker
           replaceEmpty={saved?.selection.$from.parent.content.size === 0}

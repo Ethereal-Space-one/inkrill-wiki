@@ -45,7 +45,8 @@ test('progress follows a real check and undo in a read-only session without movi
     await new LoginPage(reader).loginViaApi(username, password);
     await reader.goto(toAppPath('/' + slug));
     await expect(reader.getByTestId('live-status')).toHaveAttribute('data-status', 'viewer');
-    await expect(reader.getByTestId('live-toolbar')).toHaveCount(0);
+    await expect(reader.getByTestId('live-selection-toolbar')).toHaveCount(0);
+    await expect(reader.getByTestId('visual-line-handle')).toHaveCount(0);
     for (const tab of [page, reader]) {
       await expect(progress(tab)).toHaveAttribute('data-task-progress', '9/10');
       await tab.evaluate(() => document.fonts.ready);

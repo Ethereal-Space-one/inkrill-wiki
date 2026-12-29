@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { browserFetch, createPage, expectOk, pageByPathUrl } from '../helpers/api';
-import { inlineCommand } from '../helpers/inlineCommand';
+import { inlineCommand, openInlineMenu } from '../helpers/inlineCommand';
 import { loginEditor, openLineMenu, placeCaret } from '../helpers/visualEditor';
 import { toAppPath } from '../pages/appPath';
 
@@ -36,7 +36,10 @@ async function openDocument(page: Page, content: string) {
     await page.reload();
     await ready();
   };
-  return { editor, saved, reopen };
+  const version = async () =>
+    expectOk(await browserFetch<{ version: string }>(page, pageByPathUrl(slug)), 'read version')
+      .version;
+  return { editor, saved, reopen, version };
 }
 
 test('a continuation and its quote cannot change the parent task from either menu', async ({
@@ -47,9 +50,12 @@ test('a continuation and its quote cannot change the parent task from either men
   const protectedTask = async () => {
     await expect(editor.getByRole('checkbox')).toBeChecked();
     await placeCaret(notes);
+    const commands = await openInlineMenu(page);
     for (const name of lists) {
-      await expect(page.getByTestId('live-command-' + name)).toBeDisabled();
+      await expect(commands.getByTestId('live-command-' + name)).toBeDisabled();
     }
+    await page.keyboard.press('Escape');
+    await expect(commands).toBeHidden();
     const menu = await openLineMenu(page, notes);
     for (const name of lists) {
       await expect(menu.getByTestId('visual-line-format-' + name)).toBeDisabled();
@@ -74,8 +80,11 @@ test('a parent can change list type without detaching its checked child', async 
   const parent = editor.locator('li p').filter({ hasText: 'Parent' });
   const child = editor.locator('li li');
   await placeCaret(parent);
-  await expect(page.getByTestId('live-command-quote')).toBeDisabled();
-  await expect(page.getByTestId('live-command-heading2')).toBeDisabled();
+  const commands = await openInlineMenu(page);
+  await expect(commands.getByTestId('live-command-quote')).toBeDisabled();
+  await expect(commands.getByTestId('live-command-heading2')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(commands).toBeHidden();
   const menu = await openLineMenu(page, parent);
   for (const name of ['paragraph', 'quote', 'heading2', 'codeBlock']) {
     await expect(menu.getByTestId('visual-line-format-' + name)).toBeDisabled();
@@ -108,7 +117,7 @@ test('exit a quote inside a task with Quote or Paragraph, including after reopen
   const menu = await openLineMenu(page, quote);
   const removeQuote = menu.getByTestId('visual-line-format-quote');
   await expect(removeQuote).toBeEnabled();
-  await expect(removeQuote).toHaveAccessibleName('Remove quote');
+  await expect(removeQuote).toHaveAccessibleName(/^Remove quote$/i);
   await removeQuote.click();
   await expect(quote).toHaveCount(0);
   await saved(task);
@@ -179,4 +188,81 @@ test('typing keys leave the task owner and children intact outside explicit inde
   await reopen();
   await expect(editor.locator('li li')).toHaveText('Child');
   await expect(editor.locator(':scope > ul > li')).toHaveCount(3);
+});
+
+test('a range crossing a list boundary cannot convert just the prose, in either direction', async ({
+  page,
+}) => {
+  const original = '段落文字\n\n- 列表文字';
+  const { editor, saved, version } = await openDocument(page, original);
+  const before = await version();
+  for (const reverse of [false, true]) {
+    const first = editor.locator('p').first();
+    const last = editor.locator('li p');
+    await placeCaret(reverse ? last : first, reverse ? 'end' : 0);
+    await page.keyboard.press(reverse ? 'Shift+ArrowUp' : 'Shift+ArrowDown');
+    await page.keyboard.press(reverse ? 'Shift+Home' : 'Shift+End');
+    const text = () => page.evaluate(() => getSelection()?.toString());
+    await expect.poll(text).toMatch(/段落文字[\s\S]*列表文字/);
+    const selected = await text();
+    const menu = await openInlineMenu(page);
+    await expect(menu).toContainText('This selection includes different structures.');
+    for (const action of ['paragraph', 'heading2', 'orderedList', 'quote', 'codeBlock']) {
+      await expect(menu.getByTestId('live-command-' + action)).toBeDisabled();
+    }
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeFocused();
+    await expect.poll(text).toBe(selected);
+    await expect(editor.locator('pre,blockquote,ol,h2')).toHaveCount(0);
+    await saved(original);
+    expect(await version()).toBe(before);
+  }
+});
+
+test('toggling a task on a numbered row only removes its checkbox and undo restores the check', async ({
+  page,
+}) => {
+  const original = '4. [x] First\n5. [x] Current\n6. [ ] Next';
+  const { editor, saved, reopen } = await openDocument(page, original);
+  const current = editor.locator('li p').filter({ hasText: 'Current' });
+  const menu = await openLineMenu(page, current);
+  const task = menu.getByTestId('visual-line-format-taskList');
+  await expect(task).toHaveAttribute('aria-current', 'true');
+  await expect(menu.getByTestId('visual-line-format-orderedList')).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await task.click();
+  await saved('4. [x] First\n5. Current\n6. [ ] Next');
+  await expect(editor.locator('ol>li')).toHaveCount(3);
+  await expect(editor.getByRole('checkbox')).toHaveCount(2);
+  await inlineCommand(page, 'undo');
+  await saved(original);
+  await reopen();
+  await expect(editor.getByRole('checkbox').nth(1)).toBeChecked();
+  await expect(editor.getByRole('checkbox').last()).not.toBeChecked();
+});
+
+test('changing the list marker preserves completion and undo restores the starting number', async ({
+  page,
+}) => {
+  const original = '4. [x] Current';
+  const { editor, saved, reopen } = await openDocument(page, original);
+  const row = editor.locator('li p');
+  await placeCaret(row);
+  await inlineCommand(page, 'orderedList');
+  await saved('- [x] Current');
+  await expect(editor.getByRole('checkbox')).toBeChecked();
+  const menu = await openLineMenu(page, row);
+  for (const action of ['quote', 'codeBlock', 'heading2', 'bulletList']) {
+    await expect(menu.getByTestId('visual-line-format-' + action)).toBeDisabled();
+  }
+  await menu.getByTestId('visual-line-format-orderedList').click();
+  await saved(original);
+  await inlineCommand(page, 'undo');
+  await saved('- [x] Current');
+  await inlineCommand(page, 'undo');
+  await saved(original);
+  await reopen();
+  await expect(editor.getByRole('checkbox')).toBeChecked();
 });

@@ -62,7 +62,9 @@ for (const action of ['image', 'attachment', 'link', 'table']) {
           );
         await expect
           .poll(read)
-          .toContain(action === 'image' ? '# 首行![upload-test.png](' : '# 首行[note.txt](');
+          .toContain(
+            action === 'image' ? '# 首行\n\n![upload-test.png](' : '# 首行\n\n[note.txt](',
+          );
       }
       await expect(editor).toBeFocused();
       await page.keyboard.press('ControlOrMeta+z');
@@ -77,17 +79,16 @@ for (const kind of ['block', 'table']) {
     async ({ page }) => {
       const { editor, read } = await open(page);
       await placeCaret(editor.locator(kind === 'block' ? 'h1' : 'td p').first());
-      const trigger = page.getByTestId('live-command-' + kind);
-      const menu = page.getByTestId('live-' + kind + '-menu');
-      await trigger.click();
+      const menu = page.getByTestId(kind === 'block' ? 'visual-line-menu' : 'live-table-menu');
+      if (kind === 'block') await page.keyboard.press('Shift+F10');
+      else await page.getByTestId('live-command-table').click();
       await expect(menu).toBeVisible();
       await page.setViewportSize({ width: 320, height: 740 });
-      await expect(trigger).toHaveCount(0);
       await expect(menu).toHaveCount(0);
       await placeCaret(editor.locator(':scope > p').last());
-      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('Shift+ArrowLeft');
       await page.setViewportSize(wide);
-      await expect(trigger).toBeVisible();
+      await expect(page.getByTestId('live-selection-toolbar')).toBeVisible();
       await expect(page.getByTestId('live-command-bold')).toHaveAttribute('aria-pressed', 'true');
       await expect(menu).toHaveCount(0);
       expect(await read()).toBe(initial);

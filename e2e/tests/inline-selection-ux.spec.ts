@@ -29,7 +29,7 @@ async function open(page: Page, paragraph: string) {
   return { editor, text: editor.locator('p').first(), read };
 }
 
-test('keeps one stationary toolbar and preserves the selection on keyboard navigation', async ({
+test('opens one floating toolbar without shifting the selected text and preserves keyboard selection', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -40,20 +40,24 @@ test('keeps one stationary toolbar and preserves the selection on keyboard navig
   );
   const before = await read();
   await placeCaret(text);
-  const toolbar = page.getByTestId('live-toolbar');
-  await expect(toolbar).toHaveRole('toolbar');
-  await expect(toolbar).toHaveAttribute('aria-keyshortcuts', 'Alt+F10');
-  const bar = await toolbar.boundingBox();
+  const toolbar = page.getByTestId('live-selection-toolbar');
+  await expect(toolbar).toBeHidden();
+  await expect(page.getByTestId('live-toolbar')).toHaveCount(0);
   const original = await text.boundingBox();
   await page.keyboard.press('Shift+ArrowLeft');
   await page.keyboard.press('Shift+ArrowLeft');
   await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('复核');
-  await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
+  await expect(toolbar).toBeInViewport({ ratio: 0.99 });
+  await expect(toolbar).toHaveRole('toolbar');
+  await expect(toolbar).toHaveAttribute('aria-keyshortcuts', 'Alt+F10');
+  await expect(page.getByTestId('visual-line-handle')).toBeHidden();
   await expect(toolbar.locator('button[tabindex="0"]')).toHaveCount(1);
-  expect(await toolbar.boundingBox()).toEqual(bar);
+  const bar = (await toolbar.boundingBox())!;
   expect(await text.boundingBox()).toEqual(original);
-  const heading = await editor.locator('h1').boundingBox();
-  expect(bar!.y + bar!.height).toBeLessThanOrEqual(heading!.y);
+  const selected = await page.evaluate(
+    () => getSelection()!.getRangeAt(0).getBoundingClientRect().top,
+  );
+  expect(bar.y + bar.height).toBeLessThanOrEqual(selected);
   await page.keyboard.press('Alt+F10');
   await expect(page.getByTestId('live-command-bold')).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -65,10 +69,19 @@ test('keeps one stationary toolbar and preserves the selection on keyboard navig
   await page.keyboard.press('Home');
   await expect(toolbar.locator('button:enabled').first()).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(toolbar).toBeVisible();
+  await expect(toolbar).toBeHidden();
   await expect(editor).toBeFocused();
   await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('复核');
   expect((await read()).version).toEqual(before.version);
+  await page.keyboard.press('Alt+F10');
+  // After explicit dismissal the keyboard shortcut opens the full menu.
+  const menu = page.getByTestId('live-command-menu');
+  await expect(menu).toBeVisible();
+  await expect(toolbar).toBeHidden();
+  await menu.getByTestId('live-command-bold').press('Enter');
+  await expect(editor).toBeFocused();
+  await expect(text.locator('strong')).toHaveText('复核');
+  await expect.poll(async () => (await read()).content).toContain('**复核**');
 });
 
 for (const input of ['mouse', 'keyboard']) {
@@ -124,7 +137,7 @@ for (const input of ['mouse', 'keyboard']) {
 
 for (const width of [1365, 320]) {
   test(
-    'reveals an offscreen selection before a second press can change it at width ' + width,
+    'hides tools off screen and reveals the selection without changing it at width ' + width,
     async ({ page }) => {
       await page.setViewportSize({ width, height: 740 });
       const content = [
@@ -149,7 +162,8 @@ for (const width of [1365, 320]) {
         );
       });
       await expect(text).not.toBeInViewport();
-      await inlineCommand(page, 'bold');
+      await expect(page.getByTestId('live-selection-toolbar')).toBeHidden();
+      await page.keyboard.press('Alt+F10');
       await expect(text).toBeInViewport();
       await expect(editor.locator('strong')).toHaveCount(0);
       expect((await read()).version).toEqual(before.version);

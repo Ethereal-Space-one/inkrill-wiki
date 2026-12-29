@@ -254,7 +254,13 @@
       "apply": "Aplicar"
     },
     "lineMenu": {
-      "label": "Formato de línea",
+      "label": "Formato de bloque e inserción",
+      "current": "Bloque actual",
+      "add": "Insertar",
+      "remove": "Quitar {{format}}",
+      "checkedHint": "Quita la marca de tarea antes de cambiar a una lista normal.",
+      "typing": "Estilo de escritura",
+      "mixedHint": "La selección combina distintas estructuras. Selecciona cada bloque por separado para usar los formatos restringidos.",
       "insertBelow": "Añadir una línea debajo"
     },
     "keepSlash": "Mantener texto",

@@ -111,7 +111,9 @@ function chooseTableAction(axis: 'Row' | 'Column', name: string) {
 
 function chooseLineAction(name: string) {
   fireEvent.keyDown(view.dom, { key: 'F10', shiftKey: true })
-  const menu = screen.getByRole('menu', { name: 'Line format' })
+  const menu = screen.getByRole('menu', {
+    name: 'Block formatting and insertion',
+  })
   fireEvent.click(within(menu).getByRole('menuitem', { name }))
 }
 
@@ -657,23 +659,26 @@ describe('VisualEditor', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('preserves code language on reapply and keeps line breaks when changing to body text', () => {
+  it('toggles a code block off without flattening its line breaks', () => {
     const { onChange } = openEditor(
       '\x60\x60\x60js\nFirst\nSecond\n\x60\x60\x60',
     )
     moveCaretTo('First\nSecond')
     applyFormat('codeBlock')
-    expect(onChange).not.toHaveBeenCalled()
-    applyFormat('paragraph')
     expect(view.dom.querySelector('p > br')).not.toBeNull()
     expect(onChange.mock.lastCall?.[0]).toBe('First\\\nSecond')
+    applyFormat('undo')
+    expect(view.dom.querySelector('pre')).not.toBeNull()
+    expect(view.state.doc.firstChild?.attrs.language).toBe('js')
   })
 
-  it('keeps selected text when inserting a table and does not nest a repeated quote', () => {
+  it('keeps selected text when inserting a table after toggling a quote off', () => {
     const { onChange } = openEditor('Keep these words.\n\n> Existing quote')
     moveCaretTo('Existing quote')
     applyFormat('quote')
-    expect(onChange).not.toHaveBeenCalled()
+    expect(onChange.mock.lastCall?.[0]).toBe(
+      'Keep these words.\n\nExisting quote',
+    )
     selectText('Keep these words.')
     chooseLineAction('Table')
     const picker = screen.getByRole('dialog', { name: 'Table size' })
@@ -685,7 +690,7 @@ describe('VisualEditor', () => {
     )
     expect(view.dom.querySelector('table')).not.toBeNull()
     expect(onChange.mock.lastCall?.[0]).toMatch(
-      /^Keep these words\.\n\n\|[\s\S]+\|\n\n> Existing quote$/,
+      /^Keep these words\.\n\n\|[\s\S]+\|\n\nExisting quote$/,
     )
   })
 

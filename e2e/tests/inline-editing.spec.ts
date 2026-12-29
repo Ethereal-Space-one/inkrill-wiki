@@ -44,7 +44,7 @@ test.describe('direct editing on the reading route', () => {
   }) => {
     const { slug, read, history } = await fixture(page);
     await expect(page.getByTestId('live-dialog')).toHaveCount(0);
-    await expect(page.getByTestId('live-selection-tools')).toBeHidden();
+    await expect(page.getByTestId('live-selection-toolbar')).toBeHidden();
     const before = (await history()).length;
     await append(page, ' ');
     await page.keyboard.type('eEdit');
@@ -69,8 +69,8 @@ test.describe('direct editing on the reading route', () => {
         await page.keyboard.press('End');
         for (let i = 0; i < 2; i++) await page.keyboard.press('Shift+ArrowLeft');
         expect(await page.evaluate(() => getSelection()?.toString())).toBe('计划');
-        const tools = page.getByTestId('live-toolbar');
-        await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
+        const tools = page.getByTestId('live-selection-toolbar');
+        await expect(page.getByTestId('live-toolbar')).toHaveCount(0);
         await expect(tools).toBeVisible();
         const bounds = await tools.boundingBox();
         expect(bounds!.x).toBeGreaterThanOrEqual(0);
@@ -81,7 +81,7 @@ test.describe('direct editing on the reading route', () => {
         await ready(page);
         expect((await read()).content).toContain('今日**计划**');
         await page.keyboard.press('Escape');
-        await expect(tools).toBeVisible();
+        await expect(tools).toBeHidden();
         await expect(page.getByTestId('live-mode')).toHaveCount(0);
         await page.getByTestId('toolbar-overflow-button').click();
         await page.getByTestId('live-preview-menu-item').click();

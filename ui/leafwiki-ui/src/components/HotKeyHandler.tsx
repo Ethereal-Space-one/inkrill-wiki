@@ -88,7 +88,7 @@ export function HotKeyHandler() {
       // The reading route also hosts a live editor. Its input, IME and
       // formatting shortcuts must never trigger viewer actions such as E.
       if (
-        target?.closest('.cm-search, .inline-toolbar[data-keyboard]') ||
+        target?.closest('.cm-search, [data-inline-selection]') ||
         (!navigation && target?.closest('.live-editor'))
       ) {
         return

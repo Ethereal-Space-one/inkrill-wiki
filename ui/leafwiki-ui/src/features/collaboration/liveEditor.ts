@@ -19,7 +19,11 @@ import {
   visualSchema,
   type VisualDraft,
 } from '../editor/visual/model'
-import { clickBelowTitle, withBodyLine } from '../editor/visual/bodyCaret'
+import {
+  clickBelowTitle,
+  restoreClickedCaret,
+  withBodyLine,
+} from '../editor/visual/bodyCaret'
 import { retainEditedListOrigin } from '../editor/visual/visualCommands'
 import { visualBlockDecorations } from '../editor/visual/visualBlockDecorations'
 import { createVisualTableResizing } from '../editor/visual/visualTableResize'
@@ -489,10 +493,11 @@ export function openLiveEditor(
         if (clickBelowTitle(view, event)) return true
         if (!options.inline) return false
         target?.update(true)
-        return clickInlineMedia(event, (href, anchor) => {
+        const media = clickInlineMedia(event, (href, anchor) => {
           if (!view.hasFocus()) view.focus()
           tools?.showLink(href, anchor)
         })
+        return media || restoreClickedCaret(view, event)
       },
       focus(view) {
         if (options.inline && editable && !host.hidden && !composing) {
@@ -539,6 +544,15 @@ export function openLiveEditor(
           setPlainOnce(false)
           event.preventDefault()
           event.stopPropagation()
+          return true
+        }
+        // ProseMirror consumes even an unbound Escape. Let the selection
+        // toolbar handle it before it bubbles to the page's focus mode.
+        if (options.inline && event.key === 'Escape') {
+          if (tools?.escape()) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
           return true
         }
         plainShortcut =

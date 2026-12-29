@@ -2,7 +2,7 @@ import { inlineCommand } from '../helpers/inlineCommand';
 import { randomUUID } from 'node:crypto';
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import { browserFetch, createPage, expectOk, pageByPathUrl } from '../helpers/api';
-import { loginEditor, placeCaret } from '../helpers/visualEditor';
+import { loginEditor, openLineMenu, placeCaret } from '../helpers/visualEditor';
 import { toAppPath } from '../pages/appPath';
 
 test.skip(
@@ -70,7 +70,7 @@ test('selection link keeps the target and removes only text styles with one undo
   await expect.poll(read).toContain('https://example.org/docs');
   const formatted = await read();
   expect(formatted).toContain('**');
-  await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
+  await expect(page.getByTestId('live-selection-toolbar')).toBeVisible();
   await inlineCommand(page, 'clear');
   await expect(body.locator('strong')).toHaveCount(0);
   await expect.poll(read).toBe('[复核](https://example.org/docs)');
@@ -142,17 +142,21 @@ test('the block picker reflects the current format and keeps advanced headings r
   const { body, read } = await fixture(page, '## Review');
   await placeCaret(body.locator('h2'));
 
-  const current = page.getByTestId('live-command-block');
-  await expect(current).toHaveText('Heading 2');
-  await expect(page.getByTestId('live-command-heading5')).toBeHidden();
-  await expect(page.getByTestId('live-command-bold')).toBeInViewport();
-  await current.click();
-  await page.getByTestId('live-command-heading5').click();
+  const menu = await openLineMenu(page, body.locator('h2'));
+  await expect(menu.getByTestId('visual-line-format-heading2')).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(page.getByTestId('live-selection-toolbar')).toBeHidden();
+  await menu.getByTestId('visual-line-format-heading5').click();
   await expect(body.locator('h5')).toHaveText('Review');
   await expect.poll(read).toBe('##### Review');
-  await expect(current).toHaveText('Heading 5');
-  await current.click();
-  await page.getByTestId('live-command-paragraph').click();
+  await page.keyboard.press('Shift+F10');
+  await expect(menu.getByTestId('visual-line-format-heading5')).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await menu.getByTestId('visual-line-format-paragraph').click();
   await expect.poll(read).toBe('Review');
 });
 
@@ -230,8 +234,8 @@ for (const width of [320, 1280]) {
         page,
         '- [x] 整理反馈\n- [ ] 时间复核\n- [ ] 安排交接\n\n|名称|状态|\n|---|---|\n|甲|待复核|',
       );
-      const tools = page.getByTestId('live-toolbar');
-      await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
+      const tools = page.getByTestId('live-selection-toolbar');
+      await expect(tools).toBeHidden();
       for (const line of [body.locator('li p').nth(1), body.locator('td p').last()]) {
         await selectLastTwo(page, line);
         await expect(tools).toBeInViewport({ ratio: 0.99 });
@@ -283,7 +287,7 @@ test.describe('touch command query', () => {
     const { body, read } = await fixture(page, '');
     await body.locator('p').first().tap();
     await page.setViewportSize({ width: 320, height: 310 });
-    await expect(page.getByTestId('live-toolbar')).toBeInViewport();
+    await expect(page.getByTestId('visual-line-handle')).toBeInViewport();
     await page.keyboard.insertText('/h2');
     const option = page.getByRole('option', { name: 'Heading 2' });
     await expect(option).toBeInViewport({ ratio: 0.99 });
@@ -306,8 +310,7 @@ test('color presets fit a narrow screen and do not write before confirmation', a
   await selectLastTwo(page, body.locator('p'));
   const dialog = page.getByRole('dialog', { name: 'Text color' });
   const open = async () => {
-    await page.getByTestId('live-commands').click();
-    await page.getByTestId('live-command-color').click();
+    await inlineCommand(page, 'color');
     await expect(dialog).toBeVisible();
   };
   const blue = dialog.getByRole('radio', { name: 'Blue' });
@@ -337,34 +340,22 @@ test('color presets fit a narrow screen and do not write before confirmation', a
   await expect.poll(read).toBe(original);
 });
 
-test('a single desktop strip keeps commands and active formatting stable through autosave', async ({
+test('the desktop selection stays usable through autosave and never duplicates the block menu', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1716, height: 1156 });
   const original = '# Weekly\n\n请复核';
   const { body, read } = await fixture(page, original);
-  const strip = page.getByTestId('live-toolbar');
+  const strip = page.getByTestId('live-selection-toolbar');
   const button = (action: string) => strip.getByTestId('live-command-' + action);
-  await button('table').click();
-  await expect(page.getByText('Click in the document to choose a position first.')).toBeVisible();
+  await expect(page.getByTestId('live-toolbar')).toHaveCount(0);
+  await expect(strip).toBeHidden();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(await read()).toBe(original);
   await selectLastTwo(page, body.locator('p'));
-  const boxes = () =>
-    strip.locator('button').evaluateAll((els) =>
-      els.map((el) => {
-        const { x, y, width } = el.getBoundingClientRect();
-        return [el.dataset.testid, x, y, width];
-      }),
-    );
-  const before = await boxes();
-  expect(new Set(before.map((b) => b[2])).size).toBe(1);
+  await expect(strip).toBeVisible();
+  await expect(page.getByTestId('visual-line-handle')).toBeHidden();
   for (const key of [
-    'undo',
-    'redo',
-    'heading1',
-    'heading2',
-    'heading3',
     'bold',
     'italic',
     'strikethrough',
@@ -372,20 +363,21 @@ test('a single desktop strip keeps commands and active formatting stable through
     'applyColor',
     'color',
     'clear',
-    'bulletList',
-    'orderedList',
-    'taskList',
-    'quote',
     'link',
-    'image',
-    'attachment',
-    'table',
   ]) {
-    await expect(button(key)).toBeInViewport({ ratio: 1 });
+    await expect(button(key)).toBeInViewport({ ratio: 0.99 });
   }
+  const rows = () =>
+    strip
+      .locator('button:visible')
+      .evaluateAll(
+        (els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().y))).size,
+      );
+  await expect.poll(rows).toBe(1);
   await button('bold').click();
   await expect(button('bold')).toHaveAttribute('aria-pressed', 'true');
-  expect(await boxes()).toEqual(before);
+  await expect.poll(read).toContain('**复核**');
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('复核');
   await button('color').click();
   const dialog = page.getByRole('dialog', { name: 'Text color' });
   await dialog.getByRole('radio', { name: 'Blue' }).check();
@@ -396,8 +388,220 @@ test('a single desktop strip keeps commands and active formatting stable through
   await button('applyColor').click();
   await expect(body.locator('[data-visual-text-color="#245acc"]')).toHaveText('复核');
   await expect.poll(read).toContain('#245acc');
-  await button('undo').click();
+  await inlineCommand(page, 'undo');
   await expect.poll(read).toBe(original);
-  expect(await boxes()).toEqual(before);
-  await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
+  await placeCaret(body.locator('p'));
+  await expect(strip).toBeHidden();
+});
+
+test('the line plus targets its own paragraph and preserves a pending style at the caret', async ({
+  page,
+}) => {
+  const { body, read } = await fixture(page, '上文\n\n下文');
+  const first = body.locator('p').first();
+  const second = body.locator('p').last();
+  await placeCaret(first, 1);
+  const rect = await second.boundingBox();
+  const menu = await openLineMenu(page, second);
+  await expect(menu).toBeVisible();
+  expect(await second.boundingBox()).toEqual(rect);
+  await expect(page.getByTestId('live-selection-toolbar')).toBeHidden();
+  for (const action of [
+    'paragraph',
+    'heading1',
+    'heading2',
+    'heading3',
+    'heading4',
+    'heading5',
+    'heading6',
+    'bulletList',
+    'orderedList',
+    'taskList',
+    'quote',
+    'codeBlock',
+  ]) {
+    await expect(menu.getByTestId('visual-line-format-' + action)).toBeVisible();
+  }
+  for (const action of ['image', 'attachment', 'link', 'table', 'below']) {
+    await expect(menu.getByTestId('visual-line-insert-' + action)).toBeEnabled();
+  }
+  for (const action of [
+    'undo',
+    'redo',
+    'files',
+    'pastePlain',
+    'bold',
+    'italic',
+    'strikethrough',
+    'inlineCode',
+    'color',
+    'applyColor',
+  ]) {
+    await expect(menu.getByTestId('live-command-' + action)).toBeVisible();
+  }
+  await menu.getByTestId('live-command-bold').click();
+  await expect(body).toBeFocused();
+  await page.keyboard.insertText('新字');
+  await expect(second.locator('strong')).toHaveText('新字');
+  await expect.poll(read).toBe('上文\n\n下文**新字**');
+  await openLineMenu(page, first);
+  await menu.getByTestId('live-command-undo').click();
+  await expect.poll(read).toBe('上文\n\n下文');
+  await openLineMenu(page, first);
+  await menu.getByTestId('live-command-redo').click();
+  await expect.poll(read).toBe('上文\n\n下文**新字**');
+});
+
+test('mouse selection only exposes text controls, toggles every inline mark and removes a link', async ({
+  page,
+}) => {
+  const { body, read } = await fixture(page, '今日复核\n\n[文档](https://example.org/)');
+  const line = body.locator('p').first();
+  const r = await line.evaluate((el) => {
+    const range = document.createRange();
+    range.setStart(el.firstChild!, 2);
+    range.setEnd(el.firstChild!, 4);
+    return range.getBoundingClientRect().toJSON();
+  });
+  await page.mouse.move(r.left + 1, r.top + r.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(r.right - 1, r.top + r.height / 2, { steps: 6 });
+  const toolbar = page.getByTestId('live-selection-toolbar');
+  await expect(toolbar).toBeHidden();
+  await page.mouse.up();
+  await expect(toolbar).toBeVisible();
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('复核');
+  await page.mouse.move(r.left - 33, r.top + r.height / 2);
+  await expect(page.getByTestId('visual-line-handle')).toBeHidden();
+  for (const [action, tag] of [
+    ['bold', 'strong'],
+    ['italic', 'em'],
+    ['strikethrough', 's,del'],
+    ['inlineCode', 'code'],
+  ]) {
+    const button = toolbar.getByTestId('live-command-' + action);
+    await button.click();
+    await expect(line.locator(tag)).toHaveText('复核');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await button.click();
+    await expect(line.locator(tag)).toHaveCount(0);
+  }
+  await placeCaret(body.locator('p').last());
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await inlineCommand(page, 'unlink');
+  await expect.poll(read).toBe('今日复核\n\n文档');
+});
+
+for (const [kind, block] of [
+  ['standalone', '~~~\nplain\n~~~'],
+  ['quoted', '> ~~~\n> quoted\n> ~~~'],
+  ['multiple lines', '~~~\none\ntwo\n~~~'],
+]) {
+  test('Shift+F10 and the line plus open equivalent tools for code: ' + kind, async ({ page }) => {
+    const original = 'Before\n\n' + block + '\n\nAfter';
+    const { body, read } = await fixture(page, original);
+    const code = body.locator('pre code');
+    await placeCaret(code);
+    await page.keyboard.press('ArrowLeft');
+    const caret = () =>
+      code.evaluate((el) => {
+        const s = getSelection();
+        if (!s?.isCollapsed || !el.contains(s.focusNode)) return '';
+        const r = s.getRangeAt(0).cloneRange();
+        r.setStart(el, 0);
+        return r.toString();
+      });
+    const before = await caret();
+    expect(before).toBeTruthy();
+    const menu = page.getByTestId('visual-line-menu');
+    const states = () =>
+      menu
+        .locator('[data-testid^=visual-line-format-]')
+        .evaluateAll((items) =>
+          items.map((el) => [
+            el.getAttribute('data-testid'),
+            el.getAttribute('aria-disabled'),
+            el.getAttribute('aria-current'),
+          ]),
+        );
+    await page.keyboard.press('Shift+F10');
+    await expect(menu.getByTestId('visual-line-format-codeBlock')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    const keys = await states();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(body).toBeFocused();
+    await expect.poll(caret).toBe(before);
+    await openLineMenu(page, body.locator('pre'));
+    await expect(menu).toBeVisible();
+    expect(await states()).toEqual(keys);
+    await page.keyboard.press('Escape');
+    await expect(body).toBeFocused();
+    await expect.poll(caret).toBe(before);
+    expect(await read()).toBe(original);
+  });
+}
+
+test('table context keeps cell selection, movement, alignment and guarded deletion available', async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  const { body, read } = await fixture(
+    page,
+    '| A | B |\n| --- | --- |\n| 甲 | 乙 |\n| 丙 | 丁 |\n\n正文',
+  );
+  const table = body.locator('table');
+  const row = table.locator('tr');
+  const command = async (action: string) => {
+    const target = table.locator('td p').filter({ hasText: '甲' });
+    await placeCaret(target);
+    await page.getByTestId('live-command-table').click();
+    const menu = page.getByTestId('live-table-menu');
+    await expect(menu).toBeVisible();
+    await menu.getByTestId('live-command-' + action).click();
+    await expect(menu).toBeHidden();
+  };
+  await command('selectTableRow');
+  await expect(table.locator('.selectedCell')).toHaveCount(2);
+  await command('selectTableColumn');
+  await expect(table.locator('.selectedCell')).toHaveCount(3);
+  await command('moveRowDown');
+  await expect(row.last()).toContainText('甲');
+  await command('moveRowUp');
+  await expect(row.nth(1)).toContainText('甲');
+  await command('moveColumnRight');
+  await expect(table.locator('th').last()).toHaveText('A');
+  await command('moveColumnLeft');
+  await expect(table.locator('th').first()).toHaveText('A');
+  for (const direction of ['Left', 'Center', 'Right']) {
+    await command('alignColumn' + direction);
+    await expect(table.locator('th').first()).toHaveAttribute(
+      'data-align',
+      direction.toLowerCase(),
+    );
+  }
+  await command('addRowBefore');
+  await expect(row).toHaveCount(4);
+  await command('addColumnBefore');
+  await expect(table.locator('th')).toHaveCount(3);
+  await command('deleteRow');
+  await expect(row).toHaveCount(3);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(row).toHaveCount(4);
+  await command('deleteColumn');
+  await expect(table.locator('th')).toHaveCount(2);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(table.locator('th')).toHaveCount(3);
+  await command('deleteTable');
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(table).toBeVisible();
+  await command('deleteTable');
+  await dialog.getByRole('button', { name: 'Delete table' }).click();
+  await expect(table).toHaveCount(0);
+  await expect.poll(read).toBe('正文');
 });

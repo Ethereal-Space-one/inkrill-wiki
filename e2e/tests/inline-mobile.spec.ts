@@ -38,14 +38,19 @@ test('keeps the command menu and page actions usable on a short screen', async (
   const { editor, read } = await openDocument(page, '复核事项');
   await editor.locator('p').tap();
   await page.setViewportSize(short);
-  const trigger = page.getByTestId('live-commands');
+  const trigger = page.getByTestId('visual-line-handle');
   await expect(trigger).toBeInViewport({ ratio: 0.99 });
+  // The small visible cross has a larger hit area without shifting the paragraph.
   expect(
-    await trigger.evaluate((el) => parseFloat(getComputedStyle(el).width)),
-  ).toBeGreaterThanOrEqual(38);
+    await trigger.evaluate((el) => {
+      const { height } = el.getBoundingClientRect();
+      const hit = getComputedStyle(el, '::before');
+      return height - Math.min(0, parseFloat(hit.top)) - Math.min(0, parseFloat(hit.bottom));
+    }),
+  ).toBeGreaterThanOrEqual(40);
   await trigger.tap();
-  await expect(page.getByTestId('live-command-menu')).toBeInViewport({ ratio: 0.99 });
-  await page.getByTestId('live-command-heading2').tap();
+  await expect(page.getByTestId('visual-line-menu')).toBeInViewport({ ratio: 0.99 });
+  await page.getByTestId('visual-line-format-heading2').tap();
   await expect.poll(read).toBe('## 复核事项');
   await page.getByTestId('toolbar-overflow-button').tap();
   await expect(page.getByRole('menu')).toBeInViewport({ ratio: 0.99 });
@@ -174,7 +179,7 @@ test('the paste undo action stays above an overlay keyboard', async ({ page }) =
   await expect.poll(read).toBe('保留');
 });
 
-test('double-tapping a word keeps a single docked toolbar and saves the selected word in bold', async ({
+test('double-tapping a word shows a single selection toolbar and saves the selected word in bold', async ({
   page,
   browserName,
 }) => {
@@ -191,11 +196,12 @@ test('double-tapping a word keeps a single docked toolbar and saves the selected
   await page.waitForTimeout(85);
   await tap();
   await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('复核');
-  await expect(page.getByTestId('live-selection-tools')).toHaveCount(0);
-  const panel = page.getByTestId('live-toolbar');
+  await expect(page.getByTestId('visual-line-handle')).toBeHidden();
+  const panel = page.getByTestId('live-selection-toolbar');
   await expect(panel).toBeVisible();
   await page.setViewportSize(short);
   await expect(panel).toBeInViewport({ ratio: 0.99 });
+  await expect(panel).toHaveAttribute('data-docked', '');
   await expect
     .poll(() =>
       panel.evaluate((el) => {
@@ -220,10 +226,17 @@ test('double-tapping a word keeps a single docked toolbar and saves the selected
           .map((b) => b.getBoundingClientRect())
           .filter((b) => b.width);
         return (
-          r.top >= bounds.bottom &&
+          r.top >= bounds.top &&
+          r.bottom >= innerHeight - 8 &&
           r.bottom <= innerHeight &&
+          buttons.length > 0 &&
           buttons.every(
-            (b) => b.left >= 0 && b.right <= innerWidth && Math.abs(b.top - buttons[0].top) < 2,
+            (b) =>
+              b.width >= 24 &&
+              b.height >= 24 &&
+              b.left >= 0 &&
+              b.right <= innerWidth &&
+              Math.abs(b.top - buttons[0].top) < 2,
           )
         );
       }),
@@ -273,15 +286,21 @@ for (const mode of ['layout', 'visual only']) {
           viewport.dispatchEvent(new Event('resize'));
         }, short.height);
       }
-      const toolbar = page.getByTestId('live-toolbar');
+      await expect(page.getByTestId('live-selection-toolbar')).toBeHidden();
+      const toolbar = page.getByTestId('visual-line-handle');
       await expect(toolbar).toBeVisible();
+      // WebKit may synthesize a mouse leave after keyboard scrolling.
+      // Check the settled touch handle, not just its first visible frame.
+      await page
+        .locator('article .inline-document')
+        .dispatchEvent('pointerleave', { pointerType: 'mouse', bubbles: false });
       await expect
         .poll(() =>
           toolbar.evaluate((el) => {
             const box = el.getBoundingClientRect();
             const scroller = document.getElementById('scroll-container')!.getBoundingClientRect();
             return (
-              box.top >= scroller.bottom &&
+              box.top >= scroller.top &&
               box.bottom <= visualViewport!.offsetTop + visualViewport!.height
             );
           }),
@@ -359,7 +378,7 @@ test('a long upload name cannot cover the file actions or delete confirmation', 
   const { editor, read } = await openDocument(page, '复核事项');
   await page.setViewportSize(short);
   await editor.locator('p').tap();
-  await page.getByTestId('live-commands').tap();
+  await page.getByTestId('visual-line-handle').tap();
   await page.getByTestId('live-command-files').tap();
   const manager = page.getByRole('dialog');
   const name = 'notes-'.repeat(15) + 'review.txt';

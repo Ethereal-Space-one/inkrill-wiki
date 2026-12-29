@@ -8,6 +8,7 @@ import {
   loggedIn,
   uploadAttachmentViaApi,
 } from '../helpers/apiContext';
+import { inlineCommand } from '../helpers/inlineCommand';
 import { loginEditor } from '../helpers/visualEditor';
 import { toAppPath } from '../pages/appPath';
 import EditPage from '../pages/EditPage';
@@ -202,9 +203,7 @@ test('inline file management separates uploading, undoing a reference, and delet
     await doc.locator('p').click();
     await page.keyboard.press('End');
     const manage = async () => {
-      await get('live-commands').click();
-
-      await get('live-command-files').click();
+      await inlineCommand(page, 'files');
       await expect(page.getByRole('dialog')).toBeVisible();
     };
     await manage();
@@ -261,9 +260,7 @@ test('a late upload refreshes the visible attachment list after closing the mana
     await expect(doc).toHaveAttribute('contenteditable', 'true');
     await doc.locator('p').click();
     const get = (name: string) => page.getByTestId(name);
-    await get('live-commands').click();
-
-    await get('live-command-files').click();
+    await inlineCommand(page, 'files');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     const endpoint = '**/api/pages/' + id + '/assets';

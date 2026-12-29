@@ -254,7 +254,13 @@
       "apply": "Anwenden"
     },
     "lineMenu": {
-      "label": "Zeilenformat",
+      "label": "Absatzformat und Einfügen",
+      "current": "Aktueller Absatz",
+      "add": "Einfügen",
+      "remove": "{{format}} entfernen",
+      "checkedHint": "Entferne zuerst die Aufgabenmarkierung, um eine normale Liste zu erstellen.",
+      "typing": "Eingabeformat",
+      "mixedHint": "Diese Auswahl umfasst verschiedene Strukturen. Wähle die Blöcke für gesperrte Formate einzeln aus.",
       "insertBelow": "Zeile darunter einfügen"
     },
     "keepSlash": "Text behalten",

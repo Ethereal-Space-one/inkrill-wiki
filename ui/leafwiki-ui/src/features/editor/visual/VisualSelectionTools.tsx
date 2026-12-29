@@ -1,4 +1,5 @@
 import type { Selection } from 'prosemirror-state'
+import { isInTable } from 'prosemirror-tables'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -11,11 +12,13 @@ type Props = {
     view: EditorView
     handle: { focus: () => void }
     selectionPointer?: ReturnType<typeof trackSelectionPointer>
-    onSelectionEscape: (dismiss?: () => boolean) => void
+    onSelectionEscape?: (dismiss?: () => boolean) => void
   }
   selection: Selection
   children: ReactNode
   avoidContext?: boolean
+  contextual?: boolean
+  menuOpen?: boolean
   testId?: string
   onOutsidePointerDown?: () => void
 }
@@ -28,6 +31,8 @@ export function VisualSelectionTools({
   children,
   testId,
   avoidContext = false,
+  contextual = false,
+  menuOpen = false,
   onOutsidePointerDown,
 }: Props) {
   const { t } = useTranslation('editor')
@@ -36,6 +41,8 @@ export function VisualSelectionTools({
 
   useLayoutEffect(() => {
     const panel = ref.current!
+    // The portalled menu owns focus but still uses this toolbar as its anchor.
+    if (menuOpen) return
     const owner = view.dom.ownerDocument
     const scroller =
       view.dom.closest('.visual-editor__scroll, #scroll-container') ??
@@ -66,9 +73,11 @@ export function VisualSelectionTools({
       const top = Math.max(bounds.top, y) + 6
       const right =
         Math.min(bounds.right, x + (viewport?.width ?? window.innerWidth)) - 6
-      const dock = owner.documentElement.hasAttribute('data-inline-keyboard')
-        ? 48
-        : 0
+      const dock =
+        (avoidContext || contextual) &&
+        owner.documentElement.hasAttribute('data-inline-keyboard')
+          ? 48
+          : 0
       const bottom =
         Math.min(
           bounds.bottom,
@@ -83,8 +92,8 @@ export function VisualSelectionTools({
       panel.hidden = false
       // Touch editing already reserves one row for commands. Reuse that
       // same row instead of obscuring a second line of the document.
-      panel.toggleAttribute('data-docked', !!dock && avoidContext)
-      if (dock && avoidContext) {
+      panel.toggleAttribute('data-docked', !!dock)
+      if (dock) {
         panel.style.left = x + 4 + 'px'
         panel.style.top =
           y + (viewport?.height ?? window.innerHeight) - dock + 4 + 'px'
@@ -102,7 +111,14 @@ export function VisualSelectionTools({
       const below = end.bottom + gap
       const center = (start.left + end.left) / 2
       const column = Math.max(left, Math.min(center - width / 2, right - width))
-      if (avoidContext) {
+      // Prefer immediately above the text in prose. Lists and grids also
+      // need to keep adjacent tasks, cell contents and progress readable.
+      const structured =
+        contextual &&
+        (isInTable(view.state) ||
+          selection.$from.depth > 1 ||
+          selection.$to.depth > 1)
+      if (avoidContext || structured) {
         const anchor = inlineSelectionPosition(view, selection, {
           left,
           top,
@@ -115,15 +131,26 @@ export function VisualSelectionTools({
           start: start.top,
           end: end.bottom,
         })
-        if (!anchor) {
+        if (anchor) {
+          panel.style.left = anchor.column + 'px'
+          panel.style.top = anchor.row + 'px'
+          return
+        }
+        if (!contextual) {
           panel.hidden = true
           return
         }
-        panel.style.left = anchor.column + 'px'
-        panel.style.top = anchor.row + 'px'
-        return
       }
-      const row = above >= top ? above : below
+      // A page-wide selection may have neither edge on screen. In that
+      // case tuck the strip against the edge opposite the active end.
+      const row =
+        above >= top
+          ? above
+          : below + height <= bottom || !contextual
+            ? below
+            : selection.head === selection.from
+              ? bottom - height
+              : top
       if (row + height > bottom || right - left < width) {
         panel.hidden = true
         return
@@ -141,7 +168,7 @@ export function VisualSelectionTools({
       return true
     }
     function tabStop() {
-      if (!avoidContext) return
+      if (!avoidContext && !contextual) return
       const controls = Array.from(panel.querySelectorAll('button'))
       const active =
         controls.find((el) => el === owner.activeElement && !el.disabled) ??
@@ -191,7 +218,7 @@ export function VisualSelectionTools({
     }
     tabStop()
     panel.addEventListener('focusin', tabStop)
-    session.onSelectionEscape(dismiss)
+    session.onSelectionEscape?.(dismiss)
     function outside(event: PointerEvent) {
       if (event.target instanceof Node && !panel.contains(event.target))
         onOutsidePointerDown?.()
@@ -216,7 +243,7 @@ export function VisualSelectionTools({
     window.visualViewport?.addEventListener('scroll', schedule)
     return () => {
       panel.removeEventListener('focusin', tabStop)
-      session.onSelectionEscape(undefined)
+      session.onSelectionEscape?.(undefined)
       cancelAnimationFrame(frame)
       resize?.disconnect()
       view.dom.removeEventListener('keydown', keyboard)
@@ -237,14 +264,16 @@ export function VisualSelectionTools({
     selectionPointer,
     onOutsidePointerDown,
     avoidContext,
+    contextual,
+    menuOpen,
   ])
   return createPortal(
     <div
       ref={ref}
       data-testid={testId}
       hidden
-      role={avoidContext ? 'toolbar' : 'group'}
-      data-inline-selection={avoidContext || undefined}
+      role={avoidContext || contextual ? 'toolbar' : 'group'}
+      data-inline-selection={avoidContext || contextual || undefined}
       data-allow-hotkeys="Escape"
       aria-label={t('visual.selectionFormats')}
       aria-keyshortcuts="Alt+F10"

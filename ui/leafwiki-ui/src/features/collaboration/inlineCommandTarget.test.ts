@@ -264,3 +264,56 @@ it('rechecks insertion after scrolling and does not focus a different document o
   expect(dialog.onInsert('x')).toBe(false)
   expect(next.onChange).not.toHaveBeenCalled()
 })
+
+it.each(['image', 'attachment'] as const)(
+  'inserts a line %s below existing text only on confirmation and undoes once',
+  (mode) => {
+    const { session, view, select, onChange } = start('原段落\n\n后一段')
+    const { result } = renderHook(() =>
+      useInlineAssets('p', { current: session }),
+    )
+    const dialog = () =>
+      useDialogsStore.getState().dialogProps as AssetManagerDialogProps
+    view.focus()
+    select(2)
+    result.current.picker(mode, true)
+    dialog().onCloseFocus?.()
+    expect(onChange).not.toHaveBeenCalled()
+    result.current.picker(mode, true)
+    const asset =
+      mode === 'image' ? '![a](/assets/p/a.png)' : '[a](/assets/p/a.pdf)'
+    expect(dialog().onInsert(asset)).toBe(true)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenLastCalledWith(
+      '原段落\n\n' + asset + '\n\n后一段',
+    )
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith('原段落\n\n后一段')
+  },
+)
+
+it.each(['image', 'attachment'] as const)(
+  'keeps %s inside the checked parent without adding a sibling or moving its child',
+  (mode) => {
+    const original = '- [x] 读书\n  - [ ] 子项'
+    const { session, view, select, onChange } = start(original)
+    const { result } = renderHook(() =>
+      useInlineAssets('p', { current: session }),
+    )
+    view.focus()
+    select(4)
+    result.current.picker(mode, true)
+    const dialog = useDialogsStore.getState()
+      .dialogProps as AssetManagerDialogProps
+    const asset =
+      mode === 'image' ? '![a](/assets/p/a.png)' : '[a](/assets/p/a.pdf)'
+    expect(dialog.onInsert(asset)).toBe(true)
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(view.dom.querySelectorAll('li')).toHaveLength(2)
+    expect(view.dom.querySelector('li li p')).toHaveTextContent('子项')
+    expect(view.state.doc.firstChild?.firstChild?.attrs.checked).toBe(true)
+    expect(onChange.mock.calls[0][0]).toContain('  ' + asset)
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith(original)
+  },
+)

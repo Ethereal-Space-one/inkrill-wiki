@@ -116,3 +116,17 @@ it('leaves a selection taller than the viewport anchored while a handle is moved
   resize()
   expect(scroller.scrollTop).toBe(170)
 })
+
+it('reserves room above the keyboard for table tools even with a collapsed caret', () => {
+  host.classList.add('inline-document')
+  view.updateState(
+    EditorState.create({ doc: readVisualDraft('|A|B|\n|---|---|\n|x|y|').doc }),
+  )
+  view.focus()
+  expect(view.state.selection.empty).toBe(true)
+  rect = new DOMRect(20, 280, 0, 20)
+  resize()
+  expect(document.documentElement).toHaveAttribute('data-inline-keyboard')
+  expect(scroller.scrollTop).toBe(62)
+  expect(host.style.getPropertyValue('--inline-keyboard-inset')).toBe('378px')
+})

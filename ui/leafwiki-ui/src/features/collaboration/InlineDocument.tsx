@@ -445,6 +445,7 @@ export default function InlineDocument({
           session={session}
           picker={picker}
           composing={!!state.composing}
+          linkPreview={!!tools}
           plainPastePending={connection.plainPastePending}
         />
       )}

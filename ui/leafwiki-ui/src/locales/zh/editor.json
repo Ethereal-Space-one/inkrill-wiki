@@ -254,7 +254,13 @@
       "apply": "应用"
     },
     "lineMenu": {
-      "label": "行格式",
+      "label": "段落格式与插入",
+      "current": "当前段落",
+      "add": "插入",
+      "remove": "取消{{format}}",
+      "checkedHint": "如需改为普通列表，请先取消任务格式。",
+      "typing": "输入样式",
+      "mixedHint": "选区包含不同结构。请分别选择段落再转换受限格式。",
       "insertBelow": "在下方添加行"
     },
     "keepSlash": "保留原文",
