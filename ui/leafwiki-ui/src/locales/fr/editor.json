@@ -225,6 +225,19 @@
     "textColor": {
       "label": "Couleur du texte",
       "hint": "Définissez la couleur du texte sélectionné ou du prochain texte saisi.",
+      "presets": "Couleurs courantes",
+      "colors": {
+        "ink": "Noir encre",
+        "gray": "Gris",
+        "red": "Rouge",
+        "orange": "Orange",
+        "ochre": "Ocre",
+        "green": "Vert",
+        "teal": "Sarcelle",
+        "blue": "Bleu",
+        "purple": "Violet",
+        "rose": "Rose"
+      },
       "hex": "Couleur hexadécimale",
       "pick": "Choisir une couleur",
       "invalid": "Saisissez une couleur hexadécimale à trois ou six chiffres.",

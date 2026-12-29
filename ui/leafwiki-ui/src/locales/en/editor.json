@@ -225,6 +225,19 @@
     "textColor": {
       "label": "Text color",
       "hint": "Set the color of selected text or the text you type next.",
+      "presets": "Common colors",
+      "colors": {
+        "ink": "Ink",
+        "gray": "Gray",
+        "red": "Red",
+        "orange": "Orange",
+        "ochre": "Ochre",
+        "green": "Green",
+        "teal": "Teal",
+        "blue": "Blue",
+        "purple": "Purple",
+        "rose": "Rose"
+      },
       "hex": "Hex color",
       "pick": "Pick a color",
       "invalid": "Enter a three- or six-digit hexadecimal color.",

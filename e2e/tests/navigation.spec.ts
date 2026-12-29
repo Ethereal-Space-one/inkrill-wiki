@@ -312,3 +312,58 @@ test('locating a folded current page keeps the article scroll position', async (
   await expect(branch).toHaveAttribute('aria-expanded', 'true');
   expect(await scroll.evaluate((node) => node.scrollTop)).toBe(before);
 });
+
+test('one Escape closes a tree menu even after a delayed hover hint', async ({ page }) => {
+  const { parent } = await pages(page);
+  const toggle = page.getByTestId('sidebar-toggle-button');
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  const tree = page.getByTestId('tree-view-action-button-tree-overflow');
+  const row = page.getByTestId('tree-node-' + parent);
+  const more = row.getByTestId('tree-view-action-button-open-more-actions');
+  const menu = page.getByRole('menu');
+  for (const trigger of [more, tree]) {
+    if (trigger === more) {
+      await row.getByTestId('tree-node-link-' + parent).hover({ position: { x: 24, y: 10 } });
+      await expect(page.getByTestId('tree-node-details-' + parent)).toBeVisible();
+    }
+    await trigger.click();
+    await expect(menu).toBeVisible();
+    // Exercise the delayed hover timer, which can open above an already visible menu.
+    await page.waitForTimeout(950);
+    await expect(page.locator('[role="tooltip"]')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+});
+
+test('retrying a document request keeps the current route and does not reload the app', async ({
+  page,
+}) => {
+  const { root, phrase } = await pages(page);
+  const destination = toAppPath('/' + root + '/policy');
+  let tries = 0;
+  let navigations = 0;
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations++;
+  });
+  await page.route('**/api/pages/by-path?*', (route) => {
+    if (
+      new URL(route.request().url()).searchParams.get('path') === root + '/policy' &&
+      ++tries === 1
+    )
+      return route.abort('failed');
+    return route.continue();
+  });
+  await page.goto(destination);
+  const error = page.getByTestId('document-load-error');
+  await expect(error.getByRole('alert')).toContainText('Could not load the document');
+  await expect(page.locator('article')).toHaveCount(0);
+  await error.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.locator('article')).toContainText(phrase);
+  await expect(error).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe(destination);
+  expect(tries).toBe(2);
+  expect(navigations).toBe(1);
+});

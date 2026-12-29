@@ -299,3 +299,41 @@ test.describe('touch command query', () => {
     await expect.poll(read).toBe('## Notes\n\n/');
   });
 });
+
+test('color presets fit a narrow screen and do not write before confirmation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 656 });
+  const original = '请**复核**';
+  const { body, read } = await fixture(page, original);
+  await selectLastTwo(page, body.locator('p'));
+  const dialog = page.getByRole('dialog', { name: 'Text color' });
+  const open = async () => {
+    await page.getByTestId('live-commands').click();
+    await page.getByTestId('live-command-color').click();
+    await expect(dialog).toBeVisible();
+  };
+  const blue = dialog.getByRole('radio', { name: 'Blue' });
+  const selected = () => page.evaluate(() => getSelection()?.toString());
+  await open();
+  await expect(dialog.getByRole('radio').first()).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Default color' })).toBeInViewport();
+  await blue.check();
+  await expect(dialog.getByRole('textbox', { name: 'Hex color' })).toHaveValue('#245acc');
+  await expect(dialog.getByRole('button', { name: 'Apply' })).toBeInViewport();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(body).toBeFocused();
+  await expect.poll(selected).toBe('复核');
+  expect(await read()).toBe(original);
+  await open();
+  await blue.check();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(body).toBeFocused();
+  await expect.poll(selected).toBe('复核');
+  await expect(body.locator('[data-visual-text-color="#245acc"]')).toHaveText('复核');
+  await expect.poll(read).toContain('#245acc');
+  await open();
+  await expect(blue).toBeFocused();
+  await dialog.getByRole('button', { name: 'Default color' }).click();
+  await expect(body).toBeFocused();
+  await expect.poll(selected).toBe('复核');
+  await expect.poll(read).toBe(original);
+});

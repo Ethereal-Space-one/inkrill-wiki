@@ -225,6 +225,19 @@
     "textColor": {
       "label": "Schriftfarbe",
       "hint": "Legen Sie die Farbe für den ausgewählten oder als Nächstes eingegebenen Text fest.",
+      "presets": "Häufige Farben",
+      "colors": {
+        "ink": "Tintenschwarz",
+        "gray": "Grau",
+        "red": "Rot",
+        "orange": "Orange",
+        "ochre": "Ocker",
+        "green": "Grün",
+        "teal": "Petrol",
+        "blue": "Blau",
+        "purple": "Violett",
+        "rose": "Rosarot"
+      },
       "hex": "Hex-Farbwert",
       "pick": "Farbe wählen",
       "invalid": "Geben Sie einen drei- oder sechsstelligen Hex-Farbwert ein.",

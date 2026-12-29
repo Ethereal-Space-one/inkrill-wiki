@@ -207,3 +207,45 @@ test('the display preview follows confirmed page width and groups without changi
     await put(personal, { autoSave });
   }
 });
+
+test('display confirmations stay beside each toggle and leave the next one usable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await new LoginPage(page).loginViaApi(adminUser, adminPassword);
+  const { showSubpageCount, showPanelAttachments } = await (
+    await page.request.get(toAppPath('/api/config'))
+  ).json();
+  const subpages = page.getByTestId('display-subpage-count-checkbox');
+  const attachments = page.getByTestId('display-panel-section-attachments-checkbox');
+  const feedback = (box: Locator) =>
+    page.locator('.settings__field').filter({ has: box }).getByRole('status');
+  try {
+    await page.goto(toAppPath('/settings/display'));
+    await expect(attachments).toBeVisible();
+    await page.locator('#scroll-container').evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await subpages.click();
+    await expect(feedback(subpages)).toContainText('Subpage count setting saved');
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+    await expect(attachments).toBeInViewport({ ratio: 1 });
+    expect(
+      await attachments.evaluate((box) => {
+        const b = box.getBoundingClientRect();
+        return box.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+      }),
+    ).toBe(true);
+    await attachments.click();
+    await expect(feedback(attachments)).toContainText('Page panel setting saved');
+    await page.reload();
+    await expect(subpages).toBeChecked({ checked: !showSubpageCount });
+    await expect(attachments).toBeChecked({ checked: !showPanelAttachments });
+  } finally {
+    const result = await page.request.put(display, {
+      headers: await csrfHeader(page.request),
+      data: { showSubpageCount, showPanelAttachments },
+    });
+    expect(result.ok()).toBe(true);
+  }
+});

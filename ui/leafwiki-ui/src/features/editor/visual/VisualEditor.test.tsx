@@ -263,6 +263,54 @@ describe('VisualEditor', () => {
     expect(menu.queryByRole('menuitem', { name: 'Table' })).toBeNull()
   })
 
+  it('stages color presets and restores the selected text on cancel', async () => {
+    const { onChange } = openEditor('**Review** and plain')
+    selectText('Review')
+    const selection = view.state.selection
+    const open = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Text color' }))
+      return within(screen.getByRole('dialog', { name: 'Text color' }))
+    }
+    const picker = open()
+    const options = within(
+      picker.getByRole('radiogroup', { name: 'Common colors' }),
+    )
+    expect(options.getAllByRole('radio')).toHaveLength(10)
+    expect(options.getByRole('radio', { name: 'Ink' })).toHaveFocus()
+    const blue = options.getByRole('radio', { name: 'Blue' })
+    fireEvent.click(blue)
+    expect(blue).toBeChecked()
+    expect(picker.getByRole('textbox', { name: 'Hex color' })).toHaveValue(
+      '#245acc',
+    )
+    expect(picker.getByLabelText('Pick a color')).toHaveValue('#245acc')
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(picker.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(view.state.selection.eq(selection)).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+
+    const next = open()
+    expect(next.getByRole('radio', { name: 'Blue' })).not.toBeChecked()
+    fireEvent.click(next.getByRole('radio', { name: 'Blue' }))
+    fireEvent.click(next.getByRole('button', { name: 'Apply' }))
+    expect(
+      view.dom.querySelector('[data-visual-text-color="#245acc"]'),
+    ).toHaveTextContent('Review')
+    expect(view.state.selection.eq(selection)).toBe(true)
+    const current = open()
+    expect(current.getByRole('radio', { name: 'Blue' })).toBeChecked()
+    expect(current.getByRole('radio', { name: 'Blue' })).toHaveFocus()
+    fireEvent.change(current.getByRole('textbox', { name: 'Hex color' }), {
+      target: { value: '#777' },
+    })
+    expect(current.queryByRole('radio', { checked: true })).toBeNull()
+    fireEvent.click(current.getByRole('button', { name: 'Cancel' }))
+    expect(
+      view.dom.querySelector('[data-visual-text-color="#245acc"]'),
+    ).toHaveTextContent('Review')
+  })
+
   it('validates custom color, preloads it and restores the default without losing bold', () => {
     const { onChange } = openEditor('**Bold** and plain')
     selectText('Bold')

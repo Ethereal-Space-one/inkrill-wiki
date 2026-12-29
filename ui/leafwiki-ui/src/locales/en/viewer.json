@@ -6,6 +6,8 @@
     "loadError": "Could not load the document tree"
   },
   "document": {
+    "loadError": "Could not load the document. Check your connection and try again.",
+    "retry": "Retry",
     "info": "Document information",
     "focus": "Focus view",
     "exitFocus": "Exit focus view",

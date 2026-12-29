@@ -336,3 +336,28 @@ test('one-time key survives a failed refresh and only reads until revoked', asyn
       await page.request.delete(keys + '/' + key.id, { headers: await csrfHeader(page.request) });
   }
 });
+
+test('opening two-step verification reveals its first step without focusing the password', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await new LoginPage(page).loginViaApi(adminUser, adminPassword);
+  const config = await (await page.request.get(toAppPath('/api/config'))).json();
+  test.skip(!config.totpAvailable, 'Requires two-step verification');
+  await page.goto(toAppPath('/settings/account'));
+  const summary = page.getByTestId('account-totp-toggle');
+  const password = page.getByTestId('totp-setup-password');
+  const next = page.getByTestId('totp-setup-continue');
+  await summary.click();
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await expect(password).not.toBeFocused();
+  await expect(next).toBeDisabled();
+  await password.focus();
+  await page.setViewportSize({ width: 390, height: 530 });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await expect(password).toBeInViewport({ ratio: 1 });
+  await expect(password).toBeFocused();
+  await summary.press('Enter');
+  await expect(password).toBeHidden();
+});

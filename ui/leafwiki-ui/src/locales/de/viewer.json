@@ -6,6 +6,8 @@
     "loadError": "Der Seitenbaum konnte nicht geladen werden"
   },
   "document": {
+    "loadError": "Das Dokument konnte nicht geladen werden. Prüfe die Verbindung und versuche es erneut.",
+    "retry": "Erneut versuchen",
     "info": "Dokumentinformationen",
     "focus": "Fokusansicht",
     "exitFocus": "Fokusansicht verlassen",

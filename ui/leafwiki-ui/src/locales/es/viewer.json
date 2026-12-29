@@ -6,6 +6,8 @@
     "loadError": "No se pudo cargar el árbol de páginas"
   },
   "document": {
+    "loadError": "No se pudo cargar el documento. Comprueba tu conexión y vuelve a intentarlo.",
+    "retry": "Reintentar",
     "info": "Información del documento",
     "focus": "Vista de concentración",
     "exitFocus": "Salir de la vista de concentración",

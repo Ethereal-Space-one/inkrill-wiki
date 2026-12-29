@@ -14,6 +14,8 @@ type Props = {
   side?: 'left' | 'right' | 'top' | 'bottom'
   align?: 'start' | 'center' | 'end'
   asChild?: boolean
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 export function TooltipWrapper({
@@ -23,6 +25,8 @@ export function TooltipWrapper({
   align,
   parentClassName,
   asChild = false,
+  open,
+  onOpenChange,
 }: Props) {
   const tooltipSide = side || 'top'
   const tooltipAlign = align || 'start'
@@ -37,7 +41,7 @@ export function TooltipWrapper({
   }
 
   return (
-    <Tooltip>
+    <Tooltip open={open} onOpenChange={onOpenChange}>
       <TooltipTrigger asChild>
         {asChild ? (
           children

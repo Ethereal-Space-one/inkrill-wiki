@@ -1,7 +1,7 @@
 import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
 import { attachDocumentBar, DocumentBar } from '@/layout/documentBar'
 import { useDocumentFocus } from './useDocumentFocus'
-import { Maximize2, Minimize2, Users } from 'lucide-react'
+import { Maximize2, Minimize2, RefreshCw, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import Page404 from '@/components/Page404'
 import { formatRelativeTime } from '@/lib/formatDate'
@@ -413,7 +413,28 @@ export default function PageViewer() {
       )
     }
     if (!loading && error) {
-      return <p className="page-viewer__error">Error: {error}</p>
+      return (
+        <div
+          className="flex flex-wrap items-center gap-3 py-6"
+          data-testid="document-load-error"
+        >
+          <p role="alert" className="text-interface-text text-sm">
+            {t('document.loadError')}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="min-h-10"
+            onClick={() =>
+              void loadPageData(page ? { pageId: page.id } : lookupPath)
+            }
+          >
+            <RefreshCw aria-hidden />
+            {t('document.retry')}
+          </Button>
+        </div>
+      )
     }
     return null
   }

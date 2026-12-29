@@ -2599,26 +2599,27 @@
     .markdown-editor__preview,
     .page-viewer__content,
     .page-history__preview-body,
-    .visual-editor__paper
+    .visual-editor__paper,
+    .live-editor
   ) {
     --nested-marker-first: initial;
     --nested-marker-second: initial;
     --nested-marker-third: initial;
 
     & :is(ul, ol) {
-      --list-marker-first: var(--nested-marker-first, '✿\00a0');
-      --list-marker-second: var(--nested-marker-second, '❀\00a0');
-      --list-marker-third: var(--nested-marker-third, '❁\00a0');
+      --list-marker-first: var(--nested-marker-first, disc);
+      --list-marker-second: var(--nested-marker-second, circle);
+      --list-marker-third: var(--nested-marker-third, square);
     }
 
-    /* Rotate the floral markers once per level, including inside numbered lists. */
+    /* Rotate native markers once per level, including inside numbered lists. */
     & :is(ul, ol) > li {
       --nested-marker-first: var(--list-marker-second);
       --nested-marker-second: var(--list-marker-third);
       --nested-marker-third: var(--list-marker-first);
     }
 
-    & ul > li:not(.task-list-item, .visual-editor__task) {
+    & ul > li:not(.task-list-item, .visual-editor__task, [data-checked]) {
       list-style-type: var(--list-marker-first);
     }
 

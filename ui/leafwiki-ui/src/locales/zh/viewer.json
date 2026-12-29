@@ -6,6 +6,8 @@
     "loadError": "暂时无法加载目录"
   },
   "document": {
+    "loadError": "正文加载失败，请检查网络连接后重试。",
+    "retry": "重试",
     "info": "文档信息",
     "focus": "专注写作",
     "exitFocus": "退出专注",

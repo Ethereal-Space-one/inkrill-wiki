@@ -225,6 +225,19 @@
     "textColor": {
       "label": "Color de texto",
       "hint": "Cambia el color del texto seleccionado o del que escribas a continuación.",
+      "presets": "Colores comunes",
+      "colors": {
+        "ink": "Negro tinta",
+        "gray": "Gris",
+        "red": "Rojo",
+        "orange": "Naranja",
+        "ochre": "Ocre",
+        "green": "Verde",
+        "teal": "Verde azulado",
+        "blue": "Azul",
+        "purple": "Morado",
+        "rose": "Rosa"
+      },
       "hex": "Color hexadecimal",
       "pick": "Elegir un color",
       "invalid": "Introduce un color hexadecimal de tres o seis dígitos.",

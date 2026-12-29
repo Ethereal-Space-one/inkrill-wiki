@@ -214,7 +214,9 @@ export const TreeNode = React.memo(function TreeNode({
             <div className="tree-node__toggle-spacer" aria-hidden="true" />
           )}
           <div className="tree-node__tooltip-parent flex">
-            {inClosedBranch ? (
+            {/* The open menu already contains the node details. Unmount the
+                hint, including any pending hover timer, so Escape reaches it. */}
+            {inClosedBranch || isActionsMenuOpen ? (
               link
             ) : (
               <Tooltip delayDuration={450}>

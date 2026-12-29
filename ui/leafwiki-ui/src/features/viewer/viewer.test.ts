@@ -62,6 +62,27 @@ describe('document loading', () => {
     })
   })
 
+  it('retries a failed destination without reloading the previous document', async () => {
+    await openFirstPage()
+    vi.mocked(getPageByPath)
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(page('b'))
+    await load('b')
+    expect(viewer()).toMatchObject({
+      page: null,
+      lookupPath: 'b',
+      notFound: false,
+    })
+    await load(viewer().lookupPath!)
+    expect(getPageByPath).toHaveBeenLastCalledWith('b', expect.any(AbortSignal))
+    expect(viewer()).toMatchObject({
+      page: page('b'),
+      error: null,
+      notFound: false,
+      isLoading: false,
+    })
+  })
+
   it('ignores a late result even if the earlier request resolves after cancellation', async () => {
     await openFirstPage()
     let resolveB!: (value: Page) => void

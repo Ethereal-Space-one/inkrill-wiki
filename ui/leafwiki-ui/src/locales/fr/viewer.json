@@ -6,6 +6,8 @@
     "loadError": "Impossible de charger l’arborescence"
   },
   "document": {
+    "loadError": "Impossible de charger le document. Vérifiez votre connexion et réessayez.",
+    "retry": "Réessayer",
     "info": "Informations sur le document",
     "focus": "Mode concentration",
     "exitFocus": "Quitter le mode concentration",
