@@ -44,3 +44,35 @@ for (const width of [390, 1280]) {
     );
   });
 }
+
+test('leaving standalone history resumes the same article without resetting the reading position', async ({
+  page,
+}) => {
+  test.skip(
+    process.env.E2E_INLINE_EDITING === '1' && process.env.E2E_COLLABORATION === '1',
+    'Direct editing opens an in-page drawer.',
+  );
+  await new LoginPage(page).authenticateViaApi(adminUser, adminPassword);
+  const slug = 'history-reading-' + randomUUID();
+  await createPageViaApi(page.request, {
+    slug,
+    title: '阅读位置',
+    content: '需要保留的段落。\n\n'.repeat(70),
+  });
+  for (const width of [1365, 390]) {
+    await page.setViewportSize({ width, height: 760 });
+    await page.goto(toAppPath('/' + slug));
+    const article = page.locator('article.page-viewer__content');
+    await expect(article).toContainText('需要保留的段落');
+    const scroller = page.locator('#scroll-container');
+    const top = () => scroller.evaluate((el) => el.scrollTop);
+    await scroller.evaluate((el) => (el.scrollTop = 1120));
+    await expect.poll(top).toBe(1120);
+    await page.getByTestId('toolbar-overflow-button').click();
+    await page.getByTestId('page-history-menu-item').click();
+    await expect(page.getByTestId('page-history-page-content')).toContainText('阅读位置');
+    await page.getByTestId('close-history-button').click();
+    await expect(article).toContainText('需要保留的段落');
+    await expect.poll(top).toBe(1120);
+  }
+});

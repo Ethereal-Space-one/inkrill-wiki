@@ -22,7 +22,8 @@ type CreatePageInput struct {
 
 // CreatePageOutput is the output of CreatePageUseCase.
 type CreatePageOutput struct {
-	Page *tree.Page
+	Page           *tree.Page
+	CreatedVersion string
 }
 
 // CreatePageUseCase creates a new page in the tree and fires post-save side effects.
@@ -100,5 +101,7 @@ func (uc *CreatePageUseCase) Execute(_ context.Context, in CreatePageInput) (out
 		Summary:   "page created",
 	})
 
-	return &CreatePageOutput{Page: page}, nil
+	// PageNode is live. Capture the initial version before releasing the
+	// content lock, so the editor never treats a later edit as a starter.
+	return &CreatePageOutput{Page: page, CreatedVersion: page.Version()}, nil
 }

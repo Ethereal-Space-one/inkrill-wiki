@@ -13,6 +13,7 @@
     "dateTitleTooltip": "Set title to today's date"
   },
   "editPageMetadataDialog": {
+    "discardChanges": "Discard unsaved changes to the page details? Cancel to keep editing.",
     "dialogTitle": "Rename {{item}}",
     "dialogDescription": "The new name appears in the tree. Headings in the body stay the same.",
     "titleLabel": "{{item}} name",
@@ -293,6 +294,7 @@
       "size": "Table size",
       "headerHint": "The first row is the header.",
       "dimensions": "{{rows}} rows × {{columns}} columns",
+      "target": "Row {{row}} · Column {{column}}",
       "rowActions": "Row actions",
       "columnActions": "Column actions",
       "deleteHint": "Delete this table and its contents? You can undo this change.",

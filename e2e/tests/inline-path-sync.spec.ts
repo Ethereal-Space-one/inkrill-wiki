@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
-import { browserFetch, expectOk, pageByPathUrl } from '../helpers/api';
+import { browserFetch, createPage, expectOk, pageByPathUrl } from '../helpers/api';
 import { loginEditor, placeCaret } from '../helpers/visualEditor';
 import EditPageMetadataDialog from '../pages/EditPageMetadataDialog';
 import LoginPage from '../pages/LoginPage';
@@ -64,6 +64,97 @@ async function append(page: Page, text: string) {
 }
 
 test.describe('path changes while editing the same document', () => {
+  for (const rewrite of [true, false]) {
+    test(`a move with two referring pages ${rewrite ? 'rewrites links and permits immediate trash' : 'keeps the old addresses when unchecked'}`, async ({
+      page,
+    }) => {
+      test.skip(!inline, 'Enable inline editing and collaboration');
+      await loginEditor(page);
+      const suffix = randomUUID().slice(0, 8);
+      const slug = 'review-' + suffix;
+      const target = 'archive-' + suffix;
+      const root = await create(page, 'section', 'team-' + suffix);
+      const id = await create(page, 'page', slug, root);
+      const targetId = await create(page, 'section', target);
+      const from = '/team-' + suffix + '/' + slug;
+      const to = '/' + target + '/' + slug;
+      const endpoint = '/api/pages/' + id;
+      const sources = ['guide-' + suffix, 'training-' + suffix];
+      // Two uses of one address on a single page share an index entry.
+      const reference = (path: string) => '[Read](' + path + ') and [review](' + path + ')';
+      for (const name of sources) {
+        await createPage(page, { title: name, slug: name, content: reference(from) });
+      }
+      await expect
+        .poll(
+          async () =>
+            (
+              await api<{ counts: { affectedPages: number } }>(
+                page,
+                endpoint + '/refactor/preview',
+                'POST',
+                { kind: 'move', parentId: targetId },
+              )
+            ).counts.affectedPages,
+        )
+        .toBe(2);
+      await page.goto(toAppPath(from));
+      await status(page, 'saved');
+      const dialog = new MovePageDialog(page);
+      const openPreview = async () => {
+        await page.getByTestId('toolbar-overflow-button').click();
+        await page.getByTestId('move-page-menu-item').click();
+        await dialog.selectNewParent(target);
+        await dialog.clickMoveButton();
+        await dialog.expectAffectedPagesCount(2);
+      };
+      const toggle = page.getByTestId('page-refactor-dialog-checkbox-rewrite-links');
+      const impact = page.getByTestId('page-refactor-dialog-impact');
+      await openPreview();
+      await expect(
+        page.getByTestId('page-refactor-dialog-button-save-without-rewrite'),
+      ).toHaveCount(0);
+      await expect(toggle).toBeChecked();
+      await expect(impact).toContainText('2');
+      if (!rewrite) {
+        await toggle.click();
+        await expect(impact).toContainText('old address');
+        await page.keyboard.press('Escape');
+        await dialog.expectRefactorDialogHidden();
+        expect(await api(page, endpoint)).toMatchObject({ path: from.slice(1) });
+        await openPreview();
+        await expect(toggle).toBeChecked();
+        await toggle.click();
+      }
+      await dialog.confirmRefactorDialog();
+      await page.waitForURL((url) => url.pathname === toAppPath(to));
+      if (rewrite) {
+        // Deliberately do not wait for the editor's next live snapshot.
+        await page.getByTestId('toolbar-overflow-button').click();
+        await page.getByTestId('delete-page-menu-item').click();
+        const confirm = page.getByTestId('delete-page-dialog-button-confirm');
+        await expect(confirm).toBeEnabled();
+        await expect(page.getByTestId('delete-page-path')).toHaveText(to);
+        const { version } = await api<{ version: string }>(page, endpoint);
+        const deleted = page.waitForResponse(
+          (r) =>
+            r.request().method() === 'DELETE' && new URL(r.url()).pathname === toAppPath(endpoint),
+        );
+        await confirm.click();
+        const response = await deleted;
+        expect(new URL(response.url()).searchParams.get('version')).toBe(version);
+        expect(response.status()).toBe(200);
+      } else {
+        expect(await api(page, endpoint)).toMatchObject({ path: to.slice(1), content: initial });
+      }
+      for (const name of sources) {
+        expect(await api(page, pageByPathUrl(name))).toMatchObject({
+          content: reference(rewrite ? to : from),
+        });
+      }
+    });
+  }
+
   test('a remote rename updates the active link and URL without publishing or remounting the other editor', async ({
     page,
     browser,

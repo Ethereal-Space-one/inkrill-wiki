@@ -1,4 +1,4 @@
-import type { Page } from '@/lib/api/pages'
+import type { CreationResult } from '@/lib/api/pages'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { normalizeWikiRoutePath } from '@/lib/wikiPath'
 import { useConfigStore } from '@/stores/config'
@@ -9,7 +9,7 @@ import type { NavigateFunction } from 'react-router'
 // Resolve by ID again even for the delayed "Open" action. The original
 // location may have changed or been reused by another document.
 export function openCreatedPage(
-  page: Pick<Page, 'id' | 'path'>,
+  page: Pick<CreationResult, 'id' | 'path' | 'createdVersion'>,
   instanceId: number | null,
   navigate: NavigateFunction,
   focusBody = true,
@@ -31,7 +31,12 @@ export function openCreatedPage(
   if (useConfigStore.getState().enableInlineEditing) {
     navigate(route, {
       state: createNavigationVisitState(
-        focusBody ? { leafwikiCreatedPageId: page.id } : undefined,
+        focusBody
+          ? {
+              leafwikiCreatedPageId: page.id,
+              leafwikiCreatedPageVersion: page.createdVersion,
+            }
+          : undefined,
       ),
     })
   } else {

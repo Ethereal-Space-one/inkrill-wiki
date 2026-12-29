@@ -10,6 +10,8 @@
     "focus": "Focus view",
     "exitFocus": "Exit focus view",
     "name": "Page name",
+    "nameHint": "Renaming changes the page name only. Edit the heading directly in the document.",
+    "find": "Find in page",
     "welcomePreview": "Preview updated welcome page",
     "welcomeNote": "Replace only this page’s body using your current save preference. Close the preview to keep the original.",
     "welcomeKeep": "Keep original",

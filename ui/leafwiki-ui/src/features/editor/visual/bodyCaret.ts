@@ -20,7 +20,10 @@ export function withBodyLine(doc: Node) {
   ])
 }
 
-export function focusDocumentBody(view: EditorView): boolean {
+export function focusDocumentBody(
+  view: EditorView,
+  generated = false,
+): boolean {
   if (
     view.isDestroyed ||
     !view.editable ||
@@ -39,6 +42,7 @@ export function focusDocumentBody(view: EditorView): boolean {
     true,
   )
   if (!selection) return false
+  if (generated && title) tr.setMeta('liveGeneratedHeading', true)
   view.dispatch(tr.setSelection(selection).setMeta('addToHistory', false))
   view.focus()
   return view.hasFocus()

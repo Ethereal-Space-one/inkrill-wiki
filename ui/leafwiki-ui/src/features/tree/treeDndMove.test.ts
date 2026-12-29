@@ -101,9 +101,7 @@ describe('performTreeCrossParentMove', () => {
       kind: 'move',
       parentId: 'section-b',
     })
-    expect(confirmPageRefactor).toHaveBeenCalledWith(noAffectedPreview, {
-      allowSkipRewrite: true,
-    })
+    expect(confirmPageRefactor).toHaveBeenCalledWith(noAffectedPreview)
     expect(applyPageRefactor).toHaveBeenCalledWith('page-1', {
       kind: 'move',
       version: 'v1',

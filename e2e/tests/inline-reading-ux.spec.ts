@@ -167,3 +167,88 @@ test('viewer tasks remain disabled and tables match the editor, including scroll
     await reader.close();
   }
 });
+
+test('history stays in page actions and returns to the same reading position when the outline changes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1365, height: 760 });
+  await open(page, sample + '\n\n' + '保留当前位置。\n\n'.repeat(60));
+  const more = page.getByTestId('toolbar-overflow-button');
+  const scroll = page.locator('#scroll-container');
+  const url = page.url();
+  for (const mode of ['expanded', 'collapsed', 'phone']) {
+    if (mode === 'collapsed') await page.getByTestId('toc-side-panel-collapse').click();
+    if (mode === 'phone') await page.setViewportSize({ width: 390, height: 844 });
+    await scroll.evaluate((el) => (el.scrollTop = 900));
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(900);
+    await more.click();
+    await page.getByTestId('page-history-menu-item').click();
+    const drawer = page.getByTestId('page-history-drawer');
+    await expect(drawer).toContainText('团队手册');
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(more).toBeFocused();
+    expect(page.url()).toBe(url);
+    expect(await scroll.evaluate((el) => el.scrollTop)).toBe(900);
+  }
+});
+
+test('a reader can find rendered text, copy a link and print without any write controls', async ({
+  page,
+  browser,
+}) => {
+  const content = '**门店**回访\n\n' + '文字内容。\n\n'.repeat(35) + '门店回访。';
+  const slug = await open(page, content);
+  const username = 'reader' + randomUUID().slice(0, 8);
+  const password = 'Test-' + randomUUID();
+  expectOk(
+    await browserFetch(page, toAppPath('/api/users'), {
+      method: 'POST',
+      body: { username, password, role: 'viewer', email: username + '@example.org' },
+    }),
+    'create reader',
+  );
+  const reader = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await new LoginPage(reader).loginViaApi(username, password);
+    await reader.goto(toAppPath('/' + slug));
+    await expect(reader.getByTestId('live-status')).toHaveAttribute('data-status', 'viewer');
+    const more = reader.getByTestId('toolbar-overflow-button');
+    await more.click();
+    await expect(reader.getByTestId('rename-page-menu-item')).toHaveCount(0);
+    await expect(reader.getByTestId('delete-page-menu-item')).toHaveCount(0);
+    await reader.getByTestId('live-find-menu-item').click();
+    const input = reader.getByTestId('live-find-query');
+    await expect(input).toBeFocused();
+    await expect(reader.getByTestId('live-find-expand')).toHaveCount(0);
+    await input.fill('门店回访');
+    const find = reader.getByTestId('live-find');
+    await expect(find).toContainText('1/2');
+    await input.press('Enter');
+    await expect(find).toContainText('2/2');
+    await expect
+      .poll(() => reader.locator('#scroll-container').evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(0);
+    await input.press('Escape');
+    await expect(more).toBeFocused();
+    await more.click();
+    await reader.getByTestId('page-permalink-menu-item').click();
+    await expect(reader.getByTestId('permalink-dialog-url-input')).toHaveValue(
+      new RegExp('/p/[^/]+/' + slug + '$'),
+    );
+    await expect(reader.getByTestId('permalink-dialog-copy-button')).toBeEnabled();
+    await reader.keyboard.press('Escape');
+    await reader.evaluate(() => {
+      window.print = () => document.body.setAttribute('data-printed', 'true');
+    });
+    await more.click();
+    await reader.getByTestId('print-page-menu-item').click();
+    await expect(reader.locator('body')).toHaveAttribute('data-printed', 'true');
+    await expect(reader.locator('article [contenteditable=true]')).toHaveCount(0);
+    expect(
+      expectOk(await browserFetch<{ content: string }>(page, pageByPathUrl(slug)), 'read').content,
+    ).toBe(content);
+  } finally {
+    await reader.close();
+  }
+});

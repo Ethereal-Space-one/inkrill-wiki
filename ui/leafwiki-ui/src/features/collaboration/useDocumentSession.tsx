@@ -8,6 +8,7 @@ import { toWikiLookupPath } from '@/lib/wikiPath'
 import { useTreeStore } from '@/stores/tree'
 import { useViewerStore } from '../viewer/viewer'
 import { joinDocument, type LiveState, type Snapshot } from './session'
+import { syncSnapshotVersion } from './syncSnapshotVersion'
 import { useInlineBlocks } from './InlineBlocksViews'
 import type { TablePasteChoice } from './liveEditor'
 import { VisualTableConfirmation } from '../editor/visual/VisualTableControls'
@@ -42,8 +43,7 @@ function useConfirmedPage(snapshot: Snapshot | undefined, inline: boolean) {
     const moved = toWikiLookupPath(current.path) !== path
     const renamed =
       current.title !== snapshot.title || current.slug !== snapshot.slug
-    if (node?.version !== snapshot.pageVersion)
-      tree.patchNodeVersion(snapshot.id, snapshot.pageVersion)
+    syncSnapshotVersion(snapshot)
     // The dialog refreshes the background article on close. While it is
     // open, only location and title changes need to reach the viewer.
     if (

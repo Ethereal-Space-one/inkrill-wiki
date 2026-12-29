@@ -13,6 +13,7 @@
     "dateTitleTooltip": "Establecer el título con la fecha de hoy"
   },
   "editPageMetadataDialog": {
+    "discardChanges": "¿Descartar los cambios sin guardar en los detalles de la página? Cancela para seguir editando.",
     "dialogTitle": "Cambiar nombre de {{item}}",
     "dialogDescription": "El nuevo nombre aparece en el árbol. Los títulos del texto se conservan.",
     "titleLabel": "Nombre",
@@ -293,6 +294,7 @@
       "size": "Tamaño de la tabla",
       "headerHint": "La primera fila es el encabezado.",
       "dimensions": "{{rows}} filas × {{columns}} columnas",
+      "target": "Fila {{row}} · Columna {{column}}",
       "rowActions": "Acciones de fila",
       "columnActions": "Acciones de columna",
       "deleteHint": "¿Eliminar esta tabla y su contenido? Puedes deshacer el cambio.",

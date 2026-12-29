@@ -62,6 +62,7 @@ async function paste(
 
 async function action(page: Page, command: 'undo' | 'redo' | 'pastePlain') {
   await page.getByTestId('live-commands').click();
+  if (command === 'pastePlain') await page.getByTestId('live-panel-insert').click();
   await page.getByTestId('live-command-' + command).click();
 }
 

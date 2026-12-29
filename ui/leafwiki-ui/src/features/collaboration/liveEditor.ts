@@ -36,7 +36,7 @@ import { useTreeStore } from '@/stores/tree'
 import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
 import { livePaste } from './livePaste'
 import { editedTable } from './liveTable'
-import { typingKeys, typedBlock } from './liveTyping'
+import { replaceGeneratedHeading, typingKeys, typedBlock } from './liveTyping'
 import { createPeerLabels } from './peerLabels'
 import { watchInlineViewport } from './inlineViewport'
 import { createSelectionTools } from './selectionTools'
@@ -261,6 +261,7 @@ export function openLiveEditor(
   const resizing = options.inline ? createVisualTableResizing() : null
   let write = createVisualDraftWriter(draft)
   let markdown = initial
+  let generatedHeading: Node | undefined
   let editable = options.editable
   let dismissPaste: (() => void) | undefined
   let pendingPaste: TablePasteChoice | undefined
@@ -371,6 +372,8 @@ export function openLiveEditor(
     }
     if (tr.docChanged && !resized) cancelResize()
     const previous = view.state
+    if (tr.getMeta('liveGeneratedHeading'))
+      generatedHeading = previous.doc.firstChild ?? undefined
     if (tr.docChanged && touchesProtected(tr)) return reject(previous)
     let next: EditorState
     try {
@@ -443,7 +446,7 @@ export function openLiveEditor(
     handleTextInput(view, from, to, text, deflt) {
       if (!options.inline || !commandView()) return false
       const current = view.state
-      const next = typedBlock(current, from, to, text, deflt)
+      const next = typedBlock(current, from, to, text, deflt, generatedHeading)
       if (!next) return false
       commit(current, next)
       return view.state === next
@@ -637,6 +640,13 @@ export function openLiveEditor(
       return
     }
     const before = view.state.doc
+    if (
+      !plain &&
+      view.state.selection.empty &&
+      view.state.selection.$from.parent === before.lastChild &&
+      !before.lastChild?.content.size
+    )
+      replaceGeneratedHeading(tr, generatedHeading)
     dispatch(
       closeHistory(tr)
         .setMeta('paste', true)
@@ -766,6 +776,7 @@ export function openLiveEditor(
         if (!patched.doc.eq(incoming.doc)) return false
         const next = guardHistory(patched)
         const rebased = writerFor(incoming, next.doc)
+        generatedHeading = undefined
         decorations = headings = anchors(next.doc)
         view.updateState(next)
         clearPaste()

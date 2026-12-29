@@ -1115,6 +1115,52 @@ describe('direct typing on the inline page', () => {
     },
   )
 
+  it('replaces only the generated heading when typing a first H1', () => {
+    const { onChange, onInvalid } = start('# 回访记录', true, { inline: true })
+    focusDocumentBody(view, true)
+    type('#')
+    type(' ')
+    expect(view.dom.querySelectorAll('h1')).toHaveLength(1)
+    type('访谈纪要')
+    expect(onChange).toHaveBeenLastCalledWith('# 访谈纪要')
+    key('Enter')
+    type('#')
+    type(' ')
+    type('附录')
+    expect(view.dom.querySelectorAll('h1')).toHaveLength(2)
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+  it('replaces the generated title and undoes an entire paste in one step', () => {
+    const { onChange } = start('# 回访记录', true, { inline: true })
+    focusDocumentBody(view, true)
+    paste('# 访谈纪要\n\n正文\n\n# 附录')
+    expect(onChange).toHaveBeenLastCalledWith('# 访谈纪要\n\n正文\n\n# 附录')
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith('# 回访记录')
+    expect(undo(view.state, view.dispatch)).toBe(false)
+    expect(redo(view.state, view.dispatch)).toBe(true)
+    expect(view.dom.querySelectorAll('h1')).toHaveLength(2)
+  })
+  it.each(['existing', 'remote', 'edited', 'body'])(
+    'preserves the original heading after %s content',
+    (kind) => {
+      const { live } = start('# 回访记录', true, { inline: true })
+      focusDocumentBody(view, kind !== 'existing')
+      if (kind === 'remote') expect(live.applyRemote('# 对方修改')).toBe(true)
+      if (kind === 'edited') {
+        select(1)
+        type('新')
+        focusDocumentBody(view)
+      }
+      if (kind === 'body') {
+        type('正文')
+        key('Enter')
+      }
+      paste('# 访谈纪要')
+      expect(view.dom.querySelectorAll('h1')).toHaveLength(2)
+    },
+  )
+
   it('keeps the caret in the temporary body across a remote title change and paste undo', () => {
     const { live, onChange } = start('# 原题', true, { inline: true })
     focusDocumentBody(view)

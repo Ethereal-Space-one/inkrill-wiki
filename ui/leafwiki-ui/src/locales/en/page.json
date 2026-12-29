@@ -138,8 +138,9 @@
   "refactorDialog": {
     "title": "Update references?",
     "description": "This change affects the page path. Review the impacted pages before continuing.",
-    "saveWithoutRewrite": "Save without updating links",
-    "continue": "Continue",
+    "save": "Save",
+    "rewriteSummary": "Pages whose links will be updated: {{pages}}.",
+    "keepSummary": "Pages keeping the old address: {{pages}}. These links may stop working.",
     "oldPath": "Old path:",
     "newPath": "New path:",
     "updateLinksLabel": "Update links on referencing pages automatically",

@@ -31,11 +31,18 @@ export default function PageHistoryPage() {
 
   usePageHistory(page?.id ?? null)
 
+  const source = location.state?.historySource
+  const returnVisit =
+    page?.id && page.id === source?.pageId && typeof source.visit === 'string'
+      ? source.visit
+      : undefined
   const closeHistory = useCallback(() => {
     navigate(buildViewUrl(page?.path || pathname), {
-      state: createNavigationVisitState(),
+      state: returnVisit
+        ? { leafwikiVisitId: returnVisit }
+        : createNavigationVisitState(),
     })
-  }, [navigate, page?.path, pathname])
+  }, [navigate, page?.path, pathname, returnVisit])
 
   useScrollRestoration(getNavigationVisitKey(location), loading)
   useSetPageTitle({ page })

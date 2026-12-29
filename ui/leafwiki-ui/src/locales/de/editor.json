@@ -13,6 +13,7 @@
     "dateTitleTooltip": "Titel auf das heutige Datum setzen"
   },
   "editPageMetadataDialog": {
+    "discardChanges": "Ungespeicherte Änderungen an den Seitendetails verwerfen? Mit „Abbrechen“ weiter bearbeiten.",
     "dialogTitle": "{{item}} umbenennen",
     "dialogDescription": "Der Name im Baum ändert sich. Die Überschriften im Text bleiben erhalten.",
     "titleLabel": "Name",
@@ -293,6 +294,7 @@
       "size": "Tabellengröße",
       "headerHint": "Die erste Zeile ist die Kopfzeile.",
       "dimensions": "{{rows}} Zeilen × {{columns}} Spalten",
+      "target": "Zeile {{row}} · Spalte {{column}}",
       "rowActions": "Zeilenaktionen",
       "columnActions": "Spaltenaktionen",
       "deleteHint": "Tabelle mit Inhalten löschen? Diese Änderung kann rückgängig gemacht werden.",

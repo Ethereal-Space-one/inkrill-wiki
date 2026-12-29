@@ -25,6 +25,7 @@ import {
 } from '../viewer/viewer'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import { useDocumentSession } from './useDocumentSession'
+import { syncSnapshotVersion } from './syncSnapshotVersion'
 import { RecoveryActions, RecoveryPanel } from './RecoveryPanel'
 import { InlineStatus } from './InlineStatus'
 import { useTreeStore } from '@/stores/tree'
@@ -148,8 +149,13 @@ function useCreatedBodyFocus(pageId: string, { session, state }: Connection) {
     )
       return
     const view = session.current?.commandView()
-    if (view) focusDocumentBody(view)
-  }, [pageId, session, snapshot, canEdit, review, drafts, dirty])
+    if (!view) return
+    const generated =
+      !!snapshot.pageVersion &&
+      snapshot.pageVersion === navigation?.leafwikiCreatedPageVersion &&
+      snapshot.content.replace(/\r?\n$/, '') === '# ' + snapshot.title
+    focusDocumentBody(view, generated)
+  }, [pageId, session, snapshot, canEdit, review, drafts, dirty, navigation])
 }
 
 type Props = {
@@ -287,9 +293,7 @@ export default function InlineDocument({
         // The acknowledgement can precede React's effect that refreshes the page.
         const latest = current.sourceSnapshot()
         if (latest) {
-          const tree = useTreeStore.getState()
-          if (tree.byId[id]?.version !== latest.pageVersion)
-            tree.patchNodeVersion(id, latest.pageVersion)
+          syncSnapshotVersion(latest)
           return true
         }
       }

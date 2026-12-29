@@ -138,8 +138,9 @@
   "refactorDialog": {
     "title": "Verweise aktualisieren?",
     "description": "Diese Änderung betrifft den Seitenpfad. Überprüfen Sie die betroffenen Seiten, bevor Sie fortfahren.",
-    "saveWithoutRewrite": "Ohne Aktualisierung der Links speichern",
-    "continue": "Fortfahren",
+    "save": "Speichern",
+    "rewriteSummary": "Seiten, deren Links aktualisiert werden: {{pages}}.",
+    "keepSummary": "Seiten mit der alten Adresse: {{pages}}. Diese Links funktionieren danach möglicherweise nicht mehr.",
     "oldPath": "Alter Pfad:",
     "newPath": "Neuer Pfad:",
     "updateLinksLabel": "Links auf verweisenden Seiten automatisch aktualisieren",

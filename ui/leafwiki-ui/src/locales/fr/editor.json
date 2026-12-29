@@ -13,6 +13,7 @@
     "dateTitleTooltip": "Définir le titre à la date du jour"
   },
   "editPageMetadataDialog": {
+    "discardChanges": "Abandonner les modifications non enregistrées des informations de la page ? Annulez pour continuer à modifier.",
     "dialogTitle": "Renommer la {{item}}",
     "dialogDescription": "Le nouveau nom figure dans l’arborescence. Les titres du texte restent inchangés.",
     "titleLabel": "Nom",
@@ -293,6 +294,7 @@
       "size": "Taille du tableau",
       "headerHint": "La première ligne sert d’en-tête.",
       "dimensions": "{{rows}} lignes × {{columns}} colonnes",
+      "target": "Ligne {{row}} · Colonne {{column}}",
       "rowActions": "Actions de ligne",
       "columnActions": "Actions de colonne",
       "deleteHint": "Supprimer ce tableau et son contenu ? Vous pouvez annuler cette modification.",

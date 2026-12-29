@@ -10,6 +10,8 @@
     "focus": "Mode concentration",
     "exitFocus": "Quitter le mode concentration",
     "name": "Nom de la page",
+    "nameHint": "Renommer change uniquement le nom de la page. Modifiez le titre dans le document.",
+    "find": "Rechercher dans la page",
     "welcomePreview": "Aperçu de la nouvelle page d’accueil",
     "welcomeNote": "Seul le contenu de cette page sera remplacé selon vos préférences de sauvegarde. Fermez l’aperçu pour garder le texte actuel.",
     "welcomeKeep": "Garder le texte",

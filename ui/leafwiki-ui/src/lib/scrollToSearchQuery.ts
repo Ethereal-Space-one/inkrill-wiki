@@ -20,10 +20,19 @@ export function findSearchQueryRange(
   root: HTMLElement,
   query: string,
 ): Range | null {
-  if (!query) return null
+  return searchQueryHits(root, query).next().value?.() ?? null
+}
+
+// Lazily allocate a DOM Range for the current match only. Creating thousands
+// of live Ranges would make subsequent collaborative updates expensive.
+export function* searchQueryHits(
+  root: HTMLElement,
+  query: string,
+): Generator<() => Range, void> {
+  if (!query) return
   const pattern = new RegExp(
     query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'),
-    'iu',
+    'giu',
   )
   const walker = document.createTreeWalker(
     root,
@@ -53,27 +62,28 @@ export function findSearchQueryRange(
   let chunks: { node: Text; offset: number }[] = []
   let text = ''
 
-  function matchBlock(): Range | null {
-    const match = pattern.exec(text)
-    if (!match) return null
-    const start = match.index
-    const end = start + match[0].length
-    const first = chunks.find(
-      ({ node, offset }) => start < offset + node.length,
-    )
-    const last = chunks.find(({ node, offset }) => end <= offset + node.length)
-    if (!first || !last) return null
-    const range = document.createRange()
-    range.setStart(first.node, start - first.offset)
-    range.setEnd(last.node, end - last.offset)
-    return range
+  function* matchBlock() {
+    let i = 0
+    for (const match of text.matchAll(pattern)) {
+      const start = match.index
+      const end = start + match[0].length
+      while (i + 1 < chunks.length && chunks[i + 1].offset <= start) i++
+      const first = chunks[i]
+      while (i + 1 < chunks.length && chunks[i + 1].offset < end) i++
+      const last = chunks[i]
+      yield () => {
+        const range = document.createRange()
+        range.setStart(first.node, start - first.offset)
+        range.setEnd(last.node, end - last.offset)
+        return range
+      }
+    }
   }
 
   for (let current = walker.nextNode(); current; current = walker.nextNode()) {
     const nextBlock = current.parentElement?.closest(TEXT_BLOCK) ?? root
     if (current instanceof Element || block !== nextBlock) {
-      const match = matchBlock()
-      if (match) return match
+      yield* matchBlock()
       chunks = []
       text = ''
       block = nextBlock
@@ -83,7 +93,7 @@ export function findSearchQueryRange(
     text += current.data
   }
 
-  return matchBlock()
+  yield* matchBlock()
 }
 
 // The CSS Custom Highlight API (Chrome/Edge 105+, Safari 17.2+, Firefox 140+)

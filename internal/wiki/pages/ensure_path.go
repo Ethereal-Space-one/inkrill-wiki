@@ -22,7 +22,8 @@ type EnsurePathInput struct {
 
 // EnsurePathOutput is the output of EnsurePathUseCase.
 type EnsurePathOutput struct {
-	Page *tree.Page
+	Page           *tree.Page
+	CreatedVersion string // Empty if a lookup or concurrent creation supplied the page.
 }
 
 // EnsurePathUseCase ensures a full path exists, creating intermediate nodes as needed.
@@ -159,5 +160,9 @@ func (uc *EnsurePathUseCase) Execute(_ context.Context, in EnsurePathInput) (*En
 		node := *page.PageNode
 		page = &tree.Page{PageNode: &node, Content: page.Content, RawContent: page.RawContent}
 	}
-	return &EnsurePathOutput{Page: page}, nil
+	output := &EnsurePathOutput{Page: page}
+	if n := len(result.Created); n > 0 && result.Created[n-1].ID == page.ID {
+		output.CreatedVersion = page.Version()
+	}
+	return output, nil
 }

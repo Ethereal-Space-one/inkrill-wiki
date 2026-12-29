@@ -36,9 +36,7 @@ export async function performTreeCrossParentMove(
     kind: 'move',
     parentId,
   })
-  const rewriteLinks = await confirmPageRefactor(preview, {
-    allowSkipRewrite: true,
-  })
+  const rewriteLinks = await confirmPageRefactor(preview)
   if (rewriteLinks === null) {
     return { status: 'aborted' }
   }

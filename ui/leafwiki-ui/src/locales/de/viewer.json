@@ -10,6 +10,8 @@
     "focus": "Fokusansicht",
     "exitFocus": "Fokusansicht verlassen",
     "name": "Seitenname",
+    "nameHint": "Beim Umbenennen ändert sich nur der Seitenname. Bearbeite die Überschrift direkt im Text.",
+    "find": "Auf der Seite suchen",
     "welcomePreview": "Neue Begrüßungsseite ansehen",
     "welcomeNote": "Nur der Inhalt dieser Seite wird gemäß deinen Speichereinstellungen ersetzt. Schließe die Vorschau, um das Original zu behalten.",
     "welcomeKeep": "Original behalten",

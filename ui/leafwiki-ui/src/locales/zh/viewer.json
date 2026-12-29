@@ -10,6 +10,8 @@
     "focus": "专注写作",
     "exitFocus": "退出专注",
     "name": "页面名称",
+    "nameHint": "重命名只更改页面名称。正文标题可在文中直接编辑。",
+    "find": "页内查找",
     "welcomePreview": "预览新版欢迎页",
     "welcomeNote": "仅替换当前欢迎页的正文，沿用你的保存偏好。关闭预览会保留原文。",
     "welcomeKeep": "保留原文",

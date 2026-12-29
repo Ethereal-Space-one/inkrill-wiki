@@ -138,8 +138,9 @@
   "refactorDialog": {
     "title": "¿Actualizar referencias?",
     "description": "Este cambio afecta a la ruta de la página. Revisa las páginas afectadas antes de continuar.",
-    "saveWithoutRewrite": "Guardar sin actualizar los enlaces",
-    "continue": "Continuar",
+    "save": "Guardar",
+    "rewriteSummary": "Páginas cuyos enlaces se actualizarán: {{pages}}.",
+    "keepSummary": "Páginas que conservarán la dirección anterior: {{pages}}. Estos enlaces podrían dejar de funcionar.",
     "oldPath": "Ruta anterior:",
     "newPath": "Ruta nueva:",
     "updateLinksLabel": "Actualizar automáticamente los enlaces en las páginas que hacen referencia",

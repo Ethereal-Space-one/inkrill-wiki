@@ -33,6 +33,8 @@ const actions = {
   printPage: vi.fn(),
   editPage: vi.fn(),
   showHistory: vi.fn(),
+  canOpenHistory: true,
+  findInPreview: vi.fn(),
   showPermalink: vi.fn(),
   deletePage: vi.fn(),
   copyPage: vi.fn(),
@@ -126,6 +128,7 @@ it.each([true, false])(
       'live-preview',
       'live-source',
       'live-details',
+      'page-history',
       'rename-page',
       'copy-page',
       'move-page',
@@ -240,8 +243,18 @@ it('skips disabled tools for another document, then drops all actions on permiss
   )
   act(() => useSessionStore.setState({ user: { ...editor, role: 'viewer' } }))
   expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-  expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
-  expect(useToolbarStore.getState().buttons).toEqual([])
+  expect(useToolbarStore.getState().buttons.map((b) => b.id)).toEqual([
+    'page-permalink',
+    'live-find',
+    'page-history',
+    'print-page',
+  ])
+  await user.click(find())
+  expect(actions.findInPreview).toHaveBeenCalledOnce()
+  await user.click(more())
+  expect(screen.queryByTestId('delete-page-menu-item')).not.toBeInTheDocument()
+  await user.click(screen.getByTestId('page-history-menu-item'))
+  expect(actions.showHistory).toHaveBeenCalledWith(true)
 })
 
 it('keeps standalone editing and history available without inline commands', async () => {

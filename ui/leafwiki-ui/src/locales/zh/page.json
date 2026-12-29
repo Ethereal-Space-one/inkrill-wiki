@@ -138,8 +138,9 @@
   "refactorDialog": {
     "title": "更新引用？",
     "description": "此更改会影响页面路径。继续前请查看受影响的页面。",
-    "saveWithoutRewrite": "不更新链接，直接保存",
-    "continue": "继续",
+    "save": "保存",
+    "rewriteSummary": "将更新当前 {{pages}} 个引用页面中的相关链接。",
+    "keepSummary": "当前 {{pages}} 个引用页面将保留旧链接，可能无法打开。",
     "oldPath": "旧路径：",
     "newPath": "新路径：",
     "updateLinksLabel": "自动更新引用页面上的链接",

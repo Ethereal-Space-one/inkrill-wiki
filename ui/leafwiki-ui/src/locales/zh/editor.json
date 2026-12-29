@@ -13,6 +13,7 @@
     "dateTitleTooltip": "将标题设为今天日期"
   },
   "editPageMetadataDialog": {
+    "discardChanges": "放弃本次对页面信息的修改吗？取消可继续编辑。",
     "dialogTitle": "重命名{{item}}",
     "dialogDescription": "新名称会显示在目录中，正文标题保持不变。",
     "titleLabel": "{{item}}名称",
@@ -293,6 +294,7 @@
       "size": "表格尺寸",
       "headerHint": "第一行用作表头。",
       "dimensions": "{{rows}} 行 × {{columns}} 列",
+      "target": "第 {{row}} 行 · 第 {{column}} 列",
       "rowActions": "行操作",
       "columnActions": "列操作",
       "deleteHint": "删除此表格及其中的内容？你可以撤销这项操作。",

@@ -203,6 +203,7 @@ test('inline file management separates uploading, undoing a reference, and delet
     await page.keyboard.press('End');
     const manage = async () => {
       await get('live-commands').click();
+      await get('live-panel-insert').click();
       await get('live-command-files').click();
       await expect(page.getByRole('dialog')).toBeVisible();
     };
@@ -261,6 +262,7 @@ test('a late upload refreshes the visible attachment list after closing the mana
     await doc.locator('p').click();
     const get = (name: string) => page.getByTestId(name);
     await get('live-commands').click();
+    await get('live-panel-insert').click();
     await get('live-command-files').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();

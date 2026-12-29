@@ -19,6 +19,7 @@ const ready = async (page: Page) => {
 };
 async function command(page: Page, name: string) {
   await page.getByTestId('live-commands').click();
+  await page.getByTestId('live-panel-insert').click();
   await page.getByTestId('live-command-' + name).click();
 }
 

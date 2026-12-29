@@ -429,6 +429,7 @@ test.describe('inline document actions', () => {
       const p = page.locator('article .live-editor p').first();
       const before = await p.boundingBox();
       await trigger.tap();
+      await page.getByTestId('live-panel-insert').tap();
       const last = page.getByTestId('live-command-pastePlain');
       await last.scrollIntoViewIfNeeded();
       // Fractional device pixels may clip a fraction of the bottom border.

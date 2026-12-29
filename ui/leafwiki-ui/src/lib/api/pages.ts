@@ -126,6 +126,10 @@ export async function getPermalinkTarget(id: string): Promise<PermalinkTarget> {
   )
 }
 
+// Only an actual creation returns this version. An existing path, a copy
+// or an older server must never opt in to replacing the leading heading.
+export type CreationResult = Page & { createdVersion?: string }
+
 export async function createPage({
   title,
   slug,
@@ -139,7 +143,7 @@ export async function createPage({
 }) {
   if (parentId === '') parentId = null
 
-  return await fetchWithAuth<Page>(`/api/pages`, {
+  return await fetchWithAuth<CreationResult>(`/api/pages`, {
     method: 'POST',
     body: JSON.stringify({ title, slug, parentId, kind }),
   })
@@ -329,7 +333,7 @@ export async function lookupPath(path: string): Promise<PathLookupResult> {
 }
 
 export async function ensurePage(path: string, targetTitle: string) {
-  return await fetchWithAuth<Page>(`/api/pages/ensure`, {
+  return await fetchWithAuth<CreationResult>(`/api/pages/ensure`, {
     method: 'POST',
     body: JSON.stringify({ path, title: targetTitle }),
   })

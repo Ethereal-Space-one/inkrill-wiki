@@ -10,6 +10,8 @@
     "focus": "Vista de concentración",
     "exitFocus": "Salir de la vista de concentración",
     "name": "Nombre de página",
+    "nameHint": "Al cambiar el nombre de la página, el título del texto se conserva. Edítalo en el documento.",
+    "find": "Buscar en la página",
     "welcomePreview": "Vista previa de la nueva bienvenida",
     "welcomeNote": "Solo se sustituirá el contenido de esta página según tus preferencias de guardado. Cierra la vista previa para conservar el original.",
     "welcomeKeep": "Conservar original",

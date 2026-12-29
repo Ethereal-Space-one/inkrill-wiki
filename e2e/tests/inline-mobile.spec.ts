@@ -353,6 +353,7 @@ test('a long upload name cannot cover the file actions or delete confirmation', 
   await page.setViewportSize(short);
   await editor.locator('p').tap();
   await page.getByTestId('live-commands').tap();
+  await page.getByTestId('live-panel-insert').tap();
   await page.getByTestId('live-command-files').tap();
   const manager = page.getByRole('dialog');
   const name = 'notes-'.repeat(15) + 'review.txt';

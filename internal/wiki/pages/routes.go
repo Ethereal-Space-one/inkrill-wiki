@@ -291,7 +291,7 @@ func (r *Routes) handleCreate(c *gin.Context) {
 		respondWithPageError(c, err)
 		return
 	}
-	r.respondPage(c, http.StatusCreated, out.Page)
+	r.respondCreation(c, http.StatusCreated, out.Page, out.CreatedVersion)
 }
 
 // UpdatePageRequest is the versioned request for saving a page. Use either
@@ -585,7 +585,7 @@ func (r *Routes) handleEnsurePath(c *gin.Context) {
 		respondWithPageError(c, err)
 		return
 	}
-	r.respondPage(c, http.StatusOK, out.Page)
+	r.respondCreation(c, http.StatusOK, out.Page, out.CreatedVersion)
 }
 
 func (r *Routes) handleConvert(c *gin.Context) {
@@ -744,6 +744,15 @@ func (r *Routes) handleRefactorApply(c *gin.Context) {
 		return
 	}
 	r.respondPage(c, http.StatusOK, page)
+}
+
+func (r *Routes) respondCreation(c *gin.Context, status int, page *tree.Page, createdVersion string) {
+	apiPage := dto.ToAPIPage(page, r.userResolver)
+	r.enrichPageMetadata(c, apiPage)
+	c.JSON(status, struct {
+		*dto.Page
+		CreatedVersion string `json:"createdVersion,omitempty"`
+	}{apiPage, createdVersion})
 }
 
 func (r *Routes) respondPage(c *gin.Context, status int, page *tree.Page) {

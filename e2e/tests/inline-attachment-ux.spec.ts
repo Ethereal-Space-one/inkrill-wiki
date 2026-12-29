@@ -20,6 +20,7 @@ async function setup(page: Page) {
 
 async function manage(page: Page) {
   await page.getByTestId('live-commands').click();
+  await page.getByTestId('live-panel-insert').click();
   await page.getByTestId('live-command-files').click();
   await expect(page.getByRole('dialog')).toBeVisible();
 }
@@ -55,6 +56,7 @@ test.describe('inline attachments', () => {
     await expect(doc).toHaveAttribute('contenteditable', 'true');
     await doc.locator('p').click();
     await page.getByTestId('live-commands').click();
+    await page.getByTestId('live-panel-insert').click();
     await page.getByTestId('live-command-attachment').click();
     for (const name of names) {
       const label = rows.filter({ hasText: name }).locator('.asset-item__filename');

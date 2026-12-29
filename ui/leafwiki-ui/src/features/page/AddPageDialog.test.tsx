@@ -63,8 +63,14 @@ describe('AddPageDialog', () => {
 
     vi.mocked(createPage).mockResolvedValue({
       id: 'created',
+      createdVersion: 'initial',
       path: 'my-page',
-    } as Page)
+      version: 'initial',
+      slug: 'my-page',
+      title: 'My Page',
+      content: '# My Page\n',
+      kind: 'page',
+    })
   })
 
   it('closes the dialog before navigating to the newly created page', async () => {
@@ -227,6 +233,7 @@ describe('AddPageDialog', () => {
     expect(navigateMock).toHaveBeenCalledWith('/my-page', {
       state: expect.objectContaining({
         leafwikiCreatedPageId: 'created',
+        leafwikiCreatedPageVersion: 'initial',
         leafwikiVisitId: expect.any(String),
       }),
     })

@@ -122,3 +122,41 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+/* Keep the insert shortcut beside Aa when there is room in the header.
+   Phones use the named menu sections and the existing keyboard dock. */
+@container document (width >= 35rem) {
+  html:not([data-inline-keyboard]) .inline-status .inline-insert-trigger {
+    display: inline-flex;
+    height: var(--tool-size);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+}
+
+.inline-command-menu__sections {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.125rem;
+  margin-bottom: 0.25rem;
+  padding: 0.125rem;
+  border-radius: 0.75rem;
+  background: var(--color-surface-alt);
+}
+.inline-command-menu__sections .ui-menu-item[aria-checked='true'] {
+  background: var(--color-popover);
+  color: var(--color-foreground);
+  box-shadow: 0 1px 3px rgb(20 24 26 / 0.12);
+  font-weight: 550;
+}
+.inline-command-menu__sections .ui-menu-item[aria-checked]::after {
+  content: none;
+}
+.inline-command-menu__target {
+  font-size: 0.8125rem;
+  color: var(--color-muted-foreground);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  padding-block: 0.25rem;
+}

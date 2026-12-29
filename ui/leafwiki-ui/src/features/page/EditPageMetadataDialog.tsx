@@ -53,7 +53,9 @@ export function EditPageMetadataDialog({
   const [lastSlugTitle, setLastSlugTitle] = useState(initialLastSlugTitle)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
+  const dirty = title !== propTitle || slug !== propSlug
   const isSaveDisabled =
+    !dirty ||
     !title.trim() ||
     !slug.trim() ||
     (!slugTouched && (slugLoading || title !== lastSlugTitle))
@@ -90,6 +92,15 @@ export function EditPageMetadataDialog({
         item: itemLabel,
       })}
       onClose={() => {
+        if (
+          dirty &&
+          !window.confirm(
+            i18next.t('editPageMetadataDialog.discardChanges', {
+              ns: 'editor',
+            }),
+          )
+        )
+          return false
         resetForm()
         return true
       }}
@@ -171,14 +182,16 @@ export function EditPageMetadataDialog({
         />
       </div>
 
-      {currentId && slug !== propSlug && (
+      {/* Reserve the original path as soon as editing starts. Waiting for
+          the suggestion would move the Edit path button under the pointer. */}
+      {currentId && dirty && (
         <span className="dialog__path break-all">
           {i18next.t('refactorDialog.oldPath', { ns: 'page' })}{' '}
           {parentPath && `${parentPath}/`}
           {propSlug}
         </span>
       )}
-      {currentId && slug !== propSlug && !enableLinkRefactor && (
+      {currentId && dirty && !enableLinkRefactor && (
         <p className="text-muted text-sm">
           {i18next.t('moveDialog.keepAssets', { ns: 'page' })}{' '}
           {i18next.t('moveDialog.noRewrite', { ns: 'page' })}

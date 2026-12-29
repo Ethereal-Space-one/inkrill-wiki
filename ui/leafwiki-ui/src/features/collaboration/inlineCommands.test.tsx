@@ -278,6 +278,7 @@ describe('inline document commands', () => {
     const { select, onChange } = start('旧标题')
     select(1, 4)
     menu()
+    fireEvent.click(await screen.findByTestId('live-panel-insert'))
     fireEvent.click(await screen.findByTestId('live-command-link'))
     const dialog = useDialogsStore.getState().dialogProps!
     expect(dialog.selectedText).toBe('旧标题')
@@ -398,6 +399,12 @@ describe('inline format choices', () => {
     menu()
     const trigger = screen.getByTestId('live-commands')
     expect(trigger).toHaveAccessibleName(trigger.title)
+    const format = await screen.findByTestId('live-panel-format')
+    await waitFor(() => expect(format).toHaveFocus())
+    fireEvent.keyDown(format, { key: 'ArrowRight' })
+    const insert = screen.getByTestId('live-panel-insert')
+    expect(insert).toHaveFocus()
+    fireEvent.keyDown(insert, { key: 'ArrowRight' })
     const bold = await screen.findByTestId('live-command-bold')
     expect(bold).toHaveAttribute('role', 'menuitemcheckbox')
     expect(bold).toHaveAttribute('aria-checked', 'mixed')
@@ -413,7 +420,7 @@ describe('inline format choices', () => {
     fireEvent.keyDown(italic, { key: 'ArrowLeft' })
     expect(bold).toHaveFocus()
     fireEvent.keyDown(bold, { key: 'Escape' })
-    await waitFor(() => expect(trigger).toHaveFocus())
+    await waitFor(() => expect(view.hasFocus()).toBe(true))
     expect(screen.queryByTestId('live-command-menu')).toBeNull()
     expect(view.state).toBe(before)
     expect(onChange).not.toHaveBeenCalled()
@@ -422,6 +429,8 @@ describe('inline format choices', () => {
   it('skips disabled insertion choices and leaves the editor alone on outside focus', async () => {
     const { view, onChange } = start('本周计划')
     menu()
+    const insert = await screen.findByTestId('live-panel-insert')
+    fireEvent.click(insert)
     const link = await screen.findByTestId('live-command-link')
     const paste = screen.getByTestId('live-command-pastePlain')
     expect(screen.getByTestId('live-command-image')).toHaveAttribute(
@@ -430,7 +439,12 @@ describe('inline format choices', () => {
     expect(screen.getByTestId('live-command-attachment')).toHaveAttribute(
       'data-disabled',
     )
+    fireEvent.keyDown(insert, { key: 'ArrowRight' })
+    expect(link).toHaveFocus()
     fireEvent.keyDown(link, { key: 'ArrowRight' })
+    const table = screen.getByTestId('live-command-table')
+    expect(table).toHaveFocus()
+    fireEvent.keyDown(table, { key: 'ArrowRight' })
     expect(paste).toHaveFocus()
     view.focus()
     await waitFor(() =>
@@ -438,6 +452,36 @@ describe('inline format choices', () => {
     )
     expect(view.hasFocus()).toBe(true)
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('separates text, file and cell actions without changing the table selection', async () => {
+    const { view, onChange } = start('|A|B|\n|---|---|\n|x|y|')
+    const original = view.state
+    menu()
+    expect(await screen.findByTestId('live-panel-format')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(screen.getByTestId('live-command-bold')).toBeVisible()
+    expect(screen.queryByTestId('live-command-deleteRow')).toBeNull()
+    expect(screen.queryByTestId('live-command-attachment')).toBeNull()
+    fireEvent.click(screen.getByTestId('live-panel-insert'))
+    expect(screen.getByTestId('live-command-attachment')).toBeVisible()
+    expect(screen.queryByTestId('live-command-table')).toBeNull()
+    fireEvent.click(screen.getByTestId('live-panel-table'))
+    expect(screen.getByTestId('live-command-deleteRow')).toBeVisible()
+    expect(screen.queryByTestId('live-command-attachment')).toBeNull()
+    expect(view.state).toBe(original)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('returns keyboard focus to the trigger when no text was selected', async () => {
+    start('文字')
+    menu()
+    const trigger = screen.getByTestId('live-commands')
+    const format = await screen.findByTestId('live-panel-format')
+    fireEvent.keyDown(format, { key: 'Escape' })
+    await waitFor(() => expect(trigger).toHaveFocus())
   })
 
   it('shows the active block, keeps H1–3 visible and expands advanced levels', async () => {

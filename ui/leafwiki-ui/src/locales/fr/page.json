@@ -138,8 +138,9 @@
   "refactorDialog": {
     "title": "Mettre à jour les références ?",
     "description": "Cette modification affecte le chemin de la page. Examinez les pages impactées avant de continuer.",
-    "saveWithoutRewrite": "Enregistrer sans mettre à jour les liens",
-    "continue": "Continuer",
+    "save": "Enregistrer",
+    "rewriteSummary": "Pages dont les liens seront mis à jour : {{pages}}.",
+    "keepSummary": "Pages conservant l’ancienne adresse : {{pages}}. Ces liens risquent de ne plus fonctionner.",
     "oldPath": "Ancien chemin :",
     "newPath": "Nouveau chemin :",
     "updateLinksLabel": "Mettre à jour automatiquement les liens sur les pages référençantes",

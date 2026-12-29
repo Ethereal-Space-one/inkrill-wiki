@@ -36,22 +36,9 @@ body:has(.inline-document) .dialog-overlay {
   margin-block-start: 1rem;
   overflow-wrap: anywhere;
 }
-.document-identity__name[data-distinct-heading] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem 0.55rem;
-  color: var(--color-muted-foreground);
-  font-size: 0.8125rem;
-  line-height: 1.55;
-}
 .document-identity__name strong {
   color: var(--color-foreground);
   font-weight: 600;
-}
-.document-identity__name[data-distinct-heading] strong {
-  color: var(--color-brand);
-  font-size: 0.9375rem;
 }
 .document-title,
 .document-title-button {
@@ -87,6 +74,9 @@ body:has(.inline-document) .dialog-overlay {
 }
 .document-info-panel :is(.page-metadata, .page-metadata__properties) {
   display: block;
+}
+.document-info-panel :is(.breadcrumbs-nav__list, .breadcrumbs-nav__item) {
+  min-width: 0;
 }
 .document-info-panel .page-metadata__tags + .page-metadata__properties {
   margin-top: 0.75rem;

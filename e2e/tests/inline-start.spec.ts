@@ -140,17 +140,22 @@ test('the full page identity is separate from the first article heading', async 
   await ready(page, slug);
   await expect(page.getByTestId('document-name')).toHaveText(title);
   await expect(body(page).locator('h1')).toHaveText('自定义标题');
-  await expect
-    .poll(async () => {
-      const title = await page.getByTestId('document-identity').boundingBox();
-      const article = await page.locator('article.page-viewer__content').boundingBox();
-      return title && article ? Math.abs(title.x - article.x) : Infinity;
-    })
-    .toBeLessThan(1);
-  await page.setViewportSize({ width: 320, height: 610 });
-  expect(
-    await page.getByTestId('document-name').evaluate((el) => el.getBoundingClientRect().right),
-  ).toBeLessThanOrEqual(320);
+  for (const width of [1365, 390, 320]) {
+    await page.setViewportSize({ width, height: 680 });
+    await expect(page.getByTestId('document-identity')).toHaveCount(0);
+    const info = page.getByTestId('document-info');
+    await expect(info).toBeInViewport({ ratio: 1 });
+    await expect(info).toHaveAccessibleName(new RegExp(title));
+    await expect(body(page).locator('h1')).toBeInViewport({ ratio: 1 });
+    await info.click();
+    const panel = page.locator('.document-info-panel');
+    await expect(panel.getByRole('heading')).toHaveText(title);
+    await expect(panel.getByTestId('document-name-hint')).toBeVisible();
+    await expect(panel.getByTestId('document-rename')).toBeVisible();
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+  }
   expect((await read(page, slug)).content).toContain('# 自定义标题');
 });
 for (const sync of [false, true]) {

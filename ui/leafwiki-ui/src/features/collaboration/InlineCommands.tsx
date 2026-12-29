@@ -28,10 +28,13 @@ import {
   ClipboardType,
   FolderOpen,
   Plus,
+  Paperclip,
+  Table2,
+  Type,
   Unlink,
 } from 'lucide-react'
 import type { EditorState } from 'prosemirror-state'
-import { isInTable } from 'prosemirror-tables'
+import { isInTable, selectedRect } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -107,6 +110,46 @@ function moveAcross(event: React.KeyboardEvent<HTMLDivElement>) {
 const menuClass =
   'visual-editor__block-menu inline-command-menu page-operation-list w-80 max-w-[calc(100vw-1rem)]'
 
+type CommandPanel = 'format' | 'insert' | 'table'
+
+// Place the menu on the roomier side of the current line. A header and
+// a keyboard dock have opposite anchors. Keep the document itself still.
+function commandSpace(view: EditorView, trigger: HTMLElement) {
+  const bounds = trigger.getBoundingClientRect()
+  const viewport = window.visualViewport
+  const top = viewport?.offsetTop ?? 0
+  const bottom = top + (viewport?.height ?? window.innerHeight)
+  const docked = bounds.top > (top + bottom) / 2
+  const start = docked ? top + 8 : bounds.bottom + 4
+  const end = docked ? bounds.top - 4 : bottom - 8
+  const { head, anchor } = view.state.selection
+  const cursor = view.coordsAtPos(head)
+  if (cursor.bottom <= start || cursor.top >= end) return
+  const other = head === anchor ? cursor : view.coordsAtPos(anchor)
+  const gap = 12
+  const before = Math.min(cursor.top, other.top) - gap - start
+  const after = end - Math.max(cursor.bottom, other.bottom) - gap
+  // A long selection can fill the viewport. Protect its active end first.
+  const [above, below] =
+    Math.max(before, after) >= 100
+      ? [before, after]
+      : [cursor.top - gap - start, end - cursor.bottom - gap]
+  const room = Math.floor(Math.max(above, below))
+  if (room < 90) return
+  const acrossLine = docked ? above > below : below >= above
+  return {
+    side: docked ? ('top' as const) : ('bottom' as const),
+    sideOffset: 4 + (acrossLine ? Math.ceil(end - start - room) : 0),
+    style: {
+      maxHeight: `min(${room}px, var(--radix-dropdown-menu-content-available-height))`,
+    },
+  }
+}
+
+function indices(first: number, end: number) {
+  return first + 1 === end ? String(end) : first + 1 + '–' + end
+}
+
 type SessionRef = { current: CommandSession | null }
 
 export function InlineCommands({
@@ -126,6 +169,10 @@ export function InlineCommands({
     )
     return () => cancelAnimationFrame(frame)
   }, [session, composing])
+  const formatButton = useRef<HTMLButtonElement>(null)
+  const insertButton = useRef<HTMLButtonElement>(null)
+  const [space, setSpace] = useState<ReturnType<typeof commandSpace>>()
+  const [panel, setPanel] = useState<CommandPanel>('format')
   const [expanded, setExpanded] = useState(false)
   const [state, setState] = useState<EditorState>()
   const [dialog, setDialog] = useState<'table' | 'deleteTable' | 'color'>()
@@ -177,6 +224,7 @@ export function InlineCommands({
 
   const format = state && visualFormatState(state)
   const inTable = state && isInTable(state)
+  const rect = state && inTable && selectedRect(state)
   const color = state && readVisualTextColor(state)
   const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform)
   function item(action: VisualAction, iconOnly = false) {
@@ -234,11 +282,44 @@ export function InlineCommands({
     }
   }
 
-  function snapshot(open: boolean) {
+  function snapshot(open: boolean, trigger: HTMLButtonElement | null) {
     if (!open) return
+    const view = session.current?.commandView()
     returnFocus.current = false
     setExpanded(false)
-    setState(session.current?.commandView()?.state)
+    setPanel('format')
+    setState(view?.state)
+    setSpace(view && trigger ? commandSpace(view, trigger) : undefined)
+  }
+
+  function escape() {
+    // A keyboard user who tabbed to the trigger should remain there.
+    if (
+      state &&
+      !state.selection.empty &&
+      commandTarget(session.current, state)
+    ) {
+      returnFocus.current = true
+    }
+  }
+
+  function section(name: CommandPanel, title: string, Icon: typeof Type) {
+    return (
+      <DropdownMenuItem
+        role="menuitemradio"
+        aria-checked={panel === name}
+        textValue={title}
+        data-testid={`live-panel-${name}`}
+        className="justify-center gap-1 px-1"
+        onSelect={(event) => {
+          event.preventDefault()
+          setPanel(name)
+        }}
+      >
+        <Icon aria-hidden />
+        <span>{title}</span>
+      </DropdownMenuItem>
+    )
   }
 
   function restoreFocus(event: Event) {
@@ -257,12 +338,14 @@ export function InlineCommands({
     block && block !== 'mixed'
       ? t(`visual.command.${block}`)
       : t(block === 'mixed' ? 'visual.mixedFormats' : 'visual.blockFormats')
-  const insertions = (
+  const insertions = (quick: boolean) => (
     <div
       role="group"
       aria-label={t('linkInsertDialog.insertButton')}
       className="grid grid-cols-2"
     >
+      {items('image', 'attachment')}
+      {quick && !inTable && items('bulletList', 'orderedList')}
       {item('link')}
       {state && format?.pressed.link && !state.selection.empty && (
         <DropdownMenuItem
@@ -283,7 +366,6 @@ export function InlineCommands({
           <span>{t('visual.unlink')}</span>
         </DropdownMenuItem>
       )}
-      {items('image', 'attachment')}
       {picker && (
         <DropdownMenuItem
           data-testid="live-command-files"
@@ -296,6 +378,8 @@ export function InlineCommands({
           <span>{t('dialog.title', { ns: 'assets' })}</span>
         </DropdownMenuItem>
       )}
+      {quick && !inTable && item('taskList')}
+      {!inTable && item('table')}
       <DropdownMenuItem
         data-testid="live-command-pastePlain"
         className="odd:col-span-2"
@@ -336,7 +420,10 @@ export function InlineCommands({
         />
       )}
       <InlineSlashMenu session={session} open={insert} />
-      <DropdownMenu modal={false} onOpenChange={snapshot}>
+      <DropdownMenu
+        modal={false}
+        onOpenChange={(open) => snapshot(open, formatButton.current)}
+      >
         <DropdownMenuTrigger asChild disabled={composing}>
           <Button
             type="button"
@@ -345,6 +432,7 @@ export function InlineCommands({
             className="inline-command-trigger data-[state=open]:bg-brand/10 data-[state=open]:text-brand gap-1 px-2"
             aria-label={label}
             title={label}
+            ref={formatButton}
             data-testid="live-commands"
           >
             <b aria-hidden="true">Aa</b>
@@ -358,107 +446,130 @@ export function InlineCommands({
           aria-label={label}
           className={menuClass}
           onKeyDown={moveAcross}
+          {...space}
+          onEscapeKeyDown={escape}
           onCloseAutoFocus={restoreFocus}
         >
-          <div className="grid grid-cols-7">
-            {icons('undo', 'redo')}
-            <div
-              role="group"
-              aria-label={t('visual.selectionFormats')}
-              className="inline-command-menu__marks col-span-5 grid grid-cols-5"
-            >
-              {icons('bold', 'italic', 'strikethrough', 'inlineCode')}
-              <DropdownMenuItem
-                data-testid="live-command-color"
-                aria-label={t('visual.textColor.label')}
-                title={t('visual.textColor.label')}
-                textValue={t('visual.textColor.label')}
-                aria-current={color ? true : undefined}
-                className="justify-center px-1"
-                disabled={!state || !canApplyVisualTextColor(state)}
-                onSelect={() => {
-                  if (target()) setDialog('color')
-                }}
-              >
-                <Baseline aria-hidden="true" />
-                {color && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-1 h-0.5 w-4 rounded-full"
-                    style={{ backgroundColor: color }}
-                  />
-                )}
-              </DropdownMenuItem>
-            </div>
+          <div
+            role="group"
+            aria-label={label}
+            className="inline-command-menu__sections"
+          >
+            {section('format', t('visual.inlineLabel'), Type)}
+            {section('insert', t('linkInsertDialog.insertButton'), Paperclip)}
+            {inTable && section('table', t('visual.command.table'), Table2)}
           </div>
-          <DropdownMenuSeparator />
-          {inTable ? (
-            <div role="group" aria-label={t('visual.command.table')}>
-              <div className="grid grid-cols-2">
-                {items(
-                  'addRow',
-                  'addColumn',
-                  'addRowBefore',
-                  'addColumnBefore',
-                  'selectTableRow',
-                  'selectTableColumn',
-                  'moveRowUp',
-                  'moveColumnLeft',
-                  'moveRowDown',
-                  'moveColumnRight',
-                )}
-              </div>
-              <div className="inline-command-menu__alignment grid grid-cols-6">
-                {icons(
-                  'alignColumnLeft',
-                  'alignColumnCenter',
-                  'alignColumnRight',
-                )}
-                {item('resetTableWidths')}
-              </div>
-            </div>
-          ) : (
-            <div role="group" aria-label={t('visual.blockFormats')}>
-              <div className="inline-block-choices grid grid-cols-7">
-                <DropdownMenuItem
-                  data-testid="live-command-block"
-                  aria-expanded={expanded}
-                  textValue={blockLabel}
-                  title={blockLabel}
-                  className="col-span-4"
-                  onSelect={(event) => {
-                    event.preventDefault()
-                    setExpanded((previous) => !previous)
-                  }}
-                >
-                  <BlockIcon aria-hidden="true" />
-                  <span className="truncate">{blockLabel}</span>
-                  <ChevronDown className="ml-auto" aria-hidden="true" />
-                </DropdownMenuItem>
-                {icons('heading1', 'heading2', 'heading3')}
-              </div>
-              {expanded && (
-                <div className="grid grid-cols-2">
-                  {items('paragraph', 'heading4', 'heading5', 'heading6')}
-                </div>
-              )}
-              <DropdownMenuSeparator />
-              <div className="grid grid-cols-2">
-                {items(
-                  'bulletList',
-                  'orderedList',
-                  'taskList',
-                  'quote',
-                  'codeBlock',
-                  'table',
-                )}
-              </div>
-            </div>
-          )}
-          <DropdownMenuSeparator />
-          {insertions}
-          {inTable && (
+          {panel === 'format' && (
             <>
+              <div className="grid grid-cols-7">
+                {icons('undo', 'redo')}
+                <div
+                  role="group"
+                  aria-label={t('visual.selectionFormats')}
+                  className="inline-command-menu__marks col-span-5 grid grid-cols-5"
+                >
+                  {icons('bold', 'italic', 'strikethrough', 'inlineCode')}
+                  <DropdownMenuItem
+                    data-testid="live-command-color"
+                    aria-label={t('visual.textColor.label')}
+                    title={t('visual.textColor.label')}
+                    textValue={t('visual.textColor.label')}
+                    aria-current={color ? true : undefined}
+                    className="justify-center px-1"
+                    disabled={!state || !canApplyVisualTextColor(state)}
+                    onSelect={() => {
+                      if (target()) setDialog('color')
+                    }}
+                  >
+                    <Baseline aria-hidden="true" />
+                    {color && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-1 h-0.5 w-4 rounded-full"
+                        style={{ backgroundColor: color }}
+                      />
+                    )}
+                  </DropdownMenuItem>
+                </div>
+              </div>
+              {!inTable && (
+                <>
+                  <DropdownMenuSeparator />
+                  <div role="group" aria-label={t('visual.blockFormats')}>
+                    <div className="inline-block-choices grid grid-cols-7">
+                      <DropdownMenuItem
+                        data-testid="live-command-block"
+                        aria-expanded={expanded}
+                        textValue={blockLabel}
+                        title={blockLabel}
+                        className="col-span-4"
+                        onSelect={(event) => {
+                          event.preventDefault()
+                          setExpanded((previous) => !previous)
+                        }}
+                      >
+                        <BlockIcon aria-hidden="true" />
+                        <span className="truncate">{blockLabel}</span>
+                        <ChevronDown className="ml-auto" aria-hidden="true" />
+                      </DropdownMenuItem>
+                      {icons('heading1', 'heading2', 'heading3')}
+                    </div>
+                    {expanded && (
+                      <div className="grid grid-cols-2">
+                        {items('paragraph', 'heading4', 'heading5', 'heading6')}
+                      </div>
+                    )}
+                    <DropdownMenuSeparator />
+                    <div className="grid grid-cols-2">
+                      {items(
+                        'bulletList',
+                        'orderedList',
+                        'taskList',
+                        'quote',
+                        'codeBlock',
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+          {panel === 'insert' && insertions(false)}
+          {panel === 'table' && rect && (
+            <>
+              <div
+                data-testid="live-table-target"
+                className="inline-command-menu__target"
+              >
+                {t('visual.table.target', {
+                  row: indices(rect.top, rect.bottom),
+                  column: indices(rect.left, rect.right),
+                })}
+              </div>
+              <div role="group" aria-label={t('visual.command.table')}>
+                <div className="grid grid-cols-2">
+                  {items(
+                    'addRow',
+                    'addColumn',
+                    'addRowBefore',
+                    'addColumnBefore',
+                    'selectTableRow',
+                    'selectTableColumn',
+                    'moveRowUp',
+                    'moveColumnLeft',
+                    'moveRowDown',
+                    'moveColumnRight',
+                  )}
+                </div>
+                <div className="inline-command-menu__alignment grid grid-cols-6">
+                  {icons(
+                    'alignColumnLeft',
+                    'alignColumnCenter',
+                    'alignColumnRight',
+                  )}
+                  {item('resetTableWidths')}
+                </div>
+              </div>
               <DropdownMenuSeparator />
               <div className="inline-command-menu__delete grid grid-cols-2">
                 {items('deleteRow', 'deleteColumn', 'deleteTable')}
@@ -467,7 +578,10 @@ export function InlineCommands({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <DropdownMenu modal={false} onOpenChange={snapshot}>
+      <DropdownMenu
+        modal={false}
+        onOpenChange={(open) => snapshot(open, insertButton.current)}
+      >
         <DropdownMenuTrigger asChild disabled={composing}>
           <Button
             type="button"
@@ -475,6 +589,8 @@ export function InlineCommands({
             size="sm"
             className="inline-insert-trigger data-[state=open]:bg-brand/10 data-[state=open]:text-brand gap-1 px-2"
             aria-label={t('linkInsertDialog.insertButton')}
+            ref={insertButton}
+            title={t('linkInsertDialog.insertButton')}
             data-testid="live-insert"
           >
             <Plus aria-hidden="true" />
@@ -482,24 +598,17 @@ export function InlineCommands({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          side="top"
           align="end"
           collisionPadding={8}
           data-testid="live-insert-menu"
           aria-label={t('linkInsertDialog.insertButton')}
           className={menuClass}
           onKeyDown={moveAcross}
+          {...space}
+          onEscapeKeyDown={escape}
           onCloseAutoFocus={restoreFocus}
         >
-          {insertions}
-          {!inTable && (
-            <>
-              <DropdownMenuSeparator />
-              <div className="grid grid-cols-2">
-                {items('bulletList', 'orderedList', 'taskList', 'table')}
-              </div>
-            </>
-          )}
+          {insertions(true)}
         </DropdownMenuContent>
       </DropdownMenu>
       {dialog === 'table' && (

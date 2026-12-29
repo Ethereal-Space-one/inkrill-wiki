@@ -19,6 +19,9 @@ async function openDocument(page: Page, content: string) {
   };
   async function run(action: string) {
     await page.getByTestId('live-commands').click();
+    if (['link', 'table'].includes(action)) await page.getByTestId('live-panel-insert').click();
+    if (['addColumn', 'addRow', 'resetTableWidths'].includes(action))
+      await page.getByTestId('live-panel-table').click();
     await page.getByTestId('live-command-' + action).click();
   }
   return { editor, saved, run };
@@ -80,6 +83,52 @@ test.describe('inline document commands', () => {
 
   test.describe('touch media', () => {
     test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+    test('keeps the selection visible across formatting, insert and table tools', async ({
+      page,
+    }) => {
+      const content = '本周复核事项\n\n|名称|备注|\n|---|---|\n|茶叶|核对|';
+      const { editor, saved } = await openDocument(page, content);
+      const menu = page.getByTestId('live-command-menu');
+      const trigger = page.getByTestId('live-commands');
+      const group = (name: string) => page.getByTestId('live-panel-' + name);
+      const selection = () => page.evaluate(() => getSelection()?.toString());
+      const paragraph = editor.locator(':scope > p').first();
+      const cell = editor.locator('td p').last();
+      for (const target of [paragraph, cell]) {
+        await placeCaret(target);
+        await page.keyboard.press('Shift+ArrowLeft');
+        await page.keyboard.press('Shift+ArrowLeft');
+        const label = target === cell ? '核对' : '事项';
+        await expect.poll(selection).toBe(label);
+        await trigger.tap();
+        await expect(group('format')).toHaveAttribute('aria-checked', 'true');
+        await expect(page.getByTestId('live-command-bold')).toBeVisible();
+        await expect(page.getByTestId('live-command-files')).toHaveCount(0);
+        await expect(group('table')).toHaveCount(target === cell ? 1 : 0);
+        await group('insert').tap();
+        await expect(page.getByTestId('live-command-files')).toBeInViewport();
+        await expect(page.getByTestId('live-command-attachment')).toBeEnabled();
+        await expect(page.getByTestId('live-command-deleteTable')).toHaveCount(0);
+        if (target === cell) {
+          await group('table').tap();
+          await expect(page.getByTestId('live-table-target')).toHaveText('Row 2 · Column 2');
+          await expect(page.getByTestId('live-command-addColumn')).toBeEnabled();
+        }
+        await expect(menu).toBeInViewport({ ratio: 0.99 });
+        await expect
+          .poll(async () => {
+            const area = (await menu.boundingBox())!;
+            const text = (await target.boundingBox())!;
+            return area.y >= text.y + text.height || area.y + area.height <= text.y;
+          })
+          .toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(editor).toBeFocused();
+        await expect.poll(selection).toBe(label);
+      }
+      expect(await saved()).toBe(content);
+    });
+
     test('reveals a bare link and previews an inline image without changing Markdown', async ({
       page,
     }) => {
