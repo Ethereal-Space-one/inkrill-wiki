@@ -11,7 +11,7 @@ import { insertedCellSelection } from '../editor/visual/visualTableCommands'
 
 export type CommandSession = {
   commandView(): EditorView | undefined
-  pastePlainOnce(): void
+  pastePlainOnce(pending?: boolean): void
 }
 
 export function inlineTaskItem(canEdit: () => boolean): NodeViewConstructor {

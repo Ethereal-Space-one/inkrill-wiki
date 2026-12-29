@@ -17,11 +17,17 @@ import {
 
 export type AssetPickerMode = 'image' | 'attachment' | 'files'
 
+export type ReferenceAction = 'locate' | 'unlink' | 'remove'
+
 export type AssetReferences = {
   partial: boolean
   count: (path: string) => number
+  kind: (
+    path: string,
+    index: number,
+  ) => 'filename' | 'caption' | 'image' | undefined
   isCurrent: () => boolean
-  apply: (path: string, index: number, action: 'locate' | 'remove') => boolean
+  apply: (path: string, index: number, action: ReferenceAction) => boolean
 }
 
 type Props = {

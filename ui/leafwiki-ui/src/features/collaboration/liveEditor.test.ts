@@ -34,7 +34,11 @@ function start(
   editable = true,
   tools?: Pick<
     Parameters<typeof openLiveEditor>[2],
-    'inline' | 'onSelectionTools' | 'onTablePaste' | 'offerPasteUndo'
+    | 'inline'
+    | 'onSelectionTools'
+    | 'onTablePaste'
+    | 'offerPasteUndo'
+    | 'onPlainPasteChange'
   >,
 ) {
   const options = {
@@ -1507,6 +1511,45 @@ describe('smart paste on the inline page', () => {
       expect(view.dom.querySelector('strong')).toHaveTextContent('rich')
     },
   )
+
+  it('reports the one-shot menu state until consumed, cancelled or the editor is replaced', () => {
+    const onPlainPasteChange = vi.fn()
+    const { live, onChange } = start('原文', true, {
+      inline: true,
+      onPlainPasteChange,
+    })
+    select(3)
+    live.pastePlainOnce()
+    fireEvent.blur(view.dom)
+    fireEvent.keyDown(view.dom, { key: 'Escape', isComposing: true })
+    expect(onPlainPasteChange.mock.calls).toEqual([[true]])
+    live.pastePlainOnce(false)
+    expect(view.hasFocus()).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onPlainPasteChange.mock.calls).toEqual([[true], [false]])
+    onPlainPasteChange.mockClear()
+    live.pastePlainOnce()
+    clipboard('**重点**')
+    clipboard('**重点**')
+    expect(onPlainPasteChange.mock.calls).toEqual([[true], [false]])
+    expect(view.state.doc.textContent).toBe('原文**重点**重点')
+    expect(view.dom.querySelector('strong')).toHaveTextContent('重点')
+    onPlainPasteChange.mockClear()
+    live.pastePlainOnce()
+    live.setEditable(false)
+    live.pastePlainOnce()
+    expect(onPlainPasteChange.mock.calls).toEqual([[true], [false]])
+    live.setEditable(true)
+    live.pastePlainOnce()
+    live.destroy()
+    editor = undefined
+    expect(onPlainPasteChange.mock.calls).toEqual([
+      [true],
+      [false],
+      [true],
+      [false],
+    ])
+  })
 
   it('arms the menu action once, supports Escape and clears it on loss of write permission', () => {
     const { live } = start('', true, { inline: true })

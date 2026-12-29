@@ -10,6 +10,7 @@ import {
 
 import { useDocumentSession, type LivePage } from './useDocumentSession'
 import { ManualSave } from './ManualSave'
+import { memberGroups } from './memberGroups'
 import { RecoveryActions, RecoveryPanel } from './RecoveryPanel'
 
 function DocumentBody({
@@ -20,6 +21,7 @@ function DocumentBody({
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
   const connection = useDocumentSession(props, false, dirty)
   const { state, host } = connection
+  const groups = memberGroups(state)
   return (
     <>
       <div className="border-b px-5 py-4 pr-12">
@@ -47,9 +49,9 @@ function DocumentBody({
                 : t(state.status)}
               {state.storageFailed && ' · ' + t('noStorage')}
             </span>
-            {state.members.map((m) => (
+            {groups.map(([m, ...others]) => (
               <span
-                key={m.clientId}
+                key={m.userId}
                 className="inline-flex max-w-52 items-center gap-1.5 rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-100"
                 data-testid="live-member"
               >
@@ -60,6 +62,11 @@ function DocumentBody({
                 />
                 <span className="truncate">{m.username}</span>
                 {!m.canEdit && t('readOnly')}
+                {others.length > 0 && (
+                  <span className="shrink-0">
+                    {t('connections', { count: others.length + 1 })}
+                  </span>
+                )}
               </span>
             ))}
           </div>

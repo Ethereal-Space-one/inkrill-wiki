@@ -26,6 +26,7 @@ type Session = {
   canEdit: boolean
 }
 type Member = {
+  userId: string
   clientId: string
   username: string
   canEdit: boolean
@@ -187,6 +188,7 @@ export function joinDocument(
     onBlock?: RegisterInlineBlock
     offerPasteUndo?: (action: () => void) => () => void
     onTablePaste?: (choice: TablePasteChoice | null) => void
+    onPlainPasteChange?: (pending: boolean) => void
     onSelectionTools?: (tools: ReactNode) => void
   } = {},
 ) {
@@ -454,6 +456,7 @@ export function joinDocument(
         onSelectionTools: options.onSelectionTools,
         offerPasteUndo: options.offerPasteUndo,
         onTablePaste: options.onTablePaste,
+        onPlainPasteChange: options.onPlainPasteChange,
         onChange(value) {
           if (!current() || !editable || conflict) return
           content = value
@@ -912,8 +915,8 @@ export function joinDocument(
       return save()
     },
     commandView,
-    pastePlainOnce() {
-      if (commandView()) editor?.pastePlainOnce()
+    pastePlainOnce(pending = true) {
+      if (commandView()) editor?.pastePlainOnce(pending)
     },
     sourceSnapshot() {
       if (canFlush() && !dirty() && base && commandView()) return base

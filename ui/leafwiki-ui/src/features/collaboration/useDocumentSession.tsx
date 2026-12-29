@@ -101,6 +101,7 @@ export function useDocumentSession(
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
   const { t: table } = useTranslation('editor', { keyPrefix: 'visual.table' })
   const [paste, setPaste] = useState<TablePasteChoice | null>(null)
+  const [plainPastePending, setPlainPastePending] = useState(false)
   const label = t('body')
   const rejected = t('rejected')
   const host = useRef<HTMLDivElement>(null)
@@ -157,6 +158,7 @@ export function useDocumentSession(
         onBlock: inline ? onBlock : undefined,
         offerPasteUndo: inline ? offerPasteUndo : undefined,
         onTablePaste: setPaste,
+        onPlainPasteChange: setPlainPastePending,
         onSelectionTools: inline ? setTools : undefined,
       },
     )
@@ -197,5 +199,6 @@ export function useDocumentSession(
     composing,
     denied,
     pasteDialog,
+    plainPastePending,
   }
 }

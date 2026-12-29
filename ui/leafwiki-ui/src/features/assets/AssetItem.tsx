@@ -20,7 +20,11 @@ import { Check, FileText, Link2, Pencil, Play, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import type { AssetPickerMode, AssetReferences } from './AssetManager'
+import type {
+  AssetPickerMode,
+  AssetReferences,
+  ReferenceAction,
+} from './AssetManager'
 import { AssetPreviewTooltip } from './AssetPreviewTooltip'
 import { DeleteAssetButton } from './DeleteAssetButton'
 
@@ -105,13 +109,15 @@ export function AssetItem({
 
   const count = references?.count(assetPath) ?? 0
   const [selected, setSelected] = useState(0)
-  function applyReference(action: 'locate' | 'remove') {
+  const reference = references?.kind(assetPath, selected)
+  function applyReference(action: ReferenceAction) {
     if (!references?.apply(assetPath, selected, action)) {
       toast.error(t('item.outdated'))
       return
     }
     useDialogsStore.getState().closeDialog()
     if (action === 'remove') toast.success(t('item.removed'))
+    if (action === 'unlink') toast.success(t('item.unlinked'))
   }
 
   const handleDelete = async () => {
@@ -261,7 +267,7 @@ export function AssetItem({
       >
         {mode ? (
           <>
-            {mode === 'files' && count > 0 && (
+            {mode === 'files' && reference && (
               <div className="flex flex-wrap items-center justify-end gap-1">
                 {count > 1 && (
                   <select
@@ -288,15 +294,28 @@ export function AssetItem({
                 >
                   {t('item.locate')}
                 </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  data-testid="asset-remove-reference"
-                  onClick={() => applyReference('remove')}
-                >
-                  {t('item.remove')}
-                </Button>
+                {reference !== 'image' && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    data-testid="asset-unlink-reference"
+                    onClick={() => applyReference('unlink')}
+                  >
+                    {t('item.unlink')}
+                  </Button>
+                )}
+                {reference !== 'caption' && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    data-testid="asset-remove-reference"
+                    onClick={() => applyReference('remove')}
+                  >
+                    {t('item.remove')}
+                  </Button>
+                )}
               </div>
             )}
             <Button

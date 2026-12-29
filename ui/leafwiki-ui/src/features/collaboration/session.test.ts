@@ -100,6 +100,7 @@ afterEach(() => {
 
 it('keeps member and caret colors distinct for a small room even when the IDs collide', () => {
   const group = Array.from({ length: 8 }, (_, i) => ({
+    userId: 'author',
     clientId: 'abcdef' + i,
     username: 'test',
     canEdit: true,

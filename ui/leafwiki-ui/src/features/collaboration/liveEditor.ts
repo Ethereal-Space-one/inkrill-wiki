@@ -60,6 +60,7 @@ type LiveOptions = {
   onBlock?: RegisterInlineBlock
   offerPasteUndo?: (action: () => void) => () => void
   onTablePaste?: (choice: TablePasteChoice | null) => void
+  onPlainPasteChange?: (pending: boolean) => void
   onSelectionTools?: (tools: ReactNode) => void
   label: string
   onChange: (markdown: string) => void
@@ -277,6 +278,11 @@ export function openLiveEditor(
   }
   let plainOnce = false
   let plainShortcut = false
+  function setPlainOnce(pending: boolean) {
+    if (plainOnce === pending) return
+    plainOnce = pending
+    options.onPlainPasteChange?.(pending)
+  }
   const anchors = (doc: Node) =>
     options.inline
       ? headingAnchors(doc, host.dataset.linkSource)
@@ -500,7 +506,12 @@ export function openLiveEditor(
         // splitting a paragraph or taking a history step.
         if (event.isComposing || event.keyCode === 229) return true
         compositionEnd.flush()
-        if (event.key === 'Escape') plainOnce = false
+        if (event.key === 'Escape' && plainOnce) {
+          setPlainOnce(false)
+          event.preventDefault()
+          event.stopPropagation()
+          return true
+        }
         plainShortcut =
           (event.metaKey || event.ctrlKey) &&
           event.shiftKey &&
@@ -539,7 +550,8 @@ export function openLiveEditor(
       paste(_view, event) {
         event.preventDefault()
         const plain = plainOnce || plainShortcut
-        plainOnce = plainShortcut = false
+        setPlainOnce(false)
+        plainShortcut = false
         if (!commandView()) return true
         cancelPendingPaste()
         const { doc, selection } = view.state
@@ -717,9 +729,9 @@ export function openLiveEditor(
 
   return {
     commandView,
-    pastePlainOnce() {
+    pastePlainOnce(pending = true) {
       if (!commandView()) return
-      plainOnce = true
+      setPlainOnce(pending)
       view.focus()
     },
     focusedSelection() {
@@ -800,7 +812,8 @@ export function openLiveEditor(
       cancelResize()
       clearPaste()
       editable = value
-      plainOnce = plainShortcut = false
+      setPlainOnce(false)
+      plainShortcut = false
       if (!editable && composing) {
         compositionEnd.clear()
         view.updateState(composing)
@@ -811,6 +824,7 @@ export function openLiveEditor(
       tools?.update()
     },
     destroy() {
+      setPlainOnce(false)
       cancelResize()
       resizing?.destroy()
       clearPaste()

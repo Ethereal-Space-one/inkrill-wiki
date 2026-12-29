@@ -14,6 +14,14 @@ export type MergePlan = {
   sharedEdit: boolean
   differences: Difference[]
   resolve: (choices: Choice[]) => string | null
+  preview: (
+    choices: Choice[],
+    selected: number,
+  ) => {
+    text: string
+    from: number
+    to: number
+  } | null
 }
 
 type Block = { kind: string; gap: string; text: string; plain?: boolean }
@@ -323,6 +331,9 @@ export function planMerge(
     let sharedEdit = false
     const differences: Difference[] = []
     const parts: Segment[] = []
+    // Block numbers refer to the original document, not the result. Track the
+    // actual segment so insertions and repeated text cannot shift the preview.
+    const decisionParts: number[] = []
     for (let i = 0; i < all.length;) {
       const first = all[i++]
       const group = [first]
@@ -365,6 +376,8 @@ export function planMerge(
         const table = mergeTable(start, a[0], l[0], r[0], differences)
         if (table) {
           sharedEdit ||= table.sharedEdit
+          while (decisionParts.length < differences.length)
+            decisionParts.push(parts.length)
           parts.push(table.segment)
           continue
         }
@@ -376,38 +389,62 @@ export function planMerge(
           local: source(l),
           remote: source(r),
         }) - 1
+      decisionParts.push(parts.length)
       parts.push((picks) => (picks[pos] === 'local' ? l : r))
     }
     parts.push(...base.slice(cursor))
+    function assemble(choices: Choice[], selected = -1) {
+      if (
+        differences.some(
+          (_, i) => choices[i] !== 'local' && choices[i] !== 'remote',
+        )
+      )
+        return null
+      try {
+        const target = decisionParts[selected] ?? -1
+        let from = 0,
+          to = 0
+        const assembled = parts.flatMap((part, index) => {
+          const chunk = typeof part === 'function' ? part(choices) : [part]
+          if (index < target) {
+            for (const b of chunk) from += b.gap.length + b.text.length
+          } else if (index === target) {
+            to = from + source(chunk).length
+            from += chunk[0]?.gap.length ?? 0
+            const cell = differences[selected].cell
+            if (cell) {
+              const range = grid(chunk[0].text)?.cells.find(
+                (c) => c.row === cell.row && c.column === cell.column,
+              )
+              if (range) {
+                to = from + range.to
+                from += range.from
+              }
+            }
+          }
+          return chunk
+        })
+        const text = source(assembled)
+        const { items: verified, protectedNodes: retained } = blocks(text)
+        if (
+          verified.length !== assembled.length ||
+          verified.some(
+            (b, i) =>
+              !equal(b, assembled[i]) || (assembled[i].plain && !b.plain),
+          ) ||
+          !sameProtectedSources(protectedNodes, retained)
+        )
+          return null
+        return { text, from, to }
+      } catch {
+        return null
+      }
+    }
     return {
       sharedEdit,
       differences,
-      resolve(choices) {
-        if (
-          differences.some(
-            (_, i) => choices[i] !== 'local' && choices[i] !== 'remote',
-          )
-        )
-          return null
-        try {
-          const assembled = parts.flatMap((part) =>
-            typeof part === 'function' ? part(choices) : [part],
-          )
-          const result = source(assembled)
-          const { items: verified, protectedNodes: retained } = blocks(result)
-          if (
-            verified.length !== assembled.length ||
-            verified.some(
-              (b, i) =>
-                !equal(b, assembled[i]) || (assembled[i].plain && !b.plain),
-            )
-          )
-            return null
-          return sameProtectedSources(protectedNodes, retained) ? result : null
-        } catch {
-          return null
-        }
-      },
+      resolve: (choices) => assemble(choices)?.text ?? null,
+      preview: assemble,
     }
   } catch {
     return null

@@ -220,3 +220,39 @@ it('guards a deletion masked by a new paragraph even at equal block counts', () 
     ),
   ).toBeNull()
 })
+
+it('tracks the selected block after a multiline insertion with CRLF gaps', () => {
+  const original = '初审周二\r\n\r\n备注\r\n\r\n交付周五'
+  const plan = planMerge(
+    original,
+    '初审周一\r\n\r\n新增说明\r\n\r\n备注\r\n\r\n交付周六',
+    '初审周三\r\n\r\n备注\r\n\r\n交付周四',
+  )!
+  expect(plan.preview(['remote'], 0)).toBeNull()
+  const last = plan.preview(['local', 'local'], 1)!
+  expect(last.text).toBe('初审周一\r\n\r\n新增说明\r\n\r\n备注\r\n\r\n交付周六')
+  expect(last.text).toBe(plan.resolve(['local', 'local']))
+  expect(last.text.slice(last.from, last.to)).toBe('交付周六')
+  expect(last.to).toBe(last.text.length)
+  const first = plan.preview(['local', 'remote'], 0)!
+  expect(first.text.slice(first.from, first.to)).toBe(
+    '初审周一\r\n\r\n新增说明',
+  )
+})
+
+it('marks the precise table cell even if values repeat and earlier columns change length', () => {
+  const plan = planMerge(
+    table,
+    table.replace('48', '121').replace('12/16', '5000'),
+    table.replace('48', '19').replace('12/16', '121'),
+  )!
+  const { text, from, to } = plan.preview(['local', 'remote'], 1)!
+  expect(text.slice(from, to)).toBe('121')
+  expect(from).toBe(text.lastIndexOf('121'))
+  expect(text).toBe(plan.resolve(['local', 'remote']))
+})
+
+it('keeps a zero-width preview anchor at the deletion without inserting any text', () => {
+  const plan = planMerge('A\n\nB\n\nC', 'A\n\nC', 'A\n\nD\n\nC')!
+  expect(plan.preview(['local'], 0)).toEqual({ text: 'A\n\nC', from: 1, to: 1 })
+})

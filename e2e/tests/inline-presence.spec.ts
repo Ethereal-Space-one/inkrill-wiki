@@ -278,6 +278,57 @@ test.describe('inline presence on ordinary pages', () => {
     ].join('\n\n');
     test.use({ seed: long });
 
+    test('counts accounts but still locates each window and updates the open roster on disconnect', async ({
+      page,
+      room,
+    }) => {
+      const a = await room.invite('editor');
+      const b = await room.invite('editor');
+      const sibling = await page.context().newPage();
+      const people = page.getByTestId('live-members');
+      const rows = page.getByTestId('live-person');
+      const scrollTop = () => page.locator('#scroll-container').evaluate((node) => node.scrollTop);
+      try {
+        await sibling.goto(page.url());
+        await checkRole(sibling, 'editor');
+        await expect(people).toHaveAccessibleName('Online (3) · 4 connections');
+        await expect(page.getByTestId('live-member')).toHaveCount(3);
+        const targets = [
+          { peer: a.p, name: a.username, index: 26 },
+          { peer: b.p, name: b.username, index: 52 },
+          { peer: sibling, name: 'You · Other window', index: 80 },
+        ];
+        for (const { peer, index } of targets) {
+          await editor(peer).locator('p').nth(index).click();
+          await peer.keyboard.press('End');
+          await expect(
+            editor(page).locator('p').nth(index).locator('.live-peer-caret'),
+          ).toHaveCount(1);
+        }
+        const origin = await scrollTop();
+        for (const { name, index } of targets) {
+          const caret = editor(page).locator('p').nth(index).locator('.live-peer-caret');
+          await expect(caret).not.toBeInViewport();
+          await people.click();
+          await expect(rows).toHaveCount(4);
+          await expect(rows.filter({ hasText: 'You · This window' })).toBeDisabled();
+          await rows.filter({ hasText: name }).click();
+          await expect(caret).toBeInViewport();
+          await page.getByTestId('live-back').click();
+          await expect.poll(scrollTop).toBe(origin);
+        }
+        await people.click();
+        await sibling.close();
+        await expect(people).toHaveAccessibleName('Online (3)');
+        await expect(rows).toHaveCount(3);
+        await expect(rows.filter({ hasText: 'Other window' })).toHaveCount(0);
+        await expect(editor(page).locator('.live-peer-caret')).toHaveCount(2);
+        expect(await room.content()).toBe(long);
+      } finally {
+        await sibling.close();
+      }
+    });
+
     test('only writers can jump to an active peer and return to their own position', async ({
       page,
       room,

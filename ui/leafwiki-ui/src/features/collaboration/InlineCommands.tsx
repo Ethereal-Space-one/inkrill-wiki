@@ -22,6 +22,7 @@ import {
 } from '@/lib/shortcuts/shortcutCatalog'
 import { preserveDocumentFocus } from '../toolbar/returnToPageActions'
 import { useDialogsStore } from '@/stores/dialogs'
+import { useLayoutPortalsStore } from '@/stores/layoutPortals'
 import {
   Baseline,
   ChevronDown,
@@ -37,6 +38,7 @@ import type { EditorState } from 'prosemirror-state'
 import { isInTable, selectedRect } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { visualSchema } from '../editor/visual/model'
@@ -156,12 +158,15 @@ export function InlineCommands({
   session,
   picker,
   composing = false,
+  plainPastePending = false,
 }: {
   session: SessionRef
   composing?: boolean
+  plainPastePending?: boolean
   picker?: (kind: AssetPickerMode) => void
 }) {
   const { t } = useTranslation('editor')
+  const findRoot = useLayoutPortalsStore((s) => s.findRoot)
   const [editor, setEditor] = useState<EditorView>()
   useEffect(() => {
     const frame = requestAnimationFrame(() =>
@@ -382,13 +387,14 @@ export function InlineCommands({
       {!inTable && item('table')}
       <DropdownMenuItem
         data-testid="live-command-pastePlain"
+        role="menuitemcheckbox"
+        aria-checked={plainPastePending}
         className="odd:col-span-2"
         disabled={!state}
         onSelect={() => {
           if (!target()) return
           returnFocus.current = true
-          session.current?.pastePlainOnce()
-          toast.info(t('visual.pastePlainHint'))
+          session.current?.pastePlainOnce(!plainPastePending)
         }}
       >
         <ClipboardType aria-hidden="true" />
@@ -399,6 +405,45 @@ export function InlineCommands({
 
   return (
     <>
+      {plainPastePending &&
+        findRoot &&
+        createPortal(
+          <div
+            data-testid="live-plain-paste"
+            className="bg-surface-alt text-interface-text flex items-center justify-center gap-2 px-2 text-sm print:hidden"
+          >
+            <ClipboardType className="size-4 shrink-0" aria-hidden />
+            <span role="status" title={t('visual.pastePlainHint')}>
+              {t('visual.pastePlainOnce')}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-brand h-9 shrink-0 gap-1.5 px-2"
+              data-testid="live-cancel-plain-paste"
+              disabled={composing}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => session.current?.pastePlainOnce(false)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || event.nativeEvent.isComposing)
+                  return
+                event.preventDefault()
+                event.stopPropagation()
+                session.current?.pastePlainOnce(false)
+              }}
+            >
+              {t('unsavedChangesDialog.cancelButton', { ns: 'common' })}
+              <kbd
+                className="text-muted-foreground hidden text-xs sm:inline"
+                aria-hidden
+              >
+                Esc
+              </kbd>
+            </Button>
+          </div>,
+          findRoot,
+        )}
       {editor && !editor.isDestroyed && (
         <VisualLineHandle
           view={editor}

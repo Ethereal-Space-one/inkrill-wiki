@@ -64,8 +64,24 @@ export function inlineAssetReferences(
   const { hits, partial } = indexAssetReferences(origin.doc)
   const references = (path: string) =>
     hits.get(path.startsWith('/') ? path : '/' + path) ?? []
+  const kind: AssetReferences['kind'] = (path, index) => {
+    const hit = references(path)[index]
+    if (!hit) return
+    if (!hit.link) return 'image'
+    // Only a bare, exact filename is a disposable label. Keep customised
+    // captions (even if just styled), titled links and linked images intact.
+    const node = origin.doc.nodeAt(hit.from)
+    return node?.isText &&
+      node.nodeSize === hit.to - hit.from &&
+      node.marks.length === 1 &&
+      !hit.link.attrs.title &&
+      node.text === path.slice(path.lastIndexOf('/') + 1)
+      ? 'filename'
+      : 'caption'
+  }
   return {
     partial,
+    kind,
     count: (path) => references(path).length,
     isCurrent: () => current()?.state.doc === origin.doc,
     apply(path, index, action) {
@@ -80,8 +96,8 @@ export function inlineAssetReferences(
             ? TextSelection.create(tr.doc, from, to)
             : NodeSelection.create(tr.doc, from),
         )
-      } else if (link) {
-        // Unlink without losing a customised caption or its formatting.
+      } else if (action === 'unlink' || kind(path, index) === 'caption') {
+        if (!link) return false
         tr.removeMark(from, to, link)
       } else {
         tr.delete(from, to)

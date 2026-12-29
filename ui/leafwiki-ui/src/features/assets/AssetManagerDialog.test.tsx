@@ -296,6 +296,7 @@ describe('AssetManagerDialog', () => {
     const { user } = setup('files', {
       partial: true,
       count: () => 0,
+      kind: () => undefined,
       isCurrent: () => true,
       apply: () => false,
     })
