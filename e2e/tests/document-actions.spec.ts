@@ -169,6 +169,9 @@ test.describe('inline document actions', () => {
     await info.press('Enter');
     await focus.press('Enter');
     await expect(focus).toHaveAttribute('aria-pressed', 'true');
+    // The header renders before the closing dialog releases its focus trap.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(focus).not.toHaveAttribute('aria-hidden', 'true');
     await focus.press('Enter');
     await expect(focus).toBeHidden();
     await expect(info).toBeFocused();
