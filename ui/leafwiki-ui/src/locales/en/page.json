@@ -26,6 +26,9 @@
     "openPage": "Open new page",
     "unavailable": "Unable to open the new page. Refresh the page tree and try again.",
     "destination": "Location",
+    "changeParent": "Change location",
+    "convertParent": "Creating here turns “{{title}}” into a section. Its content and attachments will stay in place.",
+    "missingParent": "This location is no longer available. Choose another one.",
     "customizePath": "Edit path"
   },
   "moveDialog": {

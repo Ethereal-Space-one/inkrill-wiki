@@ -26,6 +26,9 @@
     "openPage": "Abrir página",
     "unavailable": "No se puede abrir la página. Actualiza el árbol e inténtalo de nuevo.",
     "destination": "Ubicación",
+    "changeParent": "Cambiar ubicación",
+    "convertParent": "Al crear aquí, «{{title}}» se convertirá en una sección. Se conservarán el contenido y los archivos adjuntos.",
+    "missingParent": "Esta ubicación ya no está disponible. Elige otra.",
     "customizePath": "Editar ruta"
   },
   "moveDialog": {

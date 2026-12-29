@@ -4,7 +4,9 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { readSearchFilters, searchFilterKeys } from '@/lib/api/search'
 import { MIN_SEARCH_QUERY_LENGTH } from '@/lib/scrollToSearchQuery'
+import { readTagFilters, setTagFilters } from '@/lib/tagFilters'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import {
   DIALOG_PAGE_QUICK_SWITCHER,
@@ -27,7 +29,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { SearchIndexNotice } from '../search/SearchIndexNotice'
 import { SearchResultText } from '../search/SearchResultText'
 import { useViewerStore } from '../viewer/viewer'
@@ -40,6 +42,11 @@ export function PageQuickSwitcherDialog() {
   const { t } = useTranslation('viewer', { keyPrefix: 'pageSwitcher' })
   const { t: search } = useTranslation('search')
   const navigate = useNavigate()
+  const { search: currentSearch } = useLocation()
+  const params = new URLSearchParams(currentSearch)
+  const hasScope =
+    readTagFilters(params).length > 0 ||
+    Object.keys(readSearchFilters(params)).length > 0
   const closeDialog = useDialogsStore((state) => state.closeDialog)
   const isOpen = useDialogsStore(
     (state) => state.dialogType === DIALOG_PAGE_QUICK_SWITCHER,
@@ -112,13 +119,16 @@ export function PageQuickSwitcherDialog() {
 
   function openFilters() {
     destination.current = 'results'
-    const params = new URLSearchParams(window.location.search)
-    if (term && term !== params.get('q')) {
-      params.set('q', term)
-      params.delete('searchPage')
-    }
     closeDialog()
-    if (term) navigate({ search: params.toString() }, { replace: true })
+    // Quick search counts matches across the library. Only transfer an
+    // explicit query, and keep the old scope reachable with Back.
+    if (term) {
+      const next = new URLSearchParams(params)
+      next.set('q', term)
+      setTagFilters(next, [])
+      for (const key of searchFilterKeys) next.delete(key)
+      navigate({ search: next.toString() }, { replace: !hasScope })
+    }
     const sidebar = useSidebarStore.getState()
     sidebar.setSidebarMode(SIDEBAR_SEARCH_PANEL_ID)
     sidebar.setSidebarVisible(true)
@@ -168,9 +178,6 @@ export function PageQuickSwitcherDialog() {
         }}
       >
         <DialogTitle className="sr-only">{t('dialogTitle')}</DialogTitle>
-        <DialogDescription className="sr-only">
-          {t('dialogDescription')}
-        </DialogDescription>
         <div className="knowledge-dialog__input flex min-w-0 items-center gap-2 border-b pr-12 pl-4">
           <Search
             className="text-muted-foreground size-5 shrink-0"
@@ -247,6 +254,16 @@ export function PageQuickSwitcherDialog() {
           )}
         </div>
         <div className="custom-scrollbar min-h-0 overflow-y-auto px-2 pb-2">
+          <DialogDescription
+            className={hasScope ? 'px-3 pt-2 text-xs' : 'sr-only'}
+          >
+            <span className="sr-only">{t('dialogDescription')} </span>
+            {hasScope && (
+              <span data-testid="knowledge-scope-hint">
+                {search('scope.hint')}
+              </span>
+            )}
+          </DialogDescription>
           {failed ? (
             <div className="search-notice" role="alert">
               <CircleAlert className="text-error" aria-hidden />
@@ -369,10 +386,12 @@ export function PageQuickSwitcherDialog() {
             data-testid="knowledge-filters"
             type="button"
             onClick={openFilters}
-            className="search-action inline-flex items-center gap-2"
+            className="search-action inline-flex items-center gap-2 text-start"
           >
-            <SlidersHorizontal size={15} />
-            {t('advanced')}
+            <SlidersHorizontal className="shrink-0" size={15} aria-hidden />
+            {hasScope
+              ? search(term ? 'scope.allResults' : 'scope.back')
+              : t('advanced')}
             {total > 0 && ' (' + total + ')'}
           </button>
           <span className="text-muted-foreground max-sm:hidden">

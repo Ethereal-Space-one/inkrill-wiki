@@ -1,4 +1,11 @@
 {
+  "scope": {
+    "quick": "Quick search",
+    "within": "Search within filters",
+    "hint": "Quick search covers the whole library, without the current filters.",
+    "allResults": "View all library results",
+    "back": "Back to current filters"
+  },
   "input": {
     "placeholder": "Search...",
     "clearButton": "Clear",

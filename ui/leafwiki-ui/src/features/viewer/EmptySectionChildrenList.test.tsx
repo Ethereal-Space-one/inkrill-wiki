@@ -143,7 +143,7 @@ describe('section navigation', () => {
       const heading = screen.getByRole('heading')
       expect(
         within(heading.parentElement!).getAllByRole('button'),
-      ).toHaveLength(count ? 1 : 2)
+      ).toHaveLength(2)
       expect(screen.queryAllByRole('link')).toHaveLength(count)
       expect(screen.queryAllByText(/Editor A/)).toHaveLength(count ? 1 : 0)
     },

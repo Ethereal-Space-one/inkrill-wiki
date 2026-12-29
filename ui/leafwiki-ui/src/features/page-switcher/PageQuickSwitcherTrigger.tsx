@@ -1,11 +1,15 @@
 import { Button } from '@/components/ui/button'
-import { DIALOG_PAGE_QUICK_SWITCHER } from '@/lib/registries'
+import {
+  DIALOG_PAGE_QUICK_SWITCHER,
+  SIDEBAR_SEARCH_PANEL_ID,
+} from '@/lib/registries'
 import {
   SIDEBAR_OPEN_HOTKEYS,
   getShortcutDisplayLabel,
 } from '@/lib/shortcuts/shortcutCatalog'
 import { useDialogsStore } from '@/stores/dialogs'
-import { Search } from 'lucide-react'
+import { useSidebarStore } from '@/stores/sidebar'
+import { ArrowUpRight, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 const isMacOS =
@@ -18,6 +22,10 @@ const quickSwitcherHotkeyLabel = getShortcutDisplayLabel(
 
 export function PageQuickSwitcherTrigger() {
   const { t } = useTranslation('viewer')
+  const { t: search } = useTranslation('search')
+  const inSearch = useSidebarStore(
+    (s) => s.sidebarVisible && s.sidebarMode === SIDEBAR_SEARCH_PANEL_ID,
+  )
   const openDialog = useDialogsStore((state) => state.openDialog)
   return (
     <Button
@@ -31,20 +39,30 @@ export function PageQuickSwitcherTrigger() {
         event.currentTarget.focus({ preventScroll: true })
         openDialog(DIALOG_PAGE_QUICK_SWITCHER)
       }}
-      aria-label={t('pageSwitcher.trigger')}
+      aria-label={inSearch ? search('scope.quick') : t('pageSwitcher.trigger')}
       title={t('pageSwitcher.triggerWithHotkey', {
         hotkey: quickSwitcherHotkeyLabel,
       })}
       className="knowledge-search"
+      data-action={inSearch || undefined}
     >
       <Search size={16} aria-hidden />
-      <span className="knowledge-search__label">
-        {t('pageSwitcher.trigger')}
-      </span>
-      <span className="knowledge-search__short" aria-hidden>
-        {t('pageSwitcher.short')}
-      </span>
-      <kbd aria-hidden>{isMacOS ? '⌘ ⌥ P' : quickSwitcherHotkeyLabel}</kbd>
+      {inSearch ? (
+        <>
+          <span>{search('scope.quick')}</span>
+          <ArrowUpRight size={14} aria-hidden />
+        </>
+      ) : (
+        <>
+          <span className="knowledge-search__label">
+            {t('pageSwitcher.trigger')}
+          </span>
+          <span className="knowledge-search__short" aria-hidden>
+            {t('pageSwitcher.short')}
+          </span>
+          <kbd aria-hidden>{isMacOS ? '⌘ ⌥ P' : quickSwitcherHotkeyLabel}</kbd>
+        </>
+      )}
     </Button>
   )
 }

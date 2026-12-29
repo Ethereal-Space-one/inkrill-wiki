@@ -26,6 +26,9 @@
     "openPage": "Ouvrir la page",
     "unavailable": "Impossible d’ouvrir la page. Actualisez l’arborescence et réessayez.",
     "destination": "Emplacement",
+    "changeParent": "Changer d’emplacement",
+    "convertParent": "La création transformera « {{title}} » en section. Son contenu et ses pièces jointes seront conservés.",
+    "missingParent": "Cet emplacement est indisponible. Choisissez-en un autre.",
     "customizePath": "Modifier le chemin"
   },
   "moveDialog": {

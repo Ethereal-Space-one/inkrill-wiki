@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { browserFetch, expectOk } from '../helpers/api';
+import { uploadAttachmentViaApi } from '../helpers/apiContext';
 import { loginEditor } from '../helpers/visualEditor';
 import { toAppPath } from '../pages/appPath';
 import ViewPage from '../pages/ViewPage';
@@ -42,6 +43,7 @@ test('section overview keeps its actions in the heading and names aligned at 0, 
   const links = list.getByRole('link');
   const heading = list.getByRole('heading');
   const action = list.getByRole('button', { name: 'Add Page', exact: true });
+  const section = list.getByRole('button', { name: 'Add Section', exact: true });
   let created = 0;
   await page.setViewportSize({ width: 1360, height: 840 });
   for (const count of [0, 3, 30]) {
@@ -57,6 +59,7 @@ test('section overview keeps its actions in the heading and names aligned at 0, 
     }
     await page.goto(toAppPath('/' + root));
     await expect(action).toBeVisible();
+    await expect(section).toBeVisible();
     await expect(links).toHaveCount(count);
     // The live editor can finish mounting above the overview between two
     // browser calls. Compare both controls in the same layout frame.
@@ -78,8 +81,91 @@ test('section overview keeps its actions in the heading and names aligned at 0, 
   await page.setViewportSize({ width: 320, height: 720 });
   await expect(list).toBeVisible();
   expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
+  await section.click();
+  await expect(page.getByTestId('add-page-destination')).toContainText('使用指南');
+  await page.getByTestId('add-page-dialog-button-cancel').click();
+  await expect(section).toBeFocused();
   await action.click();
   await expect(page.getByTestId('add-page-destination')).toContainText('使用指南');
+});
+
+test('choosing a parent previews conversion and creates only in the selected location', async ({
+  page,
+  browserName,
+}) => {
+  await loginEditor(page);
+  const root = 'root-' + randomUUID().slice(0, 8);
+  const id = await add(page, 'section', root, '项目');
+  const owner = 'Guide ' + root;
+  const content = '保留这段正文';
+  const parent = await add(page, 'page', 'manual', owner, id, content);
+  const api = toAppPath('/api/pages/' + parent);
+  const filename = '评审纪要.txt';
+  await uploadAttachmentViaApi(page.request, parent, filename);
+  await page.goto(toAppPath('/' + root + '/manual'));
+  const node = page.getByTestId('tree-node-' + parent);
+  const parentLink = page.getByTestId('tree-node-link-' + parent);
+  // Start with a keyboard action. Scripted focus alone need not establish
+  // :focus-visible, the same condition that reveals the row's controls.
+  await page.getByTestId('tree-view-action-button-locate').press('Enter');
+  await expect(parentLink).toBeFocused();
+  const addChild = node.getByTestId('tree-view-action-button-add');
+  await expect(addChild).toHaveAccessibleName(new RegExp(owner));
+  // Option+Tab includes buttons in macOS WebKit's native tab order.
+  const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
+  await page.keyboard.press(tab);
+  await expect(addChild).toBeFocused();
+  await addChild.press('Enter');
+  const note = page.getByTestId('add-page-conversion');
+  const location = page.getByTestId('add-page-destination');
+  const change = page.getByTestId('add-page-change-parent');
+  const search = page.getByRole('dialog').getByRole('combobox');
+  const submit = page.getByTestId('add-page-dialog-button-no-redirect');
+  await expect(note).toContainText(owner);
+  await page.keyboard.press('Escape');
+  await expect(note).toHaveCount(0);
+  await expect(parentLink).toBeFocused();
+  expect((await (await page.request.get(api)).json()).kind).toBe('page');
+
+  await page
+    .getByTestId('sidebar')
+    .getByRole('button', { name: 'Create a top-level page' })
+    .click();
+  await expect(location).toContainText('Top Level');
+  await expect(note).toHaveCount(0);
+  await page.getByTestId('add-page-title-input').fill('Checklist');
+  await change.click();
+  await expect(submit).toBeDisabled();
+  await search.press('Escape');
+  await expect(change).toBeFocused();
+  await expect(location).toContainText('Top Level');
+  await change.click();
+  await page.getByTestId('add-page-title-input').press('Escape');
+  await expect(change).toBeFocused();
+  await expect(search).toHaveCount(0);
+  await expect(page.getByTestId('add-page-title-input')).toHaveValue('Checklist');
+  await change.click();
+  await search.fill(owner);
+  await search.press('Enter');
+  await expect(location).toContainText('项目 / ' + owner);
+  await expect(note).toContainText(owner);
+  await expect(page.getByTestId('add-page-path-display')).toContainText(
+    '/' + root + '/manual/checklist',
+  );
+  const response = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === toAppPath('/api/pages') && r.request().method() === 'POST',
+  );
+  await submit.click();
+  const saved = await response;
+  expect(saved.status()).toBe(201);
+  expect((await saved.json()).path).toBe(root + '/manual/checklist');
+  await expect(change).toHaveCount(0);
+  expect(await (await page.request.get(api)).json()).toMatchObject({ kind: 'section', content });
+  const file = await page.request.get(toAppPath('/assets/' + parent + '/' + filename));
+  expect(await file.text()).toBe('hello');
+  const list = page.locator('article .child-list__section');
+  await expect(list.getByRole('link', { name: 'Checklist' })).toBeVisible();
+  await expect(list.getByRole('button', { name: 'Add Section' })).toBeVisible();
 });
 
 test('a content hit keeps its parent and emphasis when transferred to sidebar filters', async ({

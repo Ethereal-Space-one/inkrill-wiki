@@ -3,6 +3,7 @@ import {
   suggestSlug,
   NODE_KIND_SECTION,
   type Page,
+  type PageNode,
 } from '@/lib/api/pages'
 import { normalizeHotkeyCombo } from '@/lib/hotkeys'
 import { DIALOG_ADD_PAGE } from '@/lib/registries'
@@ -14,7 +15,7 @@ import { useHotKeysStore } from '@/stores/hotkeys'
 import { useTreeStore } from '@/stores/tree'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AddPageDialog } from './AddPageDialog'
 
 const navigateMock = vi.fn()
@@ -127,6 +128,88 @@ describe('AddPageDialog', () => {
       await hotkey.action()
     })
   }
+
+  function setupDestinations() {
+    const parent: PageNode = {
+      id: 'manual',
+      title: 'Manual',
+      path: 'manual',
+      slug: 'manual',
+      kind: 'page',
+      children: null,
+      version: '1',
+    }
+    const previous = useTreeStore.getState()
+    const scroll = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = vi.fn()
+    useTreeStore.setState({
+      tree: {
+        ...parent,
+        id: 'root',
+        kind: 'section',
+        path: '',
+        children: [parent],
+      },
+      byId: { manual: parent },
+      getPathById: (id) => useTreeStore.getState().byId[id]?.path ?? null,
+    })
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = scroll
+      useTreeStore.setState(previous)
+    })
+  }
+
+  it('does not reuse a suggested address from the previous location', async () => {
+    setupDestinations()
+    vi.mocked(suggestSlug).mockImplementation(async (id) =>
+      id ? 'intro-1' : 'intro',
+    )
+    const user = userEvent.setup()
+    render(<AddPageDialog parentId="" />)
+    await user.type(screen.getByTestId('add-page-title-input'), 'Intro')
+    await screen.findByText('/intro')
+    await user.click(screen.getByTestId('add-page-change-parent'))
+    await pressEnter()
+    expect(createPage).not.toHaveBeenCalled()
+    await user.type(screen.getByRole('combobox'), 'Manual{Enter}')
+    expect(screen.getByTestId('add-page-conversion')).toBeVisible()
+    await pressEnter()
+    expect(createPage).toHaveBeenCalledWith(
+      expect.objectContaining({ parentId: 'manual', slug: 'intro-1' }),
+    )
+  })
+
+  it('keeps a manual address and never falls back silently when the parent disappears', async () => {
+    setupDestinations()
+    const user = userEvent.setup()
+    render(<AddPageDialog parentId="manual" nodeKind={NODE_KIND_SECTION} />)
+    await user.type(screen.getByTestId('add-page-title-input'), 'Instructions')
+    await user.click(screen.getByTestId('add-page-address-toggle'))
+    const input = screen.getByTestId('add-page-slug-input')
+    await user.clear(input)
+    await user.type(input, 'custom-name')
+    act(() =>
+      useTreeStore.setState({
+        byId: {},
+        tree: { ...useTreeStore.getState().tree!, children: [] },
+      }),
+    )
+    expect(screen.getByRole('alert')).toBeVisible()
+    await pressEnter()
+    expect(createPage).not.toHaveBeenCalled()
+    await user.click(screen.getByTestId('add-page-change-parent'))
+    await user.click(screen.getByRole('option'))
+    expect(screen.queryByTestId('add-page-conversion')).toBeNull()
+    expect(input).toHaveValue('custom-name')
+    await pressEnter()
+    expect(createPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        parentId: '',
+        slug: 'custom-name',
+        kind: NODE_KIND_SECTION,
+      }),
+    )
+  })
 
   it('opens the new page by ID even when Enter beats address generation', async () => {
     useConfigStore.setState({ enableInlineEditing: true })

@@ -20,6 +20,8 @@ import { Button } from './ui/button'
 
 export type BaseDialogProps = {
   onCloseAutoFocus?: (event: Event) => void
+  /** While a nested picker is open, Escape dismisses that layer first. */
+  onEscape?: () => void
   dialogTitle: string
   dialogDescription: string
   dialogType: string
@@ -60,6 +62,7 @@ export type BaseDialogConfirmButton = {
 }
 
 export default function BaseDialog({
+  onEscape,
   dialogTitle,
   onCloseAutoFocus,
   dialogDescription,
@@ -137,6 +140,7 @@ export default function BaseDialog({
       'dialog.close',
       () => {
         if (preventDismiss) return
+        if (onEscape) return onEscape()
         onClose()
         closeDialog()
       },
@@ -151,6 +155,7 @@ export default function BaseDialog({
   }, [
     open,
     onClose,
+    onEscape,
     confirm,
     closeDialog,
     dialogType,

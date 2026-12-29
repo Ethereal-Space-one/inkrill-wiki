@@ -19,13 +19,13 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import clsx from 'clsx'
 import {
   ChevronUp,
-  Plus,
+  FilePlus,
   FileText,
   Folder,
   FolderOpen,
   FolderPlus,
 } from 'lucide-react'
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useTreeDndStore } from './treeDndStore'
@@ -56,6 +56,8 @@ export const TreeNode = React.memo(function TreeNode({
   const readOnlyMode = useIsReadOnly()
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
+  // The inline action unmounts when the dialog takes keyboard focus.
+  const linkRef = useRef<HTMLAnchorElement>(null)
   const isActionsMenuOpen = useTreeNodeActionsMenusStore(
     (s) => s.openMenuNodeId === node.id,
   )
@@ -117,6 +119,7 @@ export const TreeNode = React.memo(function TreeNode({
 
   const link = (
     <Link
+      ref={linkRef}
       to={`/${node.path}`}
       state={createNavigationVisitState({ treeNavigation: true })}
       className="tree-node__link"
@@ -243,11 +246,17 @@ export const TreeNode = React.memo(function TreeNode({
                     <TreeViewActionButton
                       actionName="add"
                       icon={
-                        <Plus size={16} className="tree-node__action-icon" />
+                        <FilePlus
+                          size={16}
+                          className="tree-node__action-icon"
+                        />
                       }
-                      tooltip={t('treeActions.createNewPageTooltip')}
+                      tooltip={t('treeActions.createChildPage', { title })}
                       onClick={() =>
-                        openDialog(DIALOG_ADD_PAGE, { parentId: node.id })
+                        openDialog(DIALOG_ADD_PAGE, {
+                          parentId: node.id,
+                          returnFocus: linkRef.current,
+                        })
                       }
                     />
                   )}

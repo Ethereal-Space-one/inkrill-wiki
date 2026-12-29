@@ -26,6 +26,9 @@
     "openPage": "Seite öffnen",
     "unavailable": "Neue Seite kann nicht geöffnet werden. Seitenbaum aktualisieren und erneut versuchen.",
     "destination": "Speicherort",
+    "changeParent": "Ort ändern",
+    "convertParent": "„{{title}}“ wird beim Erstellen zu einem Abschnitt. Text und Anhänge bleiben erhalten.",
+    "missingParent": "Dieser Ort ist nicht mehr verfügbar. Bitte wähle einen anderen.",
     "customizePath": "Pfad ändern"
   },
   "moveDialog": {

@@ -667,6 +667,24 @@ describe('Search', () => {
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
   })
 
+  it('reveals a single match again on either arrow key', async () => {
+    searchPagesMock.mockResolvedValue({
+      ...twoResults,
+      count: 1,
+      items: twoResults.items.slice(0, 1),
+    })
+    renderSearch('/docs/pi')
+    await typeQuery('Pi')
+    const input = screen.getByTestId('search-input')
+    const card = screen.getByTestId('search-result-card-p1')
+    const reveal = vi.fn()
+    card.scrollIntoView = reveal
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(reveal).toHaveBeenCalledTimes(2)
+    expect(card).toHaveClass('search-result-card--selected')
+  })
+
   it('moves the selection with ArrowDown without marking the open page as a second selection', async () => {
     searchPagesMock.mockResolvedValue(twoResults)
     renderSearch('/docs/pi')

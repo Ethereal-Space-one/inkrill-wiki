@@ -1,4 +1,11 @@
 {
+  "scope": {
+    "quick": "Schnellsuche",
+    "within": "Mit Filtern suchen",
+    "hint": "Die Schnellsuche durchsucht die gesamte Bibliothek ohne die aktuellen Filter.",
+    "allResults": "Alle Ergebnisse anzeigen",
+    "back": "Zurück zu den Filtern"
+  },
   "input": {
     "placeholder": "Suchen...",
     "clearButton": "Löschen",

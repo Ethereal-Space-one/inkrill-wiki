@@ -26,6 +26,9 @@
     "openPage": "打开新页",
     "unavailable": "暂时无法打开新页面，请刷新目录后重试。",
     "destination": "所在位置",
+    "changeParent": "更改位置",
+    "convertParent": "创建后，“{{title}}”将变为章节。原有正文和附件会保留。",
+    "missingParent": "原位置已不可用，请重新选择。",
     "customizePath": "修改路径"
   },
   "moveDialog": {

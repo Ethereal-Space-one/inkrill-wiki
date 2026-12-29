@@ -7,13 +7,16 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PageQuickSwitcherDialog } from './PageQuickSwitcherDialog'
 
-vi.mock('@/lib/api/search', () => ({
+vi.mock('@/lib/api/search', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/search')>()),
   searchPages: vi.fn(),
   getSearchStatus: vi.fn(),
 }))
 
 const navigateMock = vi.fn()
+let currentSearch = ''
 vi.mock('react-router', () => ({
+  useLocation: () => ({ search: currentSearch }),
   useNavigate: () => navigateMock,
 }))
 
@@ -25,6 +28,7 @@ describe('PageQuickSwitcherDialog', () => {
   })
   beforeEach(() => {
     vi.clearAllMocks()
+    currentSearch = ''
     Element.prototype.scrollIntoView = vi.fn()
     callOrder.length = 0
     vi.mocked(searchPages).mockReset().mockResolvedValue({
@@ -87,6 +91,34 @@ describe('PageQuickSwitcherDialog', () => {
     // transition and the dialog's own close/exit-animation state, which
     // otherwise causes the dialog to visibly flash back open once (#flicker).
     expect(firstCloseIndex).toBeLessThan(navigateIndex)
+  })
+
+  it('leaves the current filters and page intact with no new keyword', async () => {
+    currentSearch = '?tags=review&q=old&searchPage=3'
+    render(<PageQuickSwitcherDialog />)
+    expect(screen.getByTestId('knowledge-scope-hint')).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Back to current filters' }),
+    )
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'tags=red%2Cgreen&tag_mode=exact&tags=review',
+    'owner=Jane&section=one&review_date=2026-12-12&status=approved',
+  ])('transfers the global query independently of %s', async (filters) => {
+    currentSearch = '?q=pi&searchPage=2&' + filters + '&unrelated=keep'
+    render(<PageQuickSwitcherDialog />)
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: ' pi ' },
+    })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'View all library results' }),
+    )
+    expect(navigateMock).toHaveBeenCalledWith(
+      { search: 'q=pi&unrelated=keep' },
+      { replace: false },
+    )
   })
 
   it('keeps draft IME text out of the query and leaves Enter to the input method', async () => {
