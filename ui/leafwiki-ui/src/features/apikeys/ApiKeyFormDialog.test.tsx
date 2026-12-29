@@ -3,7 +3,7 @@ import { DIALOG_API_KEY_FORM } from '@/lib/registries'
 import { useApiKeyStore } from '@/stores/apikeys'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useUserStore } from '@/stores/users'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiKeyFormDialog } from './ApiKeyFormDialog'
@@ -78,6 +78,45 @@ describe('ApiKeyFormDialog', () => {
     expect(
       screen.getByTestId('api-key-form-dialog-button-confirm'),
     ).not.toBeDisabled()
+  })
+
+  it('retains the owner label and distinguishes each account role from the read-only key', async () => {
+    const user = userEvent.setup()
+    const editor = useUserStore.getState().users[0]
+    useUserStore.setState({
+      users: [
+        editor,
+        { ...editor, id: 'admin', username: 'admin', role: 'admin' },
+      ],
+    })
+    render(<ApiKeyFormDialog />)
+    await user.type(
+      screen.getByPlaceholderText('e.g. research-agent'),
+      'report',
+    )
+    const owner = screen.getByTestId('api-key-owner-select')
+    expect(owner).toHaveAccessibleName('Owner')
+    expect(owner).toHaveAccessibleDescription('Read-only key')
+    for (const [username, role] of [
+      ['agent-owner', 'Editor'],
+      ['admin', 'Admin'],
+    ]) {
+      await user.click(owner)
+      await user.click(await screen.findByRole('option', { name: username }))
+      expect(owner).toHaveAccessibleName('Owner')
+      expect(owner).toHaveAccessibleDescription(
+        username + ' (' + role + ') · Read-only key',
+      )
+    }
+    act(() => useUserStore.setState({ users: [editor] }))
+    expect(owner).toHaveTextContent('Select an owning user')
+    expect(owner).toHaveAccessibleDescription('Read-only key')
+    expect(
+      screen.getByTestId('api-key-form-dialog-button-confirm'),
+    ).toBeDisabled()
+    await user.click(screen.getByTestId('api-key-form-dialog-button-cancel'))
+    expect(useDialogsStore.getState().dialogType).toBeNull()
+    expect(apiKeyAPI.createApiKey).not.toHaveBeenCalled()
   })
 
   it('keeps the dialog open during generation and hands it back after failure', async () => {

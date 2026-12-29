@@ -57,6 +57,17 @@ test('a draft name stays local, saved branding reaches login and header, and del
     await expect(preview).toHaveText('—');
     await field.fill('Discard this draft');
     await expect(preview).toHaveText('Discard this draft');
+    await page.setViewportSize({ width: 1365, height: 900 });
+    await page.getByTestId('settings-nav-item-display').click();
+    await expect(page.getByTestId('display-preview')).toBeVisible();
+    await page.getByTestId('settings-nav-item-branding').click();
+    await expect(field).toHaveValue('Discard this draft');
+    await expect(preview).toHaveText('Discard this draft');
+    await expect(page.getByTestId('branding-active-name')).toContainText(original.siteName);
+    await page.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(field).toHaveValue(original.siteName);
+    await page.setViewportSize({ width: 320, height: 840 });
+    await field.fill('Reload clears drafts');
     await page.reload();
     await expect(field).toHaveValue(original.siteName);
     expect(writes).toEqual([]);
@@ -94,6 +105,7 @@ test('a draft name stays local, saved branding reaches login and header, and del
       new RegExp('/branding/' + saved.faviconFile),
     );
     await page.getByRole('button', { name: 'Delete site logo' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete site logo' }).click();
     await expect(logo).toHaveCount(0);
     await page.reload();
     await loadedImage(favicon);
@@ -103,6 +115,7 @@ test('a draft name stays local, saved branding reaches login and header, and del
       faviconFile: saved.faviconFile,
     });
     await page.getByRole('button', { name: 'Delete site icon' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete site icon' }).click();
     await expect(favicon).toHaveCount(0);
     await expect(page.locator(icon).first()).toHaveAttribute('href', /\/favicon\.svg/);
     await field.fill(original.siteName);

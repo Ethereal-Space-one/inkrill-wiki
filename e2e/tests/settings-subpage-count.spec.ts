@@ -63,9 +63,13 @@ test('an admin turns on the subpage count; tree and section overview show it', a
 
   await page.goto(toAppPath('/settings/display'));
   const checkbox = page.getByTestId('display-subpage-count-checkbox');
+  const previewCount = page.getByTestId('display-preview-subpage-count');
+  await expect(page.getByTestId('display-preview-section')).toBeVisible();
+  await expect(previewCount).toHaveCount(0);
   await expect(checkbox).not.toBeChecked();
   await checkbox.click();
   await expect(checkbox).toBeChecked();
+  await expect(previewCount).toHaveText('3 3 subpages');
   await expect(page.getByText('Subpage count setting saved')).toBeVisible();
 
   await page.goto(toAppPath(`/${handbook.slug}`));

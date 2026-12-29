@@ -58,11 +58,14 @@ test('restore after a path conflict keeps the replacement and reopens the origin
   const submit = page.getByTestId('trash-confirm-restore');
   await submit.click();
   await expect(page.getByRole('alertdialog').getByRole('alert')).toContainText('path is in use');
+  await expect(search).toHaveValue(title);
   await page.getByTestId('trash-restore-parent').selectOption('root');
   const slug = 'recovered-' + Date.now();
   await page.getByTestId('trash-restore-slug').fill(slug);
   await submit.click();
   await expect(row).toHaveCount(0);
+  await expect(search).toHaveValue('');
+  await expect(page.getByTestId('trash-open-restored')).toBeFocused();
   await page.getByTestId('trash-open-restored').click();
   await expect(page).toHaveURL(toAppPath('/' + slug));
   expect(await new ViewPage(page).getTitle()).toBe(title);

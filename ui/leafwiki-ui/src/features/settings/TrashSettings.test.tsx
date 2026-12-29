@@ -62,6 +62,52 @@ beforeEach(() => {
 })
 
 describe('Trash settings', () => {
+  it.each([
+    ['Roadmap', ''],
+    ['sam', 'sam'],
+  ])(
+    'clears %s only when the restore removes its last match',
+    async (query, remaining) => {
+      request
+        .mockReset()
+        .mockResolvedValueOnce({
+          items: [
+            entry,
+            {
+              ...entry,
+              id: 'del2',
+              title: 'Receipts',
+              slug: 'receipts',
+              path: 'receipts',
+            },
+          ],
+          retentionDays: 0,
+        })
+        .mockResolvedValueOnce({ id: 'rev1', path: 'archive/roadmap' })
+      const user = renderTrash()
+      const search = screen.getByTestId('trash-search')
+      await user.type(search, query)
+      const restore = await screen.findByTestId('trash-restore-del1')
+      await user.click(restore)
+      await user.keyboard('{Escape}')
+      expect(search).toHaveValue(query)
+      expect(request).toHaveBeenCalledOnce()
+      await user.click(restore)
+      await user.click(screen.getByTestId('trash-confirm-restore'))
+      const recovered = await screen.findByTestId('trash-open-restored')
+      await waitFor(() => expect(recovered).toHaveFocus())
+      expect(recovered).toHaveAttribute('href', '/archive/roadmap')
+      expect(search).toHaveValue(remaining)
+      expect(screen.getByTestId('trash-item-del2')).toHaveTextContent(
+        'Receipts',
+      )
+      expect(screen.queryByTestId('trash-empty')).toBeNull()
+      await user.type(search, 'unrelated')
+      expect(screen.getByTestId('trash-empty')).toBeVisible()
+      expect(screen.queryByTestId('trash-open-restored')).toBeNull()
+    },
+  )
+
   it('shows the name at deletion, the current account and an expandable stable ID', async () => {
     request.mockReset().mockResolvedValueOnce({
       items: [

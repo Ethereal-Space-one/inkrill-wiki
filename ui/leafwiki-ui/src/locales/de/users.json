@@ -5,6 +5,12 @@
   "listRefreshFailed": "Die Benutzerliste konnte nicht aktualisiert werden. Einige Angaben sind möglicherweise veraltet.",
   "retryList": "Erneut laden",
   "noUsersFound": "Keine Benutzer gefunden.",
+  "created": {
+    "outside": "{{username}} ({{role}}) wurde erstellt und passt nicht zum aktuellen Filter.",
+    "viewing": "Nur {{username}} · 1 von {{total}}",
+    "show": "Neues Konto anzeigen",
+    "back": "Zurück zum Filter"
+  },
   "columns": {
     "username": "Benutzername",
     "email": "E-Mail",

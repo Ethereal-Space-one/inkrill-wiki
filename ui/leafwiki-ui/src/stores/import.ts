@@ -77,12 +77,14 @@ export const useImportStore = create<ImportStore>((set, get) => ({
     set({ creatingImportPlan: true })
     try {
       const importPlan = await importAPI.createImportPlanFromZip(sourcePath)
-      if (importPlan.items.some((item) => item.conflicts?.length)) {
-        toast.warning(t('plan.targetConflict'))
-      } else if (importAPI.countPlanIssues(importPlan)) {
-        toast.warning(t('nextAction.reviewOmissions'))
-      } else {
-        toast.success(t('toast.planCreatedSuccess'))
+      // The review panel announces collisions and revalidates every edit.
+      // A second, timed warning can outlive the conflict and cover the controls.
+      if (!importPlan.items.some((item) => item.conflicts?.length)) {
+        if (importAPI.countPlanIssues(importPlan)) {
+          toast.warning(t('nextAction.reviewOmissions'))
+        } else {
+          toast.success(t('toast.planCreatedSuccess'))
+        }
       }
       set({ importPlan, importResult: null })
       return true

@@ -27,9 +27,22 @@ test('a narrow import review preserves the renamed result and filter across page
   await page.getByRole('button', { name: 'Preview import plan' }).click();
   const rename = page.getByRole('textbox', { name: 'Page slug for Review Page.md', exact: true });
   await rename.fill('../invalid');
+  const skipFirst = page.getByRole('checkbox', { name: 'Skip Review Page.md', exact: true });
+  await skipFirst.check();
+  await expect(rename).toBeDisabled();
+  await skipFirst.uncheck();
+  await expect(rename).toHaveValue('../invalid');
   await expect(rename).toHaveAttribute('aria-invalid', 'true');
   const renamed = 'import-review-' + randomUUID();
   await rename.fill(renamed);
+  await skipFirst.check();
+  await expect(rename).toHaveValue(renamed);
+  await skipFirst.uncheck();
+  await expect(rename).toHaveValue(renamed);
+  await expect(page.locator('.importer [role="alert"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-sonner-toast]').filter({ hasText: 'Target path conflict' }),
+  ).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'Skip review-page.md', exact: true }).check();
   await expect(rename).toHaveAttribute('aria-invalid', 'false');
   await expect(

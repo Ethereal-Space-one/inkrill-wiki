@@ -13,6 +13,8 @@
     "retry": "Erneut versuchen"
   },
   "summaryCard": {
+    "site": "Gesamte Website",
+    "matches": "Gefiltert · Ziele {{targets}} · Verweise {{references}}",
     "broken": "Defekte Links",
     "missing": "Fehlende Seiten",
     "affected": "Betroffene Seiten"

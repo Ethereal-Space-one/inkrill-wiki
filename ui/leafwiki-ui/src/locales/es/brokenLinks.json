@@ -13,6 +13,8 @@
     "retry": "Reintentar"
   },
   "summaryCard": {
+    "site": "Todo el sitio",
+    "matches": "Resultados filtrados · Destinos {{targets}} · Referencias {{references}}",
     "broken": "Enlaces rotos",
     "missing": "Páginas que faltan",
     "affected": "Páginas afectadas"

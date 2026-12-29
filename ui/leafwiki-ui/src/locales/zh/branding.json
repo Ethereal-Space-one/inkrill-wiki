@@ -12,7 +12,10 @@
     "title": "站点名称",
     "description": "显示在页眉、页面标题和登录界面中的名称。",
     "label": "站点名称",
-    "placeholder": "墨溪"
+    "placeholder": "墨溪",
+    "active": "当前生效",
+    "unsaved": "未保存预览",
+    "discard": "放弃更改"
   },
   "logo": {
     "title": "站点标志",
@@ -22,7 +25,8 @@
     "uploadLabel": "上传站点标志",
     "deleteButton": "删除站点标志",
     "uploadButton": "上传图片",
-    "hint": "支持 {{exts}}，最大 {{size}} MB"
+    "hint": "支持 {{exts}}，最大 {{size}} MB",
+    "removePrompt": "删除后，所有人的页眉和登录页将恢复默认标志。站点图标和个人头像保持不变。"
   },
   "favicon": {
     "title": "站点图标",
@@ -32,7 +36,8 @@
     "uploadLabel": "上传站点图标",
     "deleteButton": "删除站点图标",
     "uploadButton": "上传图标",
-    "hint": "支持 {{exts}}，最大 {{size}} MB"
+    "hint": "支持 {{exts}}，最大 {{size}} MB",
+    "removePrompt": "删除后，所有人的浏览器标签页将恢复默认图标。站点标志和个人头像保持不变。"
   },
   "save": "保存设置",
   "toast": {

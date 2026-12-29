@@ -84,9 +84,13 @@ export default function TrashSettings() {
           inputRef={searchInput}
           label={t('search')}
           testId="trash-search"
+          className="[&_input]:placeholder:text-sm [&_input:placeholder-shown]:pr-3"
           clearLabel={t('clearSearch')}
           value={query}
-          onChange={setQuery}
+          onChange={(value) => {
+            setQuery(value)
+            setResult(null)
+          }}
         />
         <Button
           variant="outline"
@@ -206,6 +210,10 @@ export default function TrashSettings() {
           }}
           onSuccess={(path) => {
             const { id, title } = selection.item
+            // The last match was removed by this action, not a failed search.
+            // Keep the filter when there are still other matches to review.
+            if (search && items?.length === 1 && items[0].id === id)
+              setQuery('')
             setList(
               (current) =>
                 current && {

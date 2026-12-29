@@ -106,6 +106,52 @@ test('both public mode changes require confirmation and preserve authenticated a
   }
 });
 
+test('creating a viewer outside the admin filter offers a reversible shortcut', async ({
+  page,
+}) => {
+  await new LoginPage(page).loginViaApi(adminUser, adminPassword);
+  await page.goto(toAppPath('/settings/users'));
+  const filter = page.locator('#user-list-filter');
+  const notice = page.getByTestId('user-created-notice');
+  const rows = page.locator('tbody .settings__table-row');
+  await filter.fill('Admin');
+  await expect(rows.filter({ hasText: adminUser }).first()).toBeVisible();
+  const count = await rows.count();
+  const name = 'writer' + randomUUID().slice(0, 8);
+  await page.getByTestId('create-user').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('[name="username"]').fill(name);
+  await dialog.locator('[name="email"]').fill(name + '@example.org');
+  await dialog.locator('[name="new-password"]').fill(randomUUID());
+  const created = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === users && r.request().method() === 'POST',
+  );
+  await page.getByTestId('user-form-dialog-button-confirm').click();
+  const { id, role } = await (await created).json();
+  try {
+    expect(role).toBe('viewer');
+    await expect(notice).toContainText(name + ' (Viewer)');
+    await expect(filter).toHaveValue('Admin');
+    await expect(rows).toHaveCount(count);
+    await expect(rows.filter({ hasText: name })).toHaveCount(0);
+    await notice.getByRole('button', { name: 'View new user' }).press('Enter');
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(name);
+    await expect(rows).toContainText('Viewer');
+    await notice.getByRole('button', { name: 'Back to filter' }).click();
+    await expect(filter).toHaveValue('Admin');
+    await expect(rows).toHaveCount(count);
+    await filter.press('Escape');
+    await expect(notice).toHaveCount(0);
+    await expect(rows.filter({ hasText: name })).toHaveCount(1);
+  } finally {
+    const removed = await page.request.delete(users + '/' + id, {
+      headers: await csrfHeader(page.request),
+    });
+    expect(removed.ok()).toBeTruthy();
+  }
+});
+
 test('an invited viewer can be distinguished from an active account and a failed resend retried', async ({
   page,
 }) => {

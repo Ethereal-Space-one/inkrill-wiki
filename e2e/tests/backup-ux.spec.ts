@@ -49,6 +49,41 @@ test('unconfigured Git backup explains sync and keeps credentials and schedule o
   expect(writes).toEqual([]);
 });
 
+test('Git backup keeps only non-sensitive changes during a visit to settings', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  const writes: string[] = [];
+  await page.route('**/api/admin/backup/**', async (route) => {
+    if (route.request().method() !== 'GET') writes.push(route.request().method());
+    await route.fulfill({ json: { enabled: false, available: true } });
+  });
+  await page.goto(toAppPath('/settings/backup'));
+  const form = page.locator('.settings');
+  const url = form.getByLabel('Remote repository URL');
+  const auth = form.getByRole('button', { name: /Authentication/ });
+  const schedule = form.getByRole('button', { name: /Schedule and advanced settings/ });
+  const password = form.locator('#backup-http-pass');
+  await auth.click();
+  await url.pressSequentially('https:');
+  await expect(password).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Save and apply' })).toBeDisabled();
+  await url.fill('https://example.invalid/wiki.git');
+  await password.fill('not-a-real-password');
+  await schedule.click();
+  await form.locator('#backup-branch').fill('team-docs');
+  await form.locator('a[href$="/settings/snapshots"]').click();
+  await expect(url).toHaveCount(0);
+  await page.goBack();
+  await expect(url).toHaveValue('https://example.invalid/wiki.git');
+  await schedule.click();
+  await expect(form.locator('#backup-branch')).toHaveValue('team-docs');
+  await auth.click();
+  await expect(password).toHaveValue('');
+  await form.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(url).toHaveValue('');
+  await expect(form.locator('#backup-branch')).toHaveValue('main');
+  expect(writes).toEqual([]);
+});
+
 test('Git status refresh, connection retry and force push cancellation are separate operations', async ({
   page,
 }) => {

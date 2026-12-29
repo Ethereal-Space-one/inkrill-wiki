@@ -13,9 +13,11 @@
     "retry": "重试"
   },
   "summaryCard": {
-    "broken": "失效链接",
-    "missing": "缺失页面",
-    "affected": "受影响页面"
+    "site": "全站",
+    "matches": "筛选结果 · 目标 {{targets}} 个 · 引用 {{references}} 次",
+    "broken": "失效引用",
+    "missing": "缺失目标",
+    "affected": "来源页面"
   },
   "groupCard": {
     "reference": "次引用",

@@ -12,7 +12,10 @@
     "title": "Seitenname",
     "description": "Der Name, der in der Kopfzeile, den Seitentiteln und dem Anmeldebildschirm angezeigt wird.",
     "label": "Seitenname",
-    "placeholder": "InkRill"
+    "placeholder": "InkRill",
+    "active": "Aktuell aktiv",
+    "unsaved": "Ungespeicherte Vorschau",
+    "discard": "Änderungen verwerfen"
   },
   "logo": {
     "title": "Logo",
@@ -22,7 +25,8 @@
     "uploadLabel": "Logo hochladen",
     "deleteButton": "Website-Logo löschen",
     "uploadButton": "Bild hochladen",
-    "hint": "Akzeptiert {{exts}}, maximale Größe {{size}} MB"
+    "hint": "Akzeptiert {{exts}}, maximale Größe {{size}} MB",
+    "removePrompt": "In der Kopfzeile und auf der Anmeldeseite sehen alle wieder das Standardlogo. Website-Symbol und Profilbilder bleiben unverändert."
   },
   "favicon": {
     "title": "Favicon",
@@ -32,7 +36,8 @@
     "uploadLabel": "Favicon hochladen",
     "deleteButton": "Website-Symbol löschen",
     "uploadButton": "Favicon hochladen",
-    "hint": "Akzeptiert {{exts}}, maximale Größe {{size}} MB"
+    "hint": "Akzeptiert {{exts}}, maximale Größe {{size}} MB",
+    "removePrompt": "Alle sehen in ihren Browser-Tabs wieder das Standardsymbol. Website-Logo und Profilbilder bleiben unverändert."
   },
   "save": "Einstellungen speichern",
   "toast": {

@@ -1,4 +1,5 @@
 import { Checkbox } from '@/components/ui/checkbox'
+import { SubpageCount } from '@/components/SubpageCount'
 import {
   Select,
   SelectContent,
@@ -12,7 +13,7 @@ import {
   type HideablePanelSection,
 } from '@/lib/panelSections'
 import { useConfigStore } from '@/stores/config'
-import { Loader2 } from 'lucide-react'
+import { FolderOpen, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useSetTitle } from '../viewer/setTitle'
 import { useDisplaySettingSave } from './useDisplaySettingSave'
@@ -206,6 +207,18 @@ function DisplayPreview() {
         <strong className="mr-2">{t('preview')}</strong>
         <span className="text-muted">{t('scope')}</span>
       </figcaption>
+      <div
+        className="mb-3 flex items-center text-sm"
+        data-testid="display-preview-section"
+      >
+        <FolderOpen
+          size={16}
+          aria-hidden
+          className="text-muted-foreground mr-1.5 shrink-0"
+        />
+        {t('sampleSection')}
+        <SubpageCount count={3} testId="display-preview-subpage-count" />
+      </div>
       <div className="flex min-h-16 items-stretch gap-3 text-xs">
         <div className="flex min-w-0 flex-1 items-center">
           <div

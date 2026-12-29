@@ -94,8 +94,8 @@ describe('importer view state', () => {
       ['guides', ['Guides.md', 'Guides/index.md']],
     ])
     expect(getTargetConflicts([entry]).size).toBe(0)
-    const edit = (value: string | null) =>
-      reviewConflicts(items, new Map([['Guides.md', value]]))
+    const edit = (slug: string, skip = false) =>
+      reviewConflicts(items, new Map([['Guides.md', { slug, skip }]]))
     expect(edit('other').blocked).toBe(true)
     expect(edit('../evil').blocked).toBe(true)
     expect(edit('Guides').blocked).toBe(true)
@@ -104,13 +104,13 @@ describe('importer view state', () => {
     expect(edit('Guides2').resolutions).toEqual([
       { source_path: 'Guides.md', slug: 'guides2' },
     ])
-    expect(edit(null).blocked).toBe(false)
-    expect(edit(null).preview.map((item) => item.action)).toEqual([
+    expect(edit('../evil', true).blocked).toBe(false)
+    expect(edit('other', true).preview.map((item) => item.action)).toEqual([
       'skip',
       'create',
       'create',
     ])
-    expect(edit(null).resolutions).toEqual([
+    expect(edit('Guides2', true).resolutions).toEqual([
       { source_path: 'Guides.md', skip: true },
     ])
   })

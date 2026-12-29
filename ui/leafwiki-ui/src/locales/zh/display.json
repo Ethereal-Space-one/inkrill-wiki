@@ -30,5 +30,6 @@
   "pagePanelSavedToast": "页面侧栏设置已保存",
   "pagePanelUpdateError": "无法更新页面侧栏设置",
   "preview": "全站预览",
-  "scope": "修改后立即对全站生效，个人偏好保持不变。"
+  "scope": "修改后立即对全站生效，个人偏好保持不变。",
+  "sampleSection": "示例章节"
 }

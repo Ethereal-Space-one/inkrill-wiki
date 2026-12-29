@@ -13,7 +13,7 @@ type UserStore = {
   users: userAPI.User[]
   reset: () => void
   loadUsers: () => Promise<void>
-  createUser: (data: Parameters<typeof userAPI.createUser>[0]) => Promise<void>
+  createUser: typeof userAPI.createUser
   updateUser: (data: Parameters<typeof userAPI.updateUser>[0]) => Promise<void>
   deleteUser: (id: string) => Promise<void>
   changeOwnPassword: (
@@ -108,7 +108,9 @@ export const useUserStore = create<UserStore>((set, get) => {
 
     createUser: async (data) => {
       const apply = afterWrite()
-      apply(await userAPI.createUser(data))
+      const saved = await userAPI.createUser(data)
+      apply(saved)
+      return saved
     },
 
     updateUser: async (data) => {

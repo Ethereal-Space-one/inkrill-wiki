@@ -2,7 +2,7 @@ import { ApiLocalizedError } from '@/lib/api/errors'
 import i18next from '@/lib/i18n'
 import { DEFAULT_PAGE_DISPLAY, type PageDisplay } from '@/lib/pageDisplay'
 import { useConfigStore } from '@/stores/config'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import DisplaySettings from './DisplaySettings'
@@ -84,6 +84,22 @@ beforeEach(() => {
 })
 
 describe('DisplaySettings', () => {
+  it('updates the example section count only when the saved setting changes', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    setConfig({ showSubpageCount: false })
+    render(<DisplaySettings />)
+    const count = () => screen.queryByTestId('display-preview-subpage-count')
+    expect(count()).toBeNull()
+    updatePageDisplay.mockRejectedValueOnce(new Error('boom'))
+    await user.click(screen.getByTestId('display-subpage-count-checkbox'))
+    expect(count()).toBeNull()
+    act(() => setConfig({ showSubpageCount: true }))
+    expect(count()).toHaveTextContent('3 subpages')
+    act(() => setConfig({ showSubpageCount: false }))
+    expect(count()).toBeNull()
+    expect(screen.getByTestId('display-preview-section')).toBeVisible()
+  })
+
   it.each(checkboxSettingStates)(
     'the $name checkbox reflects the stored value $value',
     ({ label, testId, settingKey, value }) => {

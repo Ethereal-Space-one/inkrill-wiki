@@ -5,6 +5,12 @@
   "listRefreshFailed": "The user list could not be refreshed. Some details may be out of date.",
   "retryList": "Retry refresh",
   "noUsersFound": "No users found.",
+  "created": {
+    "outside": "Created {{username}} ({{role}}) outside the current filter.",
+    "viewing": "Showing only {{username}} · 1 of {{total}}",
+    "show": "View new user",
+    "back": "Back to filter"
+  },
   "columns": {
     "username": "Username",
     "email": "Email",

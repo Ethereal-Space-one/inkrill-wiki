@@ -13,6 +13,8 @@
     "retry": "Retry"
   },
   "summaryCard": {
+    "site": "Site total",
+    "matches": "Filtered · Targets {{targets}} · References {{references}}",
     "broken": "Broken links",
     "missing": "Missing pages",
     "affected": "Affected pages"

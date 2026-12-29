@@ -5,6 +5,12 @@
   "listRefreshFailed": "未能刷新用户列表，显示的信息可能不是最新的。",
   "retryList": "重试刷新",
   "noUsersFound": "未找到用户。",
+  "created": {
+    "outside": "已创建 {{username}}（{{role}}），不在当前筛选范围内。",
+    "viewing": "仅显示 {{username}} · 1 / {{total}} 项",
+    "show": "查看新用户",
+    "back": "返回原筛选"
+  },
   "columns": {
     "username": "用户名",
     "email": "邮箱",

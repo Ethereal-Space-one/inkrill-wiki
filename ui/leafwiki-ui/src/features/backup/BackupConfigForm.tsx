@@ -18,7 +18,13 @@ import {
   Loader2,
   TriangleAlert,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import {
+  BackupDraftContext,
+  changedSettings,
+  remoteProtocol,
+  validRemote,
+} from './backupDraft'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -52,13 +58,6 @@ function emptyForm(): FormState {
   }
 }
 
-// A connection choice only guides the empty form. Once a remote is entered
-// its URL determines the credentials, as on the server.
-function remoteIsHttp(remoteUrl: string): boolean {
-  const l = remoteUrl.trim().toLowerCase()
-  return l.startsWith('http://') || l.startsWith('https://')
-}
-
 // BackupConfigForm is the settings-managed git backup configuration form:
 // remote URL, credentials (SSH key or HTTPS username/token, chosen by the URL
 // scheme), branch, commit author and sync interval, plus Test / Save / Disable.
@@ -90,8 +89,10 @@ export default function BackupConfigForm({
     'HTTPS',
   )
   const [form, setForm] = useState<FormState>(emptyForm)
-  const [hasSshKey, setHasSshKey] = useState(false)
-  const [hasHttpPassword, setHasHttpPassword] = useState(false)
+  const draftRef = useContext(BackupDraftContext)
+  const hasSshKey = !!config?.hasSshKey
+  const hasHttpPassword = !!config?.hasHttpPassword
+  const [showUrlError, setShowUrlError] = useState(false)
   const [sshKeyRevealed, setSshKeyRevealed] = useState(false)
   const [httpPasswordRevealed, setHttpPasswordRevealed] = useState(false)
   const [httpUsernameRevealed, setHttpUsernameRevealed] = useState(false)
@@ -102,34 +103,51 @@ export default function BackupConfigForm({
     { ok: true } | { ok: false; message: string } | null
   >(null)
 
-  // Seed the form from the loaded config once it arrives.
-  useEffect(() => {
-    if (!config) return
-    setForm({
-      remoteUrl: config.remoteUrl || '',
-      path: config.path || '',
-      branch: config.branch || 'main',
-      authorName: config.authorName || '',
-      authorEmail: config.authorEmail || '',
-      sshKey: '',
-      sshKeyPath: config.sshKeyPath || '',
-      sshKnownHostsPath: config.sshKnownHostsPath || '',
-      httpUsername: config.httpUsername || '',
-      httpPassword: '',
-      intervalMinutes: String(
-        config.intervalMinutes || DEFAULT_INTERVAL_MINUTES,
-      ),
-    })
-    setHasSshKey(config.hasSshKey)
-    setHasHttpPassword(config.hasHttpPassword)
+  const saved = useMemo(
+    () =>
+      config
+        ? {
+            remoteUrl: config.remoteUrl || '',
+            path: config.path || '',
+            branch: config.branch || 'main',
+            authorName: config.authorName || '',
+            authorEmail: config.authorEmail || '',
+            sshKey: '',
+            sshKeyPath: config.sshKeyPath || '',
+            sshKnownHostsPath: config.sshKnownHostsPath || '',
+            httpUsername: config.httpUsername || '',
+            httpPassword: '',
+            intervalMinutes: String(
+              config.intervalMinutes || DEFAULT_INTERVAL_MINUTES,
+            ),
+          }
+        : emptyForm(),
+    [config],
+  )
+
+  const resetForm = useCallback(() => {
+    setForm({ ...saved, ...draftRef?.current })
+    setShowUrlError(false)
+    setFeedback(null)
+    setPreferredProtocol('HTTPS')
     // Only render editable credential inputs by default when nothing is
     // stored yet. An empty username+password pair is exactly the shape
     // browsers detect as a login form and autofill into — silently
     // overwriting the stored credentials on save (see #1570).
-    setSshKeyRevealed(!config.hasSshKey)
-    setHttpPasswordRevealed(!config.hasHttpPassword)
-    setHttpUsernameRevealed(!(config.httpUsername || '').trim())
-  }, [config])
+    setSshKeyRevealed(!hasSshKey)
+    setHttpPasswordRevealed(!hasHttpPassword)
+    setHttpUsernameRevealed(!saved.httpUsername.trim())
+  }, [saved, draftRef, hasHttpPassword, hasSshKey])
+
+  useEffect(resetForm, [resetForm])
+
+  const discard = () => {
+    if (draftRef) draftRef.current = null
+    resetForm()
+  }
+  const dirty = (Object.keys(saved) as (keyof FormState)[]).some(
+    (k) => saved[k] !== form[k],
+  )
 
   const intervalError = useMemo(() => {
     const n = Number(form.intervalMinutes)
@@ -146,18 +164,17 @@ export default function BackupConfigForm({
   }, [form.intervalMinutes, minIntervalMinutes, maxIntervalMinutes, t])
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
-    setForm((f) => ({ ...f, [key]: value }))
+    const next = { ...form, [key]: value }
+    if (draftRef) draftRef.current = changedSettings(next, saved)
+    setForm(next)
     setFeedback(null)
   }
 
   const remote = form.remoteUrl.trim()
-  const protocol = !remote
-    ? preferredProtocol
-    : !remoteIsHttp(remote)
-      ? 'SSH'
-      : /^http:\/\//i.test(remote)
-        ? 'HTTP'
-        : 'HTTPS'
+  const detected = remoteProtocol(remote)
+  const protocol = detected ?? preferredProtocol
+  const valid = validRemote(remote)
+  const invalid = showUrlError && !!remote && !valid
   const showSsh = protocol === 'SSH'
   const reusesCredential = showSsh
     ? (!form.sshKey && hasSshKey) ||
@@ -178,7 +195,7 @@ export default function BackupConfigForm({
     intervalMinutes: Number(form.intervalMinutes),
   })
 
-  const canSubmit = remote !== '' && intervalError === ''
+  const canSubmit = valid && intervalError === ''
 
   const handleTest = async () => {
     onSubmitting?.(true)
@@ -199,11 +216,14 @@ export default function BackupConfigForm({
   }
 
   const handleSave = async () => {
+    const submitted = draftRef?.current
     onSubmitting?.(true)
     setSaving(true)
     setFeedback(null)
     try {
       await saveConfig(buildInput())
+      // A later visit may already have started a different edit.
+      if (draftRef && draftRef.current === submitted) draftRef.current = null
       toast.success(t('config.saveSuccess'))
       setForm((f) => ({ ...f, sshKey: '', httpPassword: '' }))
       setFeedback(null)
@@ -219,11 +239,13 @@ export default function BackupConfigForm({
   }
 
   const handleDisable = async () => {
+    const submitted = draftRef?.current
     onSubmitting?.(true)
     setDisabling(true)
     setFeedback(null)
     try {
       await disable()
+      if (!draftRef || draftRef.current === submitted) discard()
       toast.success(t('config.disableSuccess'))
     } catch (err) {
       setFeedback({
@@ -290,9 +312,26 @@ export default function BackupConfigForm({
             )}
             <p id="backup-save-scope">{t('config.sectionDescription')}</p>
           </div>
+          {dirty && (
+            <div
+              data-testid="backup-draft"
+              className="bg-surface-alt flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 text-sm"
+            >
+              <span className="min-w-36 flex-1">{t('config.draft')}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-testid="backup-discard"
+                onClick={discard}
+              >
+                {t('config.discard')}
+              </Button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span id="backup-transport">{t('config.transport')}</span>
-            {remote ? (
+            {detected ? (
               <span className="text-muted flex min-h-8 items-center">
                 {protocol} · {t('config.detected')}
               </span>
@@ -322,6 +361,9 @@ export default function BackupConfigForm({
             <Label htmlFor="backup-remote">{t('config.remoteUrl')}</Label>
             <Input
               id="backup-remote"
+              aria-invalid={invalid}
+              aria-describedby={invalid ? 'backup-url-error' : undefined}
+              onBlur={() => setShowUrlError(true)}
               spellCheck={false}
               autoCapitalize="none"
               value={form.remoteUrl}
@@ -330,8 +372,20 @@ export default function BackupConfigForm({
                   ? 'git@example.org:team/wiki.git'
                   : 'https://example.org/team/wiki.git'
               }
-              onChange={(e) => set('remoteUrl', e.target.value)}
+              onChange={(e) => {
+                setShowUrlError(false)
+                set('remoteUrl', e.target.value)
+              }}
             />
+            {invalid && (
+              <p
+                id="backup-url-error"
+                className="text-error text-sm"
+                role="alert"
+              >
+                {t('config.invalidRemote')}
+              </p>
+            )}
           </div>
 
           {remote &&
