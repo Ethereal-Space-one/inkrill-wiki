@@ -41,8 +41,11 @@ export default class SearchView {
 
   async enterSearchQuery(query: string) {
     await this.fillSearchInput(query);
+    // Zero matches replace both the summary and the list with the empty state.
     await this.page
-      .locator('.search__result-summary, [data-testid="search-results-list"]')
+      .locator(
+        '.search__result-summary, [data-testid="search-results-list"], [data-testid="search-current-result"].search-empty',
+      )
       .first()
       .waitFor({ state: 'visible' });
   }
