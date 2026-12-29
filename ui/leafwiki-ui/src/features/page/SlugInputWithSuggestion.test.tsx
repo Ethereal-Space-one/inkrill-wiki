@@ -1,4 +1,6 @@
 import { render, screen, act, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { SlugInputWithSuggestion } from './SlugInputWithSuggestion'
 
@@ -31,6 +33,41 @@ describe('SlugInputWithSuggestion', () => {
     onSlugLoadingChange: vi.fn(),
     onSlugTouchedChange: vi.fn(),
   }
+
+  it.each([true, false])(
+    'does not insert a delayed suggestion under the caret (manual input: %s)',
+    async (type) => {
+      const user = userEvent.setup()
+      let resolve!: (value: string) => void
+      mockSuggestSlug.mockReturnValueOnce(
+        new Promise<string>((done) => {
+          resolve = done
+        }),
+      )
+      function Example() {
+        const [slug, setSlug] = useState('')
+        return (
+          <SlugInputWithSuggestion
+            {...defaultProps}
+            slug={slug}
+            onSlugChange={setSlug}
+            testid="address"
+          />
+        )
+      }
+      render(<Example />)
+      const input = screen.getByTestId('address')
+      await user.click(input)
+      await act(async () => resolve('verlauf'))
+      expect(input).toHaveValue('')
+      expect(input).toHaveAttribute('placeholder', 'verlauf')
+      if (type) await user.keyboard('history')
+      else expect(defaultProps.onSlugTouchedChange).not.toHaveBeenCalled()
+      await user.tab()
+      expect(input).toHaveValue(type ? 'history' : 'verlauf')
+      expect(mockSuggestSlug).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it('ignores a suggestion that arrives after a manually edited slug', async () => {
     let resolve!: (value: string) => void

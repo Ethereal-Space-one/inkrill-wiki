@@ -6,6 +6,8 @@ type FormInputProps = {
   name?: string
   value: string
   onChange: (value: string) => void
+  onFocus?: () => void
+  onBlur?: () => void
   placeholder?: string
   testid?: string
   error?: string
@@ -24,6 +26,8 @@ export function FormInput({
   autoComplete,
   autoFocus,
   onChange,
+  onFocus,
+  onBlur,
   testid,
   placeholder,
   error,
@@ -53,6 +57,8 @@ export function FormInput({
         inputMode={inputMode}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onFocus={onFocus}
+        onBlur={onBlur}
         placeholder={placeholder}
         autoComplete={autoComplete}
         readOnly={readOnly}
