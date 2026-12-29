@@ -316,7 +316,8 @@
       "selectTableRow": "Sélectionner la ligne",
       "selectTableColumn": "Sélectionner la colonne",
       "resetTableWidths": "Rétablir la largeur automatique des colonnes",
-      "deleteTable": "Supprimer le tableau"
+      "deleteTable": "Supprimer le tableau",
+      "underline": "Souligner"
     },
     "table": {
       "size": "Taille du tableau",
@@ -346,5 +347,55 @@
       }
     },
     "clearStyles": "Effacer la mise en forme"
+  },
+  "alignment": {
+    "group": "Mise en page et style",
+    "label": "Alignement du paragraphe",
+    "left": "Aligner à gauche",
+    "center": "Centrer",
+    "right": "Aligner à droite"
+  },
+  "tokens": {
+    "emoji": "Émoji",
+    "date": "Date",
+    "status": "Statut",
+    "label": "Texte du statut",
+    "color": "Couleur",
+    "todo": "À faire",
+    "doing": "En cours",
+    "done": "Terminé",
+    "blocked": "Bloqué",
+    "today": "Aujourd’hui",
+    "tomorrow": "Demain",
+    "remove": "Texte seul",
+    "insert": "Insérer",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "emojiFaces": "Visages et gestes",
+    "emojiSymbols": "Émotions et symboles",
+    "emojiWork": "Travail et quotidien"
+  },
+  "structured": {
+    "divider": "Séparateur",
+    "callout": "Encadré",
+    "toggle": "Bloc dépliable",
+    "edit": "Modifier le bloc",
+    "title": "Titre",
+    "optional": "Titre (facultatif)",
+    "body": "Contenu",
+    "tone": "Style",
+    "expanded": "Ouvert par défaut",
+    "info": "Information",
+    "success": "Succès",
+    "warning": "Attention",
+    "error": "Alerte",
+    "insert": "Insérer",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "remove": "Supprimer",
+    "confirm": "Confirmer la suppression",
+    "autoTitle": "Le premier paragraphe est entièrement en gras. Il apparaîtra dans le champ du titre à la prochaine modification.",
+    "invalid": "Utilisez un titre sans mise en forme. Pour les encadrés ou blocs dépliables imbriqués, formules, diagrammes Mermaid et autres contenus protégés, modifiez la source Markdown.",
+    "removeHint": "Tout le bloc et son contenu seront supprimés. Vous pourrez annuler cette modification."
   }
 }

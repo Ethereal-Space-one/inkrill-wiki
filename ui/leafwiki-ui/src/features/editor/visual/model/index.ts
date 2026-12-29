@@ -1,4 +1,5 @@
 import { formatMarkdownTableWidths } from '@/lib/markdownTableWidths'
+import { alignmentMarker } from '@/lib/markdownParagraphAlignment'
 import type { Node } from 'prosemirror-model'
 import {
   readMarkdown,
@@ -50,10 +51,13 @@ export function writeVisualDraft(draft: VisualDraft, editedDoc: Node): string {
 
 // Keep the last validated source ranges local to the editor session. The
 // original draft is still the source of truth for preserving imported bytes.
-export function createVisualDraftWriter(draft: VisualDraft) {
+export function createVisualDraftWriter(
+  draft: VisualDraft,
+  editedBlocks?: WeakSet<Node>,
+) {
   let previous = draft
   return (doc: Node) => {
-    const result = compose(draft, doc, previous)
+    const result = compose(draft, doc, previous, editedBlocks)
     // Enter at the end creates a temporary paragraph with no source range.
     // Keep the last aligned snapshot until that paragraph gets its first text.
     if (
@@ -184,6 +188,8 @@ function recheckParagraphs(
     }
     const shifted = { ...block, from: block.from + delta, to: block.to + delta }
     if (block.tableEnd !== undefined) shifted.tableEnd = block.tableEnd + delta
+    if (block.alignmentEnd !== undefined)
+      shifted.alignmentEnd = block.alignmentEnd + delta
     result.push(shifted)
   }
   return result
@@ -193,14 +199,21 @@ function compose(
   draft: VisualDraft,
   editedDoc: Node,
   previous?: VisualDraft,
+  editedBlocks?: WeakSet<Node>,
 ): Omit<VisualDraft, 'doc'> {
   if (draft.doc.eq(editedDoc)) return draft
   const original = new Map(draft.blocks.map((block) => [block.node, block]))
   const edited = editedDoc.children.filter(
     (node) => original.has(node) || !isTransientParagraph(node),
   )
+  // Only the specific originals explicitly replaced by a structured block
+  // command may be absent. Reordered or unparsed nodes are still rejected.
   const expected = draft.blocks
-    .filter(({ node }) => isProtected(node))
+    .filter(
+      ({ node }) =>
+        isProtected(node) &&
+        (!editedBlocks?.has(node) || edited.includes(node)),
+    )
     .map(({ node }) => node)
   const actual = edited.filter(isProtected)
   const existingSet = new Set(expected)
@@ -337,7 +350,8 @@ function stitch(
         ? markdown.slice(source.from, source.to)
         : isProtected(node)
           ? node.attrs.source
-          : (resizeTableSource(markdown, slot, node, newline) ??
+          : (alignSource(markdown, slot, node, newline) ??
+            resizeTableSource(markdown, slot, node, newline) ??
             writeMarkdownBlock(
               node,
               newline,
@@ -359,6 +373,30 @@ function stitch(
     })
   })
   return chunks.join('') + gap + markdown.slice(cursor)
+}
+
+// A change of alignment alone must not respell Setext headings, links,
+// emphasis, hard breaks or other legacy Markdown within the block.
+function alignSource(
+  markdown: string,
+  source: SourceBlock | undefined,
+  node: Node,
+  newline: string,
+) {
+  if (
+    !source ||
+    (node.type !== nodes.paragraph && node.type !== nodes.heading) ||
+    source.node.type !== node.type ||
+    source.node.attrs.level !== node.attrs.level ||
+    source.node.attrs.align === node.attrs.align ||
+    !source.node.content.eq(node.content)
+  )
+    return
+  const raw = markdown.slice(source.from, source.alignmentEnd ?? source.to)
+  const { align } = node.attrs
+  return align === 'center' || align === 'right'
+    ? raw + newline + alignmentMarker(align)
+    : raw
 }
 
 export function resizeTableSource(
@@ -408,6 +446,7 @@ function sameBlock(expected: Node, parsed: Node): boolean {
   if (expected.isTextblock && expected.type !== nodes.code_block) {
     return (
       expected.attrs.level === parsed.attrs.level &&
+      expected.attrs.align === parsed.attrs.align &&
       inlineSignature(expected) === inlineSignature(parsed)
     )
   }

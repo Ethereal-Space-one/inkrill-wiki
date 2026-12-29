@@ -69,6 +69,20 @@ describe('MarkdownPreview syntax highlighting', () => {
       expect(h.querySelector('a')).toHaveAttribute('href', '#' + h.id)
   })
 
+  it('aligns only adjacent paragraphs and headings without affecting anchors or admitting CSS', () => {
+    const source =
+      '## <u>周会</u>\n<!-- inkrill:align=center -->\n\n正文\n<!-- inkrill:align=right -->\n\n空隙\n\n<!-- inkrill:align=right -->\n\n安全\n<!-- inkrill:align=center;color:red -->'
+    const { container } = renderPreview(source)
+    const heading = container.querySelector('h2')!
+    expect(heading.id).toBe(extractTocEntries(source)[0].id)
+    expect(heading.querySelector('u')).toHaveTextContent('周会')
+    expect(heading.style.textAlign).toBe('center')
+    const paragraphs = container.querySelectorAll('p')
+    expect(paragraphs[0].style.textAlign).toBe('right')
+    expect(paragraphs[1].style.textAlign).toBe('')
+    expect(paragraphs[2].style.cssText).toBe('')
+  })
+
   it('allows underlined text without forwarding HTML attributes', () => {
     const { container } = renderPreview(
       '<u id="remove" class="fixed" style="color:red" onclick="bad()">Text</u>',

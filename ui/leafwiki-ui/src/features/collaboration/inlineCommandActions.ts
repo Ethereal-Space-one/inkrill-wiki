@@ -31,8 +31,9 @@ export function dispatchInline(view: EditorView, tr: Transaction) {
 
 // Links, attachments and paragraph structure aren't formatting. Each range
 // of a rectangular table selection covers just one selected cell.
-const { strong, em, strike, code, highlight, text_color } = visualSchema.marks
-const styles = [strong, em, strike, code, highlight, text_color]
+const { strong, em, underline, strike, code, highlight, text_color } =
+  visualSchema.marks
+const styles = [strong, em, underline, strike, code, highlight, text_color]
 
 export function canClearInlineStyles({ doc, selection }: EditorState) {
   return (

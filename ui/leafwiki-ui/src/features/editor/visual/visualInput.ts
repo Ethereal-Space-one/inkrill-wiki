@@ -156,7 +156,11 @@ export function markdownSlice(markdown: string): Slice {
   if (!markdown.trim()) return Slice.empty
   const { doc } = readVisualDraft(markdown)
   const first = doc.firstChild
-  if (doc.childCount === 1 && first?.type === visualSchema.nodes.paragraph) {
+  if (
+    doc.childCount === 1 &&
+    first?.type === visualSchema.nodes.paragraph &&
+    !first.attrs.align
+  ) {
     return new Slice(first.content, 0, 0)
   }
   return new Slice(doc.content, 0, 0)

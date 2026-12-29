@@ -217,6 +217,23 @@ describe('htmlToMarkdown', () => {
       expect(readVisualDraft(md).doc.textContent).toBe('甲与乙及丙')
     })
 
+    it('normalizes tag and CSS underlining without copying HTML attributes', () => {
+      const md = htmlToMarkdown(
+        '<p><u onclick="bad()"><u>甲</u></u><span style="text-decoration:underline">乙</span>和<span style="color:#123456;text-decoration-line:underline">丙</span></p>',
+      )
+      expect(md).toBe(
+        '<u>甲乙</u>和<span style="color: #123456"><u>丙</u></span>',
+      )
+      const { doc } = readVisualDraft(md)
+      expect(doc.textContent).toBe('甲乙和丙')
+      expect(
+        doc
+          .child(0)
+          .child(2)
+          .marks.map((mark) => mark.type.name),
+      ).toContain('underline')
+    })
+
     it('merges adjacent bold spans without leaking delimiters into text', () => {
       const md = htmlToMarkdown(
         '<b style="font-weight:normal"><p>说明<span style="font-weight:700">费用</span><span style="font-weight:bold">情况，</span><span>提交</span></p></b>',

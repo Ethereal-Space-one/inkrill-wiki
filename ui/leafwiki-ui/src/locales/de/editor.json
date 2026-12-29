@@ -316,7 +316,8 @@
       "selectTableRow": "Zeile auswählen",
       "selectTableColumn": "Spalte auswählen",
       "resetTableWidths": "Automatische Spaltenbreiten wiederherstellen",
-      "deleteTable": "Tabelle löschen"
+      "deleteTable": "Tabelle löschen",
+      "underline": "Unterstreichen"
     },
     "table": {
       "size": "Tabellengröße",
@@ -346,5 +347,55 @@
       }
     },
     "clearStyles": "Textformatierung entfernen"
+  },
+  "alignment": {
+    "group": "Layout und Stil",
+    "label": "Absatz ausrichten",
+    "left": "Linksbündig",
+    "center": "Zentriert",
+    "right": "Rechtsbündig"
+  },
+  "tokens": {
+    "emoji": "Emoji",
+    "date": "Datum",
+    "status": "Status",
+    "label": "Statustext",
+    "color": "Farbe",
+    "todo": "Offen",
+    "doing": "In Arbeit",
+    "done": "Erledigt",
+    "blocked": "Blockiert",
+    "today": "Heute",
+    "tomorrow": "Morgen",
+    "remove": "Nur Text",
+    "insert": "Einfügen",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "emojiFaces": "Gesichter und Gesten",
+    "emojiSymbols": "Gefühle und Symbole",
+    "emojiWork": "Arbeit und Alltag"
+  },
+  "structured": {
+    "divider": "Trennlinie",
+    "callout": "Hinweisblock",
+    "toggle": "Klappblock",
+    "edit": "Block bearbeiten",
+    "title": "Titel",
+    "optional": "Titel (optional)",
+    "body": "Inhalt",
+    "tone": "Stil",
+    "expanded": "Standardmäßig geöffnet",
+    "info": "Hinweis",
+    "success": "Erfolg",
+    "warning": "Achtung",
+    "error": "Warnung",
+    "insert": "Einfügen",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "remove": "Löschen",
+    "confirm": "Löschen bestätigen",
+    "autoTitle": "Der erste Absatz ist vollständig fett gesetzt. Er wird beim nächsten Bearbeiten im Titelfeld angezeigt.",
+    "invalid": "Verwende einen Titel ohne Formatierung. Bearbeite verschachtelte Hinweis- oder Klappblöcke, Formeln, Mermaid-Diagramme und andere geschützte Inhalte im Markdown-Quelltext.",
+    "removeHint": "Der gesamte Block mit seinem Inhalt wird gelöscht. Du kannst dies rückgängig machen."
   }
 }

@@ -25,24 +25,38 @@ function format(tag: string, alternative?: string): MarkSpec {
   }
 }
 
+function alignedAttrs(align: unknown) {
+  return align === 'center' || align === 'right'
+    ? { style: `text-align: ${align}` }
+    : {}
+}
+
+function readAlignment(dom: HTMLElement) {
+  const align = dom.style.textAlign
+  return align === 'center' || align === 'right' ? align : null
+}
+
 const nodes: Record<string, NodeSpec> = {
   doc: { content: 'block+' },
   paragraph: {
+    attrs: { align: { default: null } },
     group: 'block',
     content: 'inline*',
-    parseDOM: [{ tag: 'p' }],
-    toDOM: () => ['p', 0],
+    parseDOM: [
+      { tag: 'p', getAttrs: (dom) => ({ align: readAlignment(dom) }) },
+    ],
+    toDOM: ({ attrs }) => ['p', alignedAttrs(attrs.align), 0],
   },
   heading: {
-    attrs: { level: { default: 1 } },
+    attrs: { level: { default: 1 }, align: { default: null } },
     group: 'block',
     content: 'inline*',
     defining: true,
     parseDOM: [1, 2, 3, 4, 5, 6].map((level) => ({
       tag: `h${level}`,
-      attrs: { level },
+      getAttrs: (dom: HTMLElement) => ({ level, align: readAlignment(dom) }),
     })),
-    toDOM: ({ attrs }) => [`h${attrs.level}`, 0],
+    toDOM: ({ attrs }) => [`h${attrs.level}`, alignedAttrs(attrs.align), 0],
   },
   blockquote: {
     group: 'block',
@@ -180,6 +194,7 @@ const marks: Record<string, MarkSpec> = {
   },
   em: format('em', 'i'),
   strong: format('strong', 'b'),
+  underline: format('u'),
   strike: format('s', 'del'),
   code: { ...format('code'), code: true },
   text_color: {

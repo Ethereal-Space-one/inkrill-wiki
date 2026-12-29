@@ -316,7 +316,8 @@
       "selectTableRow": "Seleccionar fila",
       "selectTableColumn": "Seleccionar columna",
       "resetTableWidths": "Restablecer el ancho de las columnas",
-      "deleteTable": "Eliminar tabla"
+      "deleteTable": "Eliminar tabla",
+      "underline": "Subrayado"
     },
     "table": {
       "size": "Tamaño de la tabla",
@@ -346,5 +347,55 @@
       }
     },
     "clearStyles": "Borrar formato de texto"
+  },
+  "alignment": {
+    "group": "Diseño y estilo",
+    "label": "Alineación del párrafo",
+    "left": "Alinear a la izquierda",
+    "center": "Centrar",
+    "right": "Alinear a la derecha"
+  },
+  "tokens": {
+    "emoji": "Emoji",
+    "date": "Fecha",
+    "status": "Estado",
+    "label": "Texto de estado",
+    "color": "Color de etiqueta",
+    "todo": "Pendiente",
+    "doing": "En curso",
+    "done": "Hecho",
+    "blocked": "Bloqueado",
+    "today": "Hoy",
+    "tomorrow": "Mañana",
+    "remove": "Solo texto",
+    "insert": "Insertar",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "emojiFaces": "Caras y gestos",
+    "emojiSymbols": "Emociones y símbolos",
+    "emojiWork": "Trabajo y vida diaria"
+  },
+  "structured": {
+    "divider": "Separador",
+    "callout": "Aviso destacado",
+    "toggle": "Bloque desplegable",
+    "edit": "Editar bloque",
+    "title": "Título",
+    "optional": "Título (opcional)",
+    "body": "Contenido",
+    "tone": "Estilo",
+    "expanded": "Abierto por defecto",
+    "info": "Información",
+    "success": "Éxito",
+    "warning": "Precaución",
+    "error": "Advertencia",
+    "insert": "Insertar",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "remove": "Eliminar",
+    "confirm": "Confirmar eliminación",
+    "autoTitle": "Todo el primer párrafo está en negrita. Aparecerá en el campo del título la próxima vez que edites este bloque.",
+    "invalid": "Usa un título sin formato. Para incluir avisos o bloques desplegables anidados, fórmulas, diagramas de Mermaid u otro contenido protegido, edita el código Markdown.",
+    "removeHint": "Se eliminará el bloque con todo su contenido. Puedes deshacer este cambio."
   }
 }

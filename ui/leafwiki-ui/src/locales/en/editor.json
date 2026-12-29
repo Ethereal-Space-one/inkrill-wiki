@@ -316,7 +316,8 @@
       "selectTableRow": "Select row",
       "selectTableColumn": "Select column",
       "resetTableWidths": "Reset column widths",
-      "deleteTable": "Delete table"
+      "deleteTable": "Delete table",
+      "underline": "Underline"
     },
     "table": {
       "size": "Table size",
@@ -346,5 +347,55 @@
       }
     },
     "clearStyles": "Clear text formatting"
+  },
+  "alignment": {
+    "group": "Layout and style",
+    "label": "Paragraph alignment",
+    "left": "Align left",
+    "center": "Center",
+    "right": "Align right"
+  },
+  "tokens": {
+    "emoji": "Emoji",
+    "date": "Date",
+    "status": "Status",
+    "label": "Status text",
+    "color": "Label colour",
+    "todo": "To do",
+    "doing": "In progress",
+    "done": "Done",
+    "blocked": "Blocked",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "remove": "Keep text only",
+    "insert": "Insert",
+    "save": "Save",
+    "cancel": "Cancel",
+    "emojiFaces": "Faces and gestures",
+    "emojiSymbols": "Feelings and symbols",
+    "emojiWork": "Work and daily life"
+  },
+  "structured": {
+    "divider": "Divider",
+    "callout": "Callout",
+    "toggle": "Toggle block",
+    "edit": "Edit block",
+    "title": "Title",
+    "optional": "Title (optional)",
+    "body": "Content",
+    "tone": "Style",
+    "expanded": "Open by default",
+    "info": "Info",
+    "success": "Success",
+    "warning": "Warning",
+    "error": "Error",
+    "insert": "Insert",
+    "save": "Save",
+    "cancel": "Cancel",
+    "remove": "Delete",
+    "confirm": "Confirm deletion",
+    "autoTitle": "The first paragraph is entirely bold. It will appear in the title field the next time you edit this block.",
+    "invalid": "Use a plain text title. For nested callouts, toggles, formulas, Mermaid diagrams or other protected content, edit the Markdown source.",
+    "removeHint": "This removes the entire block and its content. You can undo this change."
   }
 }

@@ -37,6 +37,7 @@ type Props = {
   view: EditorView
   composing: boolean
   suppressed?: boolean
+  layoutItems?: (target: VisualLineTarget) => ReactNode
   extraItems?: (target: VisualLineTarget) => ReactNode
   onOpenChange?: (open: boolean, target?: VisualLineTarget) => void
   canApply: (target: VisualLineTarget, action: VisualLineAction) => boolean
@@ -215,6 +216,7 @@ export function VisualLineHandle({
   composing,
   suppressed = false,
   extraItems,
+  layoutItems,
   onOpenChange,
   canApply,
   apply,
@@ -263,6 +265,7 @@ export function VisualLineHandle({
     const scroller = currentPaper.closest(
       '.visual-editor__scroll, #scroll-container',
     )
+    let hoverTop: number | undefined
 
     function hover(event: PointerEvent) {
       if (
@@ -274,6 +277,7 @@ export function VisualLineHandle({
       )
         return
       touchMode.current = false
+      hoverTop = scroller?.scrollTop
       const node = event.target
       if (
         node instanceof Element &&
@@ -342,11 +346,19 @@ export function VisualLineHandle({
     }
 
     function clearHandle() {
+      hoverTop = undefined
       setPosition(null)
       setOpenedTarget(null)
       // A soft keyboard can scroll the paper and resize its viewport after
       // pointerup. Re-anchor at the current caret, not the original tap.
       if (touchMode.current) revealCaret()
+    }
+    function onScroll() {
+      // A pointer move can hit the freshly scrolled line before the browser
+      // delivers its pending scroll event. Keep that newly positioned handle.
+      if (!open && !touchMode.current && hoverTop === scroller?.scrollTop)
+        return
+      clearHandle()
     }
     const width = owner.defaultView?.innerWidth
     function resize() {
@@ -402,7 +414,7 @@ export function VisualLineHandle({
     paper.addEventListener('pointermove', hover)
     paper.addEventListener('pointerup', touch)
     paper.addEventListener('pointerleave', leave)
-    scroller?.addEventListener('scroll', clearHandle, { passive: true })
+    scroller?.addEventListener('scroll', onScroll, { passive: true })
     owner.defaultView?.addEventListener('resize', resize)
     owner.addEventListener('pointerdown', dismissOutside)
     view.dom.addEventListener('focus', revealCaret)
@@ -412,7 +424,7 @@ export function VisualLineHandle({
       paper.removeEventListener('pointermove', hover)
       paper.removeEventListener('pointerup', touch)
       paper.removeEventListener('pointerleave', leave)
-      scroller?.removeEventListener('scroll', clearHandle)
+      scroller?.removeEventListener('scroll', onScroll)
       owner.defaultView?.removeEventListener('resize', resize)
       owner.removeEventListener('pointerdown', dismissOutside)
       view.dom.removeEventListener('focus', revealCaret)
@@ -541,11 +553,20 @@ export function VisualLineHandle({
               </DropdownMenuLabel>
               <div className="grid grid-cols-7">{textStyles.map(item)}</div>
               <ListFormatHint position={positionInDoc} />
-              {blockStyles.map(item)}
+              <div
+                className={
+                  layoutItems
+                    ? 'inline-block-formats grid grid-cols-2'
+                    : undefined
+                }
+              >
+                {blockStyles.map(item)}
+              </div>
             </div>
             <DropdownMenuSeparator />
           </>
         )}
+        {open && layoutItems?.(target)}
         <DropdownMenuLabel className="visual-editor__line-label">
           {t('visual.lineMenu.add')}
         </DropdownMenuLabel>

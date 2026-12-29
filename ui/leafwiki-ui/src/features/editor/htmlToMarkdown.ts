@@ -62,6 +62,11 @@ function createConverter(): TurndownService {
     },
   })
 
+  td.addRule('underline', {
+    filter: 'u',
+    replacement: (content) => (content ? `<u>${content}</u>` : ''),
+  })
+
   td.addRule('textColor', {
     filter: (node) =>
       (node.nodeName === 'SPAN' || node.nodeName === 'FONT') &&
@@ -309,6 +314,11 @@ function normalizeClipboardFormatting(body: HTMLElement) {
       wrap('strong')
     if (fontStyle === 'italic' && !span.closest('em,i')) wrap('em')
     if (
+      (textDecorationLine || textDecoration).includes('underline') &&
+      !span.closest('u')
+    )
+      wrap('u')
+    if (
       (textDecorationLine || textDecoration).includes('line-through') &&
       !span.closest('s,del,strike')
     )
@@ -326,7 +336,7 @@ function normalizeClipboardFormatting(body: HTMLElement) {
     body.querySelectorAll('td br, th br'),
   ).reverse()) {
     while (
-      br.parentElement?.matches('a,b,strong,i,em,s,del,strike,span,font,mark')
+      br.parentElement?.matches('a,b,strong,i,em,s,del,strike,u,span,font,mark')
     ) {
       const before = br.parentElement
       const after = before.cloneNode(false)
@@ -340,7 +350,7 @@ function normalizeClipboardFormatting(body: HTMLElement) {
   // Word and web fragments can mix equivalent tags, even in the same
   // word. Remove redundant nesting and join adjacent runs before emitting
   // delimiters, so "one" and "two" do not become **one****two**.
-  for (const tags of ['strong,b', 'em,i', 's,del,strike']) {
+  for (const tags of ['strong,b', 'em,i', 's,del,strike', 'u']) {
     for (const el of body.querySelectorAll(tags)) {
       if (!el.parentNode || el.closest('code, pre')) continue
       if (el.parentElement?.closest(tags)) {

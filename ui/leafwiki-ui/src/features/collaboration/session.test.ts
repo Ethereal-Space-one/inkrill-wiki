@@ -584,6 +584,56 @@ it.each([
   },
 )
 
+const calloutSource = ':::info\n**标题**\n\n开会\n:::'
+const toggleSource = ':::collapsed 最新\n**新正文**\n:::'
+const formulaSource = '$$\nx\n$$'
+const withContent = (...parts: string[]) =>
+  [original.content, ...parts, formulaSource].join('\n\n')
+
+it.each([
+  ['add', withContent(), withContent(calloutSource)],
+  ['edit', withContent(calloutSource), withContent(toggleSource)],
+  ['remove', withContent(toggleSource), withContent()],
+])(
+  'restores an explicit inline draft with a safe structured block change (%s)',
+  async (_, content, recovered) => {
+    draftStore('author', 'page', 'tab', 'epoch').write(
+      recovered,
+      original.version,
+      content,
+    )
+    await joinInline(true, { ...original, content })
+    expect(connection.text()).toBe(content)
+    connection.restore(state.drafts[0])
+    expect(connection.text()).toBe(recovered)
+    expect(connection.dirty()).toBe(true)
+    expect(state.drafts).toHaveLength(0)
+  },
+)
+
+it.each([
+  ['older version', withContent(calloutSource), 'older'],
+  ['different base', withContent(calloutSource), original.version, 'different'],
+  ['missing formula', calloutSource],
+  ['duplicate formula', withContent(calloutSource, formulaSource)],
+  ['rewritten formula', withContent(calloutSource).replace('\nx\n', '\ny\n')],
+  ['nested formula', withContent(':::info\n' + formulaSource + '\n:::')],
+  ['unsupported directive', withContent(':::collapsed\nno title\n:::')],
+])(
+  'keeps a rejected structured draft intact (%s)',
+  async (_, recovered, version = original.version, base = withContent()) => {
+    const content = withContent()
+    draftStore('author', 'page', 'tab', 'epoch').write(recovered, version, base)
+    await joinInline(true, { ...original, content })
+    const draft = state.drafts[0]
+    expect(draft.content).toBe(recovered)
+    connection.restore(draft)
+    expect(connection.text()).toBe(content)
+    expect(connection.dirty()).toBe(false)
+    expect(state.drafts).toContain(draft)
+  },
+)
+
 it('removes a withdrawn recovery choice before a queued storage event can arrive', async () => {
   const other = draftStore('author', 'page', 'tab', 'epoch')
   other.write('withdrawn', original.version, original.content)

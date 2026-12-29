@@ -64,6 +64,7 @@ function hasFormatting(slice: Slice) {
   return slice.content.content.some(
     (node) =>
       (!node.isText && node.type !== nodes.paragraph) ||
+      node.attrs.align ||
       node.marks.length ||
       node.children.some((child) => !child.isText || child.marks.length),
   )

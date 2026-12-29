@@ -33,6 +33,7 @@ import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import remarkFlexibleMarkers from 'remark-flexible-markers'
 import remarkGfm from 'remark-gfm'
+import { remarkParagraphAlignment } from './remarkParagraphAlignment'
 import remarkMath from 'remark-math'
 import { extractTocEntries } from './extractTocEntries'
 import Headline from './Headline'
@@ -40,6 +41,7 @@ import MarkdownCodeBlock from './MarkdownCodeBlock'
 import MarkdownInlineCode from './MarkdownInlineCode'
 import { MarkdownImage } from './MarkdownImage'
 import { MarkdownLink } from './MarkdownLink'
+import { MarkdownShoutout } from './MarkdownShoutout'
 import { MarkdownPdfEmbed } from './MarkdownPdfEmbed'
 import './markdownPreviewCodeTheme.css'
 import MermaidBlock from './MermaidBlock'
@@ -59,7 +61,6 @@ import { remarkImageSize } from './remarkImageSize'
 import { MarkdownPreviewErrorBoundary } from './MarkdownPreviewErrorBoundary'
 import {
   findScrollParent,
-  getSemanticShoutoutTitle,
   getShoutoutConfig,
   isPdfSrc,
   isPlainListParagraph,
@@ -256,16 +257,16 @@ export default function MarkdownPreview({
           markerIndex >= 0 ? childArray.slice(markerIndex + 1) : []
         ).filter((child) => typeof child !== 'string' || child.trim() !== '')
 
-        const title = getSemanticShoutoutTitle(shoutoutConfig.kind)
-
         return (
           <aside
             {...props}
             data-line={dataLine}
             className={`markdown-shoutout markdown-shoutout--${shoutoutConfig.kind} ${className ?? ''}`.trim()}
           >
-            {title ? <p className="markdown-shoutout__title">{title}</p> : null}
-            <div className="markdown-shoutout__content">{contentChildren}</div>
+            <MarkdownShoutout
+              kind={shoutoutConfig.kind}
+              blocks={contentChildren}
+            />
           </aside>
         )
       },
@@ -505,6 +506,7 @@ export default function MarkdownPreview({
             remarkPlugins={[
               [remarkMath, { singleDollarTextMath: false }],
               remarkGfm,
+              remarkParagraphAlignment,
               remarkAlertParagraphs,
               remarkCollectTableWidths,
               remarkFlexibleMarkers,

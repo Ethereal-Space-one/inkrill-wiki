@@ -6,6 +6,7 @@ import { openLiveEditor, type TablePasteChoice } from './liveEditor'
 import type { VisualTablePasteError } from '../editor/visual/visualTablePaste'
 import { planMerge, type Choice, type MergePlan } from './merge'
 import { sameProtectedBlocks } from './protectedMarkdown'
+import { sameUnmanagedSources } from './StructuredBlockSource'
 import type { RegisterInlineBlock } from './InlineBlocksViews'
 
 export type Snapshot = {
@@ -991,17 +992,18 @@ export function joinDocument(
         !previous.includes(draft)
       )
         return
-      if (
-        !sameProtectedBlocks(base.content, draft.content) ||
-        !editor.applyRemote(draft.content)
-      )
+      const sameBase =
+        draft.version === base.version && draft.original === base.content
+      const preservesSources =
+        sameProtectedBlocks(base.content, draft.content) ||
+        (options.inline &&
+          sameBase &&
+          sameUnmanagedSources(base.content, draft.content))
+      if (!preservesSources || !editor.applyRemote(draft.content))
         return rejected()
       content = draft.content
       if (draft.manualSave) requireSave = true
-      if (
-        (draft.version !== base.version || draft.original !== base.content) &&
-        content !== base.content
-      ) {
+      if (!sameBase && content !== base.content) {
         const current = base
         base = { ...current, content: draft.original, version: draft.version }
         pauseForReview(

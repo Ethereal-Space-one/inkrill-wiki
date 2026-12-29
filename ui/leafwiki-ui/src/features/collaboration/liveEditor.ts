@@ -40,6 +40,7 @@ import {
 } from '../editor/visual/visualInput'
 import { createHeadlineIdAllocator } from '../preview/rehypeLineNumber'
 import { inlineTaskItem } from './inlineCommandActions'
+import { structuredGuard } from './StructuredBlockCommands'
 import {
   inlineTargetStatus,
   revealInlineTarget,
@@ -252,15 +253,25 @@ function cursors(
 
 // The writer relies on object identity to preserve unchanged bytes. Rebind
 // reparsed source spans to the actual nodes retained by the editor.
-function writerFor(draft: VisualDraft, doc: Node) {
+function writerFor(
+  draft: VisualDraft,
+  doc: Node,
+  editedBlocks?: WeakSet<Node>,
+) {
   // Empty editing rows after a table have no matching source span.
   if (draft.blocks.length !== doc.childCount)
-    return createVisualDraftWriter(draft)
-  return createVisualDraftWriter({
-    ...draft,
-    doc,
-    blocks: draft.blocks.map((block, i) => ({ ...block, node: doc.child(i) })),
-  })
+    return createVisualDraftWriter(draft, editedBlocks)
+  return createVisualDraftWriter(
+    {
+      ...draft,
+      doc,
+      blocks: draft.blocks.map((block, i) => ({
+        ...block,
+        node: doc.child(i),
+      })),
+    },
+    editedBlocks,
+  )
 }
 
 export function openLiveEditor(
@@ -274,7 +285,8 @@ export function openLiveEditor(
   }
   const draft = readEditorDraft(initial)
   const resizing = options.inline ? createVisualTableResizing() : null
-  let write = createVisualDraftWriter(draft)
+  const structured = options.inline ? structuredGuard() : undefined
+  let write = createVisualDraftWriter(draft, structured?.edited)
   let markdown = initial
   let generatedHeading: Node | undefined
   let editable = options.editable
@@ -343,16 +355,22 @@ export function openLiveEditor(
     options.onInvalid()
   }
 
-  function commit(previous: EditorState, next: EditorState, placed?: boolean) {
+  function commit(
+    previous: EditorState,
+    next: EditorState,
+    placed?: boolean,
+    structuredEdit = false,
+  ) {
     if (!previous.selection.eq(next.selection)) cancelPendingPaste()
     let content = markdown
     if (previous.doc !== next.doc) {
-      if (!retainedProtected(previous.doc, next.doc)) return reject(previous)
+      if (!structuredEdit && !retainedProtected(previous.doc, next.doc))
+        return reject(previous)
       try {
         const table = editedTable(markdown, previous.doc, next.doc, write)
         if (table) {
           content = table.markdown
-          write = writerFor(table, next.doc)
+          write = writerFor(table, next.doc, structured?.edited)
         } else content = write(next.doc)
       } catch {
         return reject(previous)
@@ -395,7 +413,9 @@ export function openLiveEditor(
     const previous = view.state
     if (tr.getMeta('liveGeneratedHeading'))
       generatedHeading = previous.doc.firstChild ?? undefined
-    if (tr.docChanged && touchesProtected(tr)) return reject(previous)
+    const structuredEdit = tr.docChanged && !composing && structured?.allows(tr)
+    if (tr.docChanged && !structuredEdit && touchesProtected(tr))
+      return reject(previous)
     let next: EditorState
     try {
       if (!composing && !resized) {
@@ -413,6 +433,7 @@ export function openLiveEditor(
         previous,
         next,
         tr.selectionSet && editable && !host.hidden ? true : undefined,
+        structuredEdit,
       )
     composing = compositionBaseline(composing, previous)
     view.updateState(next)
@@ -456,6 +477,7 @@ export function openLiveEditor(
           'Mod-y': redo,
           'Mod-b': visibleFormat(toggleMark(marks.strong)),
           'Mod-i': visibleFormat(toggleMark(marks.em)),
+          'Mod-u': visibleFormat(toggleMark(marks.underline)),
           Escape: () => tools?.escape() ?? false,
           ...typingKeys(!!options.inline),
         }),
@@ -834,7 +856,7 @@ export function openLiveEditor(
         const patched = patchDocument(state, incoming.doc)
         if (!patched.doc.eq(incoming.doc)) return false
         const next = guardHistory(patched)
-        const rebased = writerFor(incoming, next.doc)
+        const rebased = writerFor(incoming, next.doc, structured?.edited)
         generatedHeading = undefined
         decorations = headings = anchors(next.doc)
         view.updateState(next)

@@ -9,6 +9,21 @@ import {
   type VisualLineTarget,
 } from '../editor/visual/visualLineCommands'
 import { InlineSlashMenu } from './InlineSlashMenu'
+import { AdditionItems, AlignmentItems } from './InlineAdditions'
+import {
+  alignIcons,
+  available,
+  type Addition,
+  type Alignment,
+} from './inlineAdditionCommands'
+import { InlineTokenDialog, useInlineTokenClick } from './InlineTokens'
+import { StructuredBlockDialog } from './StructuredBlock'
+import { insertDividerBelow } from './StructuredBlockCommands'
+import {
+  alignParagraphs,
+  canAlign,
+  readAlignment,
+} from '../editor/visual/paragraphAlignment'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -128,7 +143,8 @@ export function InlineCommands({
 }) {
   const { t } = useTranslation('editor')
   const findRoot = useLayoutPortalsStore((s) => s.findRoot)
-  const [menu, setMenu] = useState<'more' | 'table'>()
+  const [menu, setMenu] = useState<'more' | 'table' | 'align'>()
+  const align = useRef<HTMLButtonElement>(null)
   const [anchor, setAnchor] = useState<{ left: number; top: number }>()
   const [lineState, setLineState] = useState<EditorState>()
   const more = useRef<HTMLButtonElement>(null)
@@ -139,7 +155,13 @@ export function InlineCommands({
   const [live, setLive] = useState<EditorState>()
   const [placed, setPlaced] = useState(false)
   const [saved, setSaved] = useState<EditorState>()
-  const [dialog, setDialog] = useState<'table' | 'deleteTable' | 'color'>()
+  const [dialog, setDialog] = useState<
+    'table' | 'deleteTable' | 'color' | Exclude<Addition, 'divider'>
+  >()
+  useInlineTokenClick(editor, session, (view, kind) => {
+    setSaved(view.state)
+    setDialog(kind)
+  })
   const [space, setSpace] = useState<ReturnType<typeof menuPlacement>>()
   const [paint, setPaint] = useState<string | null>('#c03737')
   const pressed = useRef<
@@ -300,7 +322,43 @@ export function InlineCommands({
     return () => document.removeEventListener('keydown', shortcut)
   }, [session, rejected, t, composing])
 
-  function insert(view: EditorView, action: VisualAction, below = false) {
+  function add(view: EditorView, kind: Addition) {
+    if (!available(view.state, kind)) return
+    if (kind === 'divider') {
+      if (!insertDividerBelow(view)) toast.error(rejected)
+      returnFocus.current = true
+      view.focus()
+      return
+    }
+    setSaved(view.state)
+    setDialog(kind)
+  }
+
+  function applyAlignment(view: EditorView, direction: Alignment) {
+    if (!canAlign(view.state)) return
+    alignParagraphs(direction)(
+      view.state,
+      (tr) => dispatchInline(view, tr),
+      view,
+    )
+    returnFocus.current = true
+    view.focus()
+  }
+
+  function insert(
+    view: EditorView,
+    action: VisualAction | Addition,
+    below = false,
+  ) {
+    if (
+      action === 'divider' ||
+      action === 'toggle' ||
+      action === 'callout' ||
+      action === 'emoji' ||
+      action === 'date' ||
+      action === 'status'
+    )
+      return add(view, action)
     if (action === 'link')
       openInlineLink(() => session.current?.commandView(), view.state, rejected)
     if (action === 'image' || action === 'attachment') picker?.(action, below)
@@ -527,7 +585,11 @@ export function InlineCommands({
       </div>
     </>
   )
-  function utilities(snapshot?: EditorState, line?: VisualLineTarget) {
+  function utilities(
+    snapshot?: EditorState,
+    line?: VisualLineTarget,
+    layout = false,
+  ) {
     const position = line?.doc.resolve(line.position)
     const canType =
       position?.parent.isTextblock && !position.parent.type.spec.code
@@ -550,11 +612,37 @@ export function InlineCommands({
       }
       return target(view.state)
     }
+    if (layout) {
+      if (!snapshot || (line && (!canType || line.doc !== snapshot.doc)))
+        return null
+      const preview =
+        position && !position.sameParent(snapshot.selection.$from)
+          ? snapshot.apply(
+              snapshot.tr.setSelection(
+                TextSelection.create(snapshot.doc, position.end()),
+              ),
+            )
+          : snapshot
+      return (
+        <AdditionItems
+          state={preview}
+          showAlign={!!line || !!anchor}
+          choose={(kind) => {
+            const view = place()
+            if (view) add(view, kind)
+          }}
+          align={(direction) => {
+            const view = place()
+            if (view) applyAlignment(view, direction)
+          }}
+        />
+      )
+    }
     return (
       <>
         {line && canType && (
           <div
-            className="inline-command-extra grid grid-cols-6"
+            className="inline-command-extra grid grid-cols-7"
             role="group"
             aria-label={t('visual.lineMenu.typing')}
           >
@@ -562,6 +650,7 @@ export function InlineCommands({
               [
                 'bold',
                 'italic',
+                'underline',
                 'strikethrough',
                 'inlineCode',
                 'applyColor',
@@ -724,9 +813,17 @@ export function InlineCommands({
             </div>
           </>
         )}
+        {utilities(saved, undefined, true)}
         {(!showStyles || anchor) && (
           <div className="inline-command-extra grid grid-cols-2">
-            {items('bold', 'italic', 'strikethrough', 'inlineCode', 'link')}
+            {items(
+              'bold',
+              'italic',
+              'underline',
+              'strikethrough',
+              'inlineCode',
+              'link',
+            )}
             <DropdownMenuItem
               data-testid="live-command-applyColor"
               disabled={colorDisabled}
@@ -774,10 +871,19 @@ export function InlineCommands({
     )
   }
 
-  function dropdown(kind: 'table' | 'more') {
+  function dropdown(kind: 'table' | 'more' | 'align') {
     const isMore = kind === 'more'
-    const title = t(isMore ? 'visual.moreCommands' : 'visual.command.table')
-    const trigger = isMore ? more : table
+    const isAlign = kind === 'align'
+    const title = t(
+      isAlign
+        ? 'alignment.label'
+        : isMore
+          ? 'visual.moreCommands'
+          : 'visual.command.table',
+    )
+    const trigger = isAlign ? align : isMore ? more : table
+    const AlignmentIcon =
+      alignIcons[isAlign && state ? (readAlignment(state) ?? 'left') : 'left']
     return (
       <DropdownMenu
         key={kind}
@@ -793,7 +899,7 @@ export function InlineCommands({
           if (!view || !trigger.current || !target(view.state)) return
           returnFocus.current = false
           setSaved(view.state)
-          setSpace(menuPlacement(view, trigger.current, 320))
+          setSpace(menuPlacement(view, trigger.current, isAlign ? 240 : 320))
           setMenu(kind)
         }}
       >
@@ -804,12 +910,20 @@ export function InlineCommands({
             data-tool={kind}
             title={title}
             aria-label={title}
-            data-testid={isMore ? 'live-commands' : 'live-command-table'}
+            data-testid={
+              isAlign
+                ? 'live-command-align'
+                : isMore
+                  ? 'live-commands'
+                  : 'live-command-table'
+            }
             tabIndex={-1}
             className={anchor ? 'inline-key-anchor' : undefined}
             style={anchor}
           >
-            {isMore ? (
+            {isAlign ? (
+              <AlignmentIcon aria-hidden />
+            ) : isMore ? (
               <Ellipsis aria-hidden />
             ) : (
               <formatIcons.table aria-hidden />
@@ -820,9 +934,15 @@ export function InlineCommands({
           align={anchor ? 'start' : 'end'}
           sideOffset={6}
           collisionPadding={8}
-          data-testid={isMore ? 'live-command-menu' : 'live-table-menu'}
+          data-testid={
+            isAlign
+              ? 'live-align-menu'
+              : isMore
+                ? 'live-command-menu'
+                : 'live-table-menu'
+          }
           aria-label={title}
-          className={menuClass}
+          className={isAlign ? menuClass + ' inline-align-menu' : menuClass}
           onKeyDown={moveAcross}
           {...space}
           onEscapeKeyDown={() => {
@@ -831,7 +951,19 @@ export function InlineCommands({
           }}
           onCloseAutoFocus={restoreFocus}
         >
-          {isMore ? overflow() : tableTools}
+          {isAlign && saved ? (
+            <AlignmentItems
+              state={saved}
+              choose={(direction) => {
+                const view = target(saved)
+                if (view) applyAlignment(view, direction)
+              }}
+            />
+          ) : isMore ? (
+            overflow()
+          ) : (
+            tableTools
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     )
@@ -928,6 +1060,7 @@ export function InlineCommands({
           composing={composing}
           suppressed={selected || !!dialog || !!menu || !live}
           onOpenChange={(open) => setLineState(open ? editor.state : undefined)}
+          layoutItems={(line) => utilities(lineState, line, true)}
           extraItems={(line) => utilities(lineState, line)}
           canApply={(target, action) =>
             (!!picker || (action !== 'image' && action !== 'attachment')) &&
@@ -978,17 +1111,48 @@ export function InlineCommands({
               {showStyles && (
                 <>
                   {(
-                    ['bold', 'italic', 'strikethrough', 'inlineCode'] as const
+                    [
+                      'bold',
+                      'italic',
+                      'underline',
+                      'strikethrough',
+                      'inlineCode',
+                    ] as const
                   ).map(direct)}
                   <span className="inline-divider" aria-hidden />
                   {direct('link')}
                   {direct('color')}
+                  {state && canAlign(state) && dropdown('align')}
                   {direct('clear')}
                 </>
               )}
               {dropdown('more')}
             </InlineSelectionBar>
           )}
+      {editor &&
+        !editor.isDestroyed &&
+        saved &&
+        (dialog === 'date' || dialog === 'emoji' || dialog === 'status') && (
+          <InlineTokenDialog
+            kind={dialog}
+            view={editor}
+            state={saved}
+            session={session}
+            onClose={() => setDialog(undefined)}
+          />
+        )}
+      {editor &&
+        !editor.isDestroyed &&
+        saved &&
+        (dialog === 'callout' || dialog === 'toggle') && (
+          <StructuredBlockDialog
+            kind={dialog}
+            view={editor}
+            state={saved}
+            session={session}
+            onClose={() => setDialog(undefined)}
+          />
+        )}
       {dialog === 'table' && (
         <VisualTableSizePicker
           replaceEmpty={saved?.selection.$from.parent.content.size === 0}

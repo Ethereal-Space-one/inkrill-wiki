@@ -35,6 +35,7 @@ import {
   Strikethrough,
   Table,
   Trash2,
+  Underline,
   Undo2,
   X,
 } from 'lucide-react'
@@ -92,6 +93,7 @@ export const formatIcons = {
   link: Link,
   bold: Bold,
   italic: Italic,
+  underline: Underline,
   strikethrough: Strikethrough,
   inlineCode: Code,
   undo: Undo2,
@@ -136,6 +138,7 @@ export const slashFormats = [
 export const formatMarks = {
   bold: marks.strong,
   italic: marks.em,
+  underline: marks.underline,
   strikethrough: marks.strike,
   inlineCode: marks.code,
 }
@@ -143,15 +146,45 @@ export const formatMarks = {
 // A mixed selection becomes uniform on the first click, then clears on the next.
 const toggleOptions = { removeWhenPresent: false }
 
+function proseType(type: NodeType, level?: number): Command {
+  return (state, dispatch) => {
+    const { $from, $to, from, to } = state.selection
+    const attrs = (node: Node) =>
+      level === undefined
+        ? { align: node.attrs.align ?? null }
+        : { level, align: node.attrs.align ?? null }
+    if ($from.sameParent($to) && $from.parent.isTextblock)
+      return setBlockType(type, attrs($from.parent))(state, dispatch)
+    if (!dispatch) {
+      let applicable = false
+      state.doc.nodesBetween(from, to, (node, _pos, parent, index) => {
+        if (applicable) return false
+        if (!node.isTextblock) return
+        if (
+          !node.hasMarkup(type, attrs(node)) &&
+          parent?.canReplaceWith(index, index + 1, type)
+        )
+          applicable = true
+        return false
+      })
+      return applicable
+    }
+    const tr = state.tr.setBlockType(from, to, type, attrs)
+    if (!tr.docChanged) return false
+    dispatch(tr.scrollIntoView())
+    return true
+  }
+}
+
 const paragraphFormat = chainCommands(
-  setBlockType(nodes.paragraph),
+  proseType(nodes.paragraph),
   removeListFormat,
   liftItemQuote,
   (state, dispatch, view) =>
     !touchesBlock(state, listTypes) && lift(state, dispatch, view),
 )
 const heading = (level: number) =>
-  blockFormat('block', setBlockType(nodes.heading, { level }), level)
+  blockFormat('block', proseType(nodes.heading, level), level)
 
 export const actions: Partial<Record<VisualAction, Command>> = {
   paragraph: blockFormat('paragraph', paragraphFormat),
@@ -169,6 +202,7 @@ export const actions: Partial<Record<VisualAction, Command>> = {
   codeBlock: blockFormat('block', codeBlockFormat),
   bold: toggleMark(marks.strong, null, toggleOptions),
   italic: toggleMark(marks.em, null, toggleOptions),
+  underline: toggleMark(marks.underline, null, toggleOptions),
   strikethrough: toggleMark(marks.strike, null, toggleOptions),
   inlineCode: toggleMark(marks.code, null, toggleOptions),
   undo,
@@ -241,7 +275,7 @@ function blockFormat(
       (code && command === codeBlockFormat) ||
       (title && headingLevel === $from.parent.attrs.level)
     )
-      return setBlockType(nodes.paragraph)(state, send)
+      return proseType(nodes.paragraph)(state, send)
     // Changing between list markers is safe, but changing a completed task
     // into a heading, code or quote would silently erase completion.
     if (

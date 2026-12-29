@@ -68,6 +68,7 @@ export function visualFormatState({
   const pressed: Pressed = {
     bold: false,
     italic: false,
+    underline: false,
     strikethrough: false,
     inlineCode: false,
     link: false,

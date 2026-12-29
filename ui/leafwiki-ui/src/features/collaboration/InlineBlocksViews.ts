@@ -14,7 +14,12 @@ export type InlineBlock = { key: number; target: HTMLElement } & (
       read: () => string
       subscribe: (notify: () => void) => () => void
     }
-  | { kind: 'protected'; node: Node; source: BlockSourceTarget }
+  | {
+      kind: 'protected'
+      node: Node
+      source: BlockSourceTarget
+      view: EditorView
+    }
 )
 
 export type RegisterInlineBlock = (widget: InlineBlock) => () => void
@@ -74,6 +79,7 @@ export function inlineBlockViews(
           node,
           target,
           source: sourceFor(view, node),
+          view,
         }),
         ignoreMutation: () => true,
         stopEvent: (e) =>

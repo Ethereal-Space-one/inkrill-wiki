@@ -1,4 +1,5 @@
-import { Check, Copy, Eye, EyeOff, FileCode2 } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, FileCode2, Pencil } from 'lucide-react'
+import type { EditorState } from 'prosemirror-state'
 import { memo, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -7,6 +8,8 @@ import { getProtectedBlockPreview } from '../editor/visual/model'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import { useCodeCopy } from '../preview/useCodeCopy'
 import type { InlineBlock, BlockSourceTarget } from './InlineBlocksViews'
+import { StructuredBlockDialog } from './StructuredBlock'
+import { readStructured } from './StructuredBlockSource'
 import './InlineBlocks.css'
 
 type Props = {
@@ -55,8 +58,11 @@ function ProtectedBlock({
   const { t } = useTranslation('editor')
   const { node } = block
   const kind = node.attrs.kind
+  const structured = useMemo(() => readStructured(node), [node])
+  const [editing, setEditing] = useState<EditorState>()
   const [expanded, setExpanded] = useState(
-    kind === 'math' ||
+    !!structured ||
+      kind === 'math' ||
       kind === 'mermaid' ||
       (kind === 'special' &&
         /^ {0,3}:::[ \t]*collaps(?:ed|ible)(?:\s|$)/i.test(node.attrs.source)),
@@ -70,6 +76,23 @@ function ProtectedBlock({
   return (
     <>
       <div className="live-block-tools not-prose print:hidden">
+        {structured && (
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            data-testid="live-edit-structured"
+            aria-label={t('structured.edit')}
+            title={t('structured.edit')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              if (!block.view.isDestroyed && block.view.editable)
+                setEditing(block.view.state)
+            }}
+          >
+            <Pencil aria-hidden />
+          </Button>
+        )}
         {preview && (
           <Button
             type="button"
@@ -98,6 +121,15 @@ function ProtectedBlock({
           <FileCode2 aria-hidden />
         </Button>
       </div>
+      {editing && structured && (
+        <StructuredBlockDialog
+          kind={structured.kind}
+          view={block.view}
+          state={editing}
+          original={node}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
       <pre
         className="live-block-literal custom-scrollbar"
         hidden={show}
