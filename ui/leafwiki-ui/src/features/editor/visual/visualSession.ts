@@ -35,7 +35,7 @@ import {
 } from './model'
 import {
   actions,
-  backspaceListItem,
+  listBackspace,
   changeCodeIndent,
   changeListIndent,
   enterListItem,
@@ -546,7 +546,7 @@ export function openVisualSession(
           Backspace: asFormat(
             chainCommands(
               deleteCellSelection,
-              backspaceListItem,
+              listBackspace({ allowNumberedSplit: true }),
               removeEmptyParagraph,
               joinParagraphAfterList,
             ),

@@ -1,5 +1,8 @@
 import type { AssetPickerMode } from '../assets/AssetManager'
-import { VisualLineHandle } from '../editor/visual/VisualLineHandle'
+import {
+  ListFormatHint,
+  VisualLineHandle,
+} from '../editor/visual/VisualLineHandle'
 import {
   isVisualLineInsertion,
   prepareVisualLineAction,
@@ -44,6 +47,7 @@ import {
   formatIcons,
   formatMarks,
   isVisualActionAvailable,
+  isItemQuote,
   type VisualAction,
 } from '../editor/visual/visualCommands'
 import { visualFormatState } from '../editor/visual/visualFormatState'
@@ -326,7 +330,13 @@ export function InlineCommands({
   const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 
   function info(action: VisualAction) {
-    const title = t(`visual.command.${action}`)
+    const title =
+      action === 'quote' &&
+      placed &&
+      state &&
+      isItemQuote(state.selection.$from)
+        ? t('visual.unquote')
+        : t(`visual.command.${action}`)
     const shortcut = hints.get(action)
     const needsPicker = action === 'image' || action === 'attachment'
     const mark = action in formatMarks || action === 'link'
@@ -675,6 +685,12 @@ export function InlineCommands({
             }
           }}
         >
+          {!inTable &&
+            placed &&
+            state &&
+            state.selection.$from.sameParent(state.selection.$to) && (
+              <ListFormatHint position={state.selection.$from} />
+            )}
           {isBlock
             ? items(...headings.filter((action) => !visible.has(action)))
             : isMore

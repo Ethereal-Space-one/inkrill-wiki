@@ -68,6 +68,20 @@ const options: NonNullable<Parameters<typeof toMarkdown>[1]> = {
     gfmToMarkdown({ stringLength: (cell) => Math.max(3, cell.length) }),
   ],
   join: [
+    // After a quote is removed, its paragraph can otherwise be consumed
+    // by the preceding block or become a setext heading before a rule.
+    (previous, next, parent) => {
+      if (parent.type !== 'listItem') return
+      if (previous.type === 'paragraph' && next.type === 'thematicBreak')
+        return 1
+      if (
+        next.type === 'paragraph' &&
+        (previous.type === 'blockquote' ||
+          previous.type === 'list' ||
+          previous.type === 'table')
+      )
+        return 1
+    },
     (previous, next) =>
       previous.type === 'table' &&
       next.type === 'html' &&

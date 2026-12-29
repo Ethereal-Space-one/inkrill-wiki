@@ -25,6 +25,7 @@ export function blockAt(pos: ResolvedPos) {
     if (node.type === nodes.blockquote) return 'quote'
     if (node.type === nodes.table) return 'table'
     if (node.type === nodes.list_item) {
+      if (pos.index(depth) !== 0) return 'paragraph'
       if (node.attrs.checked !== null) return 'taskList'
       return pos.node(depth - 1).type === nodes.ordered_list
         ? 'orderedList'

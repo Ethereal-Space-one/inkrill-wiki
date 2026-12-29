@@ -2,16 +2,19 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { EllipsisVertical, Plus } from 'lucide-react'
+import type { ResolvedPos } from 'prosemirror-model'
 import { isInTable } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { formatIcons } from './visualCommands'
+import { formatIcons, isItemQuote } from './visualCommands'
+import { visualSchema } from './model'
 import { blockAt } from './visualFormatState'
 import {
   findVisualLineTarget,
@@ -119,6 +122,27 @@ function targetForBlock(view: EditorView, block: HTMLElement) {
       )
     : view.posAtDOM(block, 0)
   return findVisualLineTarget(view, position)
+}
+
+export function ListFormatHint({ position }: { position: ResolvedPos }) {
+  const { t } = useTranslation('editor')
+  const item = visualSchema.nodes.list_item
+  for (let depth = position.depth; depth > 0; depth--) {
+    const node = position.node(depth)
+    if (node.type !== item) continue
+    const continuation = position.index(depth) !== 0
+    if (
+      !continuation &&
+      (node.childCount === 1 || position.node(depth - 2).type === item)
+    )
+      return null
+    return (
+      <DropdownMenuLabel className="text-muted-foreground text-xs font-normal whitespace-normal">
+        {t(continuation ? 'visual.listContinuation' : 'visual.listParent')}
+      </DropdownMenuLabel>
+    )
+  }
+  return null
 }
 
 export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
@@ -276,7 +300,8 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
 
   if (!paper || !position || !target || !shown) return null
   const label = t('visual.lineMenu.label')
-  const current = open ? blockAt(target.doc.resolve(target.position)) : null
+  const positionInDoc = target.doc.resolve(target.position)
+  const current = open ? blockAt(positionInDoc) : null
   const item = (
     action:
       | (typeof visualLineFormats)[number]
@@ -287,7 +312,10 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
     if (insertion && !available) return null
     const iconOnly = !insertion && textStyles.includes(action)
     const Icon = formatIcons[action]
-    const title = t(`visual.command.${action}`)
+    const title =
+      action === 'quote' && available && isItemQuote(positionInDoc)
+        ? t('visual.unquote')
+        : t(`visual.command.${action}`)
     return (
       <DropdownMenuItem
         key={action}
@@ -358,6 +386,7 @@ export function VisualLineHandle({ view, composing, canApply, apply }: Props) {
         }}
       >
         <div role="group" aria-label={t('visual.blockFormats')}>
+          <ListFormatHint position={positionInDoc} />
           <div className="grid grid-cols-7">{textStyles.map(item)}</div>
           <DropdownMenuSeparator />
           <div className="grid grid-cols-2">

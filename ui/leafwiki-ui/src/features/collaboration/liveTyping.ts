@@ -7,7 +7,7 @@ import {
 import { closeHistory } from 'prosemirror-history'
 import { deleteCellSelection, goToNextCell } from 'prosemirror-tables'
 import {
-  backspaceListItem,
+  listBackspace,
   changeCodeIndent,
   changeListIndent,
   enterListItem,
@@ -57,7 +57,7 @@ export function typingKeys(inline: boolean) {
     Backspace: separateEdit(
       deleteCellSelection,
       clearEmptyBlock,
-      backspaceListItem,
+      listBackspace(),
       removeEmptyParagraph,
       joinParagraphAfterList,
     ),
