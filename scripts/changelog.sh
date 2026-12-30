@@ -57,8 +57,6 @@ else
   echo "⚠️  'gh' not found, falling back to git author names instead of GitHub handles."
 fi
 
-declare -A PR_AUTHOR_CACHE
-
 # Resolves a commit subject to "@<github-handle>" via its PR number when
 # possible (GitHub squash-merges append "(#1234)" to the subject); falls back
 # to the git commit author's display name otherwise.
@@ -72,11 +70,12 @@ resolve_author() {
   fi
 
   if [[ -n "$pr_number" && "$HAVE_GH" -eq 1 ]]; then
-    if [[ -z "${PR_AUTHOR_CACHE[$pr_number]+set}" ]]; then
-      PR_AUTHOR_CACHE[$pr_number]=$(gh pr view "$pr_number" --json author -q '.author.login' 2>/dev/null || true)
-    fi
-    if [[ -n "${PR_AUTHOR_CACHE[$pr_number]}" ]]; then
-      echo "@${PR_AUTHOR_CACHE[$pr_number]}"
+    # Each lookup runs in a separate command substitution. A shared array
+    # would not survive that subshell and requires Bash 4 on macOS.
+    local login
+    login=$(gh pr view "$pr_number" --json author -q '.author.login' 2>/dev/null || true)
+    if [[ -n "$login" ]]; then
+      echo "@$login"
       return
     fi
   fi
