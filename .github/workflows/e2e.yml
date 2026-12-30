@@ -62,6 +62,36 @@ jobs:
       - name: 🧪 Run Playwright tests
         run: make run-e2e
 
+      - name: Check direct editing and collaboration for release candidates
+        if: startsWith(github.head_ref, 'prep/v')
+        env:
+          E2E_VISUAL_EDITOR: '1'
+          E2E_COLLABORATION: '1'
+          E2E_INLINE_EDITING: '1'
+        run: >-
+          bash e2e/run.sh --forbid-only --retries=0
+          tests/inline-block-actions.spec.ts
+          tests/inline-block-roundtrip.spec.ts
+          tests/inline-columns-block.spec.ts
+          tests/inline-structured-ux.spec.ts
+          tests/inline-mobile.spec.ts
+          tests/inline-token-ux.spec.ts
+          tests/inline-typography-ux.spec.ts
+          tests/inline-layout-ux.spec.ts
+          tests/inline-media-blocks.spec.ts
+          tests/inline-subpages-block.spec.ts
+          tests/inline-equation-block.spec.ts
+          tests/inline-diagram-ux.spec.ts
+          tests/inline-graph-block.spec.ts
+          tests/inline-plant-block.spec.ts
+          tests/inline-comments.spec.ts
+          tests/inline-smart-concurrency.spec.ts
+          tests/inline-smartsheet.spec.ts
+          tests/inline-smart-views.spec.ts
+          tests/smart-sheet-history.spec.ts
+          tests/inline-draft-protection.spec.ts
+          tests/inline-list-structure.spec.ts
+
       - name: 📦 Upload Playwright failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
