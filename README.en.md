@@ -8,11 +8,11 @@ InkRill is a self-hosted wiki for writing, searching, and revisiting team docume
 
 **[Download latest release](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest)** · [Quick start](#quick-start) · [Editing modes](#try-live-collaboration) · [Server deployment](#server-deployment) · [Backup and restore](#backup-and-restore)
 
-**v0.4.3 release candidate** · Use **+** at the start of a paragraph to insert content, or select text to format it or start a discussion. Type `/smartsheet` to work with the same records in a table, board or cards. These tools require [inline editing](#try-live-collaboration). [Download the stable v0.4.2 release](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.4.2).
+**v0.4.3** · Use **+** at the start of a paragraph to insert content, or select text to format it or start a discussion. Type `/smartsheet` to work with the same records in a table, board or cards. These tools require [inline editing](#try-live-collaboration). [Download v0.4.3 and read the upgrade notes](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.4.3).
 
 ![Inline editing in a trail handbook in InkRill](assets/readme/inkrill-preview-en.png)
 
-The screenshot shows the candidate with inline editing enabled. With the default settings, open a document and choose **Edit page** to start writing.
+The screenshot shows inline editing. With the default settings, open a document and choose **Edit page** to start writing.
 
 ## What you can do
 
@@ -87,7 +87,7 @@ For LAN access, bind InkRill to `127.0.0.1` and use an HTTPS reverse proxy on th
 
 ### Linux systemd
 
-The Linux archives include `install.sh`. The command below downloads a published release. For a candidate, run the extracted executable directly or use the offline files described below. Copy `.env.example` to a private `.env` and set a unique `LEAFWIKI_JWT_SECRET`, `LEAFWIKI_ADMIN_PASSWORD`, and a data directory. From the extracted target release directory, run the command below as a regular Linux user so that the service runs under that account. When installing directly as root, add `--user` with an existing non-root account.
+The Linux archives include `install.sh`. Copy `.env.example` to a private `.env` and set a unique `LEAFWIKI_JWT_SECRET`, `LEAFWIKI_ADMIN_PASSWORD`, and a data directory. From the extracted target release directory, run the command below as a regular Linux user so that the service runs under that account. When installing directly as root, add `--user` with an existing non-root account.
 
 ```sh
 target_version="$(sed -n 's/^version=//p' BUILD.txt)"
@@ -98,7 +98,7 @@ The installer downloads and verifies the binary for your architecture. For offli
 
 ### Upgrade
 
-Test the upgrade from v0.4.2 to the v0.4.3 candidate on an isolated copy. Keep your configuration to retain your editing mode. Collaboration and inline editing both default to off. Reload open tabs and check sign-in, permissions, search, content, history and attachments. Save an edit. If inline editing is enabled, try commenting on a test page and reopening a smart table.
+Test the upgrade from v0.4.2 to v0.4.3 on an isolated copy. Keep your configuration to retain your editing mode. Collaboration and inline editing both default to off. Reload open tabs and check sign-in, permissions, search, content, history and attachments. Save an edit. If inline editing is enabled, try commenting on a test page and reopening a smart table.
 
 Ask everyone to save their work or keep a separate copy of their drafts. Site backups exclude browser drafts. Create and download a snapshot under **Settings → Site management → Full Backup**, then stop the service and copy the entire data directory, including the hidden `.leafwiki` folder. Keep the old binary, configuration and keys. Before rolling back, follow the key rotation steps in [Backup and restore](#backup-and-restore).
 
@@ -144,7 +144,7 @@ ZIP entries such as `My Page.md` and `my-page.md` can map to the same path. Reso
 
 Before restoring a version, review changes to text, properties, and attachments. InkRill checks the page version, latest revision, and attachment manifest. Restoring keeps the current page path and parent. A folder deletion preview shows the number of affected pages and attachments and any links from outside the folder. If the content changes, review the latest differences or refresh the deletion preview before confirming again.
 
-[API clients](https://github.com/Ethereal-Space-one/inkrill-wiki/blob/v0.4.2/docs/api/swagger.yaml) must send `version`, `latestRevisionId` and `assetManifestHash` when restoring a revision. Before recursive deletion, call `GET /api/pages/{id}/delete-preview` and send the returned `token` as `subtreeToken` alongside the page version. Ask for confirmation again after an HTTP 409.
+[API clients](https://github.com/Ethereal-Space-one/inkrill-wiki/blob/v0.4.3/docs/api/swagger.yaml) must send `version`, `latestRevisionId` and `assetManifestHash` when restoring a revision. Before recursive deletion, call `GET /api/pages/{id}/delete-preview` and send the returned `token` as `subtreeToken` alongside the page version. Ask for confirmation again after an HTTP 409.
 
 ## Trash
 

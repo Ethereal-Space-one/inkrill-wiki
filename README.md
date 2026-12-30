@@ -8,11 +8,11 @@
 
 **[下载最新正式版](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest)** · [快速开始](#快速开始) · [编辑模式](#试用实时协作) · [服务器部署](#服务器部署) · [备份与恢复](#备份与恢复)
 
-**v0.4.3 候选版** · 把鼠标移到行首，点「＋」即可插入内容，选中文字再调整格式或添加评论。输入 `/smartsheet` 可以把同一份数据切换成表格、看板或卡片。这些工具需开启[页面直接编辑](#试用实时协作)。[v0.4.2 正式版](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.4.2)仍可下载。
+**v0.4.3** · 把鼠标移到行首，点「＋」即可插入内容，选中文字再调整格式或添加评论。输入 `/smartsheet` 可以把同一份数据切换成表格、看板或卡片。这些工具需开启[页面直接编辑](#试用实时协作)。[下载 v0.4.3 并查看升级说明](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.4.3)
 
 ![墨溪的野径地图示例，文档在阅读页面直接编辑](assets/readme/inkrill-preview.png)
 
-图中为候选版的页面直接编辑模式。默认安装后，打开文档，点击「编辑页面」即可开始写作。
+图中为页面直接编辑模式。默认安装后，打开文档，点击「编辑页面」即可开始写作。
 
 ## 适合怎样的团队
 
@@ -87,7 +87,7 @@ Write-Host "本机测试密码 $env:LEAFWIKI_ADMIN_PASSWORD"
 
 ### Linux systemd
 
-Linux 压缩包包含 `install.sh`。以下下载命令适用于正式版。试用候选版时请直接运行解压后的程序，或按下文使用离线安装文件。复制 `.env.example` 为仅服务用户可读的 `.env`，设置独立的 `LEAFWIKI_JWT_SECRET`、`LEAFWIKI_ADMIN_PASSWORD` 和数据目录。在目标版本的解压目录中用普通账号执行以下命令，systemd 服务以该账号运行。直接使用 root 安装时，追加 `--user` 指定现有的非 root 服务账号。
+Linux 压缩包包含 `install.sh`。复制 `.env.example` 为仅服务用户可读的 `.env`，设置独立的 `LEAFWIKI_JWT_SECRET`、`LEAFWIKI_ADMIN_PASSWORD` 和数据目录。在目标版本的解压目录中用普通账号执行以下命令，systemd 服务以该账号运行。直接使用 root 安装时，追加 `--user` 指定现有的非 root 服务账号。
 
 ```sh
 target_version="$(sed -n 's/^version=//p' BUILD.txt)"
@@ -98,7 +98,7 @@ test -n "$target_version" && sudo bash install.sh --non-interactive --env-file .
 
 ### 升级
 
-从 v0.4.2 升级至 v0.4.3 候选版前，先在隔离副本上演练。沿用原配置即可保留当前编辑方式。实时协作和页面直接编辑仍默认关闭。升级后请刷新已打开的标签页，核对登录、权限、搜索、正文、历史和附件，再保存一次修改。若启用了页面直接编辑，可在测试页添加评论并重开智能表格。
+从 v0.4.2 升级至 v0.4.3 前，先在隔离副本上演练。沿用原配置即可保留当前编辑方式。实时协作和页面直接编辑仍默认关闭。升级后请刷新已打开的标签页，核对登录、权限、搜索、正文、历史和附件，再保存一次修改。若启用了页面直接编辑，可在测试页添加评论并重开智能表格。
 
 升级前请成员保存或另存草稿，浏览器草稿不随整站备份迁移。管理员先在「设置 → 站点管理 → 完整备份」创建并下载快照，再停机复制整个数据目录（包括隐藏的 `.leafwiki`），保留旧程序、配置和密钥。回滚前请阅读[备份与恢复](#备份与恢复)中的密钥更换步骤。
 
@@ -144,7 +144,7 @@ ZIP 中的多个文件可能对应同一路径，例如 `My Page.md` 和 `my-pag
 
 恢复历史版本前，可查看正文、属性和附件的变更。恢复会核对当前页面版本、最新修订和附件清单，页面路径与所在目录保持不变。删除目录时会列出页面、附件数量及外部引用。确认后若内容有变，请先检查最新差异或重新确认删除范围。
 
-通过 [API](https://github.com/Ethereal-Space-one/inkrill-wiki/blob/v0.4.2/docs/api/swagger.yaml) 恢复历史版本时，客户端须提交 `version`、`latestRevisionId` 和 `assetManifestHash`。递归删除前先调用 `GET /api/pages/{id}/delete-preview`，将响应中的 `token` 作为 `subtreeToken` 与页面版本一起提交。遇到 HTTP 409 时请重新确认。
+通过 [API](https://github.com/Ethereal-Space-one/inkrill-wiki/blob/v0.4.3/docs/api/swagger.yaml) 恢复历史版本时，客户端须提交 `version`、`latestRevisionId` 和 `assetManifestHash`。递归删除前先调用 `GET /api/pages/{id}/delete-preview`，将响应中的 `token` 作为 `subtreeToken` 与页面版本一起提交。遇到 HTTP 409 时请重新确认。
 
 ## 回收站
 
