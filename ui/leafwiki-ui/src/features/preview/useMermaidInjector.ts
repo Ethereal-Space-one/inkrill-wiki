@@ -1,6 +1,7 @@
+import { identifyGraph } from '../collaboration/GraphSource'
 import { isDynamicImportChunkError } from '@/lib/dynamicImportError'
 import i18next from '@/lib/i18n'
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
 type MermaidDefault = (typeof import('mermaid'))['default']
 
@@ -118,6 +119,9 @@ export function useMermaidInjector({
   theme,
   onError,
 }: MermaidInjectorOps) {
+  // Identical diagrams can be visible in the editor, another block and a
+  // live preview. Mermaid uses the supplied id for SVG styles and markers.
+  const instance = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const lastHashRef = useRef<string | null>(null)
   const lastDataLineRef = useRef<string | undefined>(undefined)
 
@@ -161,9 +165,11 @@ export function useMermaidInjector({
       }
       try {
         const mermaid = await ensureMermaidInitialized(theme)
+        if (cancelled) return
         await mermaid.parse(normalizedCode)
+        if (cancelled) return
         const { svg } = await mermaid.render(
-          `mermaid-${codeHash}-${dataLine || '0'}`,
+          `mermaid-${instance}-${codeHash}`,
           normalizedCode,
           sandbox,
         )
@@ -189,6 +195,19 @@ export function useMermaidInjector({
           throw new Error(i18next.t('mermaid.noSvgOutput', { ns: 'viewer' }))
         newSvg.setAttribute('width', '100%')
         newSvg.removeAttribute('height')
+        if (identifyGraph(normalizedCode)) {
+          // Keep node labels legible on phones. Allow scrolling inside this
+          // figure only, and leave arbitrary hand-authored Mermaid intact.
+          const width = Number(
+            newSvg.getAttribute('viewBox')?.split(/[,\s]+/)[2],
+          )
+          if (width > 0 && Number.isFinite(width))
+            newSvg.style.setProperty(
+              '--graph-min-width',
+              Math.min(width * 0.78, 8000) + 'px',
+            )
+          newSvg.setAttribute('data-inkrill-graph', '')
+        }
         newSvg.setAttribute('preserveAspectRatio', 'xMinYMin meet')
         if (dataLine != null) newSvg.setAttribute('data-line', String(dataLine))
 
@@ -231,5 +250,5 @@ export function useMermaidInjector({
       cancelled = true
       if (raf1) cancelAnimationFrame(raf1)
     }
-  }, [containerRef, sandboxRef, code, dataLine, theme, onError])
+  }, [containerRef, sandboxRef, code, dataLine, theme, onError, instance])
 }

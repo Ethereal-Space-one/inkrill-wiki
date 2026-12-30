@@ -16,7 +16,8 @@ export type SourceBlock = SourceRange & {
   tableEnd?: number
   alignmentEnd?: number
 }
-type SourceKind = 'mermaid' | 'math' | 'html' | 'reference' | 'special'
+type SourceKind =
+  'plantuml' | 'mermaid' | 'math' | 'html' | 'reference' | 'special'
 type PositionedBlock = SourceRange & { ast: RootContent }
 
 class ProtectedSource {
@@ -215,6 +216,7 @@ function readBlock(
     case 'code': {
       if (node.lang?.match(/^mermaid(?:=|$)/i))
         throw new ProtectedSource('mermaid')
+      if (node.lang?.match(/^plantuml$/i)) throw new ProtectedSource('plantuml')
       return nodes.code_block.create(
         { language: node.lang, meta: node.meta },
         node.value

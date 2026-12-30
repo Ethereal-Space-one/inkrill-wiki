@@ -85,6 +85,8 @@ test('all eight additions coexist with legacy content, converge on a second tab 
   const { doc, read, ready, url } = await fixture(page, original);
   const peer = await page.context().newPage();
   const other = peer.locator('article .live-editor');
+  const textEditors = (root: typeof doc) =>
+    root.locator('[data-protected-kind=special]').getByTestId('live-edit-structured');
   const row = (text: string) => doc.locator(':scope > p').filter({ hasText: text }).first();
   const start = async (text: string, kind: string) => {
     const menu = await openLineMenu(page, row(text));
@@ -123,11 +125,9 @@ test('all eight additions coexist with legacy content, converge on a second tab 
       await page.getByTestId('structured-body').fill(text);
       await page.getByTestId('structured-apply').click();
       await expect(page.getByTestId('structured-dialog')).toBeHidden();
-      await expect(doc.getByTestId('live-edit-structured')).toHaveCount(kind === 'callout' ? 1 : 2);
+      await expect(textEditors(doc)).toHaveCount(kind === 'callout' ? 1 : 2);
       await ready();
-      await expect(other.getByTestId('live-edit-structured')).toHaveCount(
-        kind === 'callout' ? 1 : 2,
-      );
+      await expect(textEditors(other)).toHaveCount(kind === 'callout' ? 1 : 2);
     }
     await start('结尾', 'divider');
     await expect(doc.locator('hr')).toHaveCount(1);
@@ -151,9 +151,12 @@ test('all eight additions coexist with legacy content, converge on a second tab 
       await expect(view.locator(':scope > p').first()).toHaveCSS('text-align', 'center');
       await expect(view.locator('[data-inkrill-token]')).toHaveCount(2);
       await expect(view).toContainText('😀');
-      await expect(view.getByTestId('live-edit-structured')).toHaveCount(2);
+      await expect(textEditors(view)).toHaveCount(2);
       await expect(view.locator('hr')).toHaveCount(1);
-      await expect(view.locator('[data-protected-kind=mermaid]')).toHaveCount(1);
+      const legacy = view.locator('[data-protected-kind=mermaid]');
+      await expect(legacy).toHaveCount(1);
+      await expect(legacy.getByTestId('live-edit-structured')).toHaveCount(1);
+      await expect(legacy.getByTestId('live-block-source')).toHaveCount(1);
     };
     await verify(other);
     await page.reload();

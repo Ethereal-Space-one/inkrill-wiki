@@ -1,4 +1,9 @@
 import {
+  Sigma,
+  Network,
+  Workflow,
+  ChartNoAxesCombined,
+  MessagesSquare,
   AlignCenter,
   AlignLeft,
   AlignRight,
@@ -14,6 +19,8 @@ import {
   Tag,
 } from 'lucide-react'
 import type { EditorState } from 'prosemirror-state'
+import { isDiagramKind } from './DiagramSource'
+import { canInsertEquation } from './EquationSource'
 import { canInsertToken } from './inlineTokenCommands'
 import { canInsertStructured } from './StructuredBlockCommands'
 
@@ -28,6 +35,11 @@ export const additionIcons = {
   date: CalendarDays,
   carousel: GalleryHorizontal,
   video: Film,
+  equation: Sigma,
+  mindmap: Network,
+  mermaid: ChartNoAxesCombined,
+  flowchart: Workflow,
+  plantuml: MessagesSquare,
 }
 export type Addition = keyof typeof additionIcons
 export const additions = Object.keys(additionIcons) as Addition[]
@@ -40,10 +52,13 @@ export function additionLabel(kind: Addition) {
     return `tokens.${kind}` as const
   if (kind === 'callout' || kind === 'toggle' || kind === 'divider')
     return `structured.${kind}` as const
+  if (kind === 'equation') return 'equation.label'
+  if (isDiagramKind(kind)) return `diagrams.${kind}` as const
   return `layoutBlocks.${kind}` as const
 }
 
 export function available(state: EditorState, kind: Addition) {
+  if (kind === 'equation') return canInsertEquation(state)
   return kind === 'emoji' || kind === 'status' || kind === 'date'
     ? canInsertToken(state, kind)
     : canInsertStructured(state)

@@ -7,6 +7,12 @@ import {
 } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
 import { visualSchema } from '../editor/visual/model'
+import {
+  equationNode,
+  inlineContext,
+  readEquation,
+  type Equation,
+} from './EquationSource'
 import { dispatchInline } from './inlineCommandActions'
 import { isProtected } from './protectedMarkdown'
 import {
@@ -122,5 +128,59 @@ export function applyStructured(
   if (block) tr.replaceWith(from, from + original.nodeSize, block)
   else tr.delete(from, from + original.nodeSize)
   approved.set(tr, block ? [original, block] : [original])
+  return dispatchInline(view, tr.setMeta('liveBlockEdit', true))
+}
+
+// Inline math lives in a protected paragraph. The form may edit just that
+// paragraph, including returning it to editable prose after the last removal.
+export function applyEquation(
+  view: EditorView,
+  state: EditorState,
+  value: Equation | null,
+  original?: Node,
+) {
+  if (!available(view) || view.state !== state) return false
+  const prior = original && readEquation(original)
+  if (
+    original &&
+    (!prior || (value ? value.display !== prior.display : !prior.display))
+  )
+    return false
+  const newline = original?.attrs.source.includes('\r\n') ? '\r\n' : '\n'
+  const block = value && equationNode(value, newline)
+  if (block === undefined) return false
+  if (!original && (!block || !isProtected(block))) return false
+  if (!original && value?.display && block) return insertBelow(view, block)
+  const tr = state.tr
+  if (original) {
+    const index = state.doc.children.indexOf(original)
+    if (index < 0) return false
+    if (block?.attrs.source === original.attrs.source) return true
+    const start = state.doc.children
+      .slice(0, index)
+      .reduce((n, child) => n + child.nodeSize, 0)
+    if (block) tr.replaceWith(start, start + original.nodeSize, block)
+    else tr.delete(start, start + original.nodeSize)
+    approved.set(
+      tr,
+      block && isProtected(block) ? [original, block] : [original],
+    )
+  } else {
+    if (!block || !inlineContext(state)) return false
+    const { $from } = state.selection
+    const below = state.doc.nodeAt($from.after())
+    const start = $from.before()
+    tr.replaceWith(
+      start,
+      $from.after(),
+      below?.type === nodes.paragraph
+        ? block
+        : [block, nodes.paragraph.create()],
+    )
+    tr.setSelection(
+      TextSelection.create(tr.doc, start + block.nodeSize + 1),
+    ).scrollIntoView()
+    approved.set(tr, [block])
+  }
   return dispatchInline(view, tr.setMeta('liveBlockEdit', true))
 }

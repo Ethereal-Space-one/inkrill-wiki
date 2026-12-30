@@ -3,13 +3,19 @@ import {
   writeLayoutBlock,
   type LayoutValue,
 } from './LayoutBlockSource'
+import {
+  readDiagram,
+  writeDiagram,
+  isDiagramKind,
+  type DiagramValue,
+} from './DiagramSource'
 import type { Node } from 'prosemirror-model'
 import { readVisualDraft } from '../editor/visual/model'
 import { isProtected, sameProtectedSources } from './protectedMarkdown'
 
 export const calloutTypes = ['info', 'success', 'warning', 'error'] as const
 type CalloutType = (typeof calloutTypes)[number]
-export type StructuredValue = TextBlockValue | LayoutValue
+export type StructuredValue = TextBlockValue | LayoutValue | DiagramValue
 export type TextBlockValue = {
   kind: 'callout' | 'toggle'
   title: string
@@ -35,7 +41,11 @@ export function hasImplicitTitle(value: TextBlockValue) {
 }
 
 export function readStructured(node: Node): StructuredValue | undefined {
-  if (!isProtected(node) || node.attrs.kind !== 'special') return
+  if (
+    !isProtected(node) ||
+    !['special', 'mermaid', 'plantuml'].includes(node.attrs.kind)
+  )
+    return
   // ProseMirror nodes are immutable. Validate each directive once, including
   // unsupported ones so re-rendering a large legacy page stays inexpensive.
   const cached = parsed.get(node)
@@ -52,6 +62,7 @@ export function readStructured(node: Node): StructuredValue | undefined {
 
 function parseStructured(node: Node): StructuredValue | undefined {
   const source = String(node.attrs.source).replace(/\r\n/g, '\n')
+  if (node.attrs.kind !== 'special') return readDiagram(source)
   if (source.startsWith(':::inkrill-')) return readLayoutBlock(source)
   const match = directive.exec(source)
   if (!match || nested.test(match[3])) return
@@ -78,7 +89,12 @@ export function isTextBlock(value: StructuredValue): value is TextBlockValue {
   return value.kind === 'toggle' || value.kind === 'callout'
 }
 
+export function isDiagram(value: StructuredValue): value is DiagramValue {
+  return isDiagramKind(value.kind)
+}
+
 function sourceFor(value: StructuredValue) {
+  if (isDiagram(value)) return writeDiagram(value)
   if (!isTextBlock(value)) return writeLayoutBlock(value)
   const { kind, tone, expanded, title, body } = value
   if (!body.trim() || nested.test(body) || invalidTitle.test(title)) return
@@ -131,7 +147,9 @@ export function sameUnmanagedSources(before: string, after: string) {
     readVisualDraft(source).doc.children.filter((node) => {
       if (!isProtected(node)) return false
       const value = readStructured(node)
-      if (!value) return true
+      // Recovery has no proof the author explicitly chose to replace an
+      // existing code fence. Keep the same conflict check as raw Markdown.
+      if (!value || isDiagram(value)) return true
       const newline = node.attrs.source.includes('\r\n') ? '\r\n' : '\n'
       return structuredNode(value, newline)?.attrs.source !== node.attrs.source
     })

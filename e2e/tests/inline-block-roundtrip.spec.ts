@@ -240,9 +240,9 @@ test('typing styles and the last chosen colour apply to the line that opened the
     const line = doc.locator('p').nth(i + 1);
     await (await openLineMenu(page, line)).getByTestId('live-command-' + action).click();
     if (action === 'color') {
-      const dialog = page.getByRole('dialog', { name: 'Text color' });
-      await dialog.getByRole('radio', { name: 'Blue' }).check();
-      await dialog.getByRole('button', { name: 'Apply' }).click();
+      const dialog = page.getByRole('dialog', { name: /^(Text color|字体颜色)$/ });
+      await dialog.getByRole('radio', { name: /^(Blue|蓝色)$/ }).check();
+      await dialog.getByRole('button', { name: /^(Apply|应用)$/ }).click();
     }
     await expect(doc).toBeFocused();
     await page.keyboard.insertText('新字');

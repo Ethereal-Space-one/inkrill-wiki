@@ -18,7 +18,10 @@ import { useCodeCopy } from '../preview/useCodeCopy'
 import type { InlineBlock, BlockSourceTarget } from './InlineBlocksViews'
 import { LayoutBlockDialog } from './LayoutBlockDialog'
 import { StructuredBlockDialog } from './StructuredBlock'
-import { isTextBlock, readStructured } from './StructuredBlockSource'
+import { EquationDialog } from './EquationDialog'
+import { readEquation } from './EquationSource'
+import { DiagramDialog } from './DiagramDialog'
+import { isTextBlock, readStructured, isDiagram } from './StructuredBlockSource'
 import './InlineBlocks.css'
 
 type Props = {
@@ -70,6 +73,10 @@ function ProtectedBlock({
   const { node } = block
   const kind = node.attrs.kind
   const structured = useMemo(() => readStructured(node), [node])
+  const equation = useMemo(
+    () => kind === 'math' && !!readEquation(node),
+    [node, kind],
+  )
   const [editing, setEditing] = useState<EditorState>()
   const [expanded, setExpanded] = useState(
     !!structured ||
@@ -79,7 +86,11 @@ function ProtectedBlock({
         /^ {0,3}:::[ \t]*collaps(?:ed|ible)(?:\s|$)/i.test(node.attrs.source)),
   )
   const remove = structured?.kind === 'subpages'
-  const action = remove ? t('layoutBlocks.removeList') : t('structured.edit')
+  const action = equation
+    ? t('equation.label')
+    : remove
+      ? t('layoutBlocks.removeList')
+      : t('structured.edit')
   const preview = useMemo(() => getProtectedBlockPreview(node), [node])
   const show = expanded && !!preview
   const label = t(
@@ -89,12 +100,14 @@ function ProtectedBlock({
   return (
     <>
       <div className="live-block-tools not-prose print:hidden">
-        {structured && (
+        {(structured || equation) && (
           <Button
             type="button"
             size="icon"
             variant="ghost"
-            data-testid="live-edit-structured"
+            data-testid={
+              equation ? 'live-edit-equation' : 'live-edit-structured'
+            }
             aria-label={action}
             title={action}
             onMouseDown={(e) => e.preventDefault()}
@@ -134,9 +147,26 @@ function ProtectedBlock({
           <FileCode2 aria-hidden />
         </Button>
       </div>
+      {editing && equation && (
+        <EquationDialog
+          view={block.view}
+          state={editing}
+          original={node}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
       {editing &&
         structured &&
-        (isTextBlock(structured) ? (
+        (isDiagram(structured) ? (
+          <DiagramDialog
+            kind={structured.kind}
+            initial={structured}
+            original={node}
+            view={block.view}
+            state={editing}
+            onClose={() => setEditing(undefined)}
+          />
+        ) : isTextBlock(structured) ? (
           <StructuredBlockDialog
             kind={structured.kind}
             view={block.view}

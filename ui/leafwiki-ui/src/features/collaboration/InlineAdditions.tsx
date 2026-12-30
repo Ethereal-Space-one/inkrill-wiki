@@ -4,6 +4,7 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
+import { isDiagramKind } from './DiagramSource'
 import { canAlign, readAlignment } from '../editor/visual/paragraphAlignment'
 import {
   additions,
@@ -76,28 +77,43 @@ export function AdditionItems({
         {t('alignment.group')}
       </DropdownMenuLabel>
       {showAlign && <AlignmentItems state={state} choose={align} />}
-      <div className="grid grid-cols-2">
-        {actions.map((kind) => {
-          const Icon = additionIcons[kind]
-          const title = t(additionLabel(kind))
-          return (
-            <DropdownMenuItem
-              key={kind}
-              data-testid={'live-insert-' + kind}
-              data-line-handoff={
-                kind === 'divider' || kind === 'subpages' ? undefined : ''
-              }
-              textValue={title}
-              aria-label={title}
-              title={title + ' · /' + kind}
-              onSelect={() => choose(kind)}
-            >
-              <Icon aria-hidden />
-              <span>{title}</span>
-            </DropdownMenuItem>
-          )
-        })}
-      </div>
+      {[false, true].map((advanced) => {
+        const commands = actions.filter(
+          (kind) => (kind === 'equation' || isDiagramKind(kind)) === advanced,
+        )
+        if (!commands.length) return null
+        return (
+          <div key={String(advanced)}>
+            {advanced && (
+              <DropdownMenuLabel className="visual-editor__line-label">
+                {t('diagrams.group')}
+              </DropdownMenuLabel>
+            )}
+            <div className="grid grid-cols-2">
+              {commands.map((kind) => {
+                const Icon = additionIcons[kind]
+                const title = t(additionLabel(kind))
+                return (
+                  <DropdownMenuItem
+                    key={kind}
+                    data-testid={'live-insert-' + kind}
+                    data-line-handoff={
+                      kind === 'divider' || kind === 'subpages' ? undefined : ''
+                    }
+                    textValue={title}
+                    aria-label={title}
+                    title={title + ' · /' + kind}
+                    onSelect={() => choose(kind)}
+                  >
+                    <Icon aria-hidden />
+                    <span>{title}</span>
+                  </DropdownMenuItem>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }

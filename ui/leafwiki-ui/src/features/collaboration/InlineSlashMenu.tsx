@@ -42,6 +42,9 @@ function suggestions(
       [
         a,
         t(additionLabel(a)),
+        ...(a === 'equation' ? ['math', 'latex'] : []),
+        ...(a === 'mindmap' ? ['mind map'] : []),
+        ...(a === 'flowchart' ? ['flow chart'] : []),
         ...(a === 'toggle' ? ['toggle block'] : []),
         ...(a === 'subpages' ? ['subpage list'] : []),
       ].some((word) => word.toLowerCase().includes(term)),

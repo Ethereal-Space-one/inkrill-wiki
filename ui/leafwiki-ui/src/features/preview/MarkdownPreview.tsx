@@ -46,6 +46,7 @@ import { LayoutBlockPreview } from './LayoutBlockPreview'
 import { MarkdownShoutout } from './MarkdownShoutout'
 import { MarkdownPdfEmbed } from './MarkdownPdfEmbed'
 import './markdownPreviewCodeTheme.css'
+import { PlantUmlPreview } from './PlantUmlPreview'
 import MermaidBlock from './MermaidBlock'
 import { normalizeMarkdownListIndentation } from '@/lib/normalizeMarkdownListIndentation'
 import {
@@ -431,7 +432,19 @@ export default function MarkdownPreview({
         }) => {
         void node
         const { className, children, 'data-line': dataLine } = props
-        if (className?.includes('language-mermaid')) {
+        if (className && /(?:^|\s)language-plantuml(?:\s|$)/i.test(className)) {
+          return (
+            <div data-line={dataLine}>
+              <PlantUmlPreview
+                code={String(children ?? '').replace(/\n$/, '')}
+              />
+            </div>
+          )
+        }
+        if (
+          className &&
+          /(?:^|\s)language-mermaid(?:=|\s|$)/i.test(className)
+        ) {
           const code = String(children ?? '').trim()
           return (
             <MermaidBlock

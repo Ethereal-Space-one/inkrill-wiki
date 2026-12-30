@@ -1,0 +1,37 @@
+.inkrill-plant {
+  width: 100%;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+  border-radius: 0.5rem;
+  padding-block: 0.25rem;
+  color: var(--color-foreground);
+}
+
+.inkrill-plant > svg {
+  display: block;
+  margin-inline: auto;
+  max-width: none;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 13px;
+}
+
+.inkrill-plant text {
+  fill: currentColor;
+}
+
+.inkrill-plant .plant-paper {
+  fill: var(--color-background);
+}
+
+.inkrill-plant .plant-panel {
+  fill: var(--color-surface-alt, var(--color-background));
+  stroke: var(--color-surface-border, currentColor);
+}
+
+@media print {
+  .inkrill-plant > svg {
+    max-width: 100%;
+    height: auto;
+  }
+}

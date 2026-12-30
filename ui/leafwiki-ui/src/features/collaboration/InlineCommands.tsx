@@ -18,6 +18,9 @@ import {
   type Alignment,
 } from './inlineAdditionCommands'
 import { InlineTokenDialog, useInlineTokenClick } from './InlineTokens'
+import { EquationDialog } from './EquationDialog'
+import { DiagramDialog } from './DiagramDialog'
+import { isDiagramKind } from './DiagramSource'
 import { StructuredBlockDialog } from './StructuredBlock'
 import { LayoutBlockDialog } from './LayoutBlockDialog'
 import { applyStructured, insertDividerBelow } from './StructuredBlockCommands'
@@ -1172,6 +1175,23 @@ export function InlineCommands({
             onClose={() => setDialog(undefined)}
           />
         )}
+      {editor && !editor.isDestroyed && saved && dialog === 'equation' && (
+        <EquationDialog
+          view={editor}
+          state={saved}
+          session={session}
+          onClose={() => setDialog(undefined)}
+        />
+      )}
+      {editor && !editor.isDestroyed && saved && isDiagramKind(dialog) && (
+        <DiagramDialog
+          kind={dialog}
+          view={editor}
+          state={saved}
+          session={session}
+          onClose={() => setDialog(undefined)}
+        />
+      )}
       {dialog === 'table' && (
         <VisualTableSizePicker
           replaceEmpty={saved?.selection.$from.parent.content.size === 0}

@@ -13,6 +13,7 @@ import { splitHighlightedLines } from './splitHighlightedLines'
 import { readTextContent, useCodeCopy } from './useCodeCopy'
 
 type CodeElementProps = {
+  'data-line'?: string
   className?: string
   children?: ReactNode
   'data-line-numbers'?: string | boolean
@@ -85,35 +86,44 @@ export default function MarkdownCodeBlock(
           </Button>
         </TooltipWrapper>
       </div>
-      <pre
-        {...preProps}
-        className={`custom-scrollbar ${preProps.className ?? ''}`.trim()}
-      >
-        {showLineNumbers && lines ? (
-          <code className={className} data-line-numbers="true">
-            <span className="markdown-code-block__lines">
-              {lines.map((line, index) => (
-                <span
-                  key={`code-line-${index + 1}`}
-                  className="markdown-code-block__line"
-                >
+      {/(?:^|\s)language-plantuml(?:\s|$)/i.test(className) ? (
+        <div
+          className="custom-scrollbar min-w-0 overflow-auto"
+          data-line={child.props['data-line']}
+        >
+          {children}
+        </div>
+      ) : (
+        <pre
+          {...preProps}
+          className={`custom-scrollbar ${preProps.className ?? ''}`.trim()}
+        >
+          {showLineNumbers && lines ? (
+            <code className={className} data-line-numbers="true">
+              <span className="markdown-code-block__lines">
+                {lines.map((line, index) => (
                   <span
-                    className="markdown-code-block__line-number"
-                    aria-hidden="true"
+                    key={`code-line-${index + 1}`}
+                    className="markdown-code-block__line"
                   >
-                    {index + 1}
+                    <span
+                      className="markdown-code-block__line-number"
+                      aria-hidden="true"
+                    >
+                      {index + 1}
+                    </span>
+                    <span className="markdown-code-block__line-content">
+                      {line.length > 0 ? line : '\n'}
+                    </span>
                   </span>
-                  <span className="markdown-code-block__line-content">
-                    {line.length > 0 ? line : '\n'}
-                  </span>
-                </span>
-              ))}
-            </span>
-          </code>
-        ) : (
-          children
-        )}
-      </pre>
+                ))}
+              </span>
+            </code>
+          ) : (
+            children
+          )}
+        </pre>
+      )}
     </div>
   )
 }
