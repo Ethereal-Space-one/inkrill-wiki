@@ -55,6 +55,7 @@ import {
   Ellipsis,
   RemoveFormatting,
   Unlink,
+  MessageSquarePlus,
 } from 'lucide-react'
 import { TextSelection, type EditorState } from 'prosemirror-state'
 import { CellSelection, isInTable, selectedRect } from 'prosemirror-tables'
@@ -137,6 +138,7 @@ export function InlineCommands({
   pageId,
   session,
   picker,
+  onComment,
   composing = false,
   linkPreview = false,
   plainPastePending = false,
@@ -146,6 +148,7 @@ export function InlineCommands({
   composing?: boolean
   linkPreview?: boolean
   plainPastePending?: boolean
+  onComment?: (view: EditorView) => void
   picker?: (kind: AssetPickerMode, below?: boolean) => void
 }) {
   const { t } = useTranslation('editor')
@@ -375,12 +378,13 @@ export function InlineCommands({
   }
 
   function execute(
-    action: Tool | 'applyColor' | 'unlink',
+    action: Tool | 'applyColor' | 'unlink' | 'comment',
     snapshot?: EditorState,
   ) {
     if (composing) return
     const view = target(snapshot)
     if (!view) return
+    if (action === 'comment') return onComment?.(view)
     if (action === 'color' || action === 'deleteTable') {
       setSaved(view.state)
       setDialog(action)
@@ -506,7 +510,7 @@ export function InlineCommands({
   const clearDisabled =
     composing || !state || !placed || !canClearInlineStyles(state)
   function button(
-    action: Tool | 'applyColor',
+    action: Tool | 'applyColor' | 'comment',
     title: string,
     icon: React.ReactNode,
     disabled: boolean,
@@ -1132,6 +1136,14 @@ export function InlineCommands({
                   {direct('clear')}
                 </>
               )}
+              {selected &&
+                onComment &&
+                button(
+                  'comment',
+                  t('discussion.add'),
+                  <MessageSquarePlus />,
+                  composing,
+                )}
               {dropdown('more')}
             </InlineSelectionBar>
           )}

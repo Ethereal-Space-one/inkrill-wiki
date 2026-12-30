@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/perber/wiki/internal/comments"
 	"github.com/perber/wiki/internal/core/shared"
 	"github.com/perber/wiki/internal/snapshot"
 	_ "modernc.org/sqlite" // Import SQLite driver
@@ -98,6 +99,19 @@ func extractAndValidateWithLimits(zipPath, dataDir string, limits shared.Extract
 		return "", backupMeta{}, fmt.Errorf("staged users.db failed sanity check: %w", err)
 	}
 
+	// A snapshot predating discussions must not inherit conversations or
+	// private notifications from the site it replaces. Stage an empty database
+	// so the normal swap, rollback and backup steps cover this case as well.
+	if _, err := os.Stat(filepath.Join(stagingDir, CommentsDBFile)); errors.Is(err, fs.ErrNotExist) {
+		fresh, err := comments.NewStore(stagingDir)
+		if err == nil {
+			err = fresh.Close()
+		}
+		if err != nil {
+			_ = os.RemoveAll(stagingDir)
+			return "", backupMeta{}, fmt.Errorf("stage empty comment store: %w", err)
+		}
+	}
 	// Every database in stateDBs is optional (API key management is off by
 	// default; an older snapshot may predate a store), so only sanity-check
 	// one when the snapshot actually staged it — same presence guard SwapAll
@@ -107,7 +121,7 @@ func extractAndValidateWithLimits(zipPath, dataDir string, limits shared.Extract
 		if _, err := os.Stat(staged); err != nil {
 			continue
 		}
-		if err := sanityCheckSQLiteDB(staged, db.Table, db.Columns); err != nil {
+		if err := sanityCheckSQLiteDB(staged, db.Table, db.Columns, db.Additional...); err != nil {
 			_ = os.RemoveAll(stagingDir)
 			return "", backupMeta{}, fmt.Errorf("staged %s failed sanity check: %w", db.File, err)
 		}
@@ -193,9 +207,15 @@ func extractZipEntry(f *zip.File, destDir string, limits shared.ExtractionLimits
 // stateDB is a SQLite database holding real state (ADR-0013), other than
 // users.db, that snapshots capture and a restore swaps in place.
 type stateDB struct {
-	File    string   // file name in the data dir and at the snapshot ZIP root
-	Table   string   // table sanityCheckSQLiteDB probes in a staged copy
-	Columns []string // columns that table must have
+	File       string          // file name in the data dir and at the snapshot ZIP root
+	Table      string          // table sanityCheckSQLiteDB probes in a staged copy
+	Columns    []string        // columns that table must have
+	Additional []requiredTable // other tables in the same database
+}
+
+type requiredTable struct {
+	Table   string
+	Columns []string
 }
 
 // File names of the state databases in stateDBs, for the composition root's
@@ -205,6 +225,7 @@ const (
 	FavoritesDBFile    = "favorites.db"
 	UserSettingsDBFile = "usersettings.db"
 	ShareLinksDBFile   = "share_links.db"
+	CommentsDBFile     = comments.Filename
 )
 
 // stateDBs is the one place a new state store is registered for backup and
@@ -216,6 +237,16 @@ var stateDBs = []stateDB{
 	{File: FavoritesDBFile, Table: "favorites", Columns: favoritesRequiredColumns},
 	{File: UserSettingsDBFile, Table: "user_settings", Columns: userSettingsRequiredColumns},
 	{File: ShareLinksDBFile, Table: "share_links", Columns: shareLinksRequiredColumns},
+	{
+		File: CommentsDBFile, Table: "comment_threads",
+		Columns: []string{"id", "page_id", "anchor", "revision", "resolved", "updated_at"},
+		// A store reopen would silently recreate missing tables, losing
+		// conversation history or inbox state while reporting success.
+		Additional: []requiredTable{
+			{Table: "comment_events", Columns: []string{"id", "thread_id", "revision", "kind", "author_id", "author_name", "body", "mentions", "created_at", "request_hash"}},
+			{Table: "comment_notifications", Columns: []string{"user_id", "event_id", "reason", "read"}},
+		},
+	},
 }
 
 // StateDBFiles returns the file names of every state database other than
@@ -263,7 +294,7 @@ var (
 // with an empty store — so the restore would report success with the
 // snapshot's favorites/settings out of service. users.db would fail the
 // reopen instead and leave the instance needing intervention.
-func sanityCheckSQLiteDB(path, table string, columns []string) error {
+func sanityCheckSQLiteDB(path, table string, columns []string, additional ...requiredTable) error {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return err
@@ -278,6 +309,18 @@ func sanityCheckSQLiteDB(path, table string, columns []string) error {
 		return fmt.Errorf("integrity check failed: %s", integrity)
 	}
 
+	if err := checkColumns(db, table, columns); err != nil {
+		return err
+	}
+	for _, extra := range additional {
+		if err := checkColumns(db, extra.Table, extra.Columns); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkColumns(db *sql.DB, table string, columns []string) error {
 	// LIMIT 0 fetches no rows but still forces SQLite to resolve every named
 	// column against the table's actual schema, so a missing table or a
 	// missing/renamed column fails the query the same way — no rows need to

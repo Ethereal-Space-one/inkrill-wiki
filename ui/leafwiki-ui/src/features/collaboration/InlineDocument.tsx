@@ -43,6 +43,7 @@ import { InlineBlocks } from './InlineBlocks'
 import type { BlockSourceTarget } from './InlineBlocksViews'
 import { alignPreview, readingLine } from './readingLine'
 import { InlineFind } from './InlineFind'
+import { useDiscussion } from '../comments/useDiscussion'
 import { InlineCommands } from './InlineCommands'
 import { LegacyDrafts } from './LegacyDrafts'
 import { useInlineAssets } from './useInlineAssets'
@@ -56,8 +57,10 @@ type Connection = ReturnType<typeof useDocumentSession>
 function useSaveBeforeLeave(
   { session, composing, dirty }: Connection,
   toolDirtyRef: { current: boolean },
+  commentDirtyRef: { current: boolean },
 ) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
+  const { t: editorText } = useTranslation('editor')
   const blocker = useBlocker(({ historyAction, nextLocation }) => {
     if (
       historyAction === 'REPLACE' &&
@@ -68,10 +71,20 @@ function useSaveBeforeLeave(
       )
     )
       return false
-    return dirty.current || composing.current || toolDirtyRef.current
+    return (
+      dirty.current ||
+      composing.current ||
+      toolDirtyRef.current ||
+      commentDirtyRef.current
+    )
   })
   useEffect(() => {
     if (blocker.state !== 'blocked') return
+    if (commentDirtyRef.current) {
+      toast.info(editorText('discussion.pending'))
+      blocker.reset()
+      return
+    }
     if (toolDirtyRef.current) {
       toast.info(t('waitSave'))
       blocker.reset()
@@ -101,7 +114,15 @@ function useSaveBeforeLeave(
     return () => {
       cancelled = true
     }
-  }, [blocker, session, composing, toolDirtyRef, t])
+  }, [
+    blocker,
+    session,
+    composing,
+    toolDirtyRef,
+    commentDirtyRef,
+    editorText,
+    t,
+  ])
 }
 
 function useConfirmedRole(
@@ -269,7 +290,9 @@ export default function InlineDocument({
   const [form, setForm] = useState<FormRequest>()
   const blockTrigger = useRef<HTMLElement | null>(null)
   const toolDirtyRef = useRef(false)
-  useSaveBeforeLeave(connection, toolDirtyRef)
+  const commentDirtyRef = useRef(false)
+  useSaveBeforeLeave(connection, toolDirtyRef, commentDirtyRef)
+  const discussion = useDiscussion(page.id, userId, connection, commentDirtyRef)
   useConfirmedRole(connection, userId)
   useCreatedBodyFocus(page.id, connection)
   useEffect(() => {
@@ -440,8 +463,10 @@ export default function InlineDocument({
       onSave={() => void session.current?.saveNow()}
       locate={(id) => session.current?.locate(id) ?? false}
     >
+      {discussion.trigger}
       {editing && !state.review && (
         <InlineCommands
+          onComment={discussion.begin}
           pageId={page.id}
           session={session}
           picker={picker}
@@ -458,6 +483,7 @@ export default function InlineDocument({
   return (
     <>
       {bar ? createPortal(indicator, bar) : indicator}
+      {discussion.panel}
       {editing &&
         !conflict &&
         finding &&

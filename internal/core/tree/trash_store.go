@@ -163,18 +163,38 @@ func (t *TreeService) ListTrash() ([]TrashEntry, error) {
 
 // PurgeTrash accepts only a complete entry ID, never a path or a page ID.
 func (t *TreeService) PurgeTrash(id string) error {
+	_, err := t.PurgeTrashPages(id)
+	return err
+}
+
+// PurgeTrashPages returns only the deleted IDs that have no live page.
+// Callers use them for cleanup after the filesystem operation has succeeded.
+func (t *TreeService) PurgeTrashPages(id string) ([]string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	root, err := os.OpenRoot(t.storageDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = root.Close() }()
 	rec, err := readTrash(root, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return root.RemoveAll(rec.dir())
+	nodes, err := rec.validateTree()
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, node := range nodes {
+		if t.getNodeByIDLocked(node.ID) == nil {
+			ids = append(ids, node.ID)
+		}
+	}
+	if err := root.RemoveAll(rec.dir()); err != nil {
+		return nil, err
+	}
+	return ids, nil
 }
 
 type trashMove struct{ from, to string }

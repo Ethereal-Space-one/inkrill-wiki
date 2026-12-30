@@ -841,6 +841,16 @@ export function joinDocument(
             schedule()
           }
         } else if (event.type === 'presence') {
+          // The snapshot and socket authenticate separately. A role change
+          // between them precedes the room's ongoing permission checks.
+          const self = event.members.find(
+            (member) => member.clientId === clientId,
+          )
+          if (self && self.userId !== userId) return freeze('denied')
+          if (self && self.canEdit !== editable) {
+            if (options.inline) return recheckRole()
+            return freeze('denied')
+          }
           members = colorMembers(event.members)
           presence()
           refresh()

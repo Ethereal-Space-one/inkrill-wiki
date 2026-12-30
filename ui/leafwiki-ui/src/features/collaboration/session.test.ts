@@ -398,6 +398,47 @@ async function joinInline(canEdit = true, page = original, deferJoin = false) {
   return onSelectionTools
 }
 
+it.each([true, false])(
+  'revalidates a role changed while joining the room (canEdit %s)',
+  async (canEdit) => {
+    await joinInline(!canEdit)
+    const clientId = state.clientId
+    apiFetch.mockResolvedValueOnce({ ...session, canEdit })
+    socket.onmessage({
+      data: JSON.stringify({
+        type: 'presence',
+        members: [{ clientId, userId: 'author', username: 'test', canEdit }],
+      }),
+    })
+    expect(state.canEdit).toBe(false)
+    await vi.advanceTimersByTimeAsync(0)
+    socket.page(original)
+    expect(state.canEdit).toBe(canEdit)
+    expect(state.status).toBe(canEdit ? 'saved' : 'viewer')
+    expect(state.clientId).not.toBe(clientId)
+    expect(apiFetch.mock.calls.every(([, init]) => !init.method)).toBe(true)
+  },
+)
+
+it('rejects a socket joined under another account even if the role matches', async () => {
+  await joinInline()
+  socket.onmessage({
+    data: JSON.stringify({
+      type: 'presence',
+      members: [
+        {
+          clientId: state.clientId,
+          userId: 'other',
+          username: 'peer',
+          canEdit: true,
+        },
+      ],
+    }),
+  })
+  expect(state.status).toBe('denied')
+  expect(state.canEdit).toBe(false)
+})
+
 it('waits for a first clean live snapshot before opening history', async () => {
   await joinInline(true, original, true)
   expect(state.status).toBe('connecting')
@@ -1129,6 +1170,7 @@ it('jump targets must be active editors with a cursor on the confirmed local ver
   const { locate } = editor.mock.results[0].value
   const peer = {
     clientId: 'abcdef',
+    userId: 'peer',
     username: 'peer',
     canEdit: true,
     version: 'original',
@@ -1140,7 +1182,7 @@ it('jump targets must be active editors with a cursor on the confirmed local ver
       type: 'presence',
       members: [
         peer,
-        { ...peer, clientId: state.clientId },
+        { ...peer, clientId: state.clientId, userId: session.userId },
         { ...peer, clientId: 'bbbbbb', canEdit: false },
         { ...peer, clientId: '222222', version: 'old' },
         { ...peer, clientId: '333333', anchor: -1 },

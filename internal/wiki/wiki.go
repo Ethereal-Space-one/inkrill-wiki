@@ -10,6 +10,7 @@ import (
 
 	"github.com/perber/wiki/internal/avatar"
 	"github.com/perber/wiki/internal/branding"
+	"github.com/perber/wiki/internal/comments"
 	"github.com/perber/wiki/internal/core/assets"
 	"github.com/perber/wiki/internal/core/auth"
 	"github.com/perber/wiki/internal/core/email"
@@ -88,6 +89,7 @@ type Wiki struct {
 	tags                   *tags.TagsService
 	props                  *properties.PropertiesService
 	favorites              *favorites.FavoritesStore
+	comments               *comments.Store
 	userSettings           *usersettings.UserSettingsService
 	userSettingsRoutes     *wikiusersettings.Routes
 	backupRoutes           *wikibackup.Routes
@@ -182,6 +184,11 @@ func (w *Wiki) boot(options *WikiOptions) error {
 	if err := w.initFavoritesService(); err != nil {
 		return err
 	}
+	commentStore, err := comments.NewStore(w.storageDir)
+	if err != nil {
+		return fmt.Errorf("open comments: %w", err)
+	}
+	w.comments = commentStore
 	if err := w.initShareLinks(options); err != nil {
 		return err
 	}
@@ -296,6 +303,9 @@ func (w *Wiki) StateStores() []restore.LiveStore {
 	if w.shareLinks != nil {
 		stores = append(stores, restore.LiveStore{File: restore.ShareLinksDBFile, Store: w.shareLinks})
 	}
+	if w.comments != nil {
+		stores = append(stores, restore.LiveStore{File: restore.CommentsDBFile, Store: w.comments})
+	}
 	return stores
 }
 
@@ -368,6 +378,11 @@ func (w *Wiki) Close() error {
 		}
 	}
 
+	if w.comments != nil {
+		if err := w.comments.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("close comments: %w", err))
+		}
+	}
 	if w.favorites != nil {
 		if err := w.favorites.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("close favorites store: %w", err))

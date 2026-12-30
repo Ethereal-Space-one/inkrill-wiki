@@ -235,10 +235,15 @@
 }
 @media screen and (max-width: 410px) {
   .visual-editor__selection[data-inline-selection]:not([hidden]) {
-    --inline-slot: clamp(25px, calc((100vw - 24px) / 11), 36px);
+    --inline-slot: clamp(23px, calc((100vw - 24px) / 12), 36px);
     .inline-paint button:first-child,
     .inline-paint button:last-child {
       width: var(--inline-slot);
     }
   }
+}
+
+::highlight(inkrill-comment) {
+  color: var(--color-foreground);
+  background-color: color-mix(in srgb, #ecb440 48%, var(--color-background));
 }
