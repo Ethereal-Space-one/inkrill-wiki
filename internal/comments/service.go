@@ -314,7 +314,8 @@ func (s *Store) Apply(ctx context.Context, m Mutation, resolve func() (map[strin
 				return err
 			}
 			kind = "reply"
-			if m.Resolved != nil {
+			switch {
+			case m.Resolved != nil:
 				if m.Revision != thread.Revision || *m.Resolved == thread.Resolved {
 					return ErrStale
 				}
@@ -324,9 +325,9 @@ func (s *Store) Apply(ctx context.Context, m Mutation, resolve func() (map[strin
 					kind = "reopened"
 				}
 				m.RequestID = uuid.NewString()
-			} else if thread.Resolved {
+			case thread.Resolved:
 				return ErrResolved
-			} else if m.Revision != thread.Revision {
+			case m.Revision != thread.Revision:
 				// The UI may not have polled the last reply or reopen yet.
 				// Exact retries were acknowledged before this check.
 				return ErrStale
