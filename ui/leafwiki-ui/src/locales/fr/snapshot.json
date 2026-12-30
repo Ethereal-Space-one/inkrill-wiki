@@ -1,7 +1,7 @@
 {
   "pageTitle": "Sauvegarde complète",
-  "pageDescription": "Une sauvegarde complète comprend les comptes et secrets TOTP, les pages, les pièces jointes actuelles et antérieures, les versions, la corbeille et les paramètres du site. La sauvegarde Git du contenu couvre les pages et les pièces jointes.",
-  "restoreImpact": "La restauration remplace les données, y compris les versions et la corbeille. Les anciennes sauvegardes ne contiennent ni les versions ni la corbeille. Les données omises sont conservées lors d’une restauration sur place. Les sessions en cours sont fermées. Reconnectez-vous avec un compte de la sauvegarde restaurée.",
+  "pageDescription": "Une sauvegarde complète comprend les comptes et secrets TOTP, les pages, les pièces jointes actuelles et antérieures, les versions, la corbeille, les commentaires, les notifications et les paramètres du site. La sauvegarde Git du contenu couvre les pages et les pièces jointes.",
+  "restoreImpact": "La restauration remplace les données du site. Si la sauvegarde ne contient pas la base des commentaires, les commentaires et notifications actuels seront supprimés. Une restauration sur place au format 1 conserve l’historique et la corbeille. Les sessions en cours prennent fin. Reconnectez-vous avec un compte de la sauvegarde.",
   "sectionTitle": "Sauvegarde complète",
   "sectionDescription": "Réglez la fréquence et la conservation des sauvegardes automatiques dans les paramètres d’environnement du serveur.",
   "statusLabel": "Statut",

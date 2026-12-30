@@ -343,8 +343,12 @@ it('shows one heading with the backup status and describes the scope of both typ
   expect(screen.getByRole('group', { name: 'archive-June' })).toBeVisible()
   const actions = screen.getAllByRole('button', { name: 'Restore' })
   expect(actions).toHaveLength(2)
-  for (const action of actions)
+  for (const action of actions) {
+    expect(action).toHaveAccessibleDescription(
+      /without a comments database clears current comments and notifications/,
+    )
     expect(action).toHaveAccessibleDescription(/Existing sign-in sessions end/)
+  }
 })
 
 it('clears the uploaded backup without restoring and returns focus to the file chooser', () => {

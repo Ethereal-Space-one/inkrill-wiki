@@ -1,7 +1,7 @@
 {
   "pageTitle": "Full Backup",
-  "pageDescription": "Full backups include accounts and TOTP secrets, pages, attachments, revision history, past attachments, the trash, and site settings. The separate Git Content Backup covers pages and attachments.",
-  "restoreImpact": "A restore replaces current data, including history and trash. Legacy backups omit history and trash. Restoring in place preserves items omitted from those backups. Existing sign-in sessions end. Sign in again with an account from the restored backup.",
+  "pageDescription": "Full backups include accounts and TOTP secrets, pages, attachments, revision history, past attachments, the trash, comments, notifications, and site settings. The separate Git Content Backup covers pages and attachments.",
+  "restoreImpact": "A restore replaces current site data. Restoring a backup without a comments database clears current comments and notifications. In-place restores of format 1 backups keep existing history and trash. Existing sign-in sessions end. Sign in again with an account from the backup.",
   "sectionTitle": "Full Backup",
   "sectionDescription": "Adjust the automatic backup schedule and retention in the server environment settings.",
   "statusLabel": "Status",
