@@ -14,6 +14,7 @@ import {
   TableProperties,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { sessionGuard } from '@/lib/api/browserSession'
 import { useSessionStore } from '@/stores/session'
 import { sessionMatches } from '../editor/editorSession'
 import {
@@ -45,6 +46,7 @@ export function SheetPreview({
 }) {
   const { t } = useTranslation('editor')
   const userId = useSessionStore((s) => s.user?.id)
+  const [currentSession] = useState(sessionGuard)
   const [active, setActive] = useState(sheet.defaultView)
   const [query, setQuery] = useState('')
   const [order, setOrder] = useState<Sort>()
@@ -71,7 +73,7 @@ export function SheetPreview({
   const group = sheet.fields.find((f) => f.id === view.groupBy)
   const ordinal = new Map(sheet.rows.map((r, i) => [r.id, i + 1]))
   function download(csv: boolean) {
-    if (!userId || !sessionMatches(userId)) return
+    if (!userId || !currentSession() || !sessionMatches(userId)) return
     try {
       if (csv) downloadSheet(sheet, rows, view.name)
       else downloadSheet(sheet)

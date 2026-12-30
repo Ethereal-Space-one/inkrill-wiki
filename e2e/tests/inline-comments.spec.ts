@@ -532,3 +532,63 @@ test('posting a comment never publishes a manual document draft without explicit
     await setSave(autoSave);
   }
 });
+
+test('an intervening reply must be reviewed even between polls, keeping the unsent draft and a single notification', async ({
+  page,
+  browser,
+}) => {
+  const { initial, path, read } = await documentFixture(page);
+  const writer = await createMember(page, browser, 'editor');
+  const peer = writer.member;
+  let release!: () => void;
+  const hold = new Promise<void>((done) => {
+    release = done;
+  });
+  try {
+    const body = await compose(page);
+    await body.fill('确认地点了吗？');
+    await page.getByTestId('comment-send').click();
+    await expect(thread(page)).toHaveCount(1);
+    const id = (await thread(page).getAttribute('data-thread-id'))!;
+    const endpoint = '**/api/pages/' + initial.id + '/comments/' + id + '/replies';
+    await peer.goto(path);
+    await ready(peer);
+    await peer.getByTestId('comment-trigger').click();
+    await thread(peer).getByTestId('comment-reply').click();
+    await peer.getByTestId('comment-body').fill('刚改到一楼。');
+    await thread(page).getByTestId('comment-reply').click();
+    await body.fill('我会去二楼。');
+    await page.route(
+      endpoint,
+      async (route) => {
+        await hold;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const sent = page.waitForRequest(endpoint);
+    const conflict = page.waitForResponse(endpoint);
+    await page.getByTestId('comment-send').click();
+    expect((await sent).postDataJSON().revision).toBe(1);
+    await peer.getByTestId('comment-send').click();
+    await expect(thread(peer)).toContainText('刚改到一楼。');
+    release();
+    expect((await conflict).status()).toBe(409);
+    await expect(page.getByTestId('comment-review')).toBeVisible();
+    await expect(body).toHaveValue('我会去二楼。');
+    await expect(thread(page)).toContainText('刚改到一楼。');
+    await expect(page.getByTestId('comment-send')).toBeDisabled();
+    expect(await notices(peer, id)).toEqual([]);
+    await page.getByTestId('comment-review').click();
+    await body.fill('收到，我去一楼。');
+    await page.getByTestId('comment-send').click();
+    await expect(thread(page).getByTestId('comment-message')).toHaveCount(3);
+    await expect(thread(page)).toContainText('收到，我去一楼。');
+    await expect(thread(page)).not.toContainText('我会去二楼。');
+    expect(await notices(peer, id)).toEqual([['reply', false]]);
+    expect(await read()).toEqual(initial);
+  } finally {
+    release();
+    await writer.close();
+  }
+});

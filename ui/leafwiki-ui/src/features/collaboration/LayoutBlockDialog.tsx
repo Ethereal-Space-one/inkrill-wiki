@@ -21,11 +21,11 @@ type Props = {
   state: EditorState
   view: EditorView
   onClose: () => void
+  session: { current: CommandSession | null }
 } & (
-  | { original: Node; initial: LayoutValue; session?: never; kind?: never }
+  | { original: Node; initial: LayoutValue; kind?: never }
   | {
       kind: Exclude<LayoutValue['kind'], 'subpages'>
-      session: { current: CommandSession | null }
       original?: never
       initial?: never
     }
@@ -49,7 +49,7 @@ export function LayoutBlockDialog({
       view.editable &&
       !view.composing &&
       !view.dom.closest('[hidden]') &&
-      (!session || session.current?.commandView() === view)
+      session.current?.commandView() === view
     )
   }
   const isCurrent = () => active() && view.state === state

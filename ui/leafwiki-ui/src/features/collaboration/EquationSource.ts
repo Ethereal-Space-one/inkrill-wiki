@@ -27,6 +27,32 @@ export function canInsertEquation({ selection }: EditorState) {
   )
 }
 
+// A paragraph parsed on its own treats [text][id] and ![alt][id] as
+// literals. Use the live document, since an earlier equation edit may have
+// replaced the protected node. Definitions can also be inside a quote or
+// another protected block. Keep document order for duplicate identifiers.
+function readEquationBlock(source: string, context?: Node) {
+  const references =
+    context && source.includes('[')
+      ? context.children
+          .filter(
+            (node) => isProtected(node) && node.attrs.source.includes(']:'),
+          )
+          .map((node) => node.attrs.source)
+      : []
+  const { doc, blocks } = readVisualDraft([source, ...references].join('\n\n'))
+  if (!references.length) return doc.childCount === 1 ? doc.firstChild : null
+  // The extra blocks supply parser context only. Never consume another
+  // paragraph from the user's input or pull a definition into the result.
+  if (
+    !blocks.length ||
+    blocks[0].to > source.length ||
+    blocks[1]?.from < source.length
+  )
+    return null
+  return blocks[0].node
+}
+
 export function inlineContext(state: EditorState) {
   const { $from, empty } = state.selection
   if (
@@ -52,10 +78,10 @@ export function inlineContext(state: EditorState) {
     const chunks = source.split(marker)
     if (
       chunks.length !== 2 ||
-      !readVisualDraft(source).doc.firstChild?.eq(inserted)
+      !readEquationBlock(source, state.doc)?.eq(inserted)
     )
       return
-    if (!readVisualDraft(chunks.join('')).doc.firstChild?.eq(paragraph)) return
+    if (!readEquationBlock(chunks.join(''), state.doc)?.eq(paragraph)) return
     if (!parseEquation(chunks.join('$$x$$'))) return
     return chunks
   } catch {
@@ -147,6 +173,7 @@ export function equationPreview(
 export function equationNode(
   value: Equation,
   newline = '\n',
+  context?: Node,
 ): Node | null | undefined {
   const { display, formulas, text } = value
   if (
@@ -165,9 +192,8 @@ export function equationNode(
   if (!raw.trim() && !formulas.length) return null
   const source = raw.replaceAll('\n', newline)
   try {
-    const { doc } = readVisualDraft(source)
-    const block = doc.firstChild
-    if (doc.childCount !== 1 || !block) return
+    const block = readEquationBlock(source, display ? undefined : context)
+    if (!block) return
     if (!formulas.length)
       return block.type === nodes.paragraph ? block : undefined
     if (block.attrs.source !== source) return

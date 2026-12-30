@@ -2,13 +2,15 @@ import '@/lib/i18n'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { redo, undo } from 'prosemirror-history'
 import { TextSelection } from 'prosemirror-state'
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import { MemoryRouter } from 'react-router'
 import {
   readVisualDraft,
   visualSchema,
   writeVisualDraft,
 } from '../editor/visual/model'
+import { activeEditorUser } from '../editor/editorSession'
+import { BlockDialog, type BlockTarget } from './BlockDialog'
 import { InlineBlocks } from './InlineBlocks'
 import { useInlineBlocks } from './InlineBlocksViews'
 import { openLiveEditor } from './liveEditor'
@@ -38,6 +40,7 @@ function open(initial: string, editable = true) {
   const onChange = vi.fn()
   const onInvalid = vi.fn()
   function Harness() {
+    const [target, setTarget] = useState<BlockTarget>()
     const host = useRef<HTMLDivElement>(null)
     const { blocks, onBlock } = useInlineBlocks()
     useEffect(() => {
@@ -55,7 +58,21 @@ function open(initial: string, editable = true) {
     return (
       <>
         <div ref={host} />
-        <InlineBlocks blocks={blocks} path="article" openSource={vi.fn()} />
+        {target && (
+          <BlockDialog
+            target={target}
+            pageId="article"
+            userId={activeEditorUser()}
+            session={{ current: live }}
+            onClose={() => setTarget(undefined)}
+          />
+        )}
+        <InlineBlocks
+          onBlock={setTarget}
+          blocks={blocks}
+          path="article"
+          openSource={vi.fn()}
+        />
       </>
     )
   }

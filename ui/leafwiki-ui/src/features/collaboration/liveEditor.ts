@@ -1,5 +1,12 @@
 import { baseKeymap, toggleMark } from 'prosemirror-commands'
-import { closeHistory, history, redo, undo } from 'prosemirror-history'
+import {
+  closeHistory,
+  history,
+  isHistoryTransaction,
+  redo,
+  undo,
+  undoDepth,
+} from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
 import { DOMParser, type Node, type ParseOptions } from 'prosemirror-model'
 import {
@@ -50,7 +57,7 @@ import { inlineBlockViews, type RegisterInlineBlock } from './InlineBlocksViews'
 import { useTreeStore } from '@/stores/tree'
 import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
 import { livePaste } from './livePaste'
-import { editedTable } from './liveTable'
+import { editedTable, type TableHistory } from './liveTable'
 import { replaceGeneratedHeading, typingKeys, typedBlock } from './liveTyping'
 import { createPeerLabels } from './peerLabels'
 import { watchInlineViewport } from './inlineViewport'
@@ -287,6 +294,7 @@ export function openLiveEditor(
   const resizing = options.inline ? createVisualTableResizing() : null
   const structured = options.inline ? structuredGuard() : undefined
   let write = createVisualDraftWriter(draft, structured?.edited)
+  let tables: TableHistory = new WeakMap()
   let markdown = initial
   let generatedHeading: Node | undefined
   let editable = options.editable
@@ -328,7 +336,11 @@ export function openLiveEditor(
     }
   }
 
-  function guardHistory(state: EditorState, sharedSheet: boolean) {
+  function guardHistory(
+    state: EditorState,
+    sharedSheet: boolean,
+    incoming: VisualDraft,
+  ) {
     // addToHistory:false still maps older inverses over remote replacements.
     // Undoing 48 → 12 after a peer changed 12 → 24 could restore 48 over 24.
     // Only keep history when the edited blocks are demonstrably disjoint.
@@ -337,12 +349,23 @@ export function openLiveEditor(
       !sharedSheet &&
       !localStructureChanged &&
       before.childCount === state.doc.childCount &&
-      !Array.from(localBlocks).some(
-        (i) => !before.child(i).eq(state.doc.child(i)),
-      )
+      !Array.from(localBlocks).some((i) => {
+        const node = before.child(i)
+        if (!node.eq(state.doc.child(i))) return true
+        // The rendered grid can be identical while a peer has changed
+        // Markdown spacing, emphasis markers or separator spelling.
+        const table = tables.get(node)
+        if (!table) return false
+        const block = incoming.blocks[i]
+        return (
+          !block ||
+          incoming.markdown.slice(block.from, block.to) !== table.source
+        )
+      })
     )
       return state
     localBlocks.clear()
+    tables = new WeakMap()
     localStructureChanged = false
     return EditorState.create({
       doc: state.doc,
@@ -361,6 +384,7 @@ export function openLiveEditor(
     next: EditorState,
     placed?: boolean,
     structuredEdit = false,
+    direction?: 'undo' | 'redo',
   ) {
     if (!previous.selection.eq(next.selection)) cancelPendingPaste()
     let content = markdown
@@ -368,7 +392,14 @@ export function openLiveEditor(
       if (!structuredEdit && !retainedProtected(previous.doc, next.doc))
         return reject(previous)
       try {
-        const table = editedTable(markdown, previous.doc, next.doc, write)
+        const table = editedTable(
+          markdown,
+          previous.doc,
+          next.doc,
+          write,
+          tables,
+          direction,
+        )
         if (table) {
           content = table.markdown
           write = writerFor(table, next.doc, structured?.edited)
@@ -435,6 +466,11 @@ export function openLiveEditor(
         next,
         tr.selectionSet && editable && !host.hidden ? true : undefined,
         structuredEdit,
+        isHistoryTransaction(tr)
+          ? undoDepth(next) < undoDepth(previous)
+            ? 'undo'
+            : 'redo'
+          : undefined,
       )
     composing = compositionBaseline(composing, previous)
     view.updateState(next)
@@ -859,7 +895,7 @@ export function openLiveEditor(
         const incoming = readEditorDraft(content, state.doc)
         const patched = patchDocument(state, incoming.doc)
         if (!patched.doc.eq(incoming.doc)) return false
-        const next = guardHistory(patched, sharedSheet)
+        const next = guardHistory(patched, sharedSheet, incoming)
         const rebased = writerFor(incoming, next.doc, structured?.edited)
         generatedHeading = undefined
         decorations = headings = anchors(next.doc)

@@ -30,10 +30,10 @@ type Props = {
   view: EditorView
   state: EditorState
   onClose: () => void
+  session: { current: CommandSession | null }
 } & (
-  | { original: Node; initial: DiagramValue; session?: never }
+  | { original: Node; initial: DiagramValue }
   | {
-      session: { current: CommandSession | null }
       initial?: never
       original?: never
     }
@@ -126,7 +126,7 @@ export function DiagramDialog({
       view.editable &&
       !view.composing &&
       !view.dom.closest('[hidden]') &&
-      (!session || session.current?.commandView() === view)
+      session.current?.commandView() === view
     )
   }
   function commit(remove: boolean) {

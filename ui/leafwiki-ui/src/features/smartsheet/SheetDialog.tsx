@@ -8,6 +8,7 @@ import type { EditorState } from 'prosemirror-state'
 import type { Node } from 'prosemirror-model'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { sessionGuard } from '@/lib/api/browserSession'
 import { sessionMatches } from '../editor/editorSession'
 import { applyStructured } from '../collaboration/StructuredBlockCommands'
 import { readStructured } from '../collaboration/StructuredBlockSource'
@@ -112,6 +113,8 @@ export function SheetDialog({
 }) {
   const { t } = useTranslation('editor')
   const { view, state, initial, original } = target
+  const [currentSession] = useState(sessionGuard)
+  const ownsDraft = () => currentSession() && sessionMatches(userId)
   const [start] = useState(() => initial ?? newSheet(t))
   const [value, setValue] = useState(start)
   const [review, setReview] = useState<Review>()
@@ -156,7 +159,7 @@ export function SheetDialog({
       !writable ||
       view.isDestroyed ||
       !view.editable ||
-      !sessionMatches(userId) ||
+      !ownsDraft() ||
       session.current?.commandView() !== view
     )
       return reject()
@@ -195,6 +198,7 @@ export function SheetDialog({
   }
   function download() {
     try {
+      if (!ownsDraft()) return toast.error(t('smartSheet.exportFailed'))
       if (valid) downloadSheet(value)
       else downloadUnfinished(value)
     } catch {
@@ -224,8 +228,14 @@ export function SheetDialog({
           <TableProperties className="size-4" aria-hidden />
           {t(initial ? 'smartSheet.edit' : 'smartSheet.label')}
         </DialogTitle>
-        {!confirm && !review && (
-          <fieldset disabled={blocked} className="min-w-0">
+        {/* Keep the in-progress field edit, including the last valid option
+            name, alive when Escape temporarily opens a confirmation. */}
+        {!review && (
+          <fieldset
+            hidden={!!confirm}
+            disabled={blocked || !!confirm}
+            className="min-w-0"
+          >
             <SheetEditor
               value={value}
               onChange={setValue}
@@ -297,6 +307,7 @@ export function SheetDialog({
               type="button"
               variant="destructive"
               data-testid={'sheet-confirm-' + confirm}
+              disabled={blocked && confirm === 'remove'}
               onClick={() => (confirm === 'remove' ? commit(true) : finish())}
             >
               {t(

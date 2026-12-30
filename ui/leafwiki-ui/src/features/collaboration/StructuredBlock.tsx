@@ -27,10 +27,8 @@ type Props = {
   view: EditorView
   state: EditorState
   onClose: () => void
-} & (
-  | { original: Node; session?: never }
-  | { session: { current: CommandSession | null }; original?: never }
-)
+  session: { current: CommandSession | null }
+} & ({ original: Node } | { original?: never })
 
 export function StructuredBlockDialog({
   kind,
@@ -66,7 +64,7 @@ export function StructuredBlockDialog({
       view.editable &&
       !view.composing &&
       !view.dom.closest('[hidden]') &&
-      (!session || session.current?.commandView() === view)
+      session.current?.commandView() === view
     )
   }
   function submit() {

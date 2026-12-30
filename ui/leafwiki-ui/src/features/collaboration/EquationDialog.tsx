@@ -21,10 +21,8 @@ type Props = {
   view: EditorView
   state: EditorState
   onClose: () => void
-} & (
-  | { original: Node; session?: never }
-  | { session: { current: CommandSession | null }; original?: never }
-)
+  session: { current: CommandSession | null }
+} & ({ original: Node } | { original?: never })
 
 function without(value: Equation, index: number): Equation {
   const text = [...value.text]
@@ -81,11 +79,11 @@ export function EquationDialog({
     !view.isDestroyed &&
     view.editable &&
     !view.dom.closest('[hidden]') &&
-    (!session || session.current?.commandView() === view)
+    session.current?.commandView() === view
   function submit(remove = false) {
     if (remove && !original) return
     const data = remove ? (display ? null : without(current, index)) : current
-    if (data && equationNode(data) === undefined) {
+    if (data && equationNode(data, '\n', state.doc) === undefined) {
       setError(t('equation.boundary'))
       return
     }

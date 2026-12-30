@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { BASE_PATH } from '@/lib/config'
 import { newId, type Sheet } from './model'
 
 export type Owner = { userId: string; pageId: string; generation?: string }
 const memory = new Map<string, string>()
 const prefix = (owner: Owner) =>
   'inkrill.sheet:' +
-  JSON.stringify([owner.generation, owner.userId, owner.pageId]) +
+  JSON.stringify([BASE_PATH, owner.generation, owner.userId, owner.pageId]) +
   ':'
 
 // A table being edited has not reached the document's draft store yet. Only

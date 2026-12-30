@@ -261,3 +261,35 @@ test('typing styles and the last chosen colour apply to the line that opened the
         .locator(selector),
     ).toHaveText('新字');
 });
+test('undoing a saved column insertion restores exact Markdown at four widths', async ({
+  page,
+}) => {
+  await loginEditor(page);
+  for (const width of [1365, 1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 768 });
+    const slug = 'table-' + randomUUID();
+    const content =
+      '# 项目讨论记录\n\n本周安排已经核对，下一步提交方案\n\n## 对照进度\n\n| 负责人 | 进度 | 交付日期 |\n| --- | --- | --- |\n| 小夏 | 复核 | 三月十日 |\n| 小林 | 确认 | 三月三日 |\n\n欢迎补充细节。';
+    await createPage(page, { slug, title: '项目讨论记录', content });
+    await page.goto(toAppPath('/' + slug));
+    const doc = page.locator('article .live-editor');
+    await expect(doc).toHaveAttribute('contenteditable', 'true');
+    await placeCaret(doc.locator('td p').first());
+    await page.getByTestId('live-command-table').click();
+    await page.getByTestId('live-table-menu').getByTestId('live-command-addColumn').click();
+    await expect(doc.locator('th')).toHaveCount(4);
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(doc.locator('th')).toHaveCount(3);
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    const result = expectOk(
+      await browserFetch<{ content: string }>(page, pageByPathUrl(slug)),
+      'read',
+    ).content;
+    expect(result).toBe(content);
+    await page.reload();
+    await expect(page.locator('article .live-editor th')).toHaveCount(3);
+  }
+});

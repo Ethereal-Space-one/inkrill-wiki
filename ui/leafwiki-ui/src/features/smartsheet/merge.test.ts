@@ -226,6 +226,26 @@ const mixed = (s: Sheet, head = '引文', tail = '后记') =>
     .replaceAll('\n', '\r\n') + '\r\n'
 
 describe('smart sheet in Markdown merge plan', () => {
+  it.each([
+    ':::inkrill-video\n[演示](/assets/p/clip.webm)\n:::',
+    ':::inkrill-carousel\n![一](/assets/p/photo.png)\n\n![二](/assets/p/b.png)\n:::',
+    ':::inkrill-columns 2\n\n![一](/assets/p/photo.png)\n\n<!-- inkrill:card -->\n\n文字\n\n:::',
+  ])(
+    'keeps media references intact through a merge and refuses automatic rewrites of %s',
+    (media) => {
+      const doc = (s: Sheet, tail: string) =>
+        [source(s), media, tail].join('\n\n')
+      const before = doc(base, '原文')
+      const local = doc(sheet(changeCount), '原文')
+      const remote = doc(base, '更新')
+      expect(mergeParagraphs(before, local, remote)).toBe(
+        doc(sheet(changeCount), '更新'),
+      )
+      expect(
+        planMerge(before, local, remote.replace('/assets/p/', '/assets/q/')),
+      ).toBeNull()
+    },
+  )
   it('merges a sheet edit alongside unrelated paragraphs and exact protected CRLF blocks', () => {
     const a = sheet(changeCount),
       b = sheet((s) => {

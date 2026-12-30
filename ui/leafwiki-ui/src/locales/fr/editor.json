@@ -378,6 +378,7 @@
     "emojiWork": "Travail et quotidien"
   },
   "structured": {
+    "pending": "Appliquez ou annulez la modification avant de quitter la page.",
     "divider": "Séparateur",
     "callout": "Encadré",
     "toggle": "Bloc dépliable",
@@ -530,6 +531,7 @@
     "removeHint": "L’équation sera retirée, le texte sera conservé."
   },
   "comments": {
+    "recovery": "Copiez ici le brouillon interrompu. Vérifiez les commentaires avant de le renvoyer.",
     "title": "Commentaires",
     "new": "Ajouter un commentaire",
     "open": "Ouverts",

@@ -378,6 +378,7 @@
     "emojiWork": "Arbeit und Alltag"
   },
   "structured": {
+    "pending": "Änderung vor dem Verlassen übernehmen oder abbrechen.",
     "divider": "Trennlinie",
     "callout": "Hinweisblock",
     "toggle": "Klappblock",
@@ -530,6 +531,7 @@
     "removeHint": "Die Formel entfernen und den umgebenden Text beibehalten."
   },
   "comments": {
+    "recovery": "Hier kannst du deinen unterbrochenen Entwurf kopieren. Prüfe vor dem Senden, ob der Kommentar schon da ist.",
     "title": "Kommentare",
     "new": "Kommentieren",
     "open": "Offen",

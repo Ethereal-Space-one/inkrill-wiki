@@ -614,6 +614,11 @@ function Fields({
       update({ fields: next })
       return false
     }
+    // An empty cell and another option's label are never rename sources.
+    if (!before || (before !== name && options.includes(before))) {
+      update({ fields: next })
+      return true
+    }
     update({
       fields: next,
       rows: rows.map((row) =>
@@ -768,6 +773,7 @@ function OptionName({
       value={name}
       maxLength={80}
       onFocus={() => {
+        if (!valid) return
         original.current = name
         previous.current = name
       }}

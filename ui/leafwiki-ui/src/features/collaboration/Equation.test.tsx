@@ -169,6 +169,74 @@ it('can restore editable prose after removing the last expression, then undo', (
   expect(saved()).toBe(source)
 })
 
+it('retains referenced links and images through equation edits, removal, undo and reopen', () => {
+  const source =
+    '[ref]: /guide "说明"\r\n\r\n前文 [说明][ref] $$x$$![图片][pic] 后文\r\n\r\n[pic]: /assets/doc/image.png'
+  const { view, saved, onInvalid } = open(source)
+  const original = view.state.doc.child(1)
+  const value = readEquation(original)!
+  const edited = { ...value, formulas: ['y'] }
+  expect(applyEquation(view, view.state, edited, original)).toBe(true)
+  const updated = source.replace('$$x$$', () => '$$y$$')
+  expect(saved()).toBe(updated)
+  const removed = { display: false, formulas: [], text: [value.text.join('')] }
+  expect(
+    applyEquation(view, view.state, removed, view.state.doc.child(1)),
+  ).toBe(true)
+  const expected = source.replace('$$x$$', '')
+  expect(saved()).toBe(expected)
+  expect(undo(view.state, view.dispatch)).toBe(true)
+  expect(saved()).toBe(updated)
+  expect(redo(view.state, view.dispatch)).toBe(true)
+  expect(saved()).toBe(expected)
+  expect(onInvalid).not.toHaveBeenCalled()
+  const reopened = open(saved())
+  const paragraph = reopened.view.state.doc.child(1)
+  expect(paragraph.child(1).marks[0]?.attrs).toMatchObject({
+    href: '/guide',
+    title: '说明',
+    reference: { identifier: 'ref' },
+  })
+  expect(paragraph.child(3).attrs).toMatchObject({
+    src: '/assets/doc/image.png',
+    reference: { identifier: 'pic' },
+  })
+})
+
+it('inserts and removes inline math beside a link defined in a quote', () => {
+  const source = '前文 [说明][id]\n\n> [id]: /guide'
+  const { view, saved, caret } = open(source)
+  caret(3)
+  const context = inlineContext(view.state)
+  expect(context).toEqual(['前文', ' [说明][id]'])
+  expect(applyEquation(view, view.state, inline('x', context))).toBe(true)
+  expect(saved()).toBe('前文$$x$$ [说明][id]\n\n> [id]: /guide')
+  const original = view.state.doc.firstChild!
+  const text = readEquation(original)!.text.join('')
+  expect(
+    applyEquation(
+      view,
+      view.state,
+      { display: false, formulas: [], text: [text] },
+      original,
+    ),
+  ).toBe(true)
+  expect(saved()).toBe(source)
+})
+
+it('rejects removal if the resulting footnote would become literal prose', () => {
+  const source = '前文 $$x$$注释[^note]\n\n[^note]: 内容'
+  const { view, saved, onChange } = open(source)
+  const original = view.state.doc.firstChild!
+  const text = readEquation(original)!.text.join('')
+  const value = { display: false, formulas: [], text: [text] }
+  expect(equationNode(value, '\n', view.state.doc)).toBeUndefined()
+  expect(applyEquation(view, view.state, value, original)).toBe(false)
+  expect(view.state.doc.firstChild).toBe(original)
+  expect(onChange).not.toHaveBeenCalled()
+  expect(saved()).toBe(source)
+})
+
 it('updates only the second display in a repeated CRLF pair', () => {
   const source = '$$\r\nx\r\n$$\r\n\r\n中间\r\n\r\n$$\r\nx\r\n$$'
   const { view, saved } = open(source)

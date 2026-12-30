@@ -378,6 +378,7 @@
     "emojiWork": "Trabajo y vida diaria"
   },
   "structured": {
+    "pending": "Aplica o cancela el cambio antes de salir.",
     "divider": "Separador",
     "callout": "Aviso destacado",
     "toggle": "Bloque desplegable",
@@ -530,6 +531,7 @@
     "removeHint": "Se quitará la ecuación y se conservará el texto de alrededor."
   },
   "comments": {
+    "recovery": "Copia aquí el borrador interrumpido. Revisa los comentarios antes de volver a enviarlo.",
     "title": "Comentarios",
     "new": "Añadir comentario",
     "open": "Abiertos",

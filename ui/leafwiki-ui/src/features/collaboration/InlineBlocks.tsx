@@ -7,7 +7,7 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react'
-import type { EditorState } from 'prosemirror-state'
+import type { BlockTarget } from './BlockDialog'
 import { memo, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -16,18 +16,14 @@ import { getProtectedBlockPreview } from '../editor/visual/model'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import { useCodeCopy } from '../preview/useCodeCopy'
 import type { InlineBlock, BlockSourceTarget } from './InlineBlocksViews'
-import { LayoutBlockDialog } from './LayoutBlockDialog'
-import { StructuredBlockDialog } from './StructuredBlock'
-import { EquationDialog } from './EquationDialog'
 import { readEquation } from './EquationSource'
-import { DiagramDialog } from './DiagramDialog'
-import { isTextBlock, readStructured, isDiagram } from './StructuredBlockSource'
+import { readStructured } from './StructuredBlockSource'
 import { SheetPreview } from '../smartsheet/SheetPreview'
 import type { SheetTarget } from '../smartsheet/SheetDialog'
 import './InlineBlocks.css'
 
 type Props = {
-  pageId?: string
+  onBlock?: (target: BlockTarget) => void
   blocks: readonly InlineBlock[]
   path: string
   openSource: (target: BlockSourceTarget) => void
@@ -66,11 +62,11 @@ const CodeCopy = memo(function CodeCopy({
 
 function ProtectedBlock({
   block,
-  pageId,
+  onBlock,
   path,
   openSource,
   onSheet,
-}: Pick<Props, 'path' | 'pageId' | 'openSource' | 'onSheet'> & {
+}: Pick<Props, 'path' | 'onBlock' | 'openSource' | 'onSheet'> & {
   block: Extract<InlineBlock, { kind: 'protected' }>
 }) {
   const { t } = useTranslation('editor')
@@ -81,7 +77,6 @@ function ProtectedBlock({
     () => kind === 'math' && !!readEquation(node),
     [node, kind],
   )
-  const [editing, setEditing] = useState<EditorState>()
   const [expanded, setExpanded] = useState(
     !!structured ||
       kind === 'math' ||
@@ -118,7 +113,11 @@ function ProtectedBlock({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               if (!block.view.isDestroyed && block.view.editable)
-                setEditing(block.view.state)
+                onBlock?.({
+                  view: block.view,
+                  state: block.view.state,
+                  original: node,
+                })
             }}
           >
             {remove ? <Trash2 aria-hidden /> : <Pencil aria-hidden />}
@@ -152,46 +151,6 @@ function ProtectedBlock({
           <FileCode2 aria-hidden />
         </Button>
       </div>
-      {editing && equation && (
-        <EquationDialog
-          view={block.view}
-          state={editing}
-          original={node}
-          onClose={() => setEditing(undefined)}
-        />
-      )}
-      {editing &&
-        structured &&
-        structured.kind !== 'smartsheet' &&
-        (isDiagram(structured) ? (
-          <DiagramDialog
-            kind={structured.kind}
-            initial={structured}
-            original={node}
-            view={block.view}
-            state={editing}
-            onClose={() => setEditing(undefined)}
-          />
-        ) : isTextBlock(structured) ? (
-          <StructuredBlockDialog
-            kind={structured.kind}
-            view={block.view}
-            state={editing}
-            original={node}
-            onClose={() => setEditing(undefined)}
-          />
-        ) : (
-          pageId && (
-            <LayoutBlockDialog
-              pageId={pageId}
-              initial={structured}
-              view={block.view}
-              state={editing}
-              original={node}
-              onClose={() => setEditing(undefined)}
-            />
-          )
-        ))}
       <pre
         className="live-block-literal custom-scrollbar"
         hidden={show}
@@ -233,7 +192,7 @@ function ProtectedBlock({
 
 export const InlineBlocks = memo(function InlineBlocks({
   blocks,
-  pageId,
+  onBlock,
   path,
   openSource,
   onSheet,
@@ -244,7 +203,7 @@ export const InlineBlocks = memo(function InlineBlocks({
         <CodeCopy block={block} />
       ) : (
         <ProtectedBlock
-          pageId={pageId}
+          onBlock={onBlock}
           block={block}
           onSheet={onSheet}
           path={path}

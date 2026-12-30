@@ -127,7 +127,13 @@ export function Discussion({
         (post ? '/replies' : '/resolved')
       : path
     const fields = post
-      ? { userId, ...post, anchor: thread ? undefined : draft, version }
+      ? {
+          userId,
+          ...post,
+          anchor: thread ? undefined : draft,
+          version,
+          revision: thread?.revision,
+        }
       : { userId, resolved, revision: thread?.revision }
     // Retrying the same draft after a peer edit must not send a second @.
     const signature = JSON.stringify([endpoint, userId, post, draft])
@@ -173,6 +179,13 @@ export function Discussion({
   }
   return (
     <CommentPanel
+      owner={
+        state.snapshot && {
+          userId,
+          pageId,
+          generation: state.snapshot.generation,
+        }
+      }
       toggleRef={toggleRef}
       threads={data?.threads ?? []}
       members={canEdit ? data.members : []}

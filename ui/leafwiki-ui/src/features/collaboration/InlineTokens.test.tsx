@@ -210,6 +210,8 @@ it.each(['remote', 'permission', 'cancel'] as const)(
       />,
     )
     fireEvent.click(screen.getByTestId('live-token-preset-doing'))
+    const label = screen.getByTestId('live-token-label') as HTMLInputElement
+    fireEvent.change(label, { target: { value: '保留文字' } })
     if (reason === 'remote') expect(live.applyRemote('远端')).toBe(true)
     if (reason === 'permission') live.setEditable(false)
     fireEvent.click(
@@ -217,6 +219,12 @@ it.each(['remote', 'permission', 'cancel'] as const)(
         reason === 'cancel' ? 'live-token-cancel' : 'live-token-apply',
       ),
     )
+    if (reason !== 'cancel') {
+      expect(close).not.toHaveBeenCalled()
+      expect(screen.getByRole('alert')).toBeTruthy()
+      expect(label.value).toBe('保留文字')
+      fireEvent.click(screen.getByTestId('live-token-cancel'))
+    }
     await waitFor(() => expect(close).toHaveBeenCalled())
     expect(onChange).not.toHaveBeenCalled()
     expect(view.dom.textContent).toBe(reason === 'remote' ? '远端' : '正文')

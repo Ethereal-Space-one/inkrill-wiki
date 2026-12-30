@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -119,10 +121,10 @@ func (m Mutation) validate() error {
 		return nil
 	}
 	if m.ThreadID == "" {
-		if m.Anchor == nil || !m.Anchor.valid() || m.Version == "" {
+		if m.Anchor == nil || !m.Anchor.valid() || m.Version == "" || m.Revision != 0 {
 			return ErrInvalid
 		}
-	} else if m.Anchor != nil {
+	} else if m.Anchor != nil || m.Revision <= 0 {
 		return ErrInvalid
 	}
 	if strings.TrimSpace(m.Body) == "" || !validText(m.Body, 2000) || len(m.Mentions) > 50 ||
@@ -136,6 +138,17 @@ func word(b byte) bool {
 	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '@'
 }
 
+// Keep this boundary in sync with the composer. A chosen short name can
+// become part of a different account name while editing. A final full stop
+// is still punctuation, but ".name" continues an account name.
+func continuesName(s string) bool {
+	if len(s) > 0 && (s[0] == '.' || s[0] == '-') {
+		s = s[1:]
+	}
+	r, _ := utf8.DecodeRuneInString(s)
+	return r == '_' || r == '@' || unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsNumber(r)
+}
+
 func mentionsName(body, name string) bool {
 	needle := "@" + name
 	for start := 0; start < len(body); {
@@ -145,7 +158,7 @@ func mentionsName(body, name string) bool {
 		}
 		i += start
 		end := i + len(needle)
-		if (i == 0 || !word(body[i-1])) && (end == len(body) || !word(body[end])) {
+		if (i == 0 || !word(body[i-1])) && !continuesName(body[end:]) {
 			return true
 		}
 		start = i + 1
@@ -313,6 +326,10 @@ func (s *Store) Apply(ctx context.Context, m Mutation, resolve func() (map[strin
 				m.RequestID = uuid.NewString()
 			} else if thread.Resolved {
 				return ErrResolved
+			} else if m.Revision != thread.Revision {
+				// The UI may not have polled the last reply or reopen yet.
+				// Exact retries were acknowledged before this check.
+				return ErrStale
 			}
 			thread.Revision++
 			if _, err = tx.ExecContext(ctx, `UPDATE comment_threads SET revision=?,resolved=?,updated_at=? WHERE id=?`, thread.Revision, thread.Resolved, now, thread.ID); err != nil {

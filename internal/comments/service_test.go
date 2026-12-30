@@ -72,7 +72,7 @@ func TestCommentLifecycle(t *testing.T) {
 		t.Fatalf("mention: %+v", in)
 	}
 
-	reply := Mutation{ThreadID: first.ID, PageID: m.PageID, UserID: "b", RequestID: uuid.NewString(), Body: "已确认，@陈 三。", Mentions: []string{"c"}}
+	reply := Mutation{ThreadID: first.ID, PageID: m.PageID, UserID: "b", Revision: first.Revision, RequestID: uuid.NewString(), Body: "已确认，@陈 三。", Mentions: []string{"c"}}
 	wrong := reply
 	wrong.PageID = "other"
 	if _, err := s.Apply(ctx, wrong, directory(users)); !errors.Is(err, ErrMissing) {
@@ -131,7 +131,7 @@ func TestCommentLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	delete(users, "b")
-	apply(Mutation{ThreadID: first.ID, PageID: m.PageID, UserID: "c", RequestID: uuid.NewString(), Body: "继续"})
+	apply(Mutation{ThreadID: first.ID, PageID: m.PageID, UserID: "c", Revision: 4, RequestID: uuid.NewString(), Body: "继续"})
 	if in := inbox(t, s, "b"); len(in.Items) != 0 {
 		t.Fatalf("deleted user: %+v", in)
 	}
@@ -169,11 +169,15 @@ func TestCommentValidation(t *testing.T) {
 		{"hidden mention", func(m *Mutation) { m.Mentions = []string{"b"}; m.Body = "请复核" }, ErrMember},
 		{"email", func(m *Mutation) { m.Mentions = []string{"b"}; m.Body = "name@Bob" }, ErrMember},
 		{"joined mentions", func(m *Mutation) { m.Mentions = []string{"b"}; m.Body = "@@Bob" }, ErrMember},
+		{"longer Chinese name", func(m *Mutation) { m.Mentions = []string{"c"}; m.Body = "@陈 三丰" }, ErrMember},
+		{"hyphenated name", func(m *Mutation) { m.Mentions = []string{"b"}; m.Body = "@Bob-smith" }, ErrMember},
+		{"dotted name", func(m *Mutation) { m.Mentions = []string{"b"}; m.Body = "@Bob.smith" }, ErrMember},
 		{"longer name", func(m *Mutation) { m.Mentions = []string{"b"}; m.Body = "@Bob2" }, ErrMember},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			m, a := base, *base.Anchor
 			m.Anchor = &a
+			m.RequestID = uuid.NewString()
 			test.change(&m)
 			if _, err := s.Apply(t.Context(), m, directory(users)); !errors.Is(err, test.want) {
 				t.Fatalf("got %v, want %v", err, test.want)
@@ -249,6 +253,38 @@ func TestCommentInboxBacklog(t *testing.T) {
 	}
 }
 
+func TestCommentReplyRequiresSeenRevision(t *testing.T) {
+	s, create, users := discussion(t)
+	ctx := t.Context()
+	thread, err := s.Apply(ctx, create, directory(users))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := Mutation{PageID: create.PageID, ThreadID: thread.ID, Revision: thread.Revision, UserID: "b", RequestID: uuid.NewString(), Body: "新安排"}
+	if _, err = s.Apply(ctx, reply, directory(users)); err != nil {
+		t.Fatal(err)
+	}
+	unseen := reply
+	unseen.UserID = "c"
+	unseen.RequestID = uuid.NewString()
+	unseen.Body = "@Bob 旧安排"
+	unseen.Mentions = []string{"b"}
+	if _, err = s.Apply(ctx, unseen, directory(users)); !errors.Is(err, ErrStale) {
+		t.Fatalf("reply without reviewing an intervening post: %v", err)
+	}
+	if in := inbox(t, s, "b"); in.Unread != 1 {
+		t.Fatal("stale reply created an extra notification")
+	}
+	unseen.Revision = 2
+	if _, err = s.Apply(ctx, unseen, directory(users)); err != nil {
+		t.Fatal(err)
+	}
+	replay, err := s.Apply(ctx, reply, directory(users))
+	if err != nil || replay.Revision != 3 || len(replay.Messages) != 3 {
+		t.Fatalf("replay duplicated a reply: %+v %v", replay, err)
+	}
+}
+
 func TestCommentConcurrentReplyAndResolve(t *testing.T) {
 	s, create, users := discussion(t)
 	ctx := t.Context()
@@ -258,7 +294,7 @@ func TestCommentConcurrentReplyAndResolve(t *testing.T) {
 	}
 	// Either a reply changes the revision first or resolution closes the
 	// discussion. Neither action can silently supersede the other.
-	reply := Mutation{PageID: create.PageID, ThreadID: thread.ID, UserID: "b", RequestID: uuid.NewString(), Body: "先等等"}
+	reply := Mutation{PageID: create.PageID, ThreadID: thread.ID, UserID: "b", Revision: thread.Revision, RequestID: uuid.NewString(), Body: "先等等"}
 	resolve := Mutation{PageID: create.PageID, ThreadID: thread.ID, UserID: "a", Resolved: new(true), Revision: thread.Revision}
 	var replyErr, resolveErr error
 	var group sync.WaitGroup

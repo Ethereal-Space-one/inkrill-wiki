@@ -3,6 +3,7 @@ import type { EditorView } from 'prosemirror-view'
 
 type TargetStatus = 'ready' | 'unplaced' | 'offscreen' | 'stale'
 type Target = {
+  tap?: { x: number; y: number }
   placed: boolean
   current: () => EditorView | undefined
   listeners: Set<() => void>
@@ -19,17 +20,50 @@ export function trackInlineTarget(
 ) {
   const target: Target = { placed: false, current, listeners: new Set() }
   targets.set(view, target)
+  // The document can accept a tap before React mounts the line menu on
+  // the next frame, or while a previous range hides its controls.
+  const paper = view.dom.closest<HTMLElement>('.inline-document') ?? view.dom
+  function pointer(e: PointerEvent) {
+    if (e.pointerType === 'touch') {
+      if (
+        e.type === 'pointerup' &&
+        e.target instanceof Node &&
+        view.dom.contains(e.target)
+      )
+        target.tap = { x: e.clientX, y: e.clientY }
+    } else if (!e.buttons && target.tap) {
+      // WebKit may replay a compatibility mouse move at the original tap
+      // when the soft keyboard scrolls a different node under that point.
+      // Retain the caret anchor until the pointer really moves or clicks.
+      if (
+        e.type === 'pointermove' &&
+        e.pointerType === 'mouse' &&
+        Math.abs(target.tap.x - e.clientX) < 1 &&
+        Math.abs(target.tap.y - e.clientY) < 1
+      )
+        return
+      target.tap = undefined
+    }
+  }
+  paper.addEventListener('pointerup', pointer, true)
+  paper.addEventListener('pointermove', pointer, true)
   return {
     update(placed = target.placed) {
       target.placed = placed
       target.listeners.forEach((fn) => fn())
     },
     destroy() {
+      paper.removeEventListener('pointerup', pointer, true)
+      paper.removeEventListener('pointermove', pointer, true)
       targets.delete(view)
       target.listeners.forEach((fn) => fn())
       target.listeners.clear()
     },
   }
+}
+
+export function inlineTargetTouched(view: EditorView) {
+  return !!targets.get(view)?.tap
 }
 
 export function subscribeInlineTarget(view: EditorView, callback: () => void) {

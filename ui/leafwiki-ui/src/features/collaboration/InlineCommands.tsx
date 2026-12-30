@@ -17,13 +17,9 @@ import {
   type Addition,
   type Alignment,
 } from './inlineAdditionCommands'
-import { InlineTokenDialog, useInlineTokenClick } from './InlineTokens'
-import { EquationDialog } from './EquationDialog'
-import { DiagramDialog } from './DiagramDialog'
+import { useInlineTokenClick } from './InlineTokens'
+import type { BlockTarget } from './BlockDialog'
 import type { SheetTarget } from '../smartsheet/SheetDialog'
-import { isDiagramKind } from './DiagramSource'
-import { StructuredBlockDialog } from './StructuredBlock'
-import { LayoutBlockDialog } from './LayoutBlockDialog'
 import { applyStructured, insertDividerBelow } from './StructuredBlockCommands'
 import {
   alignParagraphs,
@@ -98,6 +94,7 @@ import {
 } from './inlineCommandActions'
 import {
   inlineTargetPlaced,
+  inlineTargetTouched,
   inlineTargetStatus,
   revealInlineTarget,
   subscribeInlineTarget,
@@ -136,7 +133,8 @@ function indices(first: number, end: number) {
 type SessionRef = { current: CommandSession | null }
 
 export function InlineCommands({
-  pageId,
+  onBlock,
+  blockOpen,
   session,
   picker,
   onComment,
@@ -146,7 +144,8 @@ export function InlineCommands({
   plainPastePending = false,
 }: {
   session: SessionRef
-  pageId?: string
+  onBlock?: (target: BlockTarget) => void
+  blockOpen?: boolean
   composing?: boolean
   linkPreview?: boolean
   plainPastePending?: boolean
@@ -168,15 +167,9 @@ export function InlineCommands({
   const [live, setLive] = useState<EditorState>()
   const [placed, setPlaced] = useState(false)
   const [saved, setSaved] = useState<EditorState>()
-  const [dialog, setDialog] = useState<
-    | 'table'
-    | 'deleteTable'
-    | 'color'
-    | Exclude<Addition, 'divider' | 'subpages'>
-  >()
+  const [dialog, setDialog] = useState<'table' | 'deleteTable' | 'color'>()
   useInlineTokenClick(editor, session, (view, kind) => {
-    setSaved(view.state)
-    setDialog(kind)
+    onBlock?.({ view, state: view.state, kind })
   })
   const [space, setSpace] = useState<ReturnType<typeof menuPlacement>>()
   const [paint, setPaint] = useState<string | null>('#c03737')
@@ -354,8 +347,7 @@ export function InlineCommands({
       view.focus()
       return
     }
-    setSaved(view.state)
-    setDialog(kind)
+    onBlock?.({ view, state: view.state, kind })
   }
 
   function applyAlignment(view: EditorView, direction: Alignment) {
@@ -508,7 +500,11 @@ export function InlineCommands({
     if (returnFocus.current) {
       event.preventDefault()
       focus()
-    } else if (dialog || useDialogsStore.getState().isAnyDialogOpen())
+    } else if (
+      dialog ||
+      blockOpen ||
+      useDialogsStore.getState().isAnyDialogOpen()
+    )
       event.preventDefault()
   }
 
@@ -1074,8 +1070,9 @@ export function InlineCommands({
       {editor && !editor.isDestroyed && (
         <VisualLineHandle
           view={editor}
+          touched={inlineTargetTouched}
           composing={composing}
-          suppressed={selected || !!dialog || !!menu || !live}
+          suppressed={!!blockOpen || selected || !!dialog || !!menu || !live}
           onOpenChange={(open) => setLineState(open ? editor.state : undefined)}
           layoutItems={(line) => utilities(lineState, line, true)}
           extraItems={(line) => utilities(lineState, line)}
@@ -1154,63 +1151,6 @@ export function InlineCommands({
               {dropdown('more')}
             </InlineSelectionBar>
           )}
-      {editor &&
-        !editor.isDestroyed &&
-        saved &&
-        (dialog === 'date' || dialog === 'emoji' || dialog === 'status') && (
-          <InlineTokenDialog
-            kind={dialog}
-            view={editor}
-            state={saved}
-            session={session}
-            onClose={() => setDialog(undefined)}
-          />
-        )}
-      {editor &&
-        !editor.isDestroyed &&
-        saved &&
-        (dialog === 'callout' || dialog === 'toggle') && (
-          <StructuredBlockDialog
-            kind={dialog}
-            view={editor}
-            state={saved}
-            session={session}
-            onClose={() => setDialog(undefined)}
-          />
-        )}
-      {editor &&
-        !editor.isDestroyed &&
-        saved &&
-        pageId &&
-        (dialog === 'columns' ||
-          dialog === 'video' ||
-          dialog === 'carousel') && (
-          <LayoutBlockDialog
-            kind={dialog}
-            pageId={pageId}
-            view={editor}
-            state={saved}
-            session={session}
-            onClose={() => setDialog(undefined)}
-          />
-        )}
-      {editor && !editor.isDestroyed && saved && dialog === 'equation' && (
-        <EquationDialog
-          view={editor}
-          state={saved}
-          session={session}
-          onClose={() => setDialog(undefined)}
-        />
-      )}
-      {editor && !editor.isDestroyed && saved && isDiagramKind(dialog) && (
-        <DiagramDialog
-          kind={dialog}
-          view={editor}
-          state={saved}
-          session={session}
-          onClose={() => setDialog(undefined)}
-        />
-      )}
       {dialog === 'table' && (
         <VisualTableSizePicker
           replaceEmpty={saved?.selection.$from.parent.content.size === 0}

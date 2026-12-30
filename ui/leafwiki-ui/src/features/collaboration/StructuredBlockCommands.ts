@@ -147,7 +147,7 @@ export function applyEquation(
   )
     return false
   const newline = original?.attrs.source.includes('\r\n') ? '\r\n' : '\n'
-  const block = value && equationNode(value, newline)
+  const block = value && equationNode(value, newline, state.doc)
   if (block === undefined) return false
   if (!original && (!block || !isProtected(block))) return false
   if (!original && value?.display && block) return insertBelow(view, block)

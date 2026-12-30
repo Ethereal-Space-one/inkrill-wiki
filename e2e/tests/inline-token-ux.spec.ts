@@ -158,11 +158,16 @@ test('a peer edit invalidates the pending status without replacing the new text'
     await expect(peerDoc).toHaveAttribute('contenteditable', 'true');
     await open('status');
     await modal.getByTestId('live-token-preset-done').click();
+    const label = modal.getByTestId('live-token-label');
+    await label.fill('待核对的本地标记');
     await placeCaret(peerDoc.locator('p').last());
     await peer.keyboard.insertText('共读');
     await peer.keyboard.press('ControlOrMeta+s');
     await expect(last).toHaveText('本周共读', { timeout: 12000 });
     await modal.getByTestId('live-token-apply').click();
+    await expect(modal.getByRole('alert')).toBeVisible();
+    await expect(label).toHaveValue('待核对的本地标记');
+    await modal.getByTestId('live-token-cancel').click();
     await expect(modal).toBeHidden();
     expect(await read()).toBe(formatted('共读'));
     await expect(last.locator('[data-inkrill-token]')).toHaveCount(0);

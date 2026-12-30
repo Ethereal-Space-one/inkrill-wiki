@@ -293,6 +293,14 @@ export function joinDocument(
     // Never expose a draft, composition or an unconfirmed PUT as a
     // reading snapshot. A recovered draft can carry an older base.
     const snapshot = fatal ? undefined : (conflict ?? base)
+    // A reload may beat the save response. Once a changed autosave matches
+    // a confirmed snapshot, later edits must not resurrect that older copy.
+    // An undo back to the original is ambiguous until the room catches up.
+    const store = drafts
+    if (snapshot && store && previous.length)
+      previous = previous.filter(
+        (draft) => !store.confirmed(draft, snapshot.content),
+      )
     render({
       clientId,
       canEdit: editable && !fatal,

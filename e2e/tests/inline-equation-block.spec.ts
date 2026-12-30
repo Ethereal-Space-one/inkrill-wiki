@@ -92,6 +92,30 @@ test('the line menu inserts at the caret, preserves other formulas, and lets the
   await expect.poll(body).toBe('代入 和 结果。\n\n下文');
 });
 
+test('removing the last equation keeps reference links and pictures after undo and reload', async ({
+  page,
+}) => {
+  const original =
+    '参见 [说明][ref] $$x$$![图][pic] 后文\n\n下文\n\n[ref]: /guide "说明"\n[pic]: /favicon.svg';
+  const { doc, dialog, body, edit, undo, ready } = await fixture(page, original);
+  const remove = async () => {
+    await edit();
+    await dialog.getByTestId('equation-delete').click();
+    await dialog.getByTestId('equation-confirm-delete').click();
+    await expect.poll(body).toBe(original.replace('$$x$$', ''));
+  };
+  await remove();
+  await undo();
+  await expect.poll(body).toBe(original);
+  await remove();
+  await page.reload();
+  await ready();
+  const first = doc.locator(':scope > p').first();
+  await expect(first.locator('a')).toHaveText('说明');
+  await expect(first.locator('img')).toHaveAttribute('src', /\/favicon\.svg$/);
+  expect(await body()).toBe(original.replace('$$x$$', ''));
+});
+
 test('slash equation reports invalid TeX without writing, recovers and displays at 320px', async ({
   page,
 }) => {

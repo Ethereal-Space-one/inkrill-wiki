@@ -70,6 +70,7 @@ export function InlineTokenDialog({
   const token = target?.token
   const field = useId()
   const [open, setOpen] = useState(true)
+  const [stale, setStale] = useState(false)
   const [color, setColor] = useState<TokenColor>(
     token?.kind === 'status' ? token.color : target?.text ? 'blue' : 'gray',
   )
@@ -87,8 +88,7 @@ export function InlineTokenDialog({
       !view.editable ||
       view.composing
     ) {
-      toast.error(t('visual.targetChanged'))
-      setOpen(false)
+      setStale(true)
       return
     }
     const tr = input
@@ -238,12 +238,18 @@ export function InlineTokenDialog({
               </div>
             </>
           )}
+          {stale && (
+            <p role="alert" className="text-destructive text-sm">
+              {t('visual.targetChanged')}
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             {token && (
               <Button
                 className="me-auto h-10 px-2"
                 type="button"
                 variant="ghost"
+                disabled={stale}
                 data-testid="live-token-remove"
                 onClick={() => submit(null)}
               >
@@ -262,7 +268,7 @@ export function InlineTokenDialog({
             {kind !== 'emoji' && (
               <Button
                 type="submit"
-                disabled={!valid}
+                disabled={stale || !valid}
                 className="h-10"
                 data-testid="live-token-apply"
               >

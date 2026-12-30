@@ -3,6 +3,9 @@ import { describe, it, vi, expect } from 'vitest'
 import { CommentPanel } from './CommentPanel'
 import type { CommentPanelProps, Thread } from './types'
 
+vi.mock('../editor/editorSession', () => ({
+  sessionMatches: (id: string) => id === 'editor',
+}))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
@@ -63,12 +66,61 @@ function fixture(extra: Partial<CommentPanelProps> = {}) {
   const result = render(<CommentPanel {...props} />)
   return {
     props,
+    unmount: result.unmount,
     update: (changed: Partial<CommentPanelProps>) =>
       result.rerender(<CommentPanel {...props} {...changed} />),
   }
 }
 
 describe('document comments', () => {
+  const owner = { userId: 'editor', pageId: 'p', generation: 'site' }
+  it('recovers only the text for the same page, user and site after a session interruption', () => {
+    const form = fixture({ draft: anchor, owner })
+    type('私有草稿')
+    form.update({ canEdit: false, owner: undefined, unavailable: true })
+    expect(item('body')).toHaveValue('私有草稿')
+    expect(screen.queryByTestId('comment-recovery')).toBeNull()
+    form.unmount()
+    for (const other of [
+      { ...owner, userId: 'other' },
+      { ...owner, pageId: 'other' },
+      { ...owner, generation: 'restored' },
+    ]) {
+      const next = fixture({ owner: other })
+      expect(screen.queryByTestId('comment-recovery')).toBeNull()
+      next.unmount()
+    }
+    const recovered = fixture({ owner })
+    expect(item('recovery-body')).toHaveValue('私有草稿')
+    expect(item('recovery-body')).toHaveAttribute('readonly')
+    expect(recovered.props.onCreate).not.toHaveBeenCalled()
+    click('recovery-discard')
+    click('recovery-confirm')
+    recovered.unmount()
+    fixture({ owner })
+    expect(screen.queryByTestId('comment-recovery')).toBeNull()
+  })
+  it.each(['send', 'discard'])(
+    'clears a temporarily saved reply on %s',
+    async (action) => {
+      const panel = fixture({ owner })
+      click('reply')
+      type('回复草稿')
+      window.dispatchEvent(new Event('pagehide'))
+      if (action === 'send') {
+        click('send')
+        await waitFor(() =>
+          expect(screen.queryByTestId('comment-body')).toBeNull(),
+        )
+      } else {
+        click('cancel')
+        click('discard')
+      }
+      panel.unmount()
+      fixture({ owner })
+      expect(screen.queryByTestId('comment-recovery')).toBeNull()
+    },
+  )
   it('quotes the selected text and sends only explicitly selected mentions, preserving spaces and Chinese', async () => {
     const { props } = fixture({ draft: anchor })
     expect(item('draft')).toHaveTextContent(anchor.quote)
@@ -87,6 +139,21 @@ describe('document comments', () => {
       expect(props.onDirtyChange).toHaveBeenLastCalledWith(false),
     )
   })
+  it.each(['@陈 立明', '@陈 立.team', '@陈 立-editor'])(
+    'drops an explicit mention after extending it to %s',
+    async (body) => {
+      const { props } = fixture({ draft: anchor })
+      type('@陈')
+      key('Enter')
+      expect(item('body')).toHaveValue('@陈 立 ')
+      type(body)
+      click('send')
+      expect(props.onCreate).toHaveBeenCalledWith({ body, mentions: [] })
+      await waitFor(() =>
+        expect(props.onDirtyChange).toHaveBeenLastCalledWith(false),
+      )
+    },
+  )
   it('uses the picker by keyboard, stops IME submission, and drops removed or extended mentions', async () => {
     const { props } = fixture({ draft: anchor })
     click('mention')

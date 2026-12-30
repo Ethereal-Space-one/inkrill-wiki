@@ -378,6 +378,7 @@
     "emojiWork": "工作与日常"
   },
   "structured": {
+    "pending": "请先应用或取消正在编辑的内容。",
     "divider": "分割线",
     "callout": "高亮提示块",
     "toggle": "折叠块",
@@ -530,6 +531,7 @@
     "removeHint": "只移除公式，保留周围的文字。"
   },
   "comments": {
+    "recovery": "这里保留了上次中断的评论草稿，可复制。请先核对评论，避免重复发送。",
     "title": "评论",
     "new": "添加评论",
     "open": "未解决",

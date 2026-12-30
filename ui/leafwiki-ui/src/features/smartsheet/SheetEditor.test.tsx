@@ -1,8 +1,13 @@
 import '@/lib/i18n'
 import { useState } from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import type { EditorState } from 'prosemirror-state'
+import type { EditorView } from 'prosemirror-view'
+import type { Node } from 'prosemirror-model'
+import * as downloads from './exports'
 import { type Sheet, isValidSheet, viewRows } from './model'
 import { SheetEditor } from './SheetEditor'
+import { SheetDialog } from './SheetDialog'
 
 function seed(): Sheet {
   return {
@@ -102,6 +107,99 @@ function setup(
 }
 
 describe('smart sheet editor', () => {
+  it('rejects changes before a cross-tab account switch reaches the user store', () => {
+    const commandView = vi.fn()
+    const key = 'inkrill:session::generation'
+    const download = vi
+      .spyOn(downloads, 'downloadSheet')
+      .mockImplementation(() => {})
+    try {
+      render(
+        <SheetDialog
+          target={{
+            view: { editable: true, focus: vi.fn() } as unknown as EditorView,
+            state: {} as EditorState,
+          }}
+          userId="local"
+          pageId="page"
+          session={{ current: { commandView, pastePlainOnce: vi.fn() } }}
+          writable
+          onClose={vi.fn()}
+        />,
+      )
+      change('title', '仅我可见')
+      localStorage.setItem(key, 'new-account')
+      click('save')
+      expect(commandView).not.toHaveBeenCalled()
+      click('draft')
+      expect(download).not.toHaveBeenCalled()
+    } finally {
+      localStorage.removeItem(key)
+      download.mockRestore()
+    }
+  })
+  it('blocks pending removal on permission loss and restricts draft export to the owner', () => {
+    const props = {
+      target: {
+        view: { isDestroyed: true } as EditorView,
+        state: {} as EditorState,
+        original: {} as Node,
+        initial: seed(),
+      },
+      pageId: 'page',
+      userId: 'other-user',
+      session: { current: null },
+      onClose: vi.fn(),
+    }
+    const download = vi
+      .spyOn(downloads, 'downloadSheet')
+      .mockImplementation(() => {})
+    try {
+      const { rerender } = render(<SheetDialog {...props} writable />)
+      change('title', '我的草稿')
+      click('remove')
+      rerender(<SheetDialog {...props} writable={false} />)
+      expect(item('confirm-remove')).toBeDisabled()
+      click('draft')
+      expect(download).not.toHaveBeenCalled()
+    } finally {
+      download.mockRestore()
+    }
+  })
+  it.each(['blank', 'duplicate'])(
+    'preserves unrelated rows when returning from discard during a %s option edit',
+    async (edit) => {
+      render(
+        <SheetDialog
+          target={{
+            view: { isDestroyed: true } as EditorView,
+            state: {} as EditorState,
+          }}
+          pageId="page"
+          userId="local"
+          session={{ current: null }}
+          writable
+          onClose={vi.fn()}
+        />,
+      )
+      const status = item('cell', 1) as HTMLSelectElement
+      const untouched = edit === 'blank' ? '' : status.options[2].value
+      change('cell', untouched, 1)
+      click('tab-fields')
+      item('option').focus()
+      change('option', untouched)
+      fireEvent.keyDown(item('option'), { key: 'Escape', code: 'Escape' })
+      await screen.findByTestId('sheet-confirm-discard')
+      click('cancel')
+      click('tab-fields')
+      item('option').focus()
+      change('option', '待跟进')
+      fireEvent.blur(item('option'))
+      click('tab-rows')
+      expect(item('cell', 1)).toHaveValue(untouched)
+      expect(item('save')).toBeEnabled()
+    },
+  )
   it('edits all types without mutating the stored document, retaining three checkbox states', () => {
     const before = seed(),
       read = setup(before)

@@ -274,6 +274,17 @@ for (const mode of ['layout', 'visual only']) {
       const { editor, read } = await openDocument(page, original);
       const last = editor.locator('p').last();
       await last.evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }));
+      await last.evaluate((el) =>
+        el.addEventListener(
+          'pointerup',
+          (event) => {
+            const tap = event as PointerEvent;
+            document.documentElement.setAttribute('data-tap-x', String(tap.clientX));
+            document.documentElement.setAttribute('data-tap-y', String(tap.clientY));
+          },
+          { once: true },
+        ),
+      );
       await last.tap();
       await expect(editor).toBeFocused();
       await expect.poll(() => caretClearance(last)).toBeGreaterThanOrEqual(0);
@@ -289,7 +300,22 @@ for (const mode of ['layout', 'visual only']) {
       await expect(page.getByTestId('live-selection-toolbar')).toBeHidden();
       const toolbar = page.getByTestId('visual-line-handle');
       await expect(toolbar).toBeVisible();
-      // WebKit may synthesize a mouse leave after keyboard scrolling.
+      // WebKit can replay a mouse move at the tap coordinates after the
+      // keyboard scrolls that line away. It must not replace the touch target.
+      await expect.poll(() => caretClearance(last)).toBeGreaterThanOrEqual(8);
+      await last.evaluate((el) => {
+        const x = document.documentElement.getAttribute('data-tap-x');
+        const y = document.documentElement.getAttribute('data-tap-y');
+        if (x === null || y === null) throw new Error('Missing tap coordinates');
+        el.dispatchEvent(
+          new PointerEvent('pointermove', {
+            bubbles: true,
+            pointerType: 'mouse',
+            clientX: Number(x),
+            clientY: Number(y),
+          }),
+        );
+      });
       // Check the settled touch handle, not just its first visible frame.
       await page
         .locator('article .inline-document')
@@ -395,7 +421,7 @@ test('a long upload name cannot cover the file actions or delete confirmation', 
   await remove.tap();
   const dialog = page.getByTestId('asset-delete-confirmation');
   await expect(dialog).toContainText(name);
-  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  const cancel = dialog.getByRole('button', { name: /^(Cancel|取消)$/ });
   await expect(cancel).toBeFocused();
   await expect(cancel).toBeInViewport({ ratio: 0.99 });
   await expect(page.getByTestId('asset-delete-confirm')).toBeInViewport({ ratio: 0.99 });
@@ -404,4 +430,75 @@ test('a long upload name cannot cover the file actions or delete confirmation', 
   await expect(remove).toBeFocused();
   await expect(row).toContainText(name);
   expect(await read()).toBe('复核事项');
+});
+
+test('real mouse movement after a tap changes the line target', async ({ page }) => {
+  const { editor, read } = await openDocument(page, '上方文字\n\n下方文字');
+  const lines = editor.locator('p');
+  const handle = page.getByTestId('visual-line-handle');
+  await lines.last().tap();
+  await expect(handle).toBeVisible();
+  const first = await lines.first().boundingBox();
+  if (!first) throw new Error('Missing first line');
+  await page.mouse.move(first.x + 4, first.y + 8);
+  await expect
+    .poll(async () => {
+      const box = await handle.boundingBox();
+      return box && box.y + box.height / 2 < first.y + first.height;
+    })
+    .toBe(true);
+  await handle.click();
+  await page.getByTestId('visual-line-format-heading2').click();
+  await expect.poll(read).toBe('## 上方文字\n\n下方文字');
+});
+
+test('keeps a tap that happens before the line controls mount on the next frame', async ({
+  page,
+}) => {
+  // Simulate a busy first paint. A touch can arrive when the document is
+  // already editable but its controls have not finished mounting.
+  await page.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    const pending = new Map<number, FrameRequestCallback>();
+    const cancel = window.cancelAnimationFrame.bind(window);
+    let seq = 0;
+    window.requestAnimationFrame = (callback) => {
+      if (!document.querySelector('article .live-editor[contenteditable=true]'))
+        return raf(callback);
+      pending.set(--seq, callback);
+      return seq;
+    };
+    window.cancelAnimationFrame = (id) => {
+      if (!pending.delete(id)) cancel(id);
+    };
+    window.addEventListener(
+      'resume-paint',
+      () => {
+        window.requestAnimationFrame = raf;
+        window.cancelAnimationFrame = cancel;
+        for (const callback of pending.values()) raf(callback);
+        pending.clear();
+      },
+      { once: true },
+    );
+  });
+  const text = '早到的点击\n\n末段核对';
+  const { editor, read } = await openDocument(page, text);
+  const last = editor.locator('p').last();
+  const box = await last.boundingBox();
+  expect(box).not.toBeNull();
+  await page.touchscreen.tap(box!.x + 24, box!.y + box!.height / 2);
+  await page.evaluate(() => window.dispatchEvent(new Event('resume-paint')));
+  await expect(editor).toBeFocused();
+  await expect.poll(() => caretClearance(last)).toBeGreaterThanOrEqual(0);
+  await page.evaluate((height) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, 'height', { configurable: true, value: height });
+    viewport.dispatchEvent(new Event('resize'));
+  }, short.height);
+  const handle = page.getByTestId('visual-line-handle');
+  await expect(handle).toBeVisible();
+  await handle.tap();
+  await page.getByTestId('visual-line-format-heading2').tap();
+  await expect.poll(read).toBe('早到的点击\n\n## 末段核对');
 });

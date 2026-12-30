@@ -383,6 +383,92 @@ describe('inline document commands', () => {
     expect(onInvalid).not.toHaveBeenCalled()
   })
 
+  it('restores the exact Markdown of a saved table across undo, redo and unrelated peer edits', () => {
+    const table = [
+      '| 负责人 | 进度 | 交付日期 |',
+      '| --- | --- | --- |',
+      '| 小夏 | 复核 | 三月十日 |',
+      '| 小林 | 确认 | 三月三日 |',
+    ].join('\n')
+    const original = ['上文', table, '下文'].join('\n\n')
+    const { view, select, markdown, onInvalid } = start(original)
+    select(view.state.doc.child(0).nodeSize + 4)
+    runInlineCommand(view, 'addColumn')
+    const expanded = markdown()
+    expect(view.dom.querySelectorAll('th')).toHaveLength(4)
+    expect(live.applyRemote(expanded.replace('上文', '其他人新增的上文'))).toBe(
+      true,
+    )
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(original.replace('上文', '其他人新增的上文'))
+    runInlineCommand(view, 'redo')
+    expect(markdown()).toBe(expanded.replace('上文', '其他人新增的上文'))
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(original.replace('上文', '其他人新增的上文'))
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+
+  it('keeps independent source grids for equivalent tables and multiple structural edits', () => {
+    const first =
+      '|名称|备注|\r\n|---|:---:|\r\n|__茶__|a\\|b|\r\n<!-- leafwiki:table-widths=140,0 -->'
+    const second = first.replace('|---|:---:|', '|------|:----:|')
+    const original = [first, second].join('\r\n\r\n')
+    const { view, select, markdown, onInvalid } = start(original)
+    runInlineCommand(view, 'deleteColumn')
+    const deleted = markdown()
+    expect(deleted).not.toBe(original)
+    select(view.state.doc.firstChild!.nodeSize + 4)
+    runInlineCommand(view, 'addColumn')
+    const inserted = markdown()
+    expect(inserted).not.toBe(deleted)
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(deleted)
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(original)
+    runInlineCommand(view, 'redo')
+    expect(markdown()).toBe(deleted)
+    runInlineCommand(view, 'redo')
+    expect(markdown()).toBe(inserted)
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+
+  it('undoes stacked edits against the grid that existed immediately before each command', () => {
+    const original = '|名称|交付日期|\n|---|---|\n|茶|明天|'
+    const { view, markdown, onInvalid } = start(original)
+    view.dispatch(view.state.tr.insertText('新'))
+    const updated = markdown()
+    expect(updated).toBe(original.replace('名称', '新名称'))
+    runInlineCommand(view, 'addColumn')
+    const expanded = markdown()
+    runInlineCommand(view, 'addRow')
+    const withRow = markdown()
+    expect(withRow).not.toBe(expanded)
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(expanded)
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(updated)
+    runInlineCommand(view, 'redo')
+    expect(markdown()).toBe(expanded)
+    runInlineCommand(view, 'redo')
+    expect(markdown()).toBe(withRow)
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+
+  it('does not undo local structure across a source-only peer change to that same table', () => {
+    const original = '|名称|备注|\n|---|---|\n|茶|日期|'
+    const { view, markdown, onChange, onInvalid } = start(original)
+    runInlineCommand(view, 'addColumn')
+    const expanded = markdown()
+    const peer = expanded.replace(/-{2,}/, '------------')
+    expect(peer).not.toBe(expanded)
+    expect(readLiveDraft(peer).doc.eq(view.state.doc)).toBe(true)
+    expect(live.applyRemote(peer)).toBe(true)
+    runInlineCommand(view, 'undo')
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(view.dom.querySelectorAll('th')).toHaveLength(3)
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+
   it('refuses to normalize an ambiguous ragged table during structural editing', () => {
     const { view, onInvalid, onChange } = start('|A|B|C|\n|---|---|---|\n|x|y|')
     runInlineCommand(view, 'addColumn')

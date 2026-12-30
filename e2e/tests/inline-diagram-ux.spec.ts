@@ -107,9 +107,22 @@ test('live preview recovers from invalid Mermaid, edits the current result and u
   await page.reload();
   await edit();
   await expect(source).toHaveValue(chart);
+  await expect(apply).toBeEnabled();
+  // The preview may finish before the next Playwright poll. Observe the
+  // disabled transition in the page, then require the updated SVG and Save.
+  await apply.evaluate((button) => {
+    const observer = new MutationObserver((records) => {
+      if (records.some((record) => record.oldValue === null)) {
+        button.setAttribute('data-disabled-during-preview', 'true');
+        observer.disconnect();
+      }
+    });
+    observer.observe(button, { attributeFilter: ['disabled'], attributeOldValue: true });
+  });
   await source.fill(chart + '\n B --> C[Publish]');
-  await expect(apply).toBeDisabled();
+  await expect(apply).toHaveAttribute('data-disabled-during-preview', 'true');
   await expect(preview.locator('svg').first()).toContainText('Publish');
+  await expect(apply).toBeEnabled();
   await apply.click();
   const after = before.replace(chart, chart + '\n B --> C[Publish]');
   await expect.poll(body).toBe(after);
@@ -165,12 +178,43 @@ test('a diagram dialog cannot overwrite a peer edit while the diagram preview is
     await placeCaret(last);
     await peer.keyboard.insertText(' changed');
     await expect(doc).toContainText('After changed');
-    if (await dialog.isVisible()) {
-      await apply.click();
-      await expect(dialog.getByRole('alert')).toBeVisible();
-      await page.keyboard.press('Escape');
-    }
+    await expect(dialog).toBeVisible();
+    await apply.click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect.poll(body).toBe('Introduction\n\nAfter changed');
+  } finally {
+    await peer.close();
+  }
+});
+
+test('a remote replacement cannot discard or apply the open diagram draft', async ({ page }) => {
+  const initial = ['Before', '```mermaid', chart, '```', 'After'].join('\n');
+  const { url, body, edit, source, apply, dialog, block } = await fixture(page, initial);
+  const peer = await page.context().newPage();
+  try {
+    await peer.goto(url);
+    const other = peer.locator('article .live-editor [data-protected-kind="mermaid"]');
+    await expect(other).toHaveCount(1);
+    await edit();
+    const draft = chart.replace('Draft', 'Local draft');
+    await source.fill(draft);
+    await expect(apply).toBeEnabled({ timeout: 15000 });
+    await other.hover();
+    await other.getByTestId('live-edit-structured').click();
+    await peer.getByTestId('diagram-code').fill(chart.replace('Draft', 'Remote revision'));
+    await peer.getByTestId('structured-apply').click();
+    await expect(peer.getByTestId('diagram-dialog')).toBeHidden();
+    await peer.keyboard.press('ControlOrMeta+s');
+    await expect(block.locator('.my-4 svg').first()).toContainText('Remote revision', {
+      timeout: 15000,
+    });
+    await expect(source).toHaveValue(draft);
+    await apply.click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(source).toHaveValue(draft);
+    await page.keyboard.press('Escape');
+    await expect.poll(body).toBe(initial.replace('Draft', 'Remote revision'));
   } finally {
     await peer.close();
   }

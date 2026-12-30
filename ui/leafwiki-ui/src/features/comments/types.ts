@@ -1,3 +1,4 @@
+import type { CommentOwner } from './interrupted'
 import type { CommentAnchor } from './anchor'
 export type { CommentAnchor } from './anchor'
 export type Member = { id: string; username: string }
@@ -30,6 +31,7 @@ export type Notice = {
 export type Inbox = { userId: string; items: Notice[]; unread: number }
 export type ThreadList = { userId: string; canEdit: boolean; threads: Thread[] }
 export type CommentPanelProps = {
+  owner?: CommentOwner
   toggleRef?: React.Ref<() => void>
   threads: Thread[]
   canEdit: boolean

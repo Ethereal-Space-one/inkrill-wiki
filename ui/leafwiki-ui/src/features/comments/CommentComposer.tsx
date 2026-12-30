@@ -12,7 +12,7 @@ type Props = {
   pending: boolean
   onSend: (post: Post) => void
   onCancel: () => void
-  onDirty: (dirty: boolean) => void
+  onDirty: (body: string) => void
 }
 
 type Search = { start: number; end: number; query: string; index: number }
@@ -21,11 +21,19 @@ type Search = { start: number; end: number; query: string; index: number }
 // happens to look like an address should not select an account.
 const withinWord = (ch: string | undefined) => !!ch && /[a-zA-Z0-9_@]/.test(ch)
 
+// Match the same account-name boundary as the server, even when a
+// Chinese or hyphenated name was extended after choosing it.
+const continuesName = (suffix: string) =>
+  /^[.-]?[\p{L}\p{M}\p{N}_@]/u.test(suffix)
+
 function containsName(body: string, { username }: Member) {
   const token = '@' + username
   let i = body.indexOf(token)
   while (i !== -1) {
-    if (!withinWord(body[i - 1]) && !withinWord(body[i + token.length]))
+    if (
+      !withinWord(body[i - 1]) &&
+      !continuesName(body.slice(i + token.length))
+    )
       return true
     i = body.indexOf(token, i + 1)
   }
@@ -50,7 +58,8 @@ export function CommentBody({
   ) {
     if (withinWord(body[at - 1])) continue
     const hit = names.find(
-      (n) => body.startsWith(n, at) && !withinWord(body[at + n.length]),
+      (n) =>
+        body.startsWith(n, at) && !continuesName(body.slice(at + n.length)),
     )
     if (!hit) continue
     parts.push(
@@ -135,7 +144,7 @@ export function CommentComposer({
     setSelected(remaining)
     setBody(next)
     setSearch(choice ? undefined : searchAt(next, caret, remaining))
-    onDirty(!!next.trim())
+    onDirty(next)
   }
   function insert(start: number, end: number, token: string, choice?: Member) {
     const next = body.slice(0, start) + token + body.slice(end)

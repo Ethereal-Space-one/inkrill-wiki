@@ -2,13 +2,18 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { sessionGuard } from '@/lib/api/browserSession'
 import { sessionMatches } from '../editor/editorSession'
 import { clearInterrupted, interruptedSheets, type Owner } from './interrupted'
 import { downloadDraft } from './exports'
 
 export function InterruptedSheets(owner: Owner) {
   const { t } = useTranslation('editor')
-  const [pending, setPending] = useState(() => interruptedSheets(owner))
+  const [currentSession] = useState(sessionGuard)
+  const ownsDraft = () => currentSession() && sessionMatches(owner.userId)
+  const [pending, setPending] = useState(() =>
+    ownsDraft() ? interruptedSheets(owner) : [],
+  )
   const [discard, setDiscard] = useState<string>()
   if (!pending.length) return null
   return (
@@ -37,7 +42,7 @@ export function InterruptedSheets(owner: Owner) {
                 variant="destructive"
                 data-testid="sheet-recovery-confirm"
                 onClick={() => {
-                  if (!sessionMatches(owner.userId)) return
+                  if (!ownsDraft()) return
                   clearInterrupted(key)
                   setPending(pending.filter((item) => item.key !== key))
                   setDiscard(undefined)
@@ -53,7 +58,7 @@ export function InterruptedSheets(owner: Owner) {
                 variant="outline"
                 data-testid="sheet-recovery-download"
                 onClick={() => {
-                  if (!sessionMatches(owner.userId)) return
+                  if (!ownsDraft()) return
                   try {
                     downloadDraft(text)
                   } catch {

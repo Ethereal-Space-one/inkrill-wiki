@@ -77,13 +77,16 @@ export function MediaBlockDialog({
   // with the same path) creates a new object and requires a fresh lookup.
   const [originals] = useState(() => new Set(items))
   const checking = useRef(false)
-  useLayoutEffect(
-    () => () => {
+  const active = useRef(true)
+  useLayoutEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
       checking.current = false
-    },
-    [],
-  )
+    }
+  }, [])
   function close() {
+    active.current = false
     checking.current = false
     onClose()
   }
@@ -135,6 +138,11 @@ export function MediaBlockDialog({
     setLoading(true)
     try {
       const files = listPageAttachments(await getAssets(pageId))
+      if (!active.current) return
+      if (!isCurrent()) {
+        setError(stale)
+        return
+      }
       setChoices(
         files.flatMap(({ url, name }) => mediaItem(url, name, image) ?? []),
       )
@@ -171,7 +179,13 @@ export function MediaBlockDialog({
         image,
         ({ file, message }) => errors.push(file.name + ' · ' + message),
         setProgress,
+        () => active.current && isCurrent(),
       )
+      if (!active.current) return
+      if (!isCurrent()) {
+        setError(stale)
+        return
+      }
       const uploaded = result.flatMap(
         ({ path, name }) => mediaItem(path, name, image) ?? [],
       )

@@ -76,6 +76,45 @@ async function fixture(page: Page, kind: 'video' | 'carousel') {
   };
 }
 
+test('closing a gallery stops queued uploads without inserting a partial block', async ({
+  page,
+}) => {
+  const { dialog, insert, upload, read } = await fixture(page, 'carousel');
+  await insert();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const posts: string[] = [];
+  await page.route('**/api/pages/*/assets', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    posts.push(route.request().url());
+    const response = await route.fetch();
+    await gate;
+    await route.fulfill({ response });
+  });
+  const complete = page.waitForEvent(
+    'requestfinished',
+    (request) => request.method() === 'POST' && request.url().endsWith('/assets'),
+  );
+  try {
+    await upload.setInputFiles([picture('started.png'), picture('queued.png')]);
+    await expect.poll(() => posts.length).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  } finally {
+    release();
+  }
+  await complete;
+  // The browser dispatches upload completion before the next two paint frames.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+  expect(await read()).toBe(original);
+  expect(posts).toHaveLength(1);
+});
+
 test('gallery upload, reordering, file substitution and removal keep every attachment independently readable', async ({
   page,
 }) => {

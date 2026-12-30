@@ -157,6 +157,22 @@ test.describe('draft protection on the document page', () => {
     test('reloading before the save response ' + result, async ({ page, doc }) => {
       const committed = initial + ' committed';
       const pending = committed + ' pending';
+      if (!newer) {
+        // Hold back the matching room acknowledgement as well. Either the
+        // broadcast or the PUT can normally retire this tab's backup.
+        let first = true;
+        await page.routeWebSocket(/\/live\?/, (client) => {
+          const server = client.connectToServer();
+          if (!first) return;
+          first = false;
+          server.onMessage((message) => {
+            if (typeof message === 'string' && message.includes(committed)) return;
+            client.send(message);
+          });
+        });
+        await page.reload();
+        await status(page, 'saved');
+      }
       let release!: () => void;
       const paused = new Promise<void>((resolve) => {
         release = resolve;
@@ -182,6 +198,19 @@ test.describe('draft protection on the document page', () => {
         saved = await doc.read();
         expect(saved.content).toBe(committed);
         await status(page, 'saving');
+        if (!newer) {
+          expect(
+            await page.evaluate(
+              (text) =>
+                Object.keys(localStorage).some(
+                  (key) =>
+                    key.startsWith('inkrill:live:v2:') &&
+                    JSON.parse(localStorage.getItem(key)!).content === text,
+                ),
+              committed,
+            ),
+          ).toBe(true);
+        }
         if (newer) {
           await page.keyboard.insertText(' pending');
           await expect(editor(page)).toHaveText(pending);
@@ -209,6 +238,19 @@ test.describe('draft protection on the document page', () => {
         await resume.click();
         await expect(editor(page)).toHaveText(pending);
         await expect.poll(async () => (await doc.read()).content).toBe(pending);
+      } else {
+        // A later edit must not resurrect an autosave that matched the server
+        // on reload. Its recovery banner would also shift the hovered line.
+        await placeCaret(editor(page).locator('p').last());
+        await page.keyboard.insertText(' next');
+        await page.keyboard.press('ControlOrMeta+s');
+        await expect.poll(async () => (await doc.read()).content).toBe(committed + ' next');
+        await status(page, 'saved');
+        await expect(preview).toHaveCount(0);
+        await page.reload();
+        await status(page, 'saved');
+        await expect(editor(page)).toHaveText(committed + ' next');
+        await expect(preview).toHaveCount(0);
       }
     });
   }

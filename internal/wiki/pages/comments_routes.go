@@ -45,6 +45,7 @@ type CommentList struct {
 }
 
 type CommentReply struct {
+	Revision  int      `json:"revision"`
 	UserID    string   `json:"userId"`
 	RequestID string   `json:"requestId"`
 	Body      string   `json:"body"`
@@ -52,9 +53,12 @@ type CommentReply struct {
 }
 
 type CommentCreate struct {
-	CommentReply
-	Anchor  comments.Anchor `json:"anchor"`
-	Version string          `json:"version"`
+	UserID    string          `json:"userId"`
+	RequestID string          `json:"requestId"`
+	Body      string          `json:"body"`
+	Mentions  []string        `json:"mentions"`
+	Anchor    comments.Anchor `json:"anchor"`
+	Version   string          `json:"version"`
 }
 
 type CommentResolve struct {
@@ -234,7 +238,7 @@ func (h *commentRoutes) create(c *gin.Context) {
 }
 
 // @Summary Reply to an open discussion
-// @Description Editors and administrators. Maximum 2000 UTF-16 units and 50 explicit mentions. Reuse a lowercase request UUID only for an exact retry.
+// @Description Editors and administrators. Supply the last reviewed thread revision. Maximum 2000 UTF-16 units and 50 explicit mentions. Reuse a lowercase request UUID only for an exact retry.
 // @Tags comments
 // @Accept json
 // @Produce json
@@ -251,7 +255,7 @@ func (h *commentRoutes) reply(c *gin.Context) {
 	if !commentInput(c, &in) {
 		return
 	}
-	h.mutate(c, comments.Mutation{UserID: in.UserID, RequestID: in.RequestID, Body: in.Body, Mentions: in.Mentions, ThreadID: c.Param("threadId")})
+	h.mutate(c, comments.Mutation{UserID: in.UserID, RequestID: in.RequestID, Body: in.Body, Mentions: in.Mentions, Revision: in.Revision, ThreadID: c.Param("threadId")})
 }
 
 // @Summary Resolve or reopen a discussion

@@ -835,12 +835,15 @@ definitions:
         type: array
       requestId:
         type: string
+      revision:
+        type: integer
       userId:
         type: string
     required:
     - body
     - mentions
     - requestId
+    - revision
     - userId
     type: object
   pages.CommentResolve:
@@ -2152,8 +2155,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Editors and administrators. Maximum 2000 UTF-16 units and 50 explicit
-        mentions. Reuse a lowercase request UUID only for an exact retry.
+      description: Editors and administrators. Supply the last reviewed thread revision.
+        Maximum 2000 UTF-16 units and 50 explicit mentions. Reuse a lowercase request
+        UUID only for an exact retry.
       parameters:
       - description: Page ID
         in: path

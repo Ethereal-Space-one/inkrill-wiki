@@ -11,7 +11,6 @@ import type { ResolvedPos } from 'prosemirror-model'
 import { isInTable } from 'prosemirror-tables'
 import type { EditorView } from 'prosemirror-view'
 import {
-  useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
@@ -36,6 +35,7 @@ import {
 type Props = {
   view: EditorView
   composing: boolean
+  touched?: (view: EditorView) => boolean
   suppressed?: boolean
   layoutItems?: (target: VisualLineTarget) => ReactNode
   extraItems?: (target: VisualLineTarget) => ReactNode
@@ -214,6 +214,7 @@ export function ListFormatHint({ position }: { position: ResolvedPos }) {
 export function VisualLineHandle({
   view,
   composing,
+  touched,
   suppressed = false,
   extraItems,
   layoutItems,
@@ -253,12 +254,13 @@ export function VisualLineHandle({
       setOpenedTarget(null)
       return
     }
+    if (touched) touchMode.current = touched(view)
     if (open || !selection.empty || !view.hasFocus()) return
     if (touchMode.current || !selection.$from.parent.content.size)
       setPosition(caretHandle(view, paper))
-  }, [view, paper, hidden, selection, open])
+  }, [view, paper, hidden, selection, open, touched])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!paper || hidden) return
     const currentPaper = paper
     const owner = currentPaper.ownerDocument
@@ -271,6 +273,7 @@ export function VisualLineHandle({
       if (
         open ||
         event.pointerType === 'touch' ||
+        (event.pointerType === 'mouse' && touched?.(view)) ||
         event.buttons ||
         view.composing ||
         view.isDestroyed
@@ -416,6 +419,11 @@ export function VisualLineHandle({
     paper.addEventListener('pointerleave', leave)
     scroller?.addEventListener('scroll', onScroll, { passive: true })
     owner.defaultView?.addEventListener('resize', resize)
+    const viewport = owner.defaultView?.visualViewport
+    const keyboard = () => {
+      if (touchMode.current && !open) revealCaret()
+    }
+    viewport?.addEventListener('resize', keyboard)
     owner.addEventListener('pointerdown', dismissOutside)
     view.dom.addEventListener('focus', revealCaret)
     view.dom.addEventListener('keydown', openForCaret)
@@ -425,12 +433,13 @@ export function VisualLineHandle({
       paper.removeEventListener('pointerup', touch)
       paper.removeEventListener('pointerleave', leave)
       scroller?.removeEventListener('scroll', onScroll)
+      viewport?.removeEventListener('resize', keyboard)
       owner.defaultView?.removeEventListener('resize', resize)
       owner.removeEventListener('pointerdown', dismissOutside)
       view.dom.removeEventListener('focus', revealCaret)
       view.dom.removeEventListener('keydown', openForCaret)
     }
-  }, [hidden, open, paper, view])
+  }, [hidden, open, paper, view, touched])
 
   if (!paper || !position || !target || !shown) return null
   const label = t('visual.lineMenu.label')

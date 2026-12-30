@@ -378,6 +378,7 @@
     "emojiWork": "Work and daily life"
   },
   "structured": {
+    "pending": "Apply or cancel the current edit before leaving.",
     "divider": "Divider",
     "callout": "Callout",
     "toggle": "Toggle block",
@@ -530,6 +531,7 @@
     "removeHint": "Remove the equation and keep surrounding text."
   },
   "comments": {
+    "recovery": "Copy your interrupted draft here. Check the discussion first to avoid posting it twice.",
     "title": "Comments",
     "new": "Add comment",
     "open": "Open",

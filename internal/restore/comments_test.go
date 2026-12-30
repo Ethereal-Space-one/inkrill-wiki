@@ -40,7 +40,7 @@ func seedDiscussion(t *testing.T, store *comments.Store, quote string) comments.
 		t.Fatal(err)
 	}
 	thread, err = store.Apply(t.Context(), comments.Mutation{
-		PageID: "same-page", ThreadID: thread.ID, UserID: "b", RequestID: uuid.NewString(), Body: "已确认",
+		PageID: "same-page", ThreadID: thread.ID, UserID: "b", Revision: thread.Revision, RequestID: uuid.NewString(), Body: "已确认",
 	}, people)
 	if err != nil {
 		t.Fatal(err)

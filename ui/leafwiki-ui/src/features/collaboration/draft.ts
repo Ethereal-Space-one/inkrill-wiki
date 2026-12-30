@@ -6,6 +6,7 @@ export type Draft = {
   content: string
   version: string
   savedAt: number
+  writeId?: string
   manualSave?: boolean
   inMemory?: true
 }
@@ -65,6 +66,7 @@ export function draftStore(
           content: d.content,
           version: d.version,
           savedAt: d.savedAt,
+          writeId: typeof d.writeId === 'string' ? d.writeId : undefined,
           manualSave: d.manualSave === true,
         }
       }
@@ -80,6 +82,7 @@ export function draftStore(
     if (
       current &&
       current.savedAt === draft.savedAt &&
+      current.writeId === draft.writeId &&
       current.inMemory === draft.inMemory &&
       current.manualSave === draft.manualSave &&
       current.original === draft.original &&
@@ -89,9 +92,29 @@ export function draftStore(
       return draft
     return current
   }
+  // Never rewrite a draft from another window. A separate receipt identifies
+  // the exact write, even when two updates have the same timestamp. It holds
+  // no text. The original backup stays available to its author.
+  const receipt = (target: string) => 'inkrill:confirmed:' + target
+  function confirmed(draft: Draft, saved: string) {
+    if (draft.manualSave || draft.inMemory || draft.content === draft.original)
+      return false
+    const matches = draft.content === saved
+    if (draft.writeId) {
+      try {
+        if (matches) localStorage.setItem(receipt(draft.key), draft.writeId)
+        else return localStorage.getItem(receipt(draft.key)) === draft.writeId
+      } catch {
+        // A full store can still retire the candidate for this visit.
+      }
+    }
+    return matches
+  }
+
   function removeStored(target: string) {
     try {
       localStorage.removeItem(target)
+      localStorage.removeItem(receipt(target))
     } catch {
       /* Storage may be unavailable. */
     }
@@ -107,6 +130,7 @@ export function draftStore(
 
   return {
     recheck,
+    confirmed,
     write(
       content: string,
       version: string,
@@ -119,6 +143,9 @@ export function draftStore(
         original,
         manualSave,
         savedAt: Date.now(),
+        writeId: manualSave
+          ? undefined
+          : crypto.getRandomValues(new Uint32Array(4)).join('-'),
       }
       try {
         localStorage.setItem(key, JSON.stringify(record))

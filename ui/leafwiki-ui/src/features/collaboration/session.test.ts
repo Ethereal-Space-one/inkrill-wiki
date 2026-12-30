@@ -531,6 +531,24 @@ it('compares recovery candidates with the current room snapshot across a late sa
   expect(apiFetch).toHaveBeenCalledTimes(1)
 })
 
+it('keeps an acknowledged autosave out of recovery across further saves and reloads', async () => {
+  const saved = { ...original, content: '已核', version: 'written' }
+  const newer = { ...saved, content: '下次编辑', version: 'next' }
+  const writer = draftStore('author', 'page', 'other', 'epoch')
+  const reader = draftStore('author', 'page', 'reader', 'epoch')
+  writer.write(saved.content, original.version, original.content)
+  await joinInline(true, saved)
+  expect(state.drafts).toEqual([])
+  socket.page(newer, saved.version)
+  expect(state.drafts).toEqual([])
+  await joinInline(true, newer)
+  expect(state.drafts).toEqual([])
+  expect(reader.read()).toMatchObject([{ content: saved.content }])
+  writer.write('新的未发送内容', newer.version, newer.content)
+  await joinInline(true, newer)
+  expect(state.drafts).toMatchObject([{ content: '新的未发送内容' }])
+})
+
 it('only retires the submitting tab backup and waits for the HTTP history result', async () => {
   const page = { ...original, content: '已核', version: 'written' }
   const reader = draftStore('author', 'page', 'reader', 'epoch')
@@ -720,7 +738,13 @@ it('will not discard a replacement with a different base but identical content a
   const offered = state.drafts[0]
   other.write('same', original.version, 'new base')
   connection.forget(offered)
-  expect(state.drafts[0]).toEqual({ ...offered, original: 'new base' })
+  const { writeId, ...prior } = offered
+  expect(state.drafts[0].writeId).not.toBe(writeId)
+  expect(state.drafts[0]).toEqual({
+    ...prior,
+    writeId: expect.any(String),
+    original: 'new base',
+  })
   connection.forget(state.drafts[0])
   expect(state.drafts).toEqual([])
   expect(localStorage.getItem(offered.key)).toBeNull()

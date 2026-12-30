@@ -21,12 +21,15 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { CommentComposer, CommentBody } from './CommentComposer'
 import type { CommentPanelProps, Post, Thread } from './types'
+import { useInterruptedComment } from './interrupted'
+import { InterruptedComments } from './InterruptedComments'
 import './CommentPanel.css'
 
 type ReplyTarget = Pick<Thread, 'id' | 'revision'>
 
 export function CommentPanel({
   toggleRef,
+  owner,
   threads,
   canEdit,
   members,
@@ -49,6 +52,7 @@ export function CommentPanel({
   const [selected, setSelected] = useState<string>()
   const [miss, setMiss] = useState<string>()
   const [reply, setReply] = useState<ReplyTarget>()
+  const { trackBody, recovery } = useInterruptedComment(owner)
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState('')
@@ -121,7 +125,9 @@ export function CommentPanel({
     return () => window.removeEventListener('beforeunload', block)
   }, [dirty])
 
-  function track(next: boolean) {
+  function track(text: string) {
+    trackBody(text)
+    const next = !!text.trim()
     setDirty(next)
     onDirtyChange?.(next)
     setFailure('')
@@ -132,7 +138,7 @@ export function CommentPanel({
       setDiscard(action)
       return
     }
-    track(false)
+    track('')
     setDiscard(undefined)
     if (action === 'close' || draft) onClose()
     else setReply(undefined)
@@ -153,7 +159,7 @@ export function CommentPanel({
     setFailure('')
     try {
       await operation()
-      track(false)
+      track('')
     } catch (reason) {
       onDirtyChange?.(dirty)
       setFailure(
@@ -269,6 +275,9 @@ export function CommentPanel({
       </header>
       {!folded && (
         <>
+          {!composing && !unavailable && !loading && !error && recovery && (
+            <InterruptedComments {...recovery} />
+          )}
           {!draft && !unavailable && (
             <div
               className="comment-filters"

@@ -79,8 +79,8 @@ func setupComments(t *testing.T) *commentFixture {
 		t.Fatal(err)
 	}
 	in := pages.CommentCreate{
-		CommentReply: pages.CommentReply{UserID: f.editor.User.ID, RequestID: uuid.NewString(), Body: "请 @viewer 确认", Mentions: []string{f.viewer.User.ID}},
-		Version:      f.page.Version, Anchor: comments.Anchor{Quote: "墨溪\n讨论", Count: 1},
+		UserID: f.editor.User.ID, RequestID: uuid.NewString(), Body: "请 @viewer 确认", Mentions: []string{f.viewer.User.ID},
+		Version: f.page.Version, Anchor: comments.Anchor{Quote: "墨溪\n讨论", Count: 1},
 	}
 	return &commentFixture{f, "/pages/" + f.page.ID + "/comments", in}
 }
@@ -197,8 +197,11 @@ func TestCommentDiscussionAndInbox(t *testing.T) {
 	}
 
 	base := f.url + "/" + thread.ID
-	reply := pages.CommentReply{UserID: f.editor.User.ID, RequestID: uuid.NewString(), Body: "回复"}
+	reply := pages.CommentReply{UserID: f.editor.User.ID, Revision: thread.Revision, RequestID: uuid.NewString(), Body: "回复"}
 	status := pages.CommentResolve{UserID: f.editor.User.ID, Resolved: new(true), Revision: 1}
+	missingRevision := reply
+	missingRevision.Revision = 0
+	f.call(t, ed, "POST", base+"/replies", missingRevision, 400, &failure)
 	f.call(t, ed, "POST", base+"/replies", reply, 200, &thread)
 	f.call(t, ed, "PUT", base+"/resolved", status, 409, &failure)
 	if failure.Code != "stale" {
@@ -217,6 +220,10 @@ func TestCommentDiscussionAndInbox(t *testing.T) {
 	status.Resolved = new(false)
 	status.Revision = thread.Revision
 	f.call(t, ed, "PUT", base+"/resolved", status, 200, &thread)
+	f.call(t, ed, "POST", base+"/replies", reply, 409, &failure)
+	if failure.Code != "stale" {
+		t.Fatalf("old reply bypassed a resolve-reopen cycle: %s", failure.Code)
+	}
 	if thread.Resolved || thread.Revision != 4 || len(thread.Messages) != 2 {
 		t.Fatalf("reopen: %+v", thread)
 	}
@@ -261,7 +268,7 @@ func TestCommentTrashAndRestore(t *testing.T) {
 	ed, viewer := liveHeaders(f.editor), liveHeaders(f.viewer)
 	var thread comments.Thread
 	f.call(t, ed, "POST", f.url, f.create, 200, &thread)
-	reply := pages.CommentReply{UserID: f.editor.User.ID, RequestID: uuid.NewString(), Body: "回复"}
+	reply := pages.CommentReply{UserID: f.editor.User.ID, Revision: thread.Revision, RequestID: uuid.NewString(), Body: "回复"}
 	other, err := f.tree.CreateNode(f.editor.User.ID, nil, "其他页", "other", pageKind())
 	if err != nil {
 		t.Fatal(err)
