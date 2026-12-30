@@ -397,5 +397,53 @@
     "autoTitle": "The first paragraph is entirely bold. It will appear in the title field the next time you edit this block.",
     "invalid": "Use a plain text title. For nested callouts, toggles, formulas, Mermaid diagrams or other protected content, edit the Markdown source.",
     "removeHint": "This removes the entire block and its content. You can undo this change."
+  },
+  "layoutBlocks": {
+    "columns": "Columns",
+    "subpages": "Subpage list",
+    "carousel": "Carousel",
+    "video": "Video",
+    "removeList": "Remove subpage list",
+    "keepPages": "Only the list will be removed. All pages and their content will remain.",
+    "inBlock": "Edit attachments in the block"
+  },
+  "columnsBlock": {
+    "label": "Column cards",
+    "layout": "Column layout",
+    "two": "Two columns",
+    "three": "Three columns",
+    "card": "Card {{index}}",
+    "previous": "Move card {{index}} earlier",
+    "next": "Move card {{index}} later",
+    "moved": "Moved to position {{index}}",
+    "add": "Add card",
+    "remove": "Remove card {{index}}",
+    "confirm": "Remove card {{index}} and its contents?",
+    "placeholder": "Type text or Markdown",
+    "invalid": "Use regular Markdown and close every code fence. Keep formulas, diagrams and nested blocks outside the cards."
+  },
+  "mediaBlock": {
+    "carousel": "Carousel",
+    "video": "Video",
+    "upload": "Upload",
+    "library": "Page files",
+    "empty": "No matching files on this page.",
+    "supported": "Supported formats: {{types}}.",
+    "replace": "Replace",
+    "keep": "Uploads stay in page files, even if you cancel or remove a reference.",
+    "deleteHint": "Remove this block? Its files will stay on the page.",
+    "up": "Move earlier",
+    "down": "Move later",
+    "previous": "Previous image",
+    "next": "Next image",
+    "showAll": "Show all",
+    "missing": "“{{name}}” was removed or renamed. Choose another file from this page."
+  },
+  "subpagesBlock": {
+    "title": "Subpage list",
+    "section": "Section",
+    "loading": "Loading subpages…",
+    "empty": "No visible subpages",
+    "unavailable": "Subpages are unavailable"
   }
 }

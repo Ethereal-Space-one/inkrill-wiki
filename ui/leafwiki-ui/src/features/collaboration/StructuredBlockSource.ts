@@ -1,10 +1,16 @@
+import {
+  readLayoutBlock,
+  writeLayoutBlock,
+  type LayoutValue,
+} from './LayoutBlockSource'
 import type { Node } from 'prosemirror-model'
 import { readVisualDraft } from '../editor/visual/model'
 import { isProtected, sameProtectedSources } from './protectedMarkdown'
 
 export const calloutTypes = ['info', 'success', 'warning', 'error'] as const
 type CalloutType = (typeof calloutTypes)[number]
-export type StructuredValue = {
+export type StructuredValue = TextBlockValue | LayoutValue
+export type TextBlockValue = {
   kind: 'callout' | 'toggle'
   title: string
   body: string
@@ -22,7 +28,7 @@ const invalidTitle = /[\r\n<>]/
 const strongTitle = /^\*\*([^*\n]+)\*\*\n\n([\s\S]+)$/
 const parsed = new WeakMap<Node, StructuredValue | null>()
 
-export function hasImplicitTitle(value: StructuredValue) {
+export function hasImplicitTitle(value: TextBlockValue) {
   return (
     value.kind === 'callout' && !value.title && strongTitle.test(value.body)
   )
@@ -46,6 +52,7 @@ export function readStructured(node: Node): StructuredValue | undefined {
 
 function parseStructured(node: Node): StructuredValue | undefined {
   const source = String(node.attrs.source).replace(/\r\n/g, '\n')
+  if (source.startsWith(':::inkrill-')) return readLayoutBlock(source)
   const match = directive.exec(source)
   if (!match || nested.test(match[3])) return
   const [, token, title, content] = match
@@ -67,7 +74,12 @@ function parseStructured(node: Node): StructuredValue | undefined {
   return value
 }
 
+export function isTextBlock(value: StructuredValue): value is TextBlockValue {
+  return value.kind === 'toggle' || value.kind === 'callout'
+}
+
 function sourceFor(value: StructuredValue) {
+  if (!isTextBlock(value)) return writeLayoutBlock(value)
   const { kind, tone, expanded, title, body } = value
   if (!body.trim() || nested.test(body) || invalidTitle.test(title)) return
   if (kind === 'toggle') {

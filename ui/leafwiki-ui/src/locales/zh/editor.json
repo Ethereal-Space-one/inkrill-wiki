@@ -397,5 +397,53 @@
     "autoTitle": "首段整段加粗，将用作标题。再次编辑时，它会显示在标题栏。",
     "invalid": "请使用纯文本标题。正文不能嵌套提示块、折叠块、公式或 Mermaid 图等受保护内容。复杂内容请在 Markdown 原文中编辑。",
     "removeHint": "将删除整个内容块及其正文，可通过撤销恢复。"
+  },
+  "layoutBlocks": {
+    "columns": "分栏卡片",
+    "subpages": "子页面列表",
+    "carousel": "轮播图",
+    "video": "视频",
+    "removeList": "移除子页面列表",
+    "keepPages": "只移除正文中的列表。子页面及其内容都会保留。",
+    "inBlock": "请在内容块中修改附件"
+  },
+  "columnsBlock": {
+    "label": "分栏卡片",
+    "layout": "分栏布局",
+    "two": "两栏",
+    "three": "三栏",
+    "card": "卡片 {{index}}",
+    "previous": "将卡片 {{index}} 前移",
+    "next": "将卡片 {{index}} 后移",
+    "moved": "已移至第 {{index}} 张",
+    "add": "添加卡片",
+    "remove": "移除卡片 {{index}}",
+    "confirm": "移除第 {{index}} 张卡片及其内容？",
+    "placeholder": "输入文字或 Markdown",
+    "invalid": "卡片中请使用普通 Markdown。公式、图表和嵌套内容块请放在分栏外，代码围栏需要闭合。"
+  },
+  "mediaBlock": {
+    "carousel": "轮播图",
+    "video": "视频",
+    "upload": "上传",
+    "library": "本页附件",
+    "empty": "本页还没有此类附件。",
+    "supported": "请选择以下格式的文件：{{types}}。",
+    "replace": "替换",
+    "keep": "上传的文件会保留在本页附件中，取消或移除引用不会删除文件。",
+    "deleteHint": "删除整个内容块？原文件仍保留在附件中。",
+    "up": "向前移动",
+    "down": "向后移动",
+    "previous": "上一张",
+    "next": "下一张",
+    "showAll": "展开全部",
+    "missing": "「{{name}}」已被移除或改名，请从本页附件重新选择。"
+  },
+  "subpagesBlock": {
+    "title": "子页面列表",
+    "section": "章节",
+    "loading": "正在读取子页面…",
+    "empty": "暂无可见子页面",
+    "unavailable": "暂时无法显示子页面"
   }
 }

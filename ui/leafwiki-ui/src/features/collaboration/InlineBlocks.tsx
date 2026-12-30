@@ -1,4 +1,12 @@
-import { Check, Copy, Eye, EyeOff, FileCode2, Pencil } from 'lucide-react'
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  FileCode2,
+  Pencil,
+  Trash2,
+} from 'lucide-react'
 import type { EditorState } from 'prosemirror-state'
 import { memo, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -8,11 +16,13 @@ import { getProtectedBlockPreview } from '../editor/visual/model'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import { useCodeCopy } from '../preview/useCodeCopy'
 import type { InlineBlock, BlockSourceTarget } from './InlineBlocksViews'
+import { LayoutBlockDialog } from './LayoutBlockDialog'
 import { StructuredBlockDialog } from './StructuredBlock'
-import { readStructured } from './StructuredBlockSource'
+import { isTextBlock, readStructured } from './StructuredBlockSource'
 import './InlineBlocks.css'
 
 type Props = {
+  pageId?: string
   blocks: readonly InlineBlock[]
   path: string
   openSource: (target: BlockSourceTarget) => void
@@ -50,9 +60,10 @@ const CodeCopy = memo(function CodeCopy({
 
 function ProtectedBlock({
   block,
+  pageId,
   path,
   openSource,
-}: Pick<Props, 'path' | 'openSource'> & {
+}: Pick<Props, 'path' | 'pageId' | 'openSource'> & {
   block: Extract<InlineBlock, { kind: 'protected' }>
 }) {
   const { t } = useTranslation('editor')
@@ -67,6 +78,8 @@ function ProtectedBlock({
       (kind === 'special' &&
         /^ {0,3}:::[ \t]*collaps(?:ed|ible)(?:\s|$)/i.test(node.attrs.source)),
   )
+  const remove = structured?.kind === 'subpages'
+  const action = remove ? t('layoutBlocks.removeList') : t('structured.edit')
   const preview = useMemo(() => getProtectedBlockPreview(node), [node])
   const show = expanded && !!preview
   const label = t(
@@ -82,15 +95,15 @@ function ProtectedBlock({
             size="icon"
             variant="ghost"
             data-testid="live-edit-structured"
-            aria-label={t('structured.edit')}
-            title={t('structured.edit')}
+            aria-label={action}
+            title={action}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               if (!block.view.isDestroyed && block.view.editable)
                 setEditing(block.view.state)
             }}
           >
-            <Pencil aria-hidden />
+            {remove ? <Trash2 aria-hidden /> : <Pencil aria-hidden />}
           </Button>
         )}
         {preview && (
@@ -121,15 +134,28 @@ function ProtectedBlock({
           <FileCode2 aria-hidden />
         </Button>
       </div>
-      {editing && structured && (
-        <StructuredBlockDialog
-          kind={structured.kind}
-          view={block.view}
-          state={editing}
-          original={node}
-          onClose={() => setEditing(undefined)}
-        />
-      )}
+      {editing &&
+        structured &&
+        (isTextBlock(structured) ? (
+          <StructuredBlockDialog
+            kind={structured.kind}
+            view={block.view}
+            state={editing}
+            original={node}
+            onClose={() => setEditing(undefined)}
+          />
+        ) : (
+          pageId && (
+            <LayoutBlockDialog
+              pageId={pageId}
+              initial={structured}
+              view={block.view}
+              state={editing}
+              original={node}
+              onClose={() => setEditing(undefined)}
+            />
+          )
+        ))}
       <pre
         className="live-block-literal custom-scrollbar"
         hidden={show}
@@ -155,6 +181,7 @@ function ProtectedBlock({
 
 export const InlineBlocks = memo(function InlineBlocks({
   blocks,
+  pageId,
   path,
   openSource,
 }: Props) {
@@ -163,7 +190,12 @@ export const InlineBlocks = memo(function InlineBlocks({
       block.kind === 'code' ? (
         <CodeCopy block={block} />
       ) : (
-        <ProtectedBlock block={block} path={path} openSource={openSource} />
+        <ProtectedBlock
+          pageId={pageId}
+          block={block}
+          path={path}
+          openSource={openSource}
+        />
       ),
       block.target,
       block.key,

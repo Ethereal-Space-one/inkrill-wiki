@@ -1,0 +1,66 @@
+.inkrill-player,
+.inkrill-gallery {
+  width: 100%;
+  min-width: 0;
+  margin: 0.85rem 0;
+}
+.inkrill-player video {
+  display: block;
+  width: 100%;
+  max-height: 65vh;
+  margin: 0;
+  border-radius: 0.75rem;
+  background: black;
+}
+.inkrill-gallery-strip {
+  width: 100%;
+  min-width: 0;
+  border-radius: 0.75rem;
+}
+.inkrill-gallery-slide {
+  display: grid;
+  min-width: 0;
+  break-inside: avoid;
+  place-items: center;
+  overflow-wrap: anywhere;
+}
+.inkrill-gallery .inkrill-gallery-slide img {
+  max-width: 100%;
+  border-radius: 0.625rem;
+}
+.inkrill-gallery-slide + .inkrill-gallery-slide {
+  margin-block-start: 0.625rem;
+}
+/* Native horizontal scrolling supports direct manipulation on touch devices.
+   The static layout keeps every image in document order when printing. */
+@media screen {
+  .inkrill-gallery-strip[data-all='false'] {
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    background: var(--color-surface-alt);
+  }
+  .inkrill-gallery-strip[data-all='false'] .inkrill-gallery-slide {
+    flex: 0 0 100%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    margin-block-start: 0;
+  }
+  .inkrill-gallery-strip[data-all='false'] .inkrill-gallery-slide img {
+    object-fit: contain;
+    max-height: 60vh;
+  }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .inkrill-gallery-strip[data-all='false'] {
+    scroll-behavior: smooth;
+  }
+}
+@media print {
+  .inkrill-gallery .inkrill-gallery-controls,
+  .inkrill-player video {
+    display: none;
+  }
+}

@@ -12,6 +12,7 @@ import {
   additions,
   additionIcons,
   additionLabel,
+  isAddition,
   available,
   type Addition,
 } from './inlineAdditionCommands'
@@ -25,9 +26,6 @@ import {
 } from './inlineCommandActions'
 
 type SlashAction = VisualAction | Addition
-function isExtra(action: SlashAction): action is Addition {
-  return Object.hasOwn(additionIcons, action)
-}
 
 function suggestions(
   state: EditorState,
@@ -45,6 +43,7 @@ function suggestions(
         a,
         t(additionLabel(a)),
         ...(a === 'toggle' ? ['toggle block'] : []),
+        ...(a === 'subpages' ? ['subpage list'] : []),
       ].some((word) => word.toLowerCase().includes(term)),
   )
   return [...standard, ...extras]
@@ -166,7 +165,7 @@ export function InlineSlashMenu({
     const view = close()
     if (!view || !items.includes(action)) return
     if (
-      isExtra(action) ||
+      isAddition(action) ||
       action === 'image' ||
       action === 'attachment' ||
       action === 'link' ||
@@ -184,7 +183,7 @@ export function InlineSlashMenu({
       view={menu.view}
       pick={pick}
       renderExtra={(action) => {
-        if (!isExtra(action)) return null
+        if (!isAddition(action)) return null
         const Icon = additionIcons[action]
         return (
           <>

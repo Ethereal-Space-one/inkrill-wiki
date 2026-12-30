@@ -397,5 +397,53 @@
     "autoTitle": "Der erste Absatz ist vollständig fett gesetzt. Er wird beim nächsten Bearbeiten im Titelfeld angezeigt.",
     "invalid": "Verwende einen Titel ohne Formatierung. Bearbeite verschachtelte Hinweis- oder Klappblöcke, Formeln, Mermaid-Diagramme und andere geschützte Inhalte im Markdown-Quelltext.",
     "removeHint": "Der gesamte Block mit seinem Inhalt wird gelöscht. Du kannst dies rückgängig machen."
+  },
+  "layoutBlocks": {
+    "columns": "Spalten",
+    "subpages": "Unterseiten",
+    "carousel": "Karussell",
+    "video": "Video",
+    "removeList": "Liste der Unterseiten entfernen",
+    "keepPages": "Nur die Liste wird entfernt. Alle Seiten und ihre Inhalte bleiben erhalten.",
+    "inBlock": "Anhänge im Block bearbeiten"
+  },
+  "columnsBlock": {
+    "label": "Spaltenkarten",
+    "layout": "Spaltenlayout",
+    "two": "Zwei Spalten",
+    "three": "Drei Spalten",
+    "card": "Karte {{index}}",
+    "previous": "Karte {{index}} nach vorne verschieben",
+    "next": "Karte {{index}} nach hinten verschieben",
+    "moved": "An Position {{index}} verschoben",
+    "add": "Karte hinzufügen",
+    "remove": "Karte {{index}} entfernen",
+    "confirm": "Karte {{index}} mit Inhalt entfernen?",
+    "placeholder": "Text oder Markdown eingeben",
+    "invalid": "Verwende normales Markdown und schließe jeden Codeblock. Formeln, Diagramme und verschachtelte Blöcke gehören außerhalb der Karten."
+  },
+  "mediaBlock": {
+    "carousel": "Bildergalerie",
+    "video": "Video",
+    "upload": "Hochladen",
+    "library": "Seitenanhänge",
+    "empty": "Keine passenden Dateien auf dieser Seite.",
+    "supported": "Unterstützte Formate: {{types}}.",
+    "replace": "Ersetzen",
+    "keep": "Hochgeladene Dateien bleiben beim Abbrechen oder Entfernen eines Verweises als Seitenanhänge erhalten.",
+    "deleteHint": "Diesen Block entfernen? Die Dateien bleiben als Seitenanhänge erhalten.",
+    "up": "Nach vorne",
+    "down": "Nach hinten",
+    "previous": "Vorheriges Bild",
+    "next": "Nächstes Bild",
+    "showAll": "Alle anzeigen",
+    "missing": "„{{name}}“ wurde entfernt oder umbenannt. Bitte eine andere Datei dieser Seite auswählen."
+  },
+  "subpagesBlock": {
+    "title": "Unterseiten",
+    "section": "Abschnitt",
+    "loading": "Unterseiten werden geladen…",
+    "empty": "Keine sichtbaren Unterseiten",
+    "unavailable": "Unterseiten sind nicht verfügbar"
   }
 }

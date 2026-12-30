@@ -1,0 +1,79 @@
+.subpages-block {
+  margin-block: 1.125rem;
+  border: 1px solid var(--color-surface-border);
+  border-radius: 0.75rem;
+  padding: 0.625rem 0.75rem 0.375rem;
+  background: var(--color-surface);
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.live-block-preview .subpages-block {
+  margin-block: 0;
+}
+
+.subpages-block .subpages-block__header,
+.subpages-block > ul > li > a {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding-inline: 0.5rem;
+}
+
+.subpages-block .subpages-block__header {
+  color: var(--color-muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding-block: 0.25rem 0.375rem;
+}
+
+.subpages-block svg {
+  flex-shrink: 0;
+  color: var(--color-muted-foreground);
+}
+
+.subpages-block > ul,
+.subpages-block > ul > li {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.subpages-block > ul > li > a {
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  color: var(--color-interface-text);
+  text-decoration: none;
+  border-radius: 0.5rem;
+}
+
+.subpages-block > ul > li > a > span {
+  min-width: 0;
+  flex: 1;
+}
+
+.subpages-block > ul > li > a:is(:hover, :focus-visible) {
+  background: var(--color-surface-alt);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.subpages-block > p {
+  margin: 0;
+  padding: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--color-muted-foreground);
+}
+
+/* Keep creation actions at the end of a section, but avoid a second
+   copy of the list when the author placed it in the article. */
+.page-viewer__content:has(.subpages-block)
+  > .child-list__section:not(:has(button)),
+.page-viewer__content:has(.subpages-block) > .child-list__section > :is(ul, p),
+.page-viewer__content:has(.subpages-block)
+  > .child-list__section
+  .child-list__section-title {
+  display: none;
+}

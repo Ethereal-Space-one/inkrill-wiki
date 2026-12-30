@@ -12,13 +12,15 @@ import { InlineSlashMenu } from './InlineSlashMenu'
 import { AdditionItems, AlignmentItems } from './InlineAdditions'
 import {
   alignIcons,
+  isAddition,
   available,
   type Addition,
   type Alignment,
 } from './inlineAdditionCommands'
 import { InlineTokenDialog, useInlineTokenClick } from './InlineTokens'
 import { StructuredBlockDialog } from './StructuredBlock'
-import { insertDividerBelow } from './StructuredBlockCommands'
+import { LayoutBlockDialog } from './LayoutBlockDialog'
+import { applyStructured, insertDividerBelow } from './StructuredBlockCommands'
 import {
   alignParagraphs,
   canAlign,
@@ -129,6 +131,7 @@ function indices(first: number, end: number) {
 type SessionRef = { current: CommandSession | null }
 
 export function InlineCommands({
+  pageId,
   session,
   picker,
   composing = false,
@@ -136,6 +139,7 @@ export function InlineCommands({
   plainPastePending = false,
 }: {
   session: SessionRef
+  pageId?: string
   composing?: boolean
   linkPreview?: boolean
   plainPastePending?: boolean
@@ -156,7 +160,10 @@ export function InlineCommands({
   const [placed, setPlaced] = useState(false)
   const [saved, setSaved] = useState<EditorState>()
   const [dialog, setDialog] = useState<
-    'table' | 'deleteTable' | 'color' | Exclude<Addition, 'divider'>
+    | 'table'
+    | 'deleteTable'
+    | 'color'
+    | Exclude<Addition, 'divider' | 'subpages'>
   >()
   useInlineTokenClick(editor, session, (view, kind) => {
     setSaved(view.state)
@@ -324,8 +331,12 @@ export function InlineCommands({
 
   function add(view: EditorView, kind: Addition) {
     if (!available(view.state, kind)) return
-    if (kind === 'divider') {
-      if (!insertDividerBelow(view)) toast.error(rejected)
+    if (kind === 'divider' || kind === 'subpages') {
+      const ok =
+        kind === 'divider'
+          ? insertDividerBelow(view)
+          : applyStructured(view, view.state, { kind })
+      if (!ok) toast.error(rejected)
       returnFocus.current = true
       view.focus()
       return
@@ -350,15 +361,7 @@ export function InlineCommands({
     action: VisualAction | Addition,
     below = false,
   ) {
-    if (
-      action === 'divider' ||
-      action === 'toggle' ||
-      action === 'callout' ||
-      action === 'emoji' ||
-      action === 'date' ||
-      action === 'status'
-    )
-      return add(view, action)
+    if (isAddition(action)) return add(view, action)
     if (action === 'link')
       openInlineLink(() => session.current?.commandView(), view.state, rejected)
     if (action === 'image' || action === 'attachment') picker?.(action, below)
@@ -1147,6 +1150,22 @@ export function InlineCommands({
         (dialog === 'callout' || dialog === 'toggle') && (
           <StructuredBlockDialog
             kind={dialog}
+            view={editor}
+            state={saved}
+            session={session}
+            onClose={() => setDialog(undefined)}
+          />
+        )}
+      {editor &&
+        !editor.isDestroyed &&
+        saved &&
+        pageId &&
+        (dialog === 'columns' ||
+          dialog === 'video' ||
+          dialog === 'carousel') && (
+          <LayoutBlockDialog
+            kind={dialog}
+            pageId={pageId}
             view={editor}
             state={saved}
             session={session}

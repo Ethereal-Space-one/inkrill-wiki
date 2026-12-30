@@ -397,5 +397,53 @@
     "autoTitle": "Le premier paragraphe est entièrement en gras. Il apparaîtra dans le champ du titre à la prochaine modification.",
     "invalid": "Utilisez un titre sans mise en forme. Pour les encadrés ou blocs dépliables imbriqués, formules, diagrammes Mermaid et autres contenus protégés, modifiez la source Markdown.",
     "removeHint": "Tout le bloc et son contenu seront supprimés. Vous pourrez annuler cette modification."
+  },
+  "layoutBlocks": {
+    "columns": "Colonnes",
+    "subpages": "Sous-pages",
+    "carousel": "Carrousel",
+    "video": "Vidéo",
+    "removeList": "Retirer la liste des sous-pages",
+    "keepPages": "Seule la liste sera retirée. Les pages et leur contenu seront conservés.",
+    "inBlock": "Modifier les fichiers dans le bloc"
+  },
+  "columnsBlock": {
+    "label": "Cartes en colonnes",
+    "layout": "Disposition en colonnes",
+    "two": "Deux colonnes",
+    "three": "Trois colonnes",
+    "card": "Carte {{index}}",
+    "previous": "Avancer la carte {{index}}",
+    "next": "Reculer la carte {{index}}",
+    "moved": "Déplacée en position {{index}}",
+    "add": "Ajouter une carte",
+    "remove": "Retirer la carte {{index}}",
+    "confirm": "Retirer la carte {{index}} et son contenu ?",
+    "placeholder": "Saisir du texte ou du Markdown",
+    "invalid": "Utilisez du Markdown simple et fermez tous les blocs de code. Placez les formules, diagrammes et blocs imbriqués en dehors des cartes."
+  },
+  "mediaBlock": {
+    "carousel": "Carrousel",
+    "video": "Vidéo",
+    "upload": "Importer",
+    "library": "Fichiers",
+    "empty": "Aucun fichier correspondant sur cette page.",
+    "supported": "Formats acceptés : {{types}}.",
+    "replace": "Remplacer",
+    "keep": "Les fichiers importés restent sur la page si vous annulez ou retirez un lien.",
+    "deleteHint": "Retirer ce bloc ? Les fichiers seront conservés.",
+    "up": "Avancer",
+    "down": "Reculer",
+    "previous": "Image précédente",
+    "next": "Image suivante",
+    "showAll": "Tout afficher",
+    "missing": "« {{name}} » a été supprimé ou renommé. Sélectionnez un autre fichier de cette page."
+  },
+  "subpagesBlock": {
+    "title": "Liste des sous-pages",
+    "section": "Section",
+    "loading": "Chargement des sous-pages…",
+    "empty": "Aucune sous-page visible",
+    "unavailable": "Sous-pages indisponibles"
   }
 }

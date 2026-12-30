@@ -103,3 +103,29 @@ it.each([
   expect(view.state.doc.textContent).toBe(text)
   expect(references().count(path)).toBe(0)
 })
+
+it('tracks carousel, column and video references without treating the whole block as a disposable image', () => {
+  const { view, references } = build(
+    [
+      ':::inkrill-carousel\n![一](/assets/p/a.png)\n\n![二](/assets/p/b.png)\n:::',
+      ':::inkrill-columns 2\n\n![一](assets/p/a.png)\n\n<!-- inkrill:card -->\n\n[视频](/assets/p/file.webm)\n\n:::',
+      ':::inkrill-video\n[视频](/assets/p/file.webm)\n:::',
+      ':::inkrill-subpages\n<!-- children -->\n:::',
+      '![普通](/assets/p/a.png)',
+    ].join('\n\n'),
+  )
+  const refs = references()
+  expect(refs.partial).toBe(false)
+  expect(refs.count('assets/p/a.png')).toBe(3)
+  expect(refs.count('assets/p/file.webm')).toBe(2)
+  expect(refs.kind('/assets/p/a.png', 2)).toBe('image')
+  for (const index of [0, 1]) {
+    expect(refs.kind('assets/p/a.png', index)).toBe('block')
+    expect(refs.apply('assets/p/a.png', index, 'locate')).toBe(true)
+    expect(view.state.doc.nodeAt(view.state.selection.from)).toBe(
+      view.state.doc.child(index),
+    )
+    expect(refs.apply('assets/p/a.png', index, 'remove')).toBe(false)
+    expect(refs.apply('assets/p/a.png', index, 'unlink')).toBe(false)
+  }
+})

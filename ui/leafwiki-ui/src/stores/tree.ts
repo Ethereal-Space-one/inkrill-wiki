@@ -1,3 +1,4 @@
+import { useSessionStore } from './session'
 import { readingPositions } from '@/lib/navigationStorage'
 import {
   fetchTree,
@@ -264,13 +265,24 @@ export const useTreeStore = create<TreeStore>()(
 
       reloadTree: async (options?: { silent?: boolean }) => {
         const request = ++treeRequest
+        // A response requested before a login or role change belongs to the
+        // previous reader, even if no subsequent request has completed yet.
+        const owner = useSessionStore.getState().user
+        const current = () => {
+          const active = useSessionStore.getState().user
+          return (
+            request === treeRequest &&
+            owner?.id === active?.id &&
+            owner?.role === active?.role
+          )
+        }
         const silent = options?.silent === true
         if (silent) set({ error: null })
         else set({ loading: true, error: null })
 
         try {
           const tree = await fetchTree()
-          if (request !== treeRequest) return
+          if (!current()) return
           assignParentIds(tree)
           const { byPath, byId } = buildIndexes(tree)
           const flatPages = buildFlatPageSearchItems(tree)
@@ -288,7 +300,7 @@ export const useTreeStore = create<TreeStore>()(
           })
           // FIXME: a better error handling is required here
         } catch (err: unknown) {
-          if (request !== treeRequest) return
+          if (!current()) return
           if (err instanceof Error) {
             set({ error: err.message })
           } else {

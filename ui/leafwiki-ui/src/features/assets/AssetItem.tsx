@@ -294,7 +294,12 @@ export function AssetItem({
                 >
                   {t('item.locate')}
                 </Button>
-                {reference !== 'image' && (
+                {reference === 'block' && (
+                  <span className="text-muted-foreground text-xs">
+                    {t('layoutBlocks.inBlock', { ns: 'editor' })}
+                  </span>
+                )}
+                {reference !== 'image' && reference !== 'block' && (
                   <Button
                     type="button"
                     size="sm"
@@ -305,7 +310,7 @@ export function AssetItem({
                     {t('item.unlink')}
                   </Button>
                 )}
-                {reference !== 'caption' && (
+                {reference !== 'caption' && reference !== 'block' && (
                   <Button
                     type="button"
                     size="sm"

@@ -84,7 +84,9 @@ export function AdditionItems({
             <DropdownMenuItem
               key={kind}
               data-testid={'live-insert-' + kind}
-              data-line-handoff={kind === 'divider' ? undefined : ''}
+              data-line-handoff={
+                kind === 'divider' || kind === 'subpages' ? undefined : ''
+              }
               textValue={title}
               aria-label={title}
               title={title + ' · /' + kind}

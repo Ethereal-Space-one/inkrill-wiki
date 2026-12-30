@@ -442,6 +442,7 @@ export default function InlineDocument({
     >
       {editing && !state.review && (
         <InlineCommands
+          pageId={page.id}
           session={session}
           picker={picker}
           composing={!!state.composing}
@@ -585,6 +586,7 @@ export default function InlineDocument({
       />
       {editing && (
         <InlineBlocks
+          pageId={page.id}
           blocks={connection.blocks}
           path={page.path}
           openSource={openBlockSource}

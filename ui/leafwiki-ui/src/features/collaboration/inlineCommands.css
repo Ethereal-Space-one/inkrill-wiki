@@ -205,6 +205,7 @@
   gap: 0.375rem;
   padding-inline: 0.5rem;
 }
+.inline-additions .ui-menu-item span,
 .inline-block-formats .ui-menu-item span:first-of-type {
   overflow-wrap: anywhere;
   white-space: normal;

@@ -397,5 +397,53 @@
     "autoTitle": "Todo el primer párrafo está en negrita. Aparecerá en el campo del título la próxima vez que edites este bloque.",
     "invalid": "Usa un título sin formato. Para incluir avisos o bloques desplegables anidados, fórmulas, diagramas de Mermaid u otro contenido protegido, edita el código Markdown.",
     "removeHint": "Se eliminará el bloque con todo su contenido. Puedes deshacer este cambio."
+  },
+  "layoutBlocks": {
+    "columns": "Columnas",
+    "subpages": "Subpáginas",
+    "carousel": "Carrusel",
+    "video": "Vídeo",
+    "removeList": "Quitar la lista de subpáginas",
+    "keepPages": "Solo se quitará la lista. Se conservarán las páginas y su contenido.",
+    "inBlock": "Editar los archivos en el bloque"
+  },
+  "columnsBlock": {
+    "label": "Tarjetas en columnas",
+    "layout": "Distribución en columnas",
+    "two": "Dos columnas",
+    "three": "Tres columnas",
+    "card": "Tarjeta {{index}}",
+    "previous": "Adelantar la tarjeta {{index}}",
+    "next": "Retrasar la tarjeta {{index}}",
+    "moved": "Se movió a la posición {{index}}",
+    "add": "Añadir tarjeta",
+    "remove": "Quitar tarjeta {{index}}",
+    "confirm": "¿Quitar la tarjeta {{index}} y su contenido?",
+    "placeholder": "Escribe texto o Markdown",
+    "invalid": "Usa Markdown normal y cierra los bloques de código. Deja las fórmulas, diagramas y bloques anidados fuera de las tarjetas."
+  },
+  "mediaBlock": {
+    "carousel": "Carrusel",
+    "video": "Vídeo",
+    "upload": "Subir",
+    "library": "Archivos",
+    "empty": "No hay archivos compatibles en esta página.",
+    "supported": "Formatos admitidos: {{types}}.",
+    "replace": "Reemplazar",
+    "keep": "Los archivos subidos se conservan al cancelar o quitar la referencia.",
+    "deleteHint": "¿Quitar el bloque? Se conservarán los archivos.",
+    "up": "Adelantar",
+    "down": "Retrasar",
+    "previous": "Imagen anterior",
+    "next": "Imagen siguiente",
+    "showAll": "Mostrar todo",
+    "missing": "«{{name}}» se eliminó o cambió de nombre. Elige otro archivo de esta página."
+  },
+  "subpagesBlock": {
+    "title": "Lista de subpáginas",
+    "section": "Sección",
+    "loading": "Cargando subpáginas…",
+    "empty": "No hay subpáginas visibles",
+    "unavailable": "Subpáginas no disponibles"
   }
 }

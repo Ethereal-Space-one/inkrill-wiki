@@ -19,11 +19,11 @@ import {
   calloutTypes,
   hasImplicitTitle,
   readStructured,
-  type StructuredValue,
+  type TextBlockValue,
 } from './StructuredBlockSource'
 
 type Props = {
-  kind: StructuredValue['kind']
+  kind: TextBlockValue['kind']
   view: EditorView
   state: EditorState
   onClose: () => void
@@ -41,20 +41,21 @@ export function StructuredBlockDialog({
   onClose,
 }: Props) {
   const { t } = useTranslation('editor')
-  const [value, setValue] = useState<StructuredValue>(
-    () =>
-      (original && readStructured(original)) ?? {
-        kind,
-        title: '',
-        body: '',
-        tone: 'info',
-        expanded: false,
-      },
-  )
+  const [value, setValue] = useState<TextBlockValue>(() => {
+    const existing = original && readStructured(original)
+    if (existing?.kind === kind) return existing
+    return {
+      kind,
+      title: '',
+      body: '',
+      tone: 'info',
+      expanded: false,
+    }
+  })
   const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState('')
   const toggle = kind === 'toggle'
-  function change(update: Partial<StructuredValue>) {
+  function change(update: Partial<TextBlockValue>) {
     setValue({ ...value, ...update })
     setConfirm(false)
     setError('')
@@ -133,7 +134,7 @@ export function StructuredBlockDialog({
                   value={value.tone}
                   className="border-input bg-background focus-visible:ring-ring h-10 w-full appearance-none rounded-lg border ps-3 pe-9 text-base focus-visible:ring-2 focus-visible:outline-hidden md:text-sm"
                   onChange={(e) =>
-                    change({ tone: e.target.value as StructuredValue['tone'] })
+                    change({ tone: e.target.value as TextBlockValue['tone'] })
                   }
                 >
                   {calloutTypes.map((tone) => (

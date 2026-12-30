@@ -25,7 +25,7 @@ export type AssetReferences = {
   kind: (
     path: string,
     index: number,
-  ) => 'filename' | 'caption' | 'image' | undefined
+  ) => 'filename' | 'caption' | 'image' | 'block' | undefined
   isCurrent: () => boolean
   apply: (path: string, index: number, action: ReferenceAction) => boolean
 }
