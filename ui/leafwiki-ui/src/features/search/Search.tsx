@@ -106,6 +106,7 @@ function SearchPanel({ active = false }: SearchProps) {
     [filterKey],
   )
   const hasFilters = filterKey !== '{}'
+  const scoped = hasFilters || activeTags.length > 0
   const [attempt, setAttempt] = useState(0)
   const pageNumber = Number(searchParams.get('searchPage'))
   const page =
@@ -117,6 +118,7 @@ function SearchPanel({ active = false }: SearchProps) {
   const [tagAttempt, setTagAttempt] = useState(0)
   const [availableTagsError, setAvailableTagsError] = useState(false)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const resultsPanelRef = useRef<HTMLDivElement>(null)
   // Like the query and the tag accordion, the help panel keeps its state
   // while the sidebar shows another panel (Search stays mounted, hidden).
   const [syntaxHelpOpen, setSyntaxHelpOpen] = useState(false)
@@ -375,89 +377,10 @@ function SearchPanel({ active = false }: SearchProps) {
     resultRefs.current[clampedActiveIndex]?.click()
   }
 
-  return (
-    <div className="search">
-      <div className="search__input-row">
-        <div className="search__input-wrapper">
-          <Input
-            ref={searchInputRef}
-            autoFocus
-            type="text"
-            placeholder={t('input.placeholder')}
-            aria-label={t('input.label')}
-            value={composition ?? inputQuery}
-            maxLength={MAX_QUERY_LENGTH}
-            data-testid="search-input"
-            data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
-            onCompositionStart={(e) => setComposition(e.currentTarget.value)}
-            onCompositionEnd={(e) => {
-              setComposition(null)
-              updateQuery(e.currentTarget.value)
-            }}
-            onChange={(e) => {
-              if (
-                composition !== null ||
-                (e.nativeEvent as InputEvent).isComposing
-              )
-                setComposition(e.currentTarget.value)
-              else updateQuery(e.currentTarget.value)
-            }}
-            onKeyDown={(e) => {
-              if (
-                composition !== null ||
-                e.nativeEvent.isComposing ||
-                e.keyCode === 229
-              )
-                return
-              if (e.key === 'ArrowDown') {
-                if (!hasResults) return
-
-                e.preventDefault()
-                setActiveIndex((current) =>
-                  Math.min(current + 1, Math.max(results.length - 1, 0)),
-                )
-              }
-
-              if (e.key === 'ArrowUp') {
-                if (!hasResults) return
-
-                e.preventDefault()
-                setActiveIndex((current) => Math.max(current - 1, 0))
-              }
-
-              if (e.key === 'Enter') {
-                if (!hasResults) return
-
-                e.preventDefault()
-                openActiveResult()
-              }
-            }}
-            // pr-8 keeps long queries clear of the clear button. It is a
-            // utility here because the Input's own px-3 is one and would beat
-            // padding set in .search__input (components layer).
-            className="search__input pr-8"
-          />
-          {inputQuery && (
-            <button
-              type="button"
-              tabIndex={0}
-              onClick={clearSearch}
-              className="search__clear-button"
-              aria-label={t('input.clearButton')}
-              title={t('input.clearButton')}
-              data-testid="search-clear-button"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
-        <SearchSyntaxHelpButton
-          ref={syntaxHelpButtonRef}
-          open={syntaxHelpOpen}
-          panelId={syntaxHelpPanelId}
-          onToggle={() => setSyntaxHelpOpen((open) => !open)}
-        />
-      </div>
+  // The focused field must live outside this scroll container. WebKit can
+  // otherwise scroll back to the caret after moving to a result by keyboard.
+  const resultsPanel = (
+    <div className="search__scroll custom-scrollbar" ref={resultsPanelRef}>
       <SearchSyntaxHelpPanel id={syntaxHelpPanelId} open={syntaxHelpOpen}>
         {finishedAt && !current?.failed && (
           <p
@@ -747,6 +670,98 @@ function SearchPanel({ active = false }: SearchProps) {
           </ListView>
         )}
       </div>
+    </div>
+  )
+
+  return (
+    <div className="search">
+      <div className="search__input-row">
+        <div className="search__input-wrapper">
+          <Input
+            ref={searchInputRef}
+            autoFocus
+            type="text"
+            placeholder={t(scoped ? 'scope.within' : 'input.placeholder')}
+            aria-label={t(scoped ? 'scope.within' : 'input.label')}
+            value={composition ?? inputQuery}
+            maxLength={MAX_QUERY_LENGTH}
+            data-testid="search-input"
+            data-allow-hotkeys={SIDEBAR_OPEN_HOTKEYS}
+            onCompositionStart={(e) => setComposition(e.currentTarget.value)}
+            onCompositionEnd={(e) => {
+              setComposition(null)
+              updateQuery(e.currentTarget.value)
+            }}
+            onChange={(e) => {
+              if (
+                composition !== null ||
+                (e.nativeEvent as InputEvent).isComposing
+              )
+                setComposition(e.currentTarget.value)
+              else updateQuery(e.currentTarget.value)
+            }}
+            onKeyDown={(e) => {
+              if (
+                composition !== null ||
+                e.nativeEvent.isComposing ||
+                e.keyCode === 229
+              )
+                return
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                if (!hasResults) return
+
+                e.preventDefault()
+                const next =
+                  e.key === 'ArrowDown'
+                    ? Math.min(clampedActiveIndex + 1, results.length - 1)
+                    : Math.max(clampedActiveIndex - 1, 0)
+                // At either boundary the selection effect won't run again.
+                // A filter expansion can still have pushed the card offscreen.
+                if (next === clampedActiveIndex) {
+                  resultRefs.current[next]?.scrollIntoView({ block: 'nearest' })
+                }
+                setActiveIndex(next)
+              }
+
+              if (e.key === 'Enter') {
+                if (!hasResults) return
+
+                e.preventDefault()
+                openActiveResult()
+              }
+            }}
+            // pr-8 keeps long queries clear of the clear button. It is a
+            // utility here because the Input's own px-3 is one and would beat
+            // padding set in .search__input (components layer).
+            className="search__input pr-8"
+          />
+          {inputQuery && (
+            <button
+              type="button"
+              tabIndex={0}
+              onClick={clearSearch}
+              className="search__clear-button"
+              aria-label={t('input.clearButton')}
+              title={t('input.clearButton')}
+              data-testid="search-clear-button"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+        <SearchSyntaxHelpButton
+          ref={syntaxHelpButtonRef}
+          open={syntaxHelpOpen}
+          panelId={syntaxHelpPanelId}
+          onToggle={() => {
+            if (!syntaxHelpOpen && resultsPanelRef.current) {
+              resultsPanelRef.current.scrollTop = 0
+            }
+            setSyntaxHelpOpen((open) => !open)
+          }}
+        />
+      </div>
+      {resultsPanel}
     </div>
   )
 }

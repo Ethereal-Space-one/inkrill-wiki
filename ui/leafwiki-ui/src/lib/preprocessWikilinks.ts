@@ -1,4 +1,5 @@
 import { PageNode } from '@/lib/api/pages'
+import { parseMarkdown } from './parseMarkdown'
 
 const WIKILINK_RE = /\[\[(\S[^\]|#\n]*?)(?:\|([^\]\n]+?))?\]\]/g
 
@@ -74,10 +75,28 @@ export function preprocessWikilinks(
 
   // Split preserves code spans at odd indices; only even indices (plain text)
   // are processed for wiki-links.
-  return content
-    .split(CODE_SPLIT_RE)
-    .map((segment, i) => (i % 2 === 0 ? replaceWikilinks(segment) : segment))
-    .join('')
+  const process = (text: string) =>
+    text
+      .split(CODE_SPLIT_RE)
+      .map((segment, i) => (i % 2 === 0 ? replaceWikilinks(segment) : segment))
+      .join('')
+
+  // A cell may itself contain three backticks followed by [[a title]].
+  // Preserve the parser's complete fence range, including unknown versions,
+  // so rendering or downloading a sheet never rewrites literal cell data.
+  if (!content.includes('inkrill-smartsheet') || !content.includes('[['))
+    return process(content)
+  let from = 0
+  const parts: string[] = []
+  for (const node of parseMarkdown(content).children) {
+    if (node.type !== 'code' || node.lang !== 'inkrill-smartsheet') continue
+    const start = node.position?.start.offset
+    const end = node.position?.end.offset
+    if (start === undefined || end === undefined) continue
+    parts.push(process(content.slice(from, start)), content.slice(start, end))
+    from = end
+  }
+  return parts.join('') + process(content.slice(from))
 }
 
 /** Keeps all matching nodes in tree traversal order, including ambiguous titles. */

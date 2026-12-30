@@ -874,8 +874,8 @@ func TestWiki_StateStores_AreRegisteredForBackupAndRestore(t *testing.T) {
 		enableShareLinks bool
 		wantFiles        []string
 	}{
-		{name: "optional features on", enableAPIKeys: true, enableShareLinks: true, wantFiles: []string{"api_keys.db", "favorites.db", "usersettings.db", "share_links.db"}},
-		{name: "optional features off", wantFiles: []string{"favorites.db", "usersettings.db"}},
+		{name: "optional features on", enableAPIKeys: true, enableShareLinks: true, wantFiles: []string{"api_keys.db", "favorites.db", "usersettings.db", "share_links.db", "comments.db"}},
+		{name: "optional features off", wantFiles: []string{"favorites.db", "usersettings.db", "comments.db"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

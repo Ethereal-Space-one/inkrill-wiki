@@ -1,12 +1,19 @@
 import { useTreeStore } from '@/stores/tree'
 import { ChevronDown } from 'lucide-react'
-import { type ComponentProps, useEffect, useId, useState } from 'react'
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useId,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { SlugInputWithSuggestion } from './SlugInputWithSuggestion'
 
 type AddressProps = ComponentProps<typeof SlugInputWithSuggestion> & {
   prefix: 'add-page' | 'copy-page' | 'edit-page-metadata-dialog'
   fallbackPath?: string
+  destination?: ReactNode
   pending: boolean
 }
 
@@ -44,6 +51,7 @@ export function PageAddress({
   prefix,
   pending,
   fallbackPath = '',
+  destination,
   ...props
 }: AddressProps) {
   const { t } = useTranslation('page')
@@ -59,7 +67,9 @@ export function PageAddress({
 
   return (
     <div className="min-w-0 space-y-1">
-      <PageDestination parentId={parentId} path={path} prefix={prefix} />
+      {destination ?? (
+        <PageDestination parentId={parentId} path={path} prefix={prefix} />
+      )}
       <button
         type="button"
         aria-expanded={expanded}

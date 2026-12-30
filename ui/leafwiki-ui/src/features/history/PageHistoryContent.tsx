@@ -214,9 +214,10 @@ export function PageHistoryContent({
   const loadingMore = usePageHistoryStore((state) => state.loadingMore)
   const selectRevision = usePageHistoryStore((state) => state.selectRevision)
   const restoreBaseline = usePageHistoryStore((state) => state.restoreBaseline)
-  const restoreConflict = usePageHistoryStore(
-    (state) => state.restoreConflictTarget,
+  const initialSelection = usePageHistoryStore(
+    (state) => state.initialSelection,
   )
+  const restoreConflict = typeof initialSelection === 'object'
   const retryDetail = usePageHistoryStore((state) => state.retryDetail)
   const [restoreLoading, setRestoreLoading] = useState(false)
   const mounted = useRef(false)
@@ -437,19 +438,21 @@ export function PageHistoryContent({
       await useTreeStore.getState().reloadTree()
       if (isViewingPage()) {
         await useViewerStore.getState().loadPageData({ pageId })
-        if (isViewingPage()) {
-          await useLinkStatusStore.getState().fetchLinkStatusForPage(pageId)
-          await reloadPageHistory(pageId, defaultTab)
-        }
-        if (isViewingPage()) {
-          if (onRestored) {
-            onRestored(restoredPage)
-          } else {
-            navigate(buildHistoryUrl(restoredPage.path), {
-              replace: true,
-              state: createNavigationVisitState(),
-            })
-          }
+      }
+      if (isViewingPage()) {
+        await useLinkStatusStore.getState().fetchLinkStatusForPage(pageId)
+      }
+      if (isViewingPage()) {
+        await reloadPageHistory(pageId, defaultTab, 'latest')
+      }
+      if (isViewingPage()) {
+        if (onRestored) {
+          onRestored(restoredPage)
+        } else {
+          navigate(buildHistoryUrl(restoredPage.path), {
+            replace: true,
+            state: createNavigationVisitState(),
+          })
         }
       }
       toast.success(t('toasts.restoreSuccess'))
@@ -460,7 +463,9 @@ export function PageHistoryContent({
         if (!isViewingPage() || !viewer.page) return
         await viewer.loadPageData({ pageId })
         if (isViewingPage()) {
-          await reloadPageHistory(pageId, 'changes', selectedRevision.id)
+          await reloadPageHistory(pageId, 'changes', {
+            conflictTarget: selectedRevision.id,
+          })
         }
         return
       }
@@ -726,11 +731,7 @@ export function PageHistoryContent({
         <ErrorNotice
           error={listError}
           onRetry={() =>
-            void reloadPageHistory(
-              pageId,
-              restoreConflict ? 'changes' : defaultTab,
-              restoreConflict ?? undefined,
-            )
+            void reloadPageHistory(pageId, activeTab, initialSelection)
           }
         />
       </div>
@@ -853,6 +854,9 @@ export function PageHistoryContent({
                 >
                   <summary title={t('header.details')}>
                     <span className="sr-only">{t('header.details')} </span>
+                    {!isSelectedRevisionLatest && (
+                      <>{t('list.offset', { count: selectedOffset })} · </>
+                    )}
                     {revisionTime(selectedRevision.createdAt, true)} ·{' '}
                     {authorLabel(selectedRevision)}
                   </summary>
@@ -862,9 +866,6 @@ export function PageHistoryContent({
                       {description(
                         selectedRevision,
                         revisions[selectedOffset + 1],
-                      )}
-                      {!isSelectedRevisionLatest && (
-                        <> · {t('list.offset', { count: selectedOffset })}</>
                       )}
                       {chosen && (
                         <>

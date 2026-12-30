@@ -70,6 +70,150 @@
                 }
             }
         },
+        "/comment-members": {
+            "get": {
+                "description": "Active usernames and IDs only. Local browser editors and administrators.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "comments"
+                ],
+                "summary": "List available mention targets",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/comments.Member"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/comment-notifications": {
+            "get": {
+                "description": "Unread first, up to 100 items. Notices on deleted pages are hidden.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "comments"
+                ],
+                "summary": "Get the signed-in member's discussion inbox",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/comments.Inbox"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                }
+            }
+        },
+        "/comment-notifications/read": {
+            "put": {
+                "description": "Supply 1 to 100 notification IDs. Only the currently visible unread notices for this browser session are marked read.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "comments"
+                ],
+                "summary": "Mark selected notices in the current member's inbox read",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "CSRF cookie value",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Notice IDs",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentRead"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/comments.Inbox"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "description": "Public liveness and readiness probe; no authentication is required and session cookies are never validated. Global middleware can still reject a request before the handler runs: 401 for an invalid, revoked or expired API key (only when API-key management is enabled) or for an identity asserted by a trusted reverse proxy that LeafWiki rejects (only when reverse-proxy authentication is enabled), and 429 when API-key attempts are throttled.",
@@ -974,6 +1118,323 @@
                         "description": "Site restore in progress",
                         "schema": {
                             "$ref": "#/definitions/pages.CollaborationFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/{id}/comments": {
+            "get": {
+                "description": "Requires local browser login, collaboration and inline editing. Viewers can read discussions. Editors and administrators can post and change their status.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "comments"
+                ],
+                "summary": "List discussions on a live page",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentList"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Uses the saved collaboration version and a lowercase request UUID. Limits in UTF-16 units: 1000 for rendered quote, 64 per context and 2000 for comment text. Select up to 50 active members named in the text.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "comments"
+                ],
+                "summary": "Start a discussion at a text selection",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF cookie value",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Comment and anchor",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentCreate"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/comments.Thread"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/{id}/comments/{threadId}/replies": {
+            "post": {
+                "description": "Editors and administrators. Supply the last reviewed thread revision. Maximum 2000 UTF-16 units and 50 explicit mentions. Reuse a lowercase request UUID only for an exact retry.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "comments"
+                ],
+                "summary": "Reply to an open discussion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Discussion ID",
+                        "name": "threadId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF cookie value",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Reply",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentReply"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/comments.Thread"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    }
+                }
+            }
+        },
+        "/pages/{id}/comments/{threadId}/resolved": {
+            "put": {
+                "description": "Editors and administrators. A concurrent reply or status change invalidates the expected thread revision.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "comments"
+                ],
+                "summary": "Resolve or reopen a discussion",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Page ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Discussion ID",
+                        "name": "threadId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "CSRF cookie value",
+                        "name": "X-CSRF-Token",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Target status and expected revision",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentResolve"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/comments.Thread"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/pages.CommentFailure"
                         }
                     }
                 }
@@ -2642,6 +3103,177 @@
                 }
             }
         },
+        "comments.Anchor": {
+            "type": "object",
+            "required": [
+                "count",
+                "occurrence",
+                "prefix",
+                "quote",
+                "start",
+                "suffix"
+            ],
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "occurrence": {
+                    "type": "integer"
+                },
+                "prefix": {
+                    "type": "string"
+                },
+                "quote": {
+                    "type": "string"
+                },
+                "start": {
+                    "type": "integer"
+                },
+                "suffix": {
+                    "type": "string"
+                }
+            }
+        },
+        "comments.Inbox": {
+            "type": "object",
+            "required": [
+                "items",
+                "unread",
+                "userId"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/comments.Notice"
+                    }
+                },
+                "unread": {
+                    "type": "integer"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "comments.Member": {
+            "type": "object",
+            "required": [
+                "id",
+                "username"
+            ],
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "comments.Message": {
+            "type": "object",
+            "required": [
+                "author",
+                "body",
+                "createdAt",
+                "id",
+                "mentions"
+            ],
+            "properties": {
+                "author": {
+                    "$ref": "#/definitions/comments.Member"
+                },
+                "body": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "mentions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/comments.Member"
+                    }
+                }
+            }
+        },
+        "comments.Notice": {
+            "type": "object",
+            "required": [
+                "actor",
+                "createdAt",
+                "id",
+                "kind",
+                "pageId",
+                "path",
+                "read",
+                "threadId",
+                "title"
+            ],
+            "properties": {
+                "actor": {
+                    "$ref": "#/definitions/comments.Member"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "pageId": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "read": {
+                    "type": "boolean"
+                },
+                "threadId": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "comments.Thread": {
+            "type": "object",
+            "required": [
+                "anchor",
+                "id",
+                "messages",
+                "resolved",
+                "revision"
+            ],
+            "properties": {
+                "anchor": {
+                    "$ref": "#/definitions/comments.Anchor"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/comments.Message"
+                    }
+                },
+                "resolved": {
+                    "type": "boolean"
+                },
+                "revision": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.Backlink": {
             "type": "object",
             "required": [
@@ -3456,6 +4088,144 @@
                     "type": "string"
                 },
                 "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CommentCreate": {
+            "type": "object",
+            "required": [
+                "anchor",
+                "body",
+                "mentions",
+                "requestId",
+                "userId",
+                "version"
+            ],
+            "properties": {
+                "anchor": {
+                    "$ref": "#/definitions/comments.Anchor"
+                },
+                "body": {
+                    "type": "string"
+                },
+                "mentions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "requestId": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CommentFailure": {
+            "type": "object",
+            "required": [
+                "code",
+                "message"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CommentList": {
+            "type": "object",
+            "required": [
+                "canEdit",
+                "threads",
+                "userId"
+            ],
+            "properties": {
+                "canEdit": {
+                    "type": "boolean"
+                },
+                "threads": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/comments.Thread"
+                    }
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CommentRead": {
+            "type": "object",
+            "required": [
+                "ids",
+                "userId"
+            ],
+            "properties": {
+                "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CommentReply": {
+            "type": "object",
+            "required": [
+                "body",
+                "mentions",
+                "requestId",
+                "revision",
+                "userId"
+            ],
+            "properties": {
+                "body": {
+                    "type": "string"
+                },
+                "mentions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "requestId": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "pages.CommentResolve": {
+            "type": "object",
+            "required": [
+                "resolved",
+                "revision",
+                "userId"
+            ],
+            "properties": {
+                "resolved": {
+                    "type": "boolean"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "userId": {
                     "type": "string"
                 }
             }

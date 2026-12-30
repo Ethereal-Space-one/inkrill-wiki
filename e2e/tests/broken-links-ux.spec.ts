@@ -33,7 +33,8 @@ test('an indexed destination locates the right duplicate and can be repaired wit
     '其余段落\n\n'.repeat(16) +
     '末尾';
   await createPage(page, { title: '已有页面', slug: good.slice(1) });
-  await createPage(page, { title: '来源文档', slug, content: source });
+  const title = '来源文档 ' + slug;
+  await createPage(page, { title, slug, content: source });
   const scans: string[] = [];
   page.on('request', (req) => {
     if (req.url().endsWith('/api/admin/resync')) scans.push(req.url());
@@ -44,7 +45,11 @@ test('an indexed destination locates the right duplicate and can be repaired wit
   await expect(group).toBeVisible();
   await expect(page.getByTestId('broken-index-read')).toBeVisible();
   await expect(page.getByTestId('broken-maintenance')).not.toHaveAttribute('open');
-  await group.getByRole('link', { name: '来源文档' }).click();
+  const filter = page.locator('.settings input[type=search]');
+  await filter.fill(title);
+  await expect(page.getByTestId('broken-filter-summary')).toContainText('Targets 1 · References 1');
+  const sourceLink = group.getByRole('link', { name: title });
+  await sourceLink.click();
   await expect(page).toHaveURL(toAppPath('/' + slug));
   const article = page.locator('article.page-viewer__content');
   const broken = article.locator('[data-broken-link="' + missing + '"]');
@@ -58,7 +63,16 @@ test('an indexed destination locates the right duplicate and can be repaired wit
   await expect(broken).toHaveAttribute('title', new RegExp(missing));
   await expect(article.locator('[data-broken-link]')).toHaveCount(1);
   expect(scans).toHaveLength(0);
+  await page.goBack();
+  await expect(filter).toHaveValue(title);
+  await expect(sourceLink).toHaveAttribute('aria-current', 'true');
+  await expect(sourceLink).toBeFocused();
   if (!inline) return;
+  await sourceLink.press('Enter');
+  await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved', {
+    timeout: 12000,
+  });
+  await expect(broken).toBeInViewport();
   const preview = await showPreview(page);
   await expect(preview.locator('[data-broken-link]')).toHaveAttribute('data-broken-link', missing);
   await page.keyboard.press('Escape');
@@ -91,9 +105,10 @@ test('an indexed destination locates the right duplicate and can be repaired wit
   await expect(updated.getByRole('link', { name: '流程说明' })).toHaveCount(2);
   await expect(updated.locator('[data-broken-link]')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await page.goto(settings);
+  await page.goBack();
   await expect(page.getByTestId('broken-index-read')).toBeVisible();
   await expect(group).toHaveCount(0);
+  await expect(page.locator('.settings section a[aria-current]')).toHaveCount(0);
   expect(scans).toHaveLength(0);
 });
 

@@ -38,10 +38,13 @@ export function getTargetConflicts(items: ImportPlan['items']) {
   return groups
 }
 
-// null explicitly skips a file. Untouched entries retain their original path.
+// Skipping temporarily excludes a source from validation and submission,
+// without losing its last input (including an unfinished or invalid slug).
+export type ConflictEdit = { slug?: string; skip?: boolean }
+
 export function reviewConflicts(
   items: ImportPlan['items'],
-  edits: Map<string, string | null>,
+  edits: Map<string, ConflictEdit>,
 ) {
   const conflicts = getTargetConflicts(items)
   const resolutions: ConflictResolution[] = []
@@ -50,11 +53,11 @@ export function reviewConflicts(
     if (!conflicts.has(item.target_path)) return item
     const source_path = item.source_path
     const value = edits.get(source_path)
-    if (value === null) {
+    if (value?.skip) {
       resolutions.push({ source_path, skip: true })
       return { ...item, omitted: true, action: 'skip' as const }
     }
-    const slug = value?.trim().toLowerCase() ?? item.desired_slug
+    const slug = value?.slug?.trim().toLowerCase() ?? item.desired_slug
     const changed = slug !== item.desired_slug
     if (changed) {
       if (

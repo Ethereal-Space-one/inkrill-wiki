@@ -126,6 +126,38 @@ test.describe('Visual editor text color regression', () => {
     );
   }
 
+  test('keyboard color presets keep the selection on cancel and apply only once confirmed', async ({
+    page,
+  }) => {
+    const initial = '**Review** again';
+    const { editor } = await openFixture(page, initial);
+    await selectContents(editor, 'strong');
+    const selection = () => page.evaluate(() => getSelection()?.toString());
+    const dialog = await openColor(page);
+    const swatches = dialog.getByRole('radio');
+    await expect(swatches).toHaveCount(10);
+    await expect(swatches.first()).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(swatches.nth(1)).toBeChecked();
+    await expect(dialog.getByRole('textbox', { name: hexLabel })).toHaveValue('#5f6570');
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeFocused();
+    await expect.poll(selection).toBe('Review');
+    await expect(editor.locator(colorMark)).toHaveCount(0);
+
+    const reopened = await openColor(page);
+    await reopened.getByRole('radio', { name: /^(Blue|蓝色)$/ }).check();
+    await expect(editor.locator(colorMark)).toHaveCount(0);
+    await reopened.getByRole('button', { name: applyLabel }).click();
+    await expect(editor).toBeFocused();
+    await expect(editor.locator(colorMark)).toHaveText('Review');
+    await expect.poll(selection).toBe('Review');
+    await resetColor(await openColor(page));
+    await expect(editor).toBeFocused();
+    await expect.poll(selection).toBe('Review');
+    expect((await source(page)).trim()).toBe(initial);
+  });
+
   test('E06 applies and replaces custom color across a link and formatting, with mode and save persistence', async ({
     page,
   }) => {

@@ -4,6 +4,10 @@ import {
   parseMarkdownTableWidths,
 } from '@/lib/markdownTableWidths'
 import { normalizeTextColor } from '@/lib/markdownTextColor'
+import {
+  alignmentMarker,
+  parseAlignmentMarker,
+} from '@/lib/markdownParagraphAlignment'
 import type {
   BlockContent,
   Delete,
@@ -23,7 +27,7 @@ import {
 import { type Mark, type Node } from 'prosemirror-model'
 import { writeHighlight } from './highlightMarkers'
 import { imageWidth, persistedInline } from './schema'
-import { writeTextColorSpan } from './textColorSpan'
+import { writeStyleSpan } from './textColorSpan'
 
 interface SizedImageData extends ImageData {
   width?: string
@@ -69,6 +73,26 @@ const options: NonNullable<Parameters<typeof toMarkdown>[1]> = {
   ],
   join: [
     (previous, next) =>
+      (previous.type === 'heading' || previous.type === 'paragraph') &&
+      next.type === 'html' &&
+      parseAlignmentMarker(next.value)
+        ? 0
+        : undefined,
+    // After a quote is removed, its paragraph can otherwise be consumed
+    // by the preceding block or become a setext heading before a rule.
+    (previous, next, parent) => {
+      if (parent.type !== 'listItem') return
+      if (previous.type === 'paragraph' && next.type === 'thematicBreak')
+        return 1
+      if (
+        next.type === 'paragraph' &&
+        (previous.type === 'blockquote' ||
+          previous.type === 'list' ||
+          previous.type === 'table')
+      )
+        return 1
+    },
+    (previous, next) =>
       previous.type === 'table' &&
       next.type === 'html' &&
       parseMarkdownTableWidths(next.value)
@@ -78,7 +102,8 @@ const options: NonNullable<Parameters<typeof toMarkdown>[1]> = {
   handlers: {
     mark: writeHighlight,
     delete: writeStrike,
-    textColor: writeTextColorSpan,
+    textColor: writeStyleSpan,
+    underline: writeStyleSpan,
     image: (...args: Parameters<typeof defaultHandlers.image>) => {
       const data = args[0].data as SizedImageData | undefined
       const image = defaultHandlers.image(...args)
@@ -122,6 +147,11 @@ export function writeMarkdownBlock(
 }
 
 function writeBlocks(node: Node): BlockContent[] {
+  if (node.type.name === 'paragraph' || node.type.name === 'heading') {
+    const { align } = node.attrs
+    if (align === 'center' || align === 'right')
+      return [writeBlock(node), { type: 'html', value: alignmentMarker(align) }]
+  }
   if (node.type.name !== 'table') return [writeBlock(node)]
   const widths = visualTableWidths(node)
   const table = writeTable(node, widths)
@@ -326,6 +356,8 @@ function fullReference(
 function markSyntax(mark: Mark): MarkedContent {
   const children: PhrasingContent[] = []
   switch (mark.type.name) {
+    case 'underline':
+      return { type: 'underline', children }
     case 'text_color': {
       const { color } = mark.attrs
       if (typeof color !== 'string' || normalizeTextColor(color) !== color) {

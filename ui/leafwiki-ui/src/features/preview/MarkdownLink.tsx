@@ -1,4 +1,6 @@
 import { Link } from 'react-router'
+import { tokenAttributes } from '../collaboration/inlineTokenSyntax'
+import '../collaboration/inlineTokens.css'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -145,6 +147,18 @@ export function MarkdownLink({
 
   if (href === undefined) {
     return <>{children}</>
+  }
+
+  const token = !props.title && tokenAttributes(href)
+  if (token) {
+    const date = token['data-token-date']
+    return date ? (
+      <time {...token} dateTime={date}>
+        {children}
+      </time>
+    ) : (
+      <span {...token}>{children}</span>
+    )
   }
 
   if (href.startsWith('wikilink-ambiguous:')) {

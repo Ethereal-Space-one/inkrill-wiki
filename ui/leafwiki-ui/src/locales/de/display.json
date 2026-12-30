@@ -30,5 +30,6 @@
   "pagePanelSavedToast": "Einstellung der Seitenleiste gespeichert",
   "pagePanelUpdateError": "Einstellung der Seitenleiste konnte nicht gespeichert werden",
   "preview": "Website-Vorschau",
-  "scope": "Änderungen gelten sofort für alle. Persönliche Einstellungen bleiben erhalten."
+  "scope": "Änderungen gelten sofort für alle. Persönliche Einstellungen bleiben erhalten.",
+  "sampleSection": "Beispielabschnitt"
 }

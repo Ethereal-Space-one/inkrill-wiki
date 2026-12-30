@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/perber/wiki/internal/comments"
 	coreauth "github.com/perber/wiki/internal/core/auth"
 	"github.com/perber/wiki/internal/core/markdown"
 	sharederrors "github.com/perber/wiki/internal/core/shared/errors"
@@ -24,6 +25,7 @@ const (
 
 // Routes is the RouteRegistrar for the pages domain.
 type Routes struct {
+	comments           *comments.Store
 	trashRetentionDays int
 	revokeShares       func(context.Context, []string) error
 	treeService        *tree.TreeService
@@ -51,6 +53,7 @@ type Routes struct {
 
 // RoutesConfig holds the dependencies required to build a Routes instance.
 type RoutesConfig struct {
+	Comments           *comments.Store
 	TrashRetentionDays int
 	RevokeShares       func(context.Context, []string) error
 	TreeService        *tree.TreeService
@@ -79,6 +82,7 @@ type RoutesConfig struct {
 // NewRoutes constructs the pages RouteRegistrar.
 func NewRoutes(cfg RoutesConfig) *Routes {
 	return &Routes{
+		comments:           cfg.Comments,
 		trashRetentionDays: cfg.TrashRetentionDays, revokeShares: cfg.RevokeShares,
 		treeService:     cfg.TreeService,
 		createPage:      cfg.CreatePage,
@@ -123,6 +127,9 @@ func (r *Routes) RegisterRoutes(ctx httpinternal.RouterContext) {
 	authGroup := ctx.APIAuthGroup(r.authService)
 	if opts.EnableCollaboration && !opts.AuthDisabled && !opts.HTTPRemoteUser.Enabled {
 		r.registerCollaboration(authGroup, ctx.AuthCookies, opts.WriteGate, opts.EnableInlineEditing)
+		if opts.EnableInlineEditing && r.comments != nil {
+			r.registerComments(authGroup, ctx)
+		}
 	}
 	trash := authGroup.Group("/trash", authmw.RequireAdmin(opts.AuthDisabled), authmw.RequireCookieSession())
 	trash.GET("", r.handleListTrash)
@@ -291,7 +298,7 @@ func (r *Routes) handleCreate(c *gin.Context) {
 		respondWithPageError(c, err)
 		return
 	}
-	r.respondPage(c, http.StatusCreated, out.Page)
+	r.respondCreation(c, http.StatusCreated, out.Page, out.CreatedVersion)
 }
 
 // UpdatePageRequest is the versioned request for saving a page. Use either
@@ -585,7 +592,7 @@ func (r *Routes) handleEnsurePath(c *gin.Context) {
 		respondWithPageError(c, err)
 		return
 	}
-	r.respondPage(c, http.StatusOK, out.Page)
+	r.respondCreation(c, http.StatusOK, out.Page, out.CreatedVersion)
 }
 
 func (r *Routes) handleConvert(c *gin.Context) {
@@ -744,6 +751,15 @@ func (r *Routes) handleRefactorApply(c *gin.Context) {
 		return
 	}
 	r.respondPage(c, http.StatusOK, page)
+}
+
+func (r *Routes) respondCreation(c *gin.Context, status int, page *tree.Page, createdVersion string) {
+	apiPage := dto.ToAPIPage(page, r.userResolver)
+	r.enrichPageMetadata(c, apiPage)
+	c.JSON(status, struct {
+		*dto.Page
+		CreatedVersion string `json:"createdVersion,omitempty"`
+	}{apiPage, createdVersion})
 }
 
 func (r *Routes) respondPage(c *gin.Context, status int, page *tree.Page) {

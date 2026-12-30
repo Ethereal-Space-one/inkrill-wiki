@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
 import {
   buildRevisionAssetUrl,
+  resolveRevisionAssetUrl,
   type FrontmatterValue,
   type RevisionAssetChange,
   type RevisionComparison,
@@ -404,20 +405,7 @@ export function PreviewPanel({ snapshot }: { snapshot: RevisionSnapshot }) {
   const revisionId = snapshot.revision.id
 
   const resolveAssetUrl = useCallback(
-    (src: string) => {
-      const normalizedSrc = src.startsWith('assets/') ? `/${src}` : src
-      const assetPrefix = `/assets/${pageId}/`
-
-      if (!normalizedSrc.startsWith(assetPrefix)) {
-        return src
-      }
-
-      return buildRevisionAssetUrl(
-        pageId,
-        revisionId,
-        normalizedSrc.slice(assetPrefix.length),
-      )
-    },
+    (src: string) => resolveRevisionAssetUrl(pageId, revisionId, src),
     [pageId, revisionId],
   )
 

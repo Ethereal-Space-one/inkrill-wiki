@@ -251,6 +251,7 @@ func TestUpdatePageUseCase_HappyPath(t *testing.T) {
 		t.Fatalf("unexpected error creating page: %v", err)
 	}
 
+	initialVersion := created.Page.Version()
 	content := "updated content"
 	out, err := updateUC.Execute(context.Background(), pages.UpdatePageInput{
 		UserID:  "user1",
@@ -266,6 +267,9 @@ func TestUpdatePageUseCase_HappyPath(t *testing.T) {
 	}
 	if out.Page.Title != "New Title" {
 		t.Errorf("expected title 'New Title', got %q", out.Page.Title)
+	}
+	if created.CreatedVersion == "" || created.CreatedVersion != initialVersion {
+		t.Fatal("creation version must stay fixed after a later edit")
 	}
 	if out.Page.Slug != "new-title" {
 		t.Errorf("expected slug 'new-title', got %q", out.Page.Slug)
@@ -795,6 +799,9 @@ func TestEnsurePathUseCase_ExistingPath_ReturnsExistingPage(t *testing.T) {
 	}
 	if out1.Page.ID != out2.Page.ID {
 		t.Errorf("expected same page ID, got %q vs %q", out1.Page.ID, out2.Page.ID)
+	}
+	if out1.CreatedVersion == "" || out1.CreatedVersion != out1.Page.Version() || out2.CreatedVersion != "" {
+		t.Fatal("only the request creating this page should receive its initial version")
 	}
 }
 

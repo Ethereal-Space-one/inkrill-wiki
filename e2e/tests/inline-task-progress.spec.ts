@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { browserFetch, createPage, expectOk, pageByPathUrl } from '../helpers/api';
+import { inlineCommand } from '../helpers/inlineCommand';
 import { loginEditor } from '../helpers/visualEditor';
 import LoginPage from '../pages/LoginPage';
 import { toAppPath } from '../pages/appPath';
@@ -44,6 +45,8 @@ test('progress follows a real check and undo in a read-only session without movi
     await new LoginPage(reader).loginViaApi(username, password);
     await reader.goto(toAppPath('/' + slug));
     await expect(reader.getByTestId('live-status')).toHaveAttribute('data-status', 'viewer');
+    await expect(reader.getByTestId('live-selection-toolbar')).toHaveCount(0);
+    await expect(reader.getByTestId('visual-line-handle')).toHaveCount(0);
     for (const tab of [page, reader]) {
       await expect(progress(tab)).toHaveAttribute('data-task-progress', '9/10');
       await tab.evaluate(() => document.fonts.ready);
@@ -71,8 +74,7 @@ test('progress follows a real check and undo in a read-only session without movi
     });
     await expect(progress(reader).getByRole('checkbox')).toBeChecked();
     expect(await read()).toBe(content.replace('[ ]', '[x]'));
-    await page.getByTestId('live-commands').click();
-    await page.getByTestId('live-command-undo').click();
+    await inlineCommand(page, 'undo');
     await expect(progress(page)).toHaveAttribute('data-task-progress', '9/10');
     await expect(progress(reader)).toHaveAttribute('data-task-progress', '9/10', {
       timeout: 15000,

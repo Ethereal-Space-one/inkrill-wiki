@@ -25,6 +25,7 @@ import {
 } from '../viewer/viewer'
 import MarkdownPreview from '../preview/MarkdownPreview'
 import { useDocumentSession } from './useDocumentSession'
+import { syncSnapshotVersion } from './syncSnapshotVersion'
 import { RecoveryActions, RecoveryPanel } from './RecoveryPanel'
 import { InlineStatus } from './InlineStatus'
 import { useTreeStore } from '@/stores/tree'
@@ -38,10 +39,14 @@ import {
   DialogClose,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { BlockDialog, type BlockTarget } from './BlockDialog'
 import { InlineBlocks } from './InlineBlocks'
 import type { BlockSourceTarget } from './InlineBlocksViews'
 import { alignPreview, readingLine } from './readingLine'
 import { InlineFind } from './InlineFind'
+import { useDiscussion } from '../comments/useDiscussion'
+import { InterruptedSheets } from '../smartsheet/InterruptedSheets'
+import { SheetDialog, type SheetTarget } from '../smartsheet/SheetDialog'
 import { InlineCommands } from './InlineCommands'
 import { LegacyDrafts } from './LegacyDrafts'
 import { useInlineAssets } from './useInlineAssets'
@@ -55,8 +60,12 @@ type Connection = ReturnType<typeof useDocumentSession>
 function useSaveBeforeLeave(
   { session, composing, dirty }: Connection,
   toolDirtyRef: { current: boolean },
+  commentDirtyRef: { current: boolean },
+  sheetOpen: boolean,
+  blockOpen: boolean,
 ) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
+  const { t: editorText } = useTranslation('editor')
   const blocker = useBlocker(({ historyAction, nextLocation }) => {
     if (
       historyAction === 'REPLACE' &&
@@ -67,10 +76,32 @@ function useSaveBeforeLeave(
       )
     )
       return false
-    return dirty.current || composing.current || toolDirtyRef.current
+    return (
+      dirty.current ||
+      composing.current ||
+      toolDirtyRef.current ||
+      commentDirtyRef.current ||
+      sheetOpen ||
+      blockOpen
+    )
   })
   useEffect(() => {
     if (blocker.state !== 'blocked') return
+    if (blockOpen) {
+      toast.info(editorText('structured.pending'))
+      blocker.reset()
+      return
+    }
+    if (sheetOpen) {
+      toast.info(editorText('smartSheet.pending'))
+      blocker.reset()
+      return
+    }
+    if (commentDirtyRef.current) {
+      toast.info(editorText('discussion.pending'))
+      blocker.reset()
+      return
+    }
     if (toolDirtyRef.current) {
       toast.info(t('waitSave'))
       blocker.reset()
@@ -100,7 +131,17 @@ function useSaveBeforeLeave(
     return () => {
       cancelled = true
     }
-  }, [blocker, session, composing, toolDirtyRef, t])
+  }, [
+    blocker,
+    session,
+    composing,
+    toolDirtyRef,
+    commentDirtyRef,
+    sheetOpen,
+    blockOpen,
+    editorText,
+    t,
+  ])
 }
 
 function useConfirmedRole(
@@ -148,8 +189,13 @@ function useCreatedBodyFocus(pageId: string, { session, state }: Connection) {
     )
       return
     const view = session.current?.commandView()
-    if (view) focusDocumentBody(view)
-  }, [pageId, session, snapshot, canEdit, review, drafts, dirty])
+    if (!view) return
+    const generated =
+      !!snapshot.pageVersion &&
+      snapshot.pageVersion === navigation?.leafwikiCreatedPageVersion &&
+      snapshot.content.replace(/\r?\n$/, '') === '# ' + snapshot.title
+    focusDocumentBody(view, generated)
+  }, [pageId, session, snapshot, canEdit, review, drafts, dirty, navigation])
 }
 
 type Props = {
@@ -263,7 +309,17 @@ export default function InlineDocument({
   const [form, setForm] = useState<FormRequest>()
   const blockTrigger = useRef<HTMLElement | null>(null)
   const toolDirtyRef = useRef(false)
-  useSaveBeforeLeave(connection, toolDirtyRef)
+  const commentDirtyRef = useRef(false)
+  const [sheet, setSheet] = useState<SheetTarget>()
+  const [block, setBlock] = useState<BlockTarget>()
+  useSaveBeforeLeave(
+    connection,
+    toolDirtyRef,
+    commentDirtyRef,
+    !!sheet,
+    !!block,
+  )
+  const discussion = useDiscussion(page.id, userId, connection, commentDirtyRef)
   useConfirmedRole(connection, userId)
   useCreatedBodyFocus(page.id, connection)
   useEffect(() => {
@@ -287,9 +343,7 @@ export default function InlineDocument({
         // The acknowledgement can precede React's effect that refreshes the page.
         const latest = current.sourceSnapshot()
         if (latest) {
-          const tree = useTreeStore.getState()
-          if (tree.byId[id]?.version !== latest.pageVersion)
-            tree.patchNodeVersion(id, latest.pageVersion)
+          syncSnapshotVersion(latest)
           return true
         }
       }
@@ -436,11 +490,18 @@ export default function InlineDocument({
       onSave={() => void session.current?.saveNow()}
       locate={(id) => session.current?.locate(id) ?? false}
     >
+      {discussion.trigger}
       {editing && !state.review && (
         <InlineCommands
+          onComment={discussion.begin}
+          onSheet={setSheet}
+          onBlock={setBlock}
+          blockOpen={!!block || !!sheet}
           session={session}
           picker={picker}
           composing={!!state.composing}
+          linkPreview={!!tools}
+          plainPastePending={connection.plainPastePending}
         />
       )}
     </InlineStatus>
@@ -451,6 +512,35 @@ export default function InlineDocument({
   return (
     <>
       {bar ? createPortal(indicator, bar) : indicator}
+      {discussion.panel}
+      {block && (
+        <BlockDialog
+          target={block}
+          pageId={page.id}
+          userId={userId}
+          session={session}
+          onClose={() => setBlock(undefined)}
+        />
+      )}
+      {editing && !denied && (
+        <InterruptedSheets
+          key={snapshot.generation}
+          userId={userId}
+          pageId={page.id}
+          generation={snapshot.generation}
+        />
+      )}
+      {sheet && (
+        <SheetDialog
+          pageId={page.id}
+          generation={snapshot?.generation}
+          target={sheet}
+          session={session}
+          userId={userId}
+          writable={!!editing && !conflict && !state.review && !denied}
+          onClose={() => setSheet(undefined)}
+        />
+      )}
       {editing &&
         !conflict &&
         finding &&
@@ -579,6 +669,8 @@ export default function InlineDocument({
       />
       {editing && (
         <InlineBlocks
+          onBlock={setBlock}
+          onSheet={setSheet}
           blocks={connection.blocks}
           path={page.path}
           openSource={openBlockSource}

@@ -83,6 +83,28 @@ describe('MermaidBlock', () => {
     expect(reloadSpy).toHaveBeenCalledOnce()
   })
 
+  it('keeps an accessible static list of topics when lazy loading is unavailable', () => {
+    mermaidInjectorSpy.mockImplementation(({ onError }) =>
+      onError({ message: 'offline', isChunkLoadError: true }),
+    )
+    render(
+      <MermaidBlock
+        code={
+          'mindmap\n  %% inkrill-mindmap-v1\n  n1("Project")\n    n2["Review"]'
+        }
+        theme="default"
+        sandboxRef={createRef()}
+      />,
+    )
+    const topics = screen.getAllByRole('listitem')
+    expect(topics.map((topic) => topic.textContent)).toEqual([
+      'Project',
+      'Review',
+    ])
+    expect(topics[0].style.paddingInlineStart).toBe('0em')
+    expect(topics[1].style.paddingInlineStart).toBe('1em')
+  })
+
   it('renders nothing but the diagram container when there is no error', () => {
     mermaidInjectorSpy.mockImplementation(() => {})
 

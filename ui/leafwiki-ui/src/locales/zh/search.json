@@ -1,4 +1,11 @@
 {
+  "scope": {
+    "quick": "全库快搜",
+    "within": "在筛选结果中搜索",
+    "hint": "全库搜索不使用当前筛选",
+    "allResults": "查看全库结果",
+    "back": "返回当前筛选"
+  },
   "input": {
     "placeholder": "搜索…",
     "clearButton": "清空",

@@ -1,5 +1,6 @@
 import { normalizeMarkdownListIndentation } from '@/lib/normalizeMarkdownListIndentation'
 import { getMarkdownTableWidths } from '@/lib/markdownTableWidths'
+import { markdownAlignment } from '@/lib/markdownParagraphAlignment'
 import { parseMarkdown } from '@/lib/parseMarkdown'
 import type { Definition, PhrasingContent, RootContent } from 'mdast'
 import { Mark, type Node } from 'prosemirror-model'
@@ -7,11 +8,22 @@ import type { Point } from 'unist'
 import { visit } from 'unist-util-visit'
 import { highlightCode, parseHighlightMarkers } from './highlightMarkers'
 import { imageWidth, visualSchema } from './schema'
-import { findTextColorEnd, readTextColorTag } from './textColorSpan'
+import { findStyleEnd, isUnderlineTag, readTextColorTag } from './textColorSpan'
 
 export type SourceRange = { from: number; to: number }
-export type SourceBlock = SourceRange & { node: Node; tableEnd?: number }
-type SourceKind = 'mermaid' | 'math' | 'html' | 'reference' | 'special'
+export type SourceBlock = SourceRange & {
+  node: Node
+  tableEnd?: number
+  alignmentEnd?: number
+}
+type SourceKind =
+  | 'smartsheet'
+  | 'plantuml'
+  | 'mermaid'
+  | 'math'
+  | 'html'
+  | 'reference'
+  | 'special'
 type PositionedBlock = SourceRange & { ast: RootContent }
 
 class ProtectedSource {
@@ -77,6 +89,7 @@ export function readMarkdown(
     const { from } = current
     let { to } = current
     let tableEnd: number | undefined
+    let alignmentEnd: number | undefined
     let node: Node
     const directive = directives[directiveIndex]
     if (directive && directive.from < to) {
@@ -92,7 +105,8 @@ export function readMarkdown(
           current.ast.type === 'table'
             ? getMarkdownTableWidths(current.ast, positioned[index]?.ast)
             : null
-        node = readBlock(current.ast, definitions, widths)
+        const align = markdownAlignment(current.ast, positioned[index]?.ast)
+        node = readBlock(current.ast, definitions, widths, align)
         // A Wiki link must be a complete run of literal text. Preserve
         // escaped brackets and labels spanning formatting as source instead
         // of activating a literal link or silently losing a real one.
@@ -119,12 +133,16 @@ export function readMarkdown(
           tableEnd = to
           to = positioned[index++].to
         }
+        if (align) {
+          alignmentEnd = to
+          to = positioned[index++].to
+        }
       } catch (error) {
         if (!(error instanceof ProtectedSource)) throw error
         node = protect(from, to, error.kind)
       }
     }
-    const block = { from, to, node, tableEnd }
+    const block = { from, to, node, tableEnd, alignmentEnd }
     blocks.push(block)
     onBlock?.(block, current.ast, originalEnd)
   }
@@ -170,16 +188,17 @@ function readBlock(
   node: RootContent,
   definitions: Map<string, Definition>,
   widths: number[] | null = null,
+  align: 'center' | 'right' | null = null,
 ): Node {
   switch (node.type) {
     case 'heading':
       return nodes.heading.create(
-        { level: node.depth },
+        { level: node.depth, align },
         readInline(node.children, definitions),
       )
     case 'paragraph':
       return nodes.paragraph.create(
-        null,
+        { align },
         readInline(node.children, definitions),
       )
     case 'blockquote': {
@@ -203,6 +222,9 @@ function readBlock(
     case 'code': {
       if (node.lang?.match(/^mermaid(?:=|$)/i))
         throw new ProtectedSource('mermaid')
+      if (node.lang?.match(/^inkrill-smartsheet$/i))
+        throw new ProtectedSource('smartsheet')
+      if (node.lang?.match(/^plantuml$/i)) throw new ProtectedSource('plantuml')
       return nodes.code_block.create(
         { language: node.lang, meta: node.meta },
         node.value
@@ -293,8 +315,9 @@ function readNestedBlocks(
       child.type === 'table'
         ? getMarkdownTableWidths(child, children[index + 1])
         : null
-    result.push(readBlock(child, definitions, widths))
-    if (widths) index++
+    const align = markdownAlignment(child, children[index + 1])
+    result.push(readBlock(child, definitions, widths, align))
+    if (widths || align) index++
   }
   return result
 }
@@ -432,13 +455,17 @@ function readInline(
       }
       case 'html': {
         const color = readTextColorTag(child.value)
-        if (!color) throw new ProtectedSource('html')
-        const end = findTextColorEnd(children, i)
+        const underline = isUnderlineTag(child.value)
+        if (!color && !underline) throw new ProtectedSource('html')
+        const end = findStyleEnd(children, i, underline)
         if (end <= i + 1) throw new ProtectedSource('html')
+        const style = underline
+          ? marks.underline.create()
+          : marks.text_color.create({ color })
         const content = readInline(
           children.slice(i + 1, end),
           definitions,
-          marks.text_color.create({ color }).addToSet(applied),
+          style.addToSet(applied),
         )
         if (!content.length) throw new ProtectedSource('html')
         result.push(...content)

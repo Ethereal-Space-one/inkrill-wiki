@@ -7,11 +7,13 @@ import { useTranslation } from 'react-i18next'
 type CreateEditUserButtonProps = {
   user?: User
   invite?: boolean
+  onCreated?: (id: string) => void
 }
 
 export function CreateEditUserButton({
   user,
   invite = false,
+  onCreated,
 }: CreateEditUserButtonProps) {
   const { t } = useTranslation('users')
   const openDialog = useDialogsStore((s) => s.openDialog)
@@ -31,7 +33,11 @@ export function CreateEditUserButton({
       data-testid={invite ? 'invite-user' : 'create-user'}
       className="h-auto min-h-9 max-w-full whitespace-normal"
       onClick={(e) =>
-        openDialog(DIALOG_USER_FORM, { invite, trigger: e.currentTarget })
+        openDialog(DIALOG_USER_FORM, {
+          invite,
+          trigger: e.currentTarget,
+          onCreated,
+        })
       }
     >
       {invite ? <MailPlus aria-hidden /> : <UserPlus aria-hidden />}

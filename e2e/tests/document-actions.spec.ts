@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { type Page, expect, test } from '@playwright/test';
 import { browserFetch, expectOk } from '../helpers/api';
-import { loginEditor } from '../helpers/visualEditor';
+import { openInlineMenu } from '../helpers/inlineCommand';
+import { loginEditor, placeCaret } from '../helpers/visualEditor';
 import { toAppPath } from '../pages/appPath';
 
 async function openDocument(page: Page) {
@@ -46,7 +47,7 @@ test.describe('inline document actions', () => {
     'Enable inline editing and collaboration',
   );
 
-  test('keeps a single bar, stable text and reachable actions across breakpoints', async ({
+  test('keeps the header free of editing controls and the article stable across breakpoints', async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -61,8 +62,9 @@ test.describe('inline document actions', () => {
     const header = page.locator('header.app-layout__header');
     const text = page.locator('article .live-editor > p').first();
     const title = header.getByTestId('document-info');
-    const format = header.getByTestId('live-commands');
     await expect(header.getByRole('toolbar')).toHaveCount(1);
+    await expect(header.getByTestId('live-toolbar')).toHaveCount(0);
+    await expect(header.getByTestId('live-commands')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
     for (const width of [1440, 1280, 820, 768, 767, 390, 320]) {
       await page.setViewportSize({ width, height: 800 });
@@ -82,15 +84,15 @@ test.describe('inline document actions', () => {
         await page.setViewportSize({ width, height: 800 });
         await expect(share).toBeVisible();
       }
-      for (const target of [title, format, more]) await expect(target).toBeInViewport({ ratio: 1 });
+      for (const target of [title, more]) await expect(target).toBeInViewport({ ratio: 1 });
       const start = await text.boundingBox();
       expect(start).not.toBeNull();
       expect(
         await page.locator('#scroll-container').evaluate((el) => el.getBoundingClientRect().top),
       ).toBeLessThanOrEqual(width < 768 ? 52 : 56);
       expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-      await format.click();
-      await expect(page.getByTestId('live-command-menu')).toBeVisible();
+      await placeCaret(text);
+      await openInlineMenu(page);
       expect(await text.boundingBox()).toEqual(start);
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('live-command-menu')).toBeHidden();
@@ -169,6 +171,9 @@ test.describe('inline document actions', () => {
     await info.press('Enter');
     await focus.press('Enter');
     await expect(focus).toHaveAttribute('aria-pressed', 'true');
+    // The header renders before the closing dialog releases its focus trap.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(focus).not.toHaveAttribute('aria-hidden', 'true');
     await focus.press('Enter');
     await expect(focus).toBeHidden();
     await expect(info).toBeFocused();
@@ -275,7 +280,7 @@ test.describe('inline document actions', () => {
     await expect(focus).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('toolbar-overflow-button')).toBeVisible();
     await expect.poll(() => doc.evaluate((el) => el.clientWidth)).toBeGreaterThan(680);
-    await page.getByTestId('live-commands').click();
+    await openInlineMenu(page);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('live-command-menu')).toBeHidden();
     await expect(focus).toHaveAttribute('aria-pressed', 'true');
@@ -303,15 +308,10 @@ test.describe('inline document actions', () => {
     expect(
       await saved.evaluate((el) => el.clientWidth >= el.scrollWidth && el.clientHeight > 1),
     ).toBe(true);
-    for (const id of [
-      'document-info',
-      'live-commands',
-      'toolbar-overflow-button',
-      'toc-dropdown-version-history',
-    ])
+    for (const id of ['document-info', 'toolbar-overflow-button', 'toc-dropdown-version-history'])
       await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
-    await page.getByTestId('live-commands').click();
-    const menu = page.getByTestId('live-command-menu');
+    await placeCaret(page.locator('article .live-editor p').first());
+    const menu = await openInlineMenu(page);
     await expect(menu).toBeInViewport({ ratio: 1 });
     await expect(menu).toHaveCSS('animation-name', 'none');
     await page.keyboard.press('Escape');
@@ -343,11 +343,14 @@ test.describe('inline document actions', () => {
     await doc.locator('p').click();
     await page.keyboard.press('End');
     await page.keyboard.press('Shift+ArrowLeft');
-    await expect(page.getByTestId('live-selection-tools')).toBeVisible();
+    await expect(page.getByTestId('live-selection-toolbar')).toBeVisible();
     await page.keyboard.press('Alt+F10');
-    await expect(page.getByTestId('live-format-bold')).toBeFocused();
+    await expect(page.getByTestId('live-command-bold')).toBeFocused();
     await page.keyboard.press('ArrowRight');
-    await expect(page.getByTestId('live-format-italic')).toBeFocused();
+    const italic = page.getByTestId('live-command-italic');
+    await expect(
+      (await italic.isVisible()) ? italic : page.getByTestId('live-commands'),
+    ).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(doc).toBeFocused();
     await page.keyboard.press('ArrowLeft');
@@ -408,8 +411,8 @@ test.describe('inline document actions', () => {
         await page.mouse.move(2, 2);
         await page.mouse.up();
       }
-      await page.getByTestId('live-commands').click();
-      const menu = page.getByTestId('live-command-menu');
+      await placeCaret(page.locator('article .live-editor p').first());
+      const menu = await openInlineMenu(page);
       await expect(menu).toHaveCSS(
         'animation-name',
         mode === 'no-preference' ? 'document-menu-in' : 'none',
@@ -425,18 +428,20 @@ test.describe('inline document actions', () => {
       page,
     }) => {
       await openDocument(page);
-      const trigger = page.getByTestId('live-commands');
+      const trigger = page.getByTestId('visual-line-handle');
       const p = page.locator('article .live-editor p').first();
+      await p.tap();
       const before = await p.boundingBox();
       await trigger.tap();
+      await expect(page.getByTestId('live-panel-insert')).toHaveCount(0);
       const last = page.getByTestId('live-command-pastePlain');
       await last.scrollIntoViewIfNeeded();
       // Fractional device pixels may clip a fraction of the bottom border.
       await expect(last).toBeInViewport({ ratio: 0.99 });
-      await expect(page.getByTestId('live-command-menu')).toBeInViewport({ ratio: 0.99 });
+      await expect(page.getByTestId('visual-line-menu')).toBeInViewport({ ratio: 0.99 });
       expect(await p.boundingBox()).toEqual(before);
       await last.tap();
-      await expect(page.getByTestId('live-command-menu')).toHaveCount(0);
+      await expect(page.getByTestId('visual-line-menu')).toHaveCount(0);
       await page.keyboard.press('Escape');
       await page.getByTestId('toolbar-overflow-button').tap();
       await page.getByTestId('live-find-menu-item').tap();

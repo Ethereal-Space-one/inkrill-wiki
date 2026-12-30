@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import type { Choice } from './merge'
@@ -21,8 +21,26 @@ export function ConflictReview({
 }: Props) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
   const [choices, setChoices] = useState<Choice[]>([])
+  const [selected, setSelected] = useState(-1)
+  const panel = useRef<HTMLPreElement>(null)
+  const highlight = useRef<HTMLElement>(null)
   const { plan, username } = review
-  const preview = useMemo(() => plan?.resolve(choices), [plan, choices])
+  const preview = useMemo(
+    () => plan?.preview(choices, selected),
+    [plan, choices, selected],
+  )
+  const current = plan?.differences[selected]
+  useLayoutEffect(() => {
+    const box = panel.current
+    const mark = highlight.current
+    if (!box || !mark || !preview) return
+    const rect = mark.getBoundingClientRect()
+    // Keep some context above the selection, even when the highlighted
+    // block is longer than the viewport. Leave keyboard focus on the radio.
+    box.scrollTop +=
+      rect.top - box.getBoundingClientRect().top - box.clientHeight / 3
+    box.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }, [preview])
   const complete = plan?.differences.every((_, i) => choices[i] !== undefined)
   return (
     <section
@@ -65,13 +83,14 @@ export function ConflictReview({
                     name={'decision-' + index}
                     data-testid={'live-' + side + '-' + index}
                     checked={choices[index] === side}
-                    onChange={() =>
+                    onChange={() => {
+                      setSelected(index)
                       setChoices((old) => {
                         const next = old.slice()
                         next[index] = side
                         return next
                       })
-                    }
+                    }}
                   />
                   {t(side)}
                 </span>
@@ -85,12 +104,34 @@ export function ConflictReview({
       ))}
       {preview != null && (
         <div>
-          <p className="mb-1 font-semibold">{t('preview')}</p>
+          <p className="mb-1 font-semibold" role="status">
+            {t('preview')}
+            {current && (
+              <span className="text-muted-foreground text-xs font-normal">
+                {' · ' + t('block', { number: current.block })}
+                {current.cell && ' · ' + t('cell', current.cell)}
+                {' · ' + t(choices[selected])}
+                {preview.from === preview.to && ' · ' + t('empty')}
+              </span>
+            )}
+          </p>
           <pre
+            ref={panel}
             className="bg-background max-h-52 overflow-auto rounded-md border p-3 break-words whitespace-pre-wrap"
             data-testid="live-preview"
+            aria-label={t('preview')}
+            tabIndex={0}
           >
-            {preview || t('empty')}
+            {preview.text.slice(0, preview.from)}
+            {current && (
+              <mark
+                ref={highlight}
+                className="bg-primary/15 text-foreground rounded-sm font-semibold underline decoration-2 underline-offset-2 empty:inline-block empty:h-[1em] empty:border-l-2 empty:align-middle"
+              >
+                {preview.text.slice(preview.from, preview.to)}
+              </mark>
+            )}
+            {preview.text.slice(preview.to)}
           </pre>
         </div>
       )}

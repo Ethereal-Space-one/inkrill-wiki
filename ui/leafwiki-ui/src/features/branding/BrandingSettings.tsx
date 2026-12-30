@@ -1,4 +1,14 @@
 import { Button } from '@/components/ui/button'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { mapApiError } from '@/lib/api/errors'
@@ -11,10 +21,57 @@ import {
   TrashIcon,
   UploadIcon,
 } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useSetTitle } from '../viewer/setTitle'
+import { SiteNameDraftContext } from './siteNameDraftContext'
+
+function RemoveSiteImage({
+  kind,
+  disabled,
+  remove,
+}: {
+  kind: 'logo' | 'favicon'
+  disabled: boolean
+  remove: () => Promise<void>
+}) {
+  const { t } = useTranslation('branding')
+  const label = t(`${kind}.deleteButton`)
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-destructive hover:text-destructive hover:bg-destructive/10 ml-auto h-auto min-h-10 max-w-full py-1.5 whitespace-normal"
+          disabled={disabled}
+        >
+          <TrashIcon aria-hidden />
+          {label}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent className="max-w-[min(26rem,94vw)] rounded-lg">
+        <AlertDialogTitle>{label}</AlertDialogTitle>
+        <AlertDialogDescription>
+          {t(`${kind}.removePrompt`)}
+        </AlertDialogDescription>
+        <AlertDialogFooter>
+          <AlertDialogCancel>
+            {t('unsavedChangesDialog.cancelButton', { ns: 'common' })}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive hover:bg-destructive/90"
+            disabled={disabled}
+            onClick={remove}
+          >
+            {label}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
 
 export default function BrandingSettings() {
   const {
@@ -54,16 +111,19 @@ export default function BrandingSettings() {
       </p>
     )
   const [saving, setSaving] = useState(false)
-  const [draft, setDraft] = useState<string>()
+  const standalone = useState<string>()
+  const [draft, setDraft] = useContext(SiteNameDraftContext) ?? standalone
   const localSiteName = draft ?? siteName
   const name = localSiteName.trim()
+  const changed = localSiteName !== siteName
   const canSave = !saving && !isLoading && !!name && name !== siteName
 
   const logoInputRef = useRef<HTMLInputElement>(null)
   const faviconInputRef = useRef<HTMLInputElement>(null)
 
   useLayoutEffect(() => {
-    loadBranding()
+    // A save may still be in flight after a round trip between sections.
+    if (!useBrandingStore.getState().isLoading) void loadBranding()
   }, [loadBranding])
 
   const handleLogoDelete = async () => {
@@ -100,7 +160,7 @@ export default function BrandingSettings() {
       await updateBranding({
         siteName: name,
       })
-      setDraft(undefined)
+      setDraft((current) => (current === draft ? undefined : current))
       toast.success(t('toast.brandingSaved'))
     } catch (err) {
       setFailure({
@@ -170,18 +230,35 @@ export default function BrandingSettings() {
               className="mt-2"
               value={localSiteName}
               disabled={saving}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value
+                setDraft(next === siteName ? undefined : next)
+                if (failure?.field === 'name') setFailure(undefined)
+              }}
               placeholder={t('siteName.placeholder')}
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <output
-              htmlFor="siteName"
-              className="text-brand min-w-0 flex-1 basis-40 text-base font-semibold break-words"
-              aria-label={t('preview')}
-            >
-              {name || '—'}
-            </output>
+            <div className="min-w-0 flex-1 basis-40 text-sm">
+              <span className="text-muted mr-2">
+                {t(changed ? 'siteName.unsaved' : 'siteName.active')}
+              </span>
+              <output
+                htmlFor="siteName"
+                className="text-brand text-base font-semibold wrap-anywhere"
+                aria-label={t('preview')}
+              >
+                {name || '—'}
+              </output>
+              {changed && (
+                <p
+                  className="text-muted mt-1 wrap-anywhere"
+                  data-testid="branding-active-name"
+                >
+                  {t('siteName.active')} <bdi>{siteName}</bdi>
+                </p>
+              )}
+            </div>
             <div className="settings__actions">
               <Button type="submit" disabled={!canSave}>
                 {saving ? (
@@ -191,6 +268,19 @@ export default function BrandingSettings() {
                 )}
                 {t('save')}
               </Button>
+              {changed && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={saving || isLoading}
+                  onClick={() => {
+                    setDraft(undefined)
+                    if (failure?.field === 'name') setFailure(undefined)
+                  }}
+                >
+                  {t('siteName.discard')}
+                </Button>
+              )}
             </div>
           </div>
           {problem('name')}
@@ -214,16 +304,11 @@ export default function BrandingSettings() {
                   alt={t('logo.title')}
                   className="settings__preview-image max-w-full"
                 />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-destructive hover:text-destructive hover:bg-destructive/10 ml-auto h-auto min-h-10 max-w-full py-1.5 whitespace-normal"
-                  onClick={handleLogoDelete}
+                <RemoveSiteImage
+                  kind="logo"
+                  remove={handleLogoDelete}
                   disabled={isLoading || saving}
-                >
-                  <TrashIcon aria-hidden />
-                  {t('logo.deleteButton')}
-                </Button>
+                />
               </>
             ) : (
               <span className="settings__preview-placeholder">
@@ -280,16 +365,11 @@ export default function BrandingSettings() {
                   alt={t('favicon.title')}
                   className="settings__preview-favicon"
                 />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-destructive hover:text-destructive hover:bg-destructive/10 ml-auto h-auto min-h-10 max-w-full py-1.5 whitespace-normal"
-                  onClick={handleFaviconDelete}
+                <RemoveSiteImage
+                  kind="favicon"
+                  remove={handleFaviconDelete}
                   disabled={isLoading || saving}
-                >
-                  <TrashIcon aria-hidden />
-                  {t('favicon.deleteButton')}
-                </Button>
+                />
               </>
             ) : (
               <span className="settings__preview-placeholder">

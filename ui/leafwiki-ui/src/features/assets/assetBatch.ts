@@ -24,11 +24,14 @@ export async function uploadAssetBatch(
   imagesOnly: boolean,
   failed: (failure: UploadFailure) => void,
   onProgress?: (percent: number) => void,
+  canContinue?: () => boolean,
 ) {
   const uploaded: UploadedFile[] = []
   let progress: string | number | undefined
   try {
     for (const [i, file] of files.entries()) {
+      // A modal may close or lose its editing session during the previous request.
+      if (canContinue && !canContinue()) break
       if (imagesOnly && !isImageAsset(file.name, file.type)) {
         failed({ file, message: t('manager.imageOnly'), retry: false })
         continue

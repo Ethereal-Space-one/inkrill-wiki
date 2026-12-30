@@ -5,6 +5,12 @@
   "listRefreshFailed": "La liste des utilisateurs n’a pas pu être actualisée. Certaines informations peuvent être obsolètes.",
   "retryList": "Réessayer",
   "noUsersFound": "Aucun utilisateur trouvé.",
+  "created": {
+    "outside": "Le compte {{username}} ({{role}}) a été créé en dehors du filtre actuel.",
+    "viewing": "Compte {{username}} uniquement · 1 sur {{total}}",
+    "show": "Voir le compte",
+    "back": "Revenir au filtre"
+  },
   "columns": {
     "username": "Nom d'utilisateur",
     "email": "E-mail",

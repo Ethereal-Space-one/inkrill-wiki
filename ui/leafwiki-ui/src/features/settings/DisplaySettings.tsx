@@ -1,4 +1,5 @@
 import { Checkbox } from '@/components/ui/checkbox'
+import { SubpageCount } from '@/components/SubpageCount'
 import {
   Select,
   SelectContent,
@@ -12,7 +13,8 @@ import {
   type HideablePanelSection,
 } from '@/lib/panelSections'
 import { useConfigStore } from '@/stores/config'
-import { Loader2 } from 'lucide-react'
+import { Check, FolderOpen, Loader2 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSetTitle } from '../viewer/setTitle'
 import { useDisplaySettingSave } from './useDisplaySettingSave'
@@ -53,19 +55,21 @@ export default function DisplaySettings() {
         </p>
 
         <div className="settings__field">
-          <label className="settings__checkbox-label">
-            <Checkbox
-              data-testid="display-toc-checkbox"
-              checked={alwaysShowToc}
-              disabled={toc.saving}
-              onCheckedChange={(checked) => {
-                if (!!checked !== alwaysShowToc)
-                  void toc.save({ alwaysShowToc: !!checked })
-              }}
-            />
-            {toc.saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {t('checkboxLabel')}
-          </label>
+          <DisplayControl status={toc}>
+            <label className="settings__checkbox-label">
+              <Checkbox
+                data-testid="display-toc-checkbox"
+                checked={alwaysShowToc}
+                disabled={toc.saving}
+                onCheckedChange={(checked) => {
+                  if (!!checked !== alwaysShowToc)
+                    void toc.save({ alwaysShowToc: !!checked })
+                }}
+              />
+
+              {t('checkboxLabel')}
+            </label>
+          </DisplayControl>
           <p className="settings__section-description mt-2">
             {t('checkboxDescription')}
           </p>
@@ -81,15 +85,14 @@ export default function DisplaySettings() {
         </p>
 
         <div className="settings__field">
-          <label
-            id="display-content-width-label"
-            className="settings__field-label"
-          >
-            {t('contentWidthLabel')}
-            {width.saving && (
-              <Loader2 className="ml-2 inline h-4 w-4 animate-spin" />
-            )}
-          </label>
+          <DisplayControl status={width}>
+            <label
+              id="display-content-width-label"
+              className="settings__field-label"
+            >
+              {t('contentWidthLabel')}
+            </label>
+          </DisplayControl>
           <Select
             value={contentWidth}
             disabled={width.saving}
@@ -124,21 +127,21 @@ export default function DisplaySettings() {
         </p>
 
         <div className="settings__field">
-          <label className="settings__checkbox-label">
-            <Checkbox
-              data-testid="display-subpage-count-checkbox"
-              checked={showSubpageCount}
-              disabled={subpageCount.saving}
-              onCheckedChange={(checked) => {
-                if (!!checked !== showSubpageCount)
-                  void subpageCount.save({ showSubpageCount: !!checked })
-              }}
-            />
-            {subpageCount.saving && (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            )}
-            {t('subpageCountCheckboxLabel')}
-          </label>
+          <DisplayControl status={subpageCount}>
+            <label className="settings__checkbox-label">
+              <Checkbox
+                data-testid="display-subpage-count-checkbox"
+                checked={showSubpageCount}
+                disabled={subpageCount.saving}
+                onCheckedChange={(checked) => {
+                  if (!!checked !== showSubpageCount)
+                    void subpageCount.save({ showSubpageCount: !!checked })
+                }}
+              />
+
+              {t('subpageCountCheckboxLabel')}
+            </label>
+          </DisplayControl>
           <p className="settings__section-description mt-2">
             {t('subpageCountCheckboxDescription')}
           </p>
@@ -161,6 +164,47 @@ export default function DisplaySettings() {
   )
 }
 
+// Reserve the indicator's width even while idle. Neither the spinner nor the
+// brief confirmation changes a label's hit area or accessible name.
+function DisplayControl({
+  status,
+  children,
+}: {
+  status: ReturnType<typeof useDisplaySettingSave>
+  children: ReactNode
+}) {
+  const { t } = useTranslation('viewer')
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+      {children}
+      <span role="status" className="text-success relative text-xs font-medium">
+        <span className="sr-only">
+          {status.saving ? t('collaboration.saving') : status.saved}
+        </span>
+        {status.saving && (
+          <Loader2
+            aria-hidden
+            className="text-muted absolute right-0 size-4 animate-spin motion-reduce:animate-none"
+          />
+        )}
+        <span
+          aria-hidden
+          className="flex items-center gap-1 data-[hidden=true]:invisible"
+          data-hidden={!status.saved}
+        >
+          <Check className="size-3.5" />
+          {t('collaboration.saved')}
+        </span>
+      </span>
+      {status.error && (
+        <p role="alert" className="text-error col-span-2 text-sm wrap-anywhere">
+          {status.error}
+        </p>
+      )}
+    </div>
+  )
+}
+
 // One checkbox per hideable panel section, ticked while the section is shown.
 // Each saves on its own, like the other settings on this page.
 function PanelSectionToggle({ section }: { section: HideablePanelSection }) {
@@ -173,19 +217,21 @@ function PanelSectionToggle({ section }: { section: HideablePanelSection }) {
 
   return (
     <div className="settings__field">
-      <label className="settings__checkbox-label">
-        <Checkbox
-          data-testid={`display-panel-section-${section.id}-checkbox`}
-          checked={shown}
-          disabled={panel.saving}
-          onCheckedChange={(checked) => {
-            if (!!checked !== shown)
-              void panel.save({ [section.settingKey]: !!checked })
-          }}
-        />
-        {panel.saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        {t(section.labelKey)}
-      </label>
+      <DisplayControl status={panel}>
+        <label className="settings__checkbox-label">
+          <Checkbox
+            data-testid={`display-panel-section-${section.id}-checkbox`}
+            checked={shown}
+            disabled={panel.saving}
+            onCheckedChange={(checked) => {
+              if (!!checked !== shown)
+                void panel.save({ [section.settingKey]: !!checked })
+            }}
+          />
+
+          {t(section.labelKey)}
+        </label>
+      </DisplayControl>
     </div>
   )
 }
@@ -206,6 +252,18 @@ function DisplayPreview() {
         <strong className="mr-2">{t('preview')}</strong>
         <span className="text-muted">{t('scope')}</span>
       </figcaption>
+      <div
+        className="mb-3 flex items-center text-sm"
+        data-testid="display-preview-section"
+      >
+        <FolderOpen
+          size={16}
+          aria-hidden
+          className="text-muted-foreground mr-1.5 shrink-0"
+        />
+        {t('sampleSection')}
+        <SubpageCount count={3} testId="display-preview-subpage-count" />
+      </div>
       <div className="flex min-h-16 items-stretch gap-3 text-xs">
         <div className="flex min-w-0 flex-1 items-center">
           <div

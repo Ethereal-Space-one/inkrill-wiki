@@ -9,7 +9,7 @@ const enabled = process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_
 const initial = '## Release notes\n\nStock 48\n\nFinal review';
 const article = (p: Page) => p.locator('article.page-viewer__content');
 const editor = (p: Page) => article(p).locator('.live-editor');
-const tools = (p: Page) => p.getByTestId('live-selection-tools');
+const toolbar = (p: Page) => p.getByTestId('live-selection-toolbar');
 const request = <T>(p: Page, url: string, method = 'GET', body?: unknown) =>
   browserFetch<T>(p, toAppPath(url), { method, body });
 
@@ -40,14 +40,14 @@ async function checkRole(p: Page, role: Role) {
     await expect(editor(p)).toBeVisible();
     await expect(editor(p)).toHaveAttribute('contenteditable', 'true');
     await expect(p.getByTestId('edit-page-button')).toBeHidden();
-    await expect(p.getByTestId('live-commands')).toBeVisible();
+    await expect(p.getByTestId('live-toolbar')).toHaveCount(0);
   } else {
     await expect(editor(p)).toBeHidden();
-    await expect(p.getByTestId('live-commands')).toBeHidden();
+    await expect(toolbar(p)).toBeHidden();
     await expect(article(p).locator('[contenteditable=true]')).toHaveCount(0);
     await expect(article(p).getByRole('heading', { name: 'Release notes' })).toBeVisible();
     await expect(p.getByTestId('edit-page-button')).toBeHidden();
-    await expect(tools(p)).toBeHidden();
+    await expect(p.getByTestId('visual-line-handle')).toBeHidden();
   }
 }
 
@@ -144,8 +144,9 @@ test.describe('inline presence on ordinary pages', () => {
     await expect(caret).toHaveAttribute('data-username', writer.username);
     await expect(caret).toBeVisible();
     await expect(editor(page).locator('.live-peer-selection')).toContainText('48');
-    await expect(tools(page)).toBeHidden();
-    await expect(tools(writer.p)).toBeVisible();
+    // Only my local selection can show my formatting tools.
+    await expect(toolbar(page)).toBeHidden();
+    await expect(toolbar(writer.p)).toBeVisible();
     expect(await room.content()).toBe(initial);
 
     // Intercept the browser's actual copy command before it replaces the host clipboard.
@@ -167,7 +168,7 @@ test.describe('inline presence on ordinary pages', () => {
     });
     await reader.p.keyboard.press('ControlOrMeta+c');
     await expect(paragraph).toHaveAttribute('data-copied', 'Stock 48');
-    await expect(tools(reader.p)).toBeHidden();
+    await expect(toolbar(reader.p)).toBeHidden();
     await expect(caret).toHaveCount(1);
     const snapshot = expectOk(await request<Snapshot>(reader.p, room.url), 'read as viewer');
     expect(snapshot.canEdit).toBe(false);
@@ -228,10 +229,37 @@ test.describe('inline presence on ordinary pages', () => {
           };
         });
       }
+      // Joining peers must not shift the page title or reading controls.
       async function controls() {
+        const strip = page.locator('header.app-layout__header');
+        await expect(toolbar(page)).toBeHidden();
+        await expect(page.getByTestId('toolbar-overflow-button')).toBeInViewport({ ratio: 0.99 });
+        await expect
+          .poll(() =>
+            strip.evaluate((el) => {
+              const row = el.getBoundingClientRect();
+              const buttons = [...el.querySelectorAll('button')]
+                .map((b) => b.getBoundingClientRect())
+                .filter((b) => b.width && b.height)
+                .sort((a, b) => a.left - b.left);
+              return (
+                buttons.length > 0 &&
+                buttons.every(
+                  (b, i) =>
+                    b.width > 0 &&
+                    b.top >= row.top - 1 &&
+                    b.bottom <= row.bottom + 1 &&
+                    b.left >= row.left - 1 &&
+                    b.right <= row.right + 1 &&
+                    (i === 0 || b.left >= buttons[i - 1].right - 1),
+                )
+              );
+            }),
+          )
+          .toBe(true);
         return page
           .locator(
-            'header [data-testid="live-status"],header [data-testid="live-commands"],header [data-testid="toolbar-overflow-button"]',
+            'header [data-testid="live-status"],header [data-testid="document-info"],header [data-testid="toolbar-overflow-button"]',
           )
           .evaluateAll((nodes) =>
             nodes.map((n) => {
@@ -277,6 +305,57 @@ test.describe('inline presence on ordinary pages', () => {
       'End of document',
     ].join('\n\n');
     test.use({ seed: long });
+
+    test('counts accounts but still locates each window and updates the open roster on disconnect', async ({
+      page,
+      room,
+    }) => {
+      const a = await room.invite('editor');
+      const b = await room.invite('editor');
+      const sibling = await page.context().newPage();
+      const people = page.getByTestId('live-members');
+      const rows = page.getByTestId('live-person');
+      const scrollTop = () => page.locator('#scroll-container').evaluate((node) => node.scrollTop);
+      try {
+        await sibling.goto(page.url());
+        await checkRole(sibling, 'editor');
+        await expect(people).toHaveAccessibleName('Online (3) · 4 connections');
+        await expect(page.getByTestId('live-member')).toHaveCount(3);
+        const targets = [
+          { peer: a.p, name: a.username, index: 26 },
+          { peer: b.p, name: b.username, index: 52 },
+          { peer: sibling, name: 'You · Other window', index: 80 },
+        ];
+        for (const { peer, index } of targets) {
+          await editor(peer).locator('p').nth(index).click();
+          await peer.keyboard.press('End');
+          await expect(
+            editor(page).locator('p').nth(index).locator('.live-peer-caret'),
+          ).toHaveCount(1);
+        }
+        const origin = await scrollTop();
+        for (const { name, index } of targets) {
+          const caret = editor(page).locator('p').nth(index).locator('.live-peer-caret');
+          await expect(caret).not.toBeInViewport();
+          await people.click();
+          await expect(rows).toHaveCount(4);
+          await expect(rows.filter({ hasText: 'You · This window' })).toBeDisabled();
+          await rows.filter({ hasText: name }).click();
+          await expect(caret).toBeInViewport();
+          await page.getByTestId('live-back').click();
+          await expect.poll(scrollTop).toBe(origin);
+        }
+        await people.click();
+        await sibling.close();
+        await expect(people).toHaveAccessibleName('Online (3)');
+        await expect(rows).toHaveCount(3);
+        await expect(rows.filter({ hasText: 'Other window' })).toHaveCount(0);
+        await expect(editor(page).locator('.live-peer-caret')).toHaveCount(2);
+        expect(await room.content()).toBe(long);
+      } finally {
+        await sibling.close();
+      }
+    });
 
     test('only writers can jump to an active peer and return to their own position', async ({
       page,
@@ -363,7 +442,8 @@ test.describe('inline presence on ordinary pages', () => {
       expect(p.url()).toBe(originalURL);
     };
     await selectStock(p);
-    await expect(tools(p)).toBeVisible();
+    await expect(toolbar(p)).toBeVisible();
+    await expect(p.getByTestId('visual-line-handle')).toBeHidden();
     await expect(editor(page).locator('.live-peer-caret')).toHaveAttribute(
       'data-username',
       username,

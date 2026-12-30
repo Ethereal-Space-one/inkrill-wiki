@@ -1,7 +1,7 @@
 {
   "pageTitle": "Vollständige Sicherung",
-  "pageDescription": "Vollständige Sicherungen umfassen Konten und TOTP-Geheimnisse, Seiten, aktuelle und frühere Anhänge, Versionsverlauf, Papierkorb und Website-Einstellungen. Die separate Git-Inhaltssicherung umfasst Seiten und Anhänge.",
-  "restoreImpact": "Die Wiederherstellung ersetzt die aktuellen Daten einschließlich Versionsverlauf und Papierkorb. Ältere Sicherungen enthalten weder Versionsverlauf noch Papierkorb. Nicht erfasste Daten bleiben bei einer Wiederherstellung am selben Ort erhalten. Bestehende Sitzungen werden beendet. Melden Sie sich mit einem Konto aus der wiederhergestellten Sicherung erneut an.",
+  "pageDescription": "Vollständige Sicherungen umfassen Konten und TOTP-Geheimnisse, Seiten, aktuelle und frühere Anhänge, Versionsverlauf, Papierkorb, Kommentare, Benachrichtigungen und Website-Einstellungen. Die separate Git-Inhaltssicherung umfasst Seiten und Anhänge.",
+  "restoreImpact": "Die Wiederherstellung ersetzt die aktuellen Daten. Fehlt die Kommentardatenbank in der Sicherung, werden vorhandene Kommentare und Benachrichtigungen gelöscht. Bei einer Wiederherstellung am selben Ort aus Format 1 bleiben Versionsverlauf und Papierkorb erhalten. Bestehende Sitzungen enden. Melden Sie sich mit einem Konto aus der Sicherung erneut an.",
   "sectionTitle": "Vollständige Sicherung",
   "sectionDescription": "Zeitplan und Aufbewahrung der automatischen Backups lassen sich in den Umgebungseinstellungen des Servers ändern.",
   "statusLabel": "Status",
@@ -37,6 +37,7 @@
   "offlineRestoreDescription": "Wenn Sie die Administratoreinstellungen nicht nutzen können, stoppen Sie den Dienst und bewahren Sie eine Kopie des aktuellen Datenverzeichnisses auf. Führen Sie danach auf dem Server den folgenden Befehl aus:",
   "offlineRestoreHint": "Verwenden Sie unter Windows <executable>{{windowsExecutable}}</executable> anstelle von ./inkrill. Geben Sie das Datenverzeichnis Ihrer Installation und den Pfad zur ZIP-Sicherungsdatei an. Legen Sie das Datenverzeichnis vor der Wiederherstellung an, falls es noch nicht existiert. Starten Sie den Dienst neu, sobald der Befehl erfolgreich ausgeführt wurde.",
   "listEmpty": "Noch keine Sicherungen vorhanden.",
+  "recordId": "Sicherungs-ID",
   "columnDate": "Erstellt",
   "columnSize": "Größe",
   "download": "Herunterladen",

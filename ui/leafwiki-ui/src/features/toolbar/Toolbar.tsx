@@ -92,6 +92,7 @@ export function Toolbar({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation('viewer')
   const buttons = useToolbarStore((state) => state.buttons)
   const pageMenu = buttons.some((b) => b.id === 'page-permalink')
+  const canManage = buttons.some((b) => b.id === 'delete-page')
   const label = t(pageMenu ? 'toolbar.pageActions' : 'toolbar.moreActions')
   const visibleButtons: typeof buttons = []
   const overflowButtons: typeof buttons = []
@@ -125,7 +126,7 @@ export function Toolbar({ compact = false }: { compact?: boolean }) {
   useLayoutEffect(() => {
     // An open menu can lose its focused item when the toolbar expands.
     setMenuOpen(false)
-  }, [compact, pageMenu])
+  }, [compact, pageMenu, canManage])
 
   return (
     <div
@@ -193,8 +194,9 @@ export function Toolbar({ compact = false }: { compact?: boolean }) {
                 return
               }
               focusFind.current = false
-              const input =
-                document.querySelector<HTMLInputElement>('.inline-find input')
+              const input = document.querySelector<HTMLInputElement>(
+                '.app-layout__find-root input',
+              )
               if (input) {
                 event.preventDefault()
                 input.focus({ preventScroll: true })

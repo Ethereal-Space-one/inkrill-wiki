@@ -11,7 +11,11 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/config'
-import { snapshotDownloadUrl } from '@/lib/api/snapshot'
+import { snapshotDownloadUrl, type SnapshotEntry } from '@/lib/api/snapshot'
+import { bcp47 } from '@/lib/dateLocale'
+import { format } from 'date-fns'
+import { enUS } from 'date-fns/locale'
+import { useUserSettingsStore } from '@/stores/userSettings'
 import { ApiLocalizedError, mapApiError } from '@/lib/api/errors'
 import { getRestoreStatus } from '@/lib/api/restore'
 import {
@@ -36,9 +40,75 @@ import { signInAfterRestore } from '../auth/restoreLoginNotice'
 import { useSetTitle } from '../viewer/setTitle'
 import ArchivePicker from '../importer/ArchivePicker'
 
+// IDs use the server's UTC start time and can include a collision suffix.
+// Show the full ID separately from the recorded local time, including the
+// UTC offset at that instant (which may differ from today's offset).
+function SnapshotTime({
+  value,
+  fallback,
+}: {
+  value?: string | null
+  fallback?: string
+}) {
+  const { formatDateOnly } = useDateTimeFormat()
+  const { i18n } = useTranslation()
+  const timeFormat = useUserSettingsStore((s) => s.timeFormat)
+  const day = formatDateOnly(value ?? undefined)
+  if (!day || !value) return fallback ?? null
+  const date = new Date(value)
+  const clock =
+    timeFormat === '12h'
+      ? format(date, 'h:mm:ss a', { locale: enUS })
+      : timeFormat === '24h'
+        ? format(date, 'HH:mm:ss')
+        : new Intl.DateTimeFormat(bcp47(i18n.language), {
+            timeStyle: 'medium',
+          }).format(date)
+  return (
+    <time dateTime={value} className="tabular-nums">
+      {day} {clock}{' '}
+      <span className="text-muted text-xs font-normal whitespace-nowrap">
+        UTC{format(date, 'xxx')}
+      </span>
+    </time>
+  )
+}
+
+function SnapshotIdentity({ snap }: { snap: SnapshotEntry }) {
+  const { t } = useTranslation('snapshot')
+  return (
+    <span className="flex min-w-0 flex-col gap-1">
+      {snap.archiveIssue !== 'metadata' && (
+        <span className="text-interface-text text-sm font-medium">
+          <SnapshotTime value={snap.createdAt} />
+        </span>
+      )}
+      <span className="text-muted flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[13px] tabular-nums">
+        <span className="text-balance">
+          {t('recordId')}{' '}
+          <bdi
+            className="text-interface-text wrap-anywhere select-all"
+            dir="ltr"
+          >
+            {snap.id}
+          </bdi>
+        </span>
+        {!snap.archiveIssue && <span>{formatBytes(snap.sizeBytes)}</span>}
+      </span>
+      {snap.archiveIssue && (
+        <span className="text-warning text-sm">
+          <AlertTriangle aria-hidden className="me-1 inline size-4" />
+          {t(`issue.${snap.archiveIssue}`, {
+            defaultValue: t('issue.unavailable'),
+          })}
+        </span>
+      )}
+    </span>
+  )
+}
+
 export default function SnapshotSettings() {
   const { t } = useTranslation('snapshot')
-  const { formatDateTime } = useDateTimeFormat()
   const { t: tRestore } = useTranslation('restore')
   const {
     enabled,
@@ -354,7 +424,7 @@ export default function SnapshotSettings() {
                     {t('running')}
                   </>
                 ) : (
-                  formatDateTime(lastSnapshotAt ?? undefined) || t('never')
+                  <SnapshotTime value={lastSnapshotAt} fallback={t('never')} />
                 )}
               </dd>
             </div>
@@ -444,32 +514,8 @@ export default function SnapshotSettings() {
                     aria-label={snap.id}
                     className="settings__preview mb-0 flex-wrap justify-between rounded-none bg-transparent px-0 py-3"
                   >
-                    <div className="flex min-w-0 flex-1 basis-36 flex-col gap-0.5">
-                      {snap.archiveIssue ? (
-                        <>
-                          <span className="text-sm font-medium break-all">
-                            {snap.id}
-                          </span>
-                          <span className="text-warning text-sm">
-                            <AlertTriangle
-                              aria-hidden
-                              className="me-1 inline size-4"
-                            />
-                            {t(`issue.${snap.archiveIssue}`, {
-                              defaultValue: t('issue.unavailable'),
-                            })}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="text-interface-text text-sm font-medium">
-                            {formatDateTime(snap.createdAt) || snap.id}
-                          </span>
-                          <span className="text-muted text-[13px] tabular-nums">
-                            {formatBytes(snap.sizeBytes)}
-                          </span>
-                        </>
-                      )}
+                    <div className="min-w-0 flex-1 basis-64">
+                      <SnapshotIdentity snap={snap} />
                     </div>
                     <div className="flex flex-wrap items-center gap-1 max-sm:w-full [&>:is(a,button)]:min-h-9 [&>:is(a,button)]:px-2.5 [&>:is(a,button)]:text-[13px] max-sm:[&>:is(a,button)]:flex-auto pointer-coarse:[&>:is(a,button)]:min-h-11">
                       {snap.archiveIssue ? (
@@ -506,20 +552,8 @@ export default function SnapshotSettings() {
                               {tRestore('restoreConfirmTitle')}
                             </AlertDialogTitle>
                             <AlertDialogDescription>
-                              <span
-                                className="text-interface-text mb-2 block font-medium break-all"
-                                dir="auto"
-                              >
-                                {snap.id}
-                              </span>
-                              <span className="mb-2 block">
-                                {!snap.archiveIssue &&
-                                  [
-                                    formatDateTime(snap.createdAt),
-                                    formatBytes(snap.sizeBytes),
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
+                              <span className="mb-3 block text-start">
+                                <SnapshotIdentity snap={snap} />
                               </span>
                               {tRestore('restoreConfirmDescription')}
                             </AlertDialogDescription>
@@ -565,20 +599,8 @@ export default function SnapshotSettings() {
                               {t('deleteConfirmTitle')}
                             </AlertDialogTitle>
                             <AlertDialogDescription>
-                              <span
-                                className="text-interface-text mb-2 block font-medium break-all"
-                                dir="auto"
-                              >
-                                {snap.id}
-                              </span>
-                              <span className="mb-2 block">
-                                {!snap.archiveIssue &&
-                                  [
-                                    formatDateTime(snap.createdAt),
-                                    formatBytes(snap.sizeBytes),
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
+                              <span className="mb-3 block text-start">
+                                <SnapshotIdentity snap={snap} />
                               </span>
                               {t('deleteConfirmDescription')}
                             </AlertDialogDescription>

@@ -91,6 +91,9 @@ test('personal favorites and site pins distinguish duplicate titles and survive 
   const tree = nav.locator('.tree-view__nodes .tree-node__link');
   await expect(tree.first()).toBeVisible();
   const order = await tree.allTextContents();
+  const currentRow = nav.locator('.tree-view__nodes .tree-node--active');
+  await expect(currentRow).toHaveCount(1);
+  await expect(currentRow).not.toHaveCSS('box-shadow', 'none');
   for (const [id, label] of [
     ['pinned-section', 'Pinned for everyone'],
     ['favorites-section', 'My favorites'],
@@ -98,6 +101,12 @@ test('personal favorites and site pins distinguish duplicate titles and survive 
     const group = page.getByTestId(id);
     const active = group.locator('a[aria-current="page"]');
     await expect(active).toContainText(paths[0]);
+    await expect(active).toHaveAttribute('href', toAppPath('/' + paths[0]));
+    const shortcut = group
+      .locator('[data-testid="pinned-page-item"], [data-testid="favorite-item"]')
+      .filter({ has: page.locator('a[aria-current="page"]') });
+    await expect(shortcut).toHaveCSS('box-shadow', 'none');
+    await expect(shortcut).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(group).toContainText(paths[1]);
     const toggle = nav.getByRole('button', { name: label, exact: true });
     await toggle.press('Enter');

@@ -8,12 +8,44 @@ import {
   loggedIn,
   uploadAttachmentViaApi,
 } from '../helpers/apiContext';
+import { inlineCommand } from '../helpers/inlineCommand';
 import { loginEditor } from '../helpers/visualEditor';
 import { toAppPath } from '../pages/appPath';
 import EditPage from '../pages/EditPage';
 import ViewPage from '../pages/ViewPage';
 
 const inline = process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_EDITING === '1';
+
+test('history opens the archived Chinese attachment even after the live file is deleted', async ({
+  page,
+}) => {
+  const slug = 'file-history-' + randomUUID();
+  await loginEditor(page);
+  const ctx = page.request;
+  const id = await createPageViaApi(ctx, { slug, title: slug, content: 'First' });
+  const api = toAppPath('/api/pages/' + id);
+  const name = '评审纪要-修订版.txt';
+  await uploadAttachmentViaApi(ctx, id, name);
+  const { version } = await (await ctx.get(api)).json();
+  const headers = await csrfHeader(ctx);
+  const content = '[纪要](/assets/' + id + '/' + name + '?view=1#notes)';
+  const update = await ctx.put(api, { headers, data: { title: slug, slug, content, version } });
+  expect(update.ok()).toBeTruthy();
+  const head = await (await ctx.get(api + '/revisions/latest')).json();
+  const removed = await ctx.delete(api + '/assets/' + encodeURIComponent(name), { headers });
+  expect(removed.ok()).toBeTruthy();
+  await page.goto(toAppPath('/history/' + slug));
+  const href = await page
+    .getByRole('tabpanel')
+    .getByRole('link', { name: '纪要' })
+    .getAttribute('href');
+  expect(decodeURIComponent(href!)).toBe(
+    api + '/revisions/' + head.id + '/assets/' + name + '?view=1#notes',
+  );
+  const response = await ctx.get(href!);
+  expect(response.status()).toBe(200);
+  expect(await response.text()).toBe('hello');
+});
 
 test('a failed attachment list can be retried and a cancelled deletion leaves the file intact', async ({
   page,
@@ -171,8 +203,7 @@ test('inline file management separates uploading, undoing a reference, and delet
     await doc.locator('p').click();
     await page.keyboard.press('End');
     const manage = async () => {
-      await get('live-commands').click();
-      await get('live-command-files').click();
+      await inlineCommand(page, 'files');
       await expect(page.getByRole('dialog')).toBeVisible();
     };
     await manage();
@@ -229,8 +260,7 @@ test('a late upload refreshes the visible attachment list after closing the mana
     await expect(doc).toHaveAttribute('contenteditable', 'true');
     await doc.locator('p').click();
     const get = (name: string) => page.getByTestId(name);
-    await get('live-commands').click();
-    await get('live-command-files').click();
+    await inlineCommand(page, 'files');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     const endpoint = '**/api/pages/' + id + '/assets';

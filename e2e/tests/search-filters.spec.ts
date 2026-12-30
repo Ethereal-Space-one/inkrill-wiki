@@ -75,9 +75,7 @@ test('finds the warehouse SOP by section and properties, then returns to the sam
     await expect(selected.locator('b')).toHaveText('报销');
     const chosen = await selected.getAttribute('data-testid');
     const before = page.url();
-    const panel = page
-      .locator('#sidebar .custom-scrollbar')
-      .filter({ has: search.getSearchInput() });
+    const panel = page.locator('#sidebar .search__scroll');
     await selected.scrollIntoViewIfNeeded();
     await expect(selected).toBeInViewport();
     const top = await panel.evaluate((el) => el.scrollTop);

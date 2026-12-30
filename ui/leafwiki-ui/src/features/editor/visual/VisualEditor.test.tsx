@@ -111,7 +111,9 @@ function chooseTableAction(axis: 'Row' | 'Column', name: string) {
 
 function chooseLineAction(name: string) {
   fireEvent.keyDown(view.dom, { key: 'F10', shiftKey: true })
-  const menu = screen.getByRole('menu', { name: 'Line format' })
+  const menu = screen.getByRole('menu', {
+    name: 'Block formatting and insertion',
+  })
   fireEvent.click(within(menu).getByRole('menuitem', { name }))
 }
 
@@ -263,6 +265,54 @@ describe('VisualEditor', () => {
     expect(menu.queryByRole('menuitem', { name: 'Table' })).toBeNull()
   })
 
+  it('stages color presets and restores the selected text on cancel', async () => {
+    const { onChange } = openEditor('**Review** and plain')
+    selectText('Review')
+    const selection = view.state.selection
+    const open = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Text color' }))
+      return within(screen.getByRole('dialog', { name: 'Text color' }))
+    }
+    const picker = open()
+    const options = within(
+      picker.getByRole('radiogroup', { name: 'Common colors' }),
+    )
+    expect(options.getAllByRole('radio')).toHaveLength(10)
+    expect(options.getByRole('radio', { name: 'Ink' })).toHaveFocus()
+    const blue = options.getByRole('radio', { name: 'Blue' })
+    fireEvent.click(blue)
+    expect(blue).toBeChecked()
+    expect(picker.getByRole('textbox', { name: 'Hex color' })).toHaveValue(
+      '#245acc',
+    )
+    expect(picker.getByLabelText('Pick a color')).toHaveValue('#245acc')
+    expect(onChange).not.toHaveBeenCalled()
+    fireEvent.click(picker.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(view.state.selection.eq(selection)).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+
+    const next = open()
+    expect(next.getByRole('radio', { name: 'Blue' })).not.toBeChecked()
+    fireEvent.click(next.getByRole('radio', { name: 'Blue' }))
+    fireEvent.click(next.getByRole('button', { name: 'Apply' }))
+    expect(
+      view.dom.querySelector('[data-visual-text-color="#245acc"]'),
+    ).toHaveTextContent('Review')
+    expect(view.state.selection.eq(selection)).toBe(true)
+    const current = open()
+    expect(current.getByRole('radio', { name: 'Blue' })).toBeChecked()
+    expect(current.getByRole('radio', { name: 'Blue' })).toHaveFocus()
+    fireEvent.change(current.getByRole('textbox', { name: 'Hex color' }), {
+      target: { value: '#777' },
+    })
+    expect(current.queryByRole('radio', { checked: true })).toBeNull()
+    fireEvent.click(current.getByRole('button', { name: 'Cancel' }))
+    expect(
+      view.dom.querySelector('[data-visual-text-color="#245acc"]'),
+    ).toHaveTextContent('Review')
+  })
+
   it('validates custom color, preloads it and restores the default without losing bold', () => {
     const { onChange } = openEditor('**Bold** and plain')
     selectText('Bold')
@@ -354,6 +404,8 @@ describe('VisualEditor', () => {
 
     const picker = screen.getByRole('dialog', { name: 'Table size' })
     expect(picker).toBeVisible()
+    expect(within(picker).getByText('Insert on this blank line')).toBeVisible()
+    expect(within(picker).queryByRole('radio')).toBeNull()
     fireEvent.click(
       within(picker).getByRole('button', { name: '2 rows × 3 columns' }),
     )
@@ -607,33 +659,57 @@ describe('VisualEditor', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('preserves code language on reapply and keeps line breaks when changing to body text', () => {
+  it('toggles a code block off without flattening its line breaks', () => {
     const { onChange } = openEditor(
       '\x60\x60\x60js\nFirst\nSecond\n\x60\x60\x60',
     )
     moveCaretTo('First\nSecond')
     applyFormat('codeBlock')
-    expect(onChange).not.toHaveBeenCalled()
-    applyFormat('paragraph')
     expect(view.dom.querySelector('p > br')).not.toBeNull()
     expect(onChange.mock.lastCall?.[0]).toBe('First\\\nSecond')
+    applyFormat('undo')
+    expect(view.dom.querySelector('pre')).not.toBeNull()
+    expect(view.state.doc.firstChild?.attrs.language).toBe('js')
   })
 
-  it('keeps selected text when inserting a table and does not nest a repeated quote', () => {
+  it('keeps selected text when inserting a table after toggling a quote off', () => {
     const { onChange } = openEditor('Keep these words.\n\n> Existing quote')
     moveCaretTo('Existing quote')
     applyFormat('quote')
-    expect(onChange).not.toHaveBeenCalled()
+    expect(onChange.mock.lastCall?.[0]).toBe(
+      'Keep these words.\n\nExisting quote',
+    )
     selectText('Keep these words.')
     chooseLineAction('Table')
     const picker = screen.getByRole('dialog', { name: 'Table size' })
+    expect(
+      within(picker).getByRole('radio', { name: 'Below this paragraph' }),
+    ).toBeChecked()
     fireEvent.click(
       within(picker).getByRole('button', { name: '2 rows × 3 columns' }),
     )
     expect(view.dom.querySelector('table')).not.toBeNull()
-    expect(onChange.mock.lastCall?.[0]).toContain(
-      'Keep these words.\n\n> Existing quote',
+    expect(onChange.mock.lastCall?.[0]).toMatch(
+      /^Keep these words\.\n\n\|[\s\S]+\|\n\nExisting quote$/,
     )
+  })
+
+  it('inserts above only on request and cancels without writing', () => {
+    const { onChange } = openEditor('## Heading')
+    moveCaretTo('Heading')
+    chooseLineAction('Table')
+    const above = () =>
+      screen.getByRole('radio', { name: 'Above this paragraph' })
+    fireEvent.click(above())
+    fireEvent.keyDown(above(), { key: 'Escape' })
+    expect(onChange).not.toHaveBeenCalled()
+    chooseLineAction('Table')
+    expect(above()).not.toBeChecked()
+    fireEvent.click(above())
+    fireEvent.click(screen.getByRole('button', { name: '2 rows × 3 columns' }))
+    expect(onChange.mock.lastCall?.[0]).toMatch(/^\|[\s\S]+\|\n\n## Heading$/)
+    applyFormat('undo')
+    expect(onChange.mock.lastCall?.[0]).toBe('## Heading')
   })
 
   it.each([

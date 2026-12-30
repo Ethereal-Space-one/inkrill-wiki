@@ -30,5 +30,6 @@
   "pagePanelSavedToast": "Réglage du panneau de la page enregistré",
   "pagePanelUpdateError": "Impossible de mettre à jour le réglage du panneau de la page",
   "preview": "Aperçu du site",
-  "scope": "Effet immédiat pour tous. Les préférences personnelles restent inchangées."
+  "scope": "Effet immédiat pour tous. Les préférences personnelles restent inchangées.",
+  "sampleSection": "Exemple de section"
 }

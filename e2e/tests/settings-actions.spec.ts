@@ -15,6 +15,7 @@ test.beforeEach(async ({ page }) => {
 test('a new account starts as a viewer and can remove its own picture by keyboard', async ({
   page,
   browser,
+  browserName,
 }) => {
   const users = new UserManagementPage(page);
   const username = 'newviewer' + Date.now();
@@ -59,7 +60,9 @@ test('a new account starts as a viewer and can remove its own picture by keyboar
     await expect(remove).toBeVisible();
     await expect(panel.getByRole('img')).toHaveCount(0);
     await panel.getByRole('button', { name: 'Upload picture' }).focus();
-    await viewer.keyboard.press('Shift+Tab');
+    // Option+Tab includes buttons in macOS WebKit's native tab order.
+    const prefix = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+' : '';
+    await viewer.keyboard.press(prefix + 'Shift+Tab');
     await expect(remove).toBeFocused();
     await viewer.keyboard.press('Enter');
     const confirm = viewer.getByRole('alertdialog');
@@ -122,6 +125,14 @@ test('branding removal remains reachable with a keyboard on a narrow screen', as
     await action.focus();
     await expect(action).toBeInViewport({ ratio: 1 });
     await page.keyboard.press(index === 0 ? 'Enter' : 'Space');
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toHaveAccessibleName(name);
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(action).toBeFocused();
+    await page.keyboard.press('Enter');
+    await dialog.getByRole('button', { name }).press('Enter');
+    await expect(dialog).toHaveCount(0);
     await expect(action).toHaveCount(0);
   }
   await page.reload();

@@ -2,7 +2,7 @@ import { ApiLocalizedError } from '@/lib/api/errors'
 import i18next from '@/lib/i18n'
 import { DEFAULT_PAGE_DISPLAY, type PageDisplay } from '@/lib/pageDisplay'
 import { useConfigStore } from '@/stores/config'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import DisplaySettings from './DisplaySettings'
@@ -84,6 +84,22 @@ beforeEach(() => {
 })
 
 describe('DisplaySettings', () => {
+  it('updates the example section count only when the saved setting changes', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    setConfig({ showSubpageCount: false })
+    render(<DisplaySettings />)
+    const count = () => screen.queryByTestId('display-preview-subpage-count')
+    expect(count()).toBeNull()
+    updatePageDisplay.mockRejectedValueOnce(new Error('boom'))
+    await user.click(screen.getByTestId('display-subpage-count-checkbox'))
+    expect(count()).toBeNull()
+    act(() => setConfig({ showSubpageCount: true }))
+    expect(count()).toHaveTextContent('3 subpages')
+    act(() => setConfig({ showSubpageCount: false }))
+    expect(count()).toBeNull()
+    expect(screen.getByTestId('display-preview-section')).toBeVisible()
+  })
+
   it.each(checkboxSettingStates)(
     'the $name checkbox reflects the stored value $value',
     ({ label, testId, settingKey, value }) => {
@@ -98,19 +114,23 @@ describe('DisplaySettings', () => {
 
   it.each(checkboxSettingStates)(
     'toggling the $name checkbox from $value saves only its field',
-    async ({ testId, settingKey, value, savedToast }) => {
+    async ({ testId, settingKey, value, label, savedToast }) => {
       const user = userEvent.setup({ pointerEventsCheck: 0 })
       setConfig({ [settingKey]: value })
       render(<DisplaySettings />)
 
       await user.click(screen.getByTestId(testId))
       expect(updatePageDisplay).toHaveBeenCalledWith({ [settingKey]: !value })
-      expect(toast.success).toHaveBeenCalledWith(savedToast)
+      expect(
+        screen.getByText(savedToast).closest('[role=status]'),
+      ).toBeVisible()
+      expect(screen.getByTestId(testId)).toHaveAccessibleName(label)
+      expect(toast.success).not.toHaveBeenCalled()
     },
   )
 
   it.each(checkboxSettings)(
-    'shows the error toast when saving the $name checkbox fails',
+    'shows an inline error when saving the $name checkbox fails',
     async ({ testId }) => {
       const user = userEvent.setup({ pointerEventsCheck: 0 })
       updatePageDisplay.mockRejectedValueOnce(new Error('boom'))
@@ -118,7 +138,8 @@ describe('DisplaySettings', () => {
       render(<DisplaySettings />)
 
       await user.click(screen.getByTestId(testId))
-      expect(toast.error).toHaveBeenCalledWith('boom')
+      expect(screen.getByRole('alert')).toHaveTextContent('boom')
+      expect(toast.error).not.toHaveBeenCalled()
       expect(toast.success).not.toHaveBeenCalled()
     },
   )
@@ -149,7 +170,7 @@ describe('DisplaySettings', () => {
     ).toBeInTheDocument()
   })
 
-  it('picking a width applies immediately and shows a success toast', async () => {
+  it('picking a width applies immediately and reports success inline', async () => {
     const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
     setConfig({ contentWidth: 'default' })
     render(<DisplaySettings />)
@@ -158,10 +179,13 @@ describe('DisplaySettings', () => {
     await user.click(await screen.findByRole('option', { name: 'Wide' }))
 
     expect(updatePageDisplay).toHaveBeenCalledWith({ contentWidth: 'wide' })
-    expect(toast.success).toHaveBeenCalledWith('Page width saved')
+    expect(
+      screen.getByText('Page width saved').closest('[role=status]'),
+    ).toBeVisible()
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
-  it('shows an error toast and keeps the old width when saving the width fails', async () => {
+  it('shows an inline error and keeps the old width when saving the width fails', async () => {
     const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
     updatePageDisplay.mockRejectedValueOnce(new Error('boom'))
     setConfig({ contentWidth: 'default' })
@@ -170,7 +194,8 @@ describe('DisplaySettings', () => {
     await user.click(screen.getByTestId('display-content-width-select'))
     await user.click(await screen.findByRole('option', { name: 'Wide' }))
 
-    expect(toast.error).toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('boom')
+    expect(toast.error).not.toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
     expect(
       screen.getByTestId('display-content-width-select'),
@@ -204,13 +229,11 @@ describe('DisplaySettings', () => {
     await user.click(screen.getByTestId('display-content-width-select'))
     await user.click(await screen.findByRole('option', { name: 'Wide' }))
 
-    expect(toast.error).toHaveBeenCalledWith(
-      expect.stringContaining('Invalid page width'),
-    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Invalid page width')
   })
 
   it.each(errorsByLang)(
-    'toasts the translated persist failure in $lang',
+    'shows the translated persist failure in $lang',
     async ({ lang, translation }) => {
       expect(
         translation,
@@ -230,7 +253,7 @@ describe('DisplaySettings', () => {
         render(<DisplaySettings />)
 
         await user.click(screen.getByTestId('display-toc-checkbox'))
-        expect(toast.error).toHaveBeenCalledWith(translation)
+        expect(screen.getByRole('alert')).toHaveTextContent(translation)
       } finally {
         await i18next.changeLanguage('en')
       }

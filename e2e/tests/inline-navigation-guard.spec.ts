@@ -103,7 +103,9 @@ test.describe('inline navigation while the destination is loading', () => {
         const destination = skipAhead ? await createDocument(page, 'Third document') : b;
         await page.goto(a.path);
         const firstLine = await ready(page, a.content);
-        await expect(page.getByTestId('live-commands')).toBeVisible();
+        await placeCaret(firstLine);
+        await page.keyboard.press('Shift+ArrowLeft');
+        await expect(page.getByTestId('live-selection-toolbar')).toBeVisible();
         const box = await firstLine.boundingBox();
         if (!box) throw new Error('Missing first paragraph');
 
@@ -127,7 +129,8 @@ test.describe('inline navigation while the destination is loading', () => {
           await expect(page).toHaveURL((url) => url.pathname === b.path);
           await expect(b.link).toHaveAttribute('aria-current', 'page');
           await expect(page.locator('article .live-editor')).toBeHidden();
-          await expect(page.getByTestId('live-commands')).toBeHidden();
+          await expect(page.getByTestId('live-selection-toolbar')).toBeHidden();
+          await expect(page.getByTestId('visual-line-handle')).toBeHidden();
           await expect(page.getByTestId('live-find-button')).toBeHidden();
 
           // Try to type exactly where A used to be. Even a local A draft is a regression.

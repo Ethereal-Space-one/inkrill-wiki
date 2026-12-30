@@ -10,6 +10,7 @@ import {
 import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import { DIALOG_MOVE_PAGE } from '@/lib/registries'
 import { useConfigStore } from '@/stores/config'
+import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,7 +31,8 @@ export function MovePageDialog({
 }) {
   const { t } = useTranslation('page')
   const { tree, byId, getAncestors } = useTreeStore()
-  const [loading, setLoading] = useState(false)
+  const [pending, setPending] = useState<'preview' | 'saving' | null>(null)
+  const loading = pending !== null
   const [, setFieldErrors] = useState<Record<string, string>>({})
   const page = useTreeStore((s) => s.getPageById(pageId))
   const enableLinkRefactor = useConfigStore((s) => s.enableLinkRefactor)
@@ -82,10 +84,18 @@ export function MovePageDialog({
   const handleMove = async (): Promise<boolean> => {
     if (disabled) return false
 
-    setLoading(true)
+    const { instanceId } = useDialogsStore.getState()
+    const active = () => {
+      const dialog = useDialogsStore.getState()
+      return (
+        dialog.dialogType === DIALOG_MOVE_PAGE &&
+        dialog.instanceId === instanceId
+      )
+    }
+    setPending('preview')
     try {
       const version = await preparePageVersion(pageId, page.version)
-      if (version === undefined) return false
+      if (version === undefined || !active()) return false
 
       let preview: PageRefactorPreview
 
@@ -94,9 +104,11 @@ export function MovePageDialog({
           kind: 'move',
           parentId: newParentId,
         })
-        const rewriteLinks = await confirmPageRefactor(preview, {
-          allowSkipRewrite: true,
-        })
+        // A late preview must not reopen a cancelled form or silently move
+        // a page with no references after the user has already left.
+        if (!active()) return false
+        setPending('saving')
+        const rewriteLinks = await confirmPageRefactor(preview)
         if (rewriteLinks === null) {
           return false
         }
@@ -108,6 +120,7 @@ export function MovePageDialog({
           rewriteLinks,
         })
       } else {
+        setPending('saving')
         await movePage(pageId, version, newParentId)
         preview = {
           kind: 'move',
@@ -137,13 +150,14 @@ export function MovePageDialog({
       )
       return false
     } finally {
-      setLoading(false)
+      setPending(null)
     }
   }
 
   return (
     <BaseDialog
       onCloseAutoFocus={onCloseAutoFocus}
+      preventDismiss={pending === 'saving'}
       contentClassName="max-h-[95dvh] grid-cols-1 overflow-y-auto"
       dialogType={DIALOG_MOVE_PAGE}
       testidPrefix="move-page-dialog"
@@ -160,12 +174,12 @@ export function MovePageDialog({
         label: t('common.cancel'),
         variant: 'outline',
         autoFocus: false,
-        disabled: loading,
       }}
       buttons={[
         {
           label: t('moveDialog.move'),
           actionType: 'confirm',
+          loading,
           disabled,
           variant: 'default',
         },
@@ -178,12 +192,14 @@ export function MovePageDialog({
           prefix="move-page"
         />
       )}
-      <PageSelect
-        pageID={newParentId}
-        excludeId={pageId}
-        onChange={setNewParentId}
-        autoFocus
-      />
+      <fieldset disabled={loading} className="min-w-0">
+        <PageSelect
+          pageID={newParentId}
+          excludeId={pageId}
+          onChange={setNewParentId}
+          autoFocus
+        />
+      </fieldset>
       <div
         className="space-y-1 text-sm"
         data-testid="move-page-preview"

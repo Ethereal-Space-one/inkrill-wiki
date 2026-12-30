@@ -22,6 +22,7 @@ import {
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
 import { ManualSave } from './ManualSave'
+import { memberGroups } from './memberGroups'
 import type { LiveState } from './session'
 
 type Props = {
@@ -49,6 +50,23 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
   const [origin, setOrigin] = useState<number | null>(null)
   const { members, status, clientId, canEdit, dirty, connected, snapshot } =
     state
+  const groups = memberGroups(state)
+  const online = t('members', { count: groups.length })
+  const roster =
+    groups.length < members.length
+      ? online + ' · ' + t('connections', { count: members.length })
+      : online
+  function windowLabel(group: LiveState['members'], index: number) {
+    const own = group[0].clientId === clientId
+    if (!own) return t('windowNumber', { number: index + 1 })
+    const label =
+      index === 0
+        ? t('thisWindow')
+        : group.length === 2
+          ? t('otherWindow')
+          : t('windowNumber', { number: index + 1 })
+    return t('you') + ' · ' + label
+  }
   function leaveLocation() {
     setOrigin(null)
     const focus =
@@ -134,18 +152,18 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
             <button
               ref={trigger}
               type="button"
-              aria-label={t('members', { count: members.length })}
-              title={t('members', { count: members.length })}
+              aria-label={roster}
+              title={roster}
               data-testid="live-members"
               className="inline-participants"
             >
               <span className="inline-participant-count" aria-hidden>
                 <Users size={16} />
-                {members.length}
+                {groups.length}
               </span>
-              {members.slice(0, 3).map((m) => (
+              {groups.slice(0, 3).map(([m]) => (
                 <span
-                  key={m.clientId}
+                  key={m.userId}
                   className="inline-member"
                   data-testid="live-member"
                   title={m.username}
@@ -153,9 +171,9 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
                   <Avatar member={m} />
                 </span>
               ))}
-              {members.length > 3 && (
+              {groups.length > 3 && (
                 <span className="inline-extra-members">
-                  +{members.length - 3}
+                  +{groups.length - 3}
                 </span>
               )}
             </button>
@@ -166,46 +184,57 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
             className="page-action-menu inline-member-menu"
           >
             <DropdownMenuLabel className="text-muted-foreground text-xs">
-              {t('members', { count: members.length })}
+              {roster}
             </DropdownMenuLabel>
-            {members.map((m) => (
-              <DropdownMenuItem
-                key={m.clientId}
-                data-testid="live-person"
-                disabled={!canLocate(m)}
-                onSelect={() => {
-                  const previous =
-                    document.getElementById('scroll-container')?.scrollTop
-                  if (locate(m.clientId) && previous !== undefined)
-                    setOrigin(origin ?? previous)
-                }}
-                className="inline-member-row data-disabled:opacity-100"
-                textValue={m.username}
-              >
-                <Avatar member={m} />
-                <bdi className="truncate" title={m.username}>
-                  {m.username}
-                </bdi>
-                <span className="inline-member-action">
-                  {m.clientId === clientId && <span>{t('you')}</span>}
-                  {!m.canEdit ? (
-                    <>
-                      <Eye aria-hidden />
-                      {t('readOnly')}
-                    </>
-                  ) : canLocate(m) ? (
-                    <>
-                      <MapPin aria-hidden />
-                      {t('locate')}
-                    </>
-                  ) : m.clientId !== clientId ? (
-                    <span title={dirty ? t('saveFirst') : undefined}>
-                      {t('noCursor')}
-                    </span>
-                  ) : null}
-                </span>
-              </DropdownMenuItem>
-            ))}
+            {groups.flatMap((group) =>
+              group.map((m, index) => (
+                <DropdownMenuItem
+                  key={m.clientId}
+                  data-testid="live-person"
+                  disabled={!canLocate(m)}
+                  onSelect={() => {
+                    const previous =
+                      document.getElementById('scroll-container')?.scrollTop
+                    if (locate(m.clientId) && previous !== undefined)
+                      setOrigin(origin ?? previous)
+                  }}
+                  className="inline-member-row data-disabled:opacity-100"
+                  textValue={m.username}
+                >
+                  <Avatar member={m} />
+                  <span className="min-w-0">
+                    <bdi className="block truncate" title={m.username}>
+                      {m.username}
+                    </bdi>
+                    {group.length > 1 && (
+                      <span className="text-muted-foreground block text-xs font-normal">
+                        {windowLabel(group, index)}
+                      </span>
+                    )}
+                  </span>
+                  <span className="inline-member-action">
+                    {group.length === 1 && m.clientId === clientId && (
+                      <span>{t('you')}</span>
+                    )}
+                    {!m.canEdit ? (
+                      <>
+                        <Eye aria-hidden />
+                        {t('readOnly')}
+                      </>
+                    ) : canLocate(m) ? (
+                      <>
+                        <MapPin aria-hidden />
+                        {t('locate')}
+                      </>
+                    ) : m.clientId !== clientId ? (
+                      <span title={dirty ? t('saveFirst') : undefined}>
+                        {t('noCursor')}
+                      </span>
+                    ) : null}
+                  </span>
+                </DropdownMenuItem>
+              )),
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
@@ -228,7 +257,11 @@ export function InlineStatus({ state, locate, children, onSave }: Props) {
                 : ''
           }
         />
-        <span className="truncate">{description}</span>
+        <span className="truncate">
+          {status === 'pending' && !alert && !state.manualSave
+            ? t('unsavedShort')
+            : description}
+        </span>
         {!alert && (status === 'pending' || status === 'offline') && (
           <b className="inline-save-summary" aria-hidden>
             {status === 'pending' ? t('unsavedShort') : t('offlineShort')}

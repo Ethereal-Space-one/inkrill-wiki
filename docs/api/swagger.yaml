@@ -68,6 +68,126 @@ definitions:
       username:
         type: string
     type: object
+  comments.Anchor:
+    properties:
+      count:
+        type: integer
+      occurrence:
+        type: integer
+      prefix:
+        type: string
+      quote:
+        type: string
+      start:
+        type: integer
+      suffix:
+        type: string
+    required:
+    - count
+    - occurrence
+    - prefix
+    - quote
+    - start
+    - suffix
+    type: object
+  comments.Inbox:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/comments.Notice'
+        type: array
+      unread:
+        type: integer
+      userId:
+        type: string
+    required:
+    - items
+    - unread
+    - userId
+    type: object
+  comments.Member:
+    properties:
+      id:
+        type: string
+      username:
+        type: string
+    required:
+    - id
+    - username
+    type: object
+  comments.Message:
+    properties:
+      author:
+        $ref: '#/definitions/comments.Member'
+      body:
+        type: string
+      createdAt:
+        type: string
+      id:
+        type: string
+      mentions:
+        items:
+          $ref: '#/definitions/comments.Member'
+        type: array
+    required:
+    - author
+    - body
+    - createdAt
+    - id
+    - mentions
+    type: object
+  comments.Notice:
+    properties:
+      actor:
+        $ref: '#/definitions/comments.Member'
+      createdAt:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      pageId:
+        type: string
+      path:
+        type: string
+      read:
+        type: boolean
+      threadId:
+        type: string
+      title:
+        type: string
+    required:
+    - actor
+    - createdAt
+    - id
+    - kind
+    - pageId
+    - path
+    - read
+    - threadId
+    - title
+    type: object
+  comments.Thread:
+    properties:
+      anchor:
+        $ref: '#/definitions/comments.Anchor'
+      id:
+        type: string
+      messages:
+        items:
+          $ref: '#/definitions/comments.Message'
+        type: array
+      resolved:
+        type: boolean
+      revision:
+        type: integer
+    required:
+    - anchor
+    - id
+    - messages
+    - resolved
+    - revision
+    type: object
   dto.Backlink:
     properties:
       broken:
@@ -644,6 +764,101 @@ definitions:
     - userId
     - version
     type: object
+  pages.CommentCreate:
+    properties:
+      anchor:
+        $ref: '#/definitions/comments.Anchor'
+      body:
+        type: string
+      mentions:
+        items:
+          type: string
+        type: array
+      requestId:
+        type: string
+      userId:
+        type: string
+      version:
+        type: string
+    required:
+    - anchor
+    - body
+    - mentions
+    - requestId
+    - userId
+    - version
+    type: object
+  pages.CommentFailure:
+    properties:
+      code:
+        type: string
+      message:
+        type: string
+    required:
+    - code
+    - message
+    type: object
+  pages.CommentList:
+    properties:
+      canEdit:
+        type: boolean
+      threads:
+        items:
+          $ref: '#/definitions/comments.Thread'
+        type: array
+      userId:
+        type: string
+    required:
+    - canEdit
+    - threads
+    - userId
+    type: object
+  pages.CommentRead:
+    properties:
+      ids:
+        items:
+          type: string
+        type: array
+      userId:
+        type: string
+    required:
+    - ids
+    - userId
+    type: object
+  pages.CommentReply:
+    properties:
+      body:
+        type: string
+      mentions:
+        items:
+          type: string
+        type: array
+      requestId:
+        type: string
+      revision:
+        type: integer
+      userId:
+        type: string
+    required:
+    - body
+    - mentions
+    - requestId
+    - revision
+    - userId
+    type: object
+  pages.CommentResolve:
+    properties:
+      resolved:
+        type: boolean
+      revision:
+        type: integer
+      userId:
+        type: string
+    required:
+    - resolved
+    - revision
+    - userId
+    type: object
   pages.CopyDraftRequest:
     properties:
       content:
@@ -1145,6 +1360,102 @@ paths:
       summary: Check a password reset or invitation link
       tags:
       - auth
+  /comment-members:
+    get:
+      description: Active usernames and IDs only. Local browser editors and administrators.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/comments.Member'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            type: object
+      summary: List available mention targets
+      tags:
+      - comments
+  /comment-notifications:
+    get:
+      description: Unread first, up to 100 items. Notices on deleted pages are hidden.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/comments.Inbox'
+        "401":
+          description: Unauthorized
+          schema:
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            type: object
+      summary: Get the signed-in member's discussion inbox
+      tags:
+      - comments
+  /comment-notifications/read:
+    put:
+      consumes:
+      - application/json
+      description: Supply 1 to 100 notification IDs. Only the currently visible unread
+        notices for this browser session are marked read.
+      parameters:
+      - description: CSRF cookie value
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Notice IDs
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/pages.CommentRead'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/comments.Inbox'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+        "401":
+          description: Unauthorized
+          schema:
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+      summary: Mark selected notices in the current member's inbox read
+      tags:
+      - comments
   /health:
     get:
       description: 'Public liveness and readiness probe; no authentication is required
@@ -1746,6 +2057,225 @@ paths:
       summary: Subscribe to live page snapshots and presence
       tags:
       - pages
+  /pages/{id}/comments:
+    get:
+      description: Requires local browser login, collaboration and inline editing.
+        Viewers can read discussions. Editors and administrators can post and change
+        their status.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/pages.CommentList'
+        "401":
+          description: Unauthorized
+          schema:
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+      summary: List discussions on a live page
+      tags:
+      - comments
+    post:
+      consumes:
+      - application/json
+      description: 'Uses the saved collaboration version and a lowercase request UUID.
+        Limits in UTF-16 units: 1000 for rendered quote, 64 per context and 2000 for
+        comment text. Select up to 50 active members named in the text.'
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: CSRF cookie value
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Comment and anchor
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/pages.CommentCreate'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/comments.Thread'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+        "401":
+          description: Unauthorized
+          schema:
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+      summary: Start a discussion at a text selection
+      tags:
+      - comments
+  /pages/{id}/comments/{threadId}/replies:
+    post:
+      consumes:
+      - application/json
+      description: Editors and administrators. Supply the last reviewed thread revision.
+        Maximum 2000 UTF-16 units and 50 explicit mentions. Reuse a lowercase request
+        UUID only for an exact retry.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Discussion ID
+        in: path
+        name: threadId
+        required: true
+        type: string
+      - description: CSRF cookie value
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Reply
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/pages.CommentReply'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/comments.Thread'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+        "401":
+          description: Unauthorized
+          schema:
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+      summary: Reply to an open discussion
+      tags:
+      - comments
+  /pages/{id}/comments/{threadId}/resolved:
+    put:
+      consumes:
+      - application/json
+      description: Editors and administrators. A concurrent reply or status change
+        invalidates the expected thread revision.
+      parameters:
+      - description: Page ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Discussion ID
+        in: path
+        name: threadId
+        required: true
+        type: string
+      - description: CSRF cookie value
+        in: header
+        name: X-CSRF-Token
+        required: true
+        type: string
+      - description: Target status and expected revision
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/pages.CommentResolve'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/comments.Thread'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+        "401":
+          description: Unauthorized
+          schema:
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/pages.CommentFailure'
+      summary: Resolve or reopen a discussion
+      tags:
+      - comments
   /pages/{id}/delete-preview:
     get:
       description: |-

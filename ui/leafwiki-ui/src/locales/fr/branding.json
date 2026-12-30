@@ -12,7 +12,10 @@
     "title": "Nom du site",
     "description": "Le nom affiché dans l'en-tête, les titres de page et l'écran de connexion.",
     "label": "Nom du site",
-    "placeholder": "InkRill"
+    "placeholder": "InkRill",
+    "active": "Nom actuel",
+    "unsaved": "Aperçu non enregistré",
+    "discard": "Annuler les modifications"
   },
   "logo": {
     "title": "Logo",
@@ -22,7 +25,8 @@
     "uploadLabel": "Téléverser un logo",
     "deleteButton": "Supprimer le logo du site",
     "uploadButton": "Téléverser une image",
-    "hint": "Formats acceptés : {{exts}}, taille max. {{size}} Mo"
+    "hint": "Formats acceptés : {{exts}}, taille max. {{size}} Mo",
+    "removePrompt": "L’en-tête et la page de connexion afficheront le logo par défaut pour tout le monde. L’icône du site et les photos de profil resteront inchangées."
   },
   "favicon": {
     "title": "Favicon",
@@ -32,7 +36,8 @@
     "uploadLabel": "Téléverser un favicon",
     "deleteButton": "Supprimer l’icône du site",
     "uploadButton": "Téléverser un favicon",
-    "hint": "Formats acceptés : {{exts}}, taille max. {{size}} Mo"
+    "hint": "Formats acceptés : {{exts}}, taille max. {{size}} Mo",
+    "removePrompt": "Les onglets du navigateur afficheront l’icône par défaut pour tout le monde. Le logo et les photos de profil resteront inchangés."
   },
   "save": "Enregistrer les paramètres",
   "toast": {

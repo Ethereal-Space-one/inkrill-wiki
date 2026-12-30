@@ -7,7 +7,6 @@ import {
 } from '@/lib/shortcuts/shortcutCatalog'
 import { useAppMode } from '@/lib/useAppMode'
 import { useIsReadOnly } from '@/lib/useIsReadOnly'
-import { useConfigStore } from '@/stores/config'
 import { HotKeyDefinition, useHotKeysStore } from '@/stores/hotkeys'
 import {
   Copy,
@@ -39,7 +38,9 @@ export interface ToolbarActionsOptions {
   printPage: () => void
   inline?: boolean
   editPage: () => void
-  showHistory: () => void
+  showHistory: (fromMenu?: boolean) => void
+  findInPreview: () => void
+  canOpenHistory: boolean
   showPermalink: () => void
   deletePage: () => void
   copyPage: () => void
@@ -56,6 +57,8 @@ export function useToolbarActions({
   printPage,
   editPage,
   showHistory,
+  findInPreview,
+  canOpenHistory,
   showPermalink,
   deletePage,
   copyPage,
@@ -72,7 +75,6 @@ export function useToolbarActions({
   const setButtons = useToolbarStore((state) => state.setButtons)
   const appMode = useAppMode()
   const readOnlyMode = useIsReadOnly()
-  const enableRevision = useConfigStore((state) => state.enableRevision)
   const registerHotkey = useHotKeysStore((s) => s.registerHotkey)
   const unregisterHotkey = useHotKeysStore((s) => s.unregisterHotkey)
   const itemLabel =
@@ -84,13 +86,12 @@ export function useToolbarActions({
     /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 
   useEffect(() => {
-    if (!pageKind || readOnlyMode || appMode !== 'view') {
+    if (!pageKind || appMode !== 'view') {
       setButtons([])
       return
     }
 
     // Keep the same order in the full toolbar and its compact menu.
-    // Direct editing has its own history trigger alongside the outline.
     const buttons: ToolbarButton[] = []
     const tool = (
       id: DocumentTool,
@@ -105,7 +106,7 @@ export function useToolbarActions({
       disabled: !tools,
       action: () => tools?.open(id),
     })
-    if (!inline)
+    if (!inline && !readOnlyMode)
       buttons.push({
         id: 'edit-page',
         label: t('pageToolbar.editButton', { item: itemLabel }),
@@ -121,81 +122,93 @@ export function useToolbarActions({
       variant: 'outline',
       action: showPermalink,
     })
-    if (inline)
+    if (readOnlyMode)
+      buttons.push({
+        id: 'live-find',
+        label: t('document.find'),
+        className: 'reader-find-trigger',
+        hotkey: '',
+        icon: <TextSearch size={18} />,
+        action: findInPreview,
+      })
+    else if (inline)
       buttons.push(
         tool('find', t('collaboration.find'), <TextSearch size={18} />),
         tool('preview', t('collaboration.pagePreview'), <Eye size={18} />),
         tool('source', t('collaboration.source'), <FileCode2 size={18} />),
         tool('details', t('collaboration.details'), <ListFilter size={18} />),
       )
-    else if (enableRevision)
+    // Keep one predictable route even when the outline changes or collapses.
+    if (canOpenHistory)
       buttons.push({
         id: 'page-history',
         label: t('pageToolbar.historyButton', { item: itemLabel }),
         hotkey: getShortcutDisplayLabel('viewer.page.history', isMacOS),
         icon: <History size={18} />,
         variant: 'outline',
-        action: showHistory,
+        action: () => showHistory(true),
       })
 
-    if (rename)
+    if (!readOnlyMode) {
+      if (rename)
+        buttons.push({
+          id: 'rename-page',
+          icon: <Pencil size={18} />,
+          hotkey: '',
+          label: t('treeActions.menuRename', { item: itemLabel }),
+          action: () => rename(returnToPageActions),
+        })
       buttons.push({
-        id: 'rename-page',
-        icon: <Pencil size={18} />,
-        hotkey: '',
-        label: t('treeActions.menuRename', { item: itemLabel }),
-        action: () => rename(returnToPageActions),
+        id: 'copy-page',
+        label: t('pageToolbar.copyButton', { item: itemLabel }),
+        hotkey: getShortcutDisplayLabel('viewer.page.copy', isMacOS),
+        icon: <Copy size={18} />,
+        variant: 'outline',
+        action: copyPage,
       })
-    buttons.push({
-      id: 'copy-page',
-      label: t('pageToolbar.copyButton', { item: itemLabel }),
-      hotkey: getShortcutDisplayLabel('viewer.page.copy', isMacOS),
-      icon: <Copy size={18} />,
-      variant: 'outline',
-      action: copyPage,
-    })
-    if (move)
+      if (move)
+        buttons.push({
+          id: 'move-page',
+          icon: <Move size={18} />,
+          hotkey: '',
+          label: t('treeActions.menuMove', { item: itemLabel }),
+          action: () => move(returnToPageActions),
+        })
+      if (sort)
+        buttons.push({
+          id: 'sort-children',
+          icon: <List size={18} />,
+          hotkey: '',
+          label: t('treeActions.menuSortChildren', { item: itemLabel }),
+          action: () => sort(returnToPageActions),
+        })
       buttons.push({
-        id: 'move-page',
-        icon: <Move size={18} />,
+        id: 'pin-page',
+        label: isPinned ? t('pinned.unpinPage') : t('pinned.pinPage'),
         hotkey: '',
-        label: t('treeActions.menuMove', { item: itemLabel }),
-        action: () => move(returnToPageActions),
+        icon: isPinned ? <PinOff size={18} /> : <Pin size={18} />,
+        variant: 'outline',
+        action: onPinToggle,
       })
-    if (sort)
-      buttons.push({
-        id: 'sort-children',
-        icon: <List size={18} />,
-        hotkey: '',
-        label: t('treeActions.menuSortChildren', { item: itemLabel }),
-        action: () => sort(returnToPageActions),
-      })
-    buttons.push({
-      id: 'pin-page',
-      label: isPinned ? t('pinned.unpinPage') : t('pinned.pinPage'),
-      hotkey: '',
-      icon: isPinned ? <PinOff size={18} /> : <Pin size={18} />,
-      variant: 'outline',
-      action: onPinToggle,
-    })
 
-    if (inline)
-      buttons.push(
-        tool(
-          'download',
-          t('collaboration.exportMarkdown'),
-          <Download size={18} />,
-        ),
-      )
-    buttons.push(
-      {
-        id: 'print-page',
-        label: t('pageToolbar.printButton', { item: itemLabel }),
-        hotkey: getShortcutDisplayLabel('viewer.page.print', isMacOS),
-        icon: <Printer size={18} />,
-        action: printPage,
-      },
-      {
+      if (inline)
+        buttons.push(
+          tool(
+            'download',
+            t('collaboration.exportMarkdown'),
+            <Download size={18} />,
+          ),
+        )
+    }
+    buttons.push({
+      id: 'print-page',
+      label: t('pageToolbar.printButton', { item: itemLabel }),
+      hotkey: getShortcutDisplayLabel('viewer.page.print', isMacOS),
+      icon: <Printer size={18} />,
+      action: printPage,
+    })
+    if (!readOnlyMode)
+      buttons.push({
         id: 'delete-page',
         label: t('pageToolbar.deleteButton', { item: itemLabel }),
         hotkey: getShortcutDisplayLabel('viewer.page.delete', isMacOS),
@@ -203,8 +216,7 @@ export function useToolbarActions({
         variant: 'outline',
         destructive: true,
         action: deletePage,
-      },
-    )
+      })
     setButtons(buttons)
 
     const copyHotkey: HotKeyDefinition = createHotkeyDefinition(
@@ -229,7 +241,7 @@ export function useToolbarActions({
 
     const historyHotkey: HotKeyDefinition = createHotkeyDefinition(
       'viewer.page.history',
-      showHistory,
+      () => showHistory(),
     )
 
     const deleteHotkey: HotKeyDefinition = createHotkeyDefinition(
@@ -237,26 +249,14 @@ export function useToolbarActions({
       deletePage,
     )
 
-    registerHotkey(editHotkey)
-    registerHotkey(permalinkHotkey)
-    registerHotkey(copyHotkey)
-    registerHotkey(printHotkey)
-    if (enableRevision) {
-      registerHotkey(historyHotkey)
-    }
-    registerHotkey(deleteHotkey)
+    const shortcuts = [permalinkHotkey, printHotkey]
+    if (canOpenHistory) shortcuts.push(historyHotkey)
+    if (!readOnlyMode) shortcuts.push(editHotkey, copyHotkey, deleteHotkey)
+    shortcuts.forEach((shortcut) => registerHotkey(shortcut))
 
     return () => {
-      // Permalink resolution and missing targets have no toolbar of their own.
       setButtons([])
-      unregisterHotkey(editHotkey)
-      unregisterHotkey(permalinkHotkey)
-      unregisterHotkey(copyHotkey)
-      unregisterHotkey(printHotkey)
-      if (enableRevision) {
-        unregisterHotkey(historyHotkey)
-      }
-      unregisterHotkey(deleteHotkey)
+      shortcuts.forEach((shortcut) => unregisterHotkey(shortcut))
     }
   }, [
     appMode,
@@ -264,7 +264,8 @@ export function useToolbarActions({
     inline,
     pageKind,
     readOnlyMode,
-    enableRevision,
+    canOpenHistory,
+    findInPreview,
     setButtons,
     deletePage,
     copyPage,

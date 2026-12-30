@@ -1,3 +1,4 @@
+import { prepareLayoutMarkdown } from './prepareLayoutMarkdown'
 import { parseMarkdown } from '@/lib/parseMarkdown'
 import { visit } from 'unist-util-visit'
 import { createHeadlineIdAllocator } from './rehypeLineNumber'
@@ -18,7 +19,9 @@ export function extractDocumentOutline(markdown: string) {
   // Use the editor's Markdown grammar so that quoted, Setext and indented
   // headings consume the same IDs as in the document, but code fences do not.
   if (!/[#=-]/.test(markdown)) return { entries, firstTitle }
-  const tree = parseMarkdown(markdown)
+  const tree = parseMarkdown(
+    prepareLayoutMarkdown(markdown)?.source ?? markdown,
+  )
   const allocateId = createHeadlineIdAllocator()
   visit(tree, 'heading', (heading) => {
     let text = ''

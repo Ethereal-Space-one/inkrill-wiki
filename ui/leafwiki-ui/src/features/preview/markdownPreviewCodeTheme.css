@@ -450,3 +450,15 @@
   --markdown-inline-code-color: currentColor;
   color: inherit;
 }
+
+svg[data-inkrill-graph] {
+  display: block;
+  margin-inline: auto;
+  filter: saturate(0.14);
+}
+
+@media screen {
+  svg[data-inkrill-graph] {
+    min-width: var(--graph-min-width, 0);
+  }
+}

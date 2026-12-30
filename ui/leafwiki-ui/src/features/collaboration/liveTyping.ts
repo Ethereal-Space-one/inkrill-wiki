@@ -7,7 +7,7 @@ import {
 import { closeHistory } from 'prosemirror-history'
 import { deleteCellSelection, goToNextCell } from 'prosemirror-tables'
 import {
-  backspaceListItem,
+  listBackspace,
   changeCodeIndent,
   changeListIndent,
   enterListItem,
@@ -57,7 +57,7 @@ export function typingKeys(inline: boolean) {
     Backspace: separateEdit(
       deleteCellSelection,
       clearEmptyBlock,
-      backspaceListItem,
+      listBackspace(),
       removeEmptyParagraph,
       joinParagraphAfterList,
     ),
@@ -99,6 +99,25 @@ function plainLine(state: EditorState) {
   return $cursor.parent.textContent
 }
 
+// Only a fresh creation visit can supply this exact generated node. Keep
+// removal in the formatting/paste transaction so one undo restores it.
+export function replaceGeneratedHeading(
+  tr: Transaction,
+  generated: Node | undefined,
+) {
+  if (
+    !generated ||
+    tr.before.childCount !== 2 ||
+    tr.before.firstChild !== generated ||
+    tr.doc.firstChild !== generated ||
+    tr.doc.childCount < 2
+  )
+    return
+  const next = tr.doc.child(1)
+  if (next.type === nodes.heading && next.attrs.level === 1)
+    tr.delete(0, generated.nodeSize)
+}
+
 // Only the typed separator triggers the shortcut. Pasted material, IME
 // candidates, and patches from the room never go through this handler.
 export function typedBlock(
@@ -107,6 +126,7 @@ export function typedBlock(
   to: number,
   text: string,
   deflt: () => Transaction,
+  generated?: Node,
 ) {
   const { selection } = state
   if (
@@ -146,6 +166,7 @@ export function typedBlock(
       )
     } else return
     tr = replaceParagraph(literal, block)
+    if (marker === '#') replaceGeneratedHeading(tr, generated)
   } else {
     // "- " has already made a list item when the user types "[ ] ".
     const item = $from.node(-1)
@@ -171,7 +192,8 @@ export const startCodeFence: Command = (state, dispatch) => {
   if (state.selection.$from.depth !== 1) return false
   const line = plainLine(state)
   const match = line && /^(?:```|~~~)([\w.+#-]{1,40})?$/.exec(line)
-  if (!match || /^mermaid$/i.test(match[1])) return false
+  if (!match || /^(?:mermaid|plantuml|inkrill-smartsheet)$/i.test(match[1]))
+    return false
   const block = nodes.code_block.create({ language: match[1] ?? null })
   dispatch?.(replaceParagraph(state, block))
   return true

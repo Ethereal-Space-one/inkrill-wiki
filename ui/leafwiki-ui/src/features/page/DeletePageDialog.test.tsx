@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, it, expect, vi } from 'vitest'
 import { useViewerStore } from '../viewer/viewer'
+import { syncSnapshotVersion } from '../collaboration/syncSnapshotVersion'
 import { DeletePageDialog } from './DeletePageDialog'
 
 vi.mock('@/lib/api/pages', async (importOriginal) => ({
@@ -104,6 +105,40 @@ const confirm = () => screen.getByTestId('delete-page-dialog-button-confirm')
 const recursive = () =>
   screen.getByTestId('delete-page-dialog-recursive-delete-checkbox')
 const preview = { token: 'first', pages: 1, assets: 0, backlinks: [] }
+
+it('keeps the moved row and preview together across late editor updates', async () => {
+  const user = userEvent.setup()
+  const save = editingChild()
+  save.mockImplementation(async (id) => {
+    syncSnapshotVersion({
+      id,
+      path: '/previous/child',
+      pageVersion: 'before-move',
+    })
+    return true
+  })
+  vi.mocked(previewDeletion).mockResolvedValue(preview)
+  openDialog('child')
+  await waitFor(() => expect(confirm()).toBeEnabled())
+  expect(useTreeStore.getState().byId.child.version).toBe('v1')
+  // A remote edit can advance the tree, never the user's existing consent.
+  act(() =>
+    syncSnapshotVersion({
+      id: 'child',
+      path: '/manual/child',
+      pageVersion: 'v2',
+    }),
+  )
+  expect(useTreeStore.getState().byId.child.version).toBe('v2')
+  await user.click(confirm())
+  expect(deletePage).toHaveBeenCalledExactlyOnceWith(
+    'child',
+    false,
+    'v1',
+    'first',
+  )
+  expect(useTreeStore.getState().byId.child.version).toBe('v2')
+})
 
 it('blocks preview on failed save and retries with the acknowledged page version', async () => {
   const user = userEvent.setup()

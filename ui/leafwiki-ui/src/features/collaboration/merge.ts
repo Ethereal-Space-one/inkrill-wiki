@@ -1,6 +1,12 @@
+import { planSheetMerge } from '../smartsheet/merge'
+import { readSheet, writeSheet } from '../smartsheet/model'
 import { tableGrid as grid } from './liveTable'
 import { readVisualDraft } from '../editor/visual/model'
-import { isProtected, sameProtectedSources } from './protectedMarkdown'
+import {
+  compatibleSources,
+  isProtected,
+  sameProtectedSources,
+} from './protectedMarkdown'
 
 export type Choice = 'local' | 'remote'
 export type Difference = {
@@ -12,8 +18,17 @@ export type Difference = {
 }
 export type MergePlan = {
   sharedEdit: boolean
+  sharedSheet: boolean
   differences: Difference[]
   resolve: (choices: Choice[]) => string | null
+  preview: (
+    choices: Choice[],
+    selected: number,
+  ) => {
+    text: string
+    from: number
+    to: number
+  } | null
 }
 
 type Block = { kind: string; gap: string; text: string; plain?: boolean }
@@ -43,6 +58,36 @@ function blocks(source: string) {
   return {
     items: result,
     protectedNodes: draft.doc.children.filter(isProtected),
+  }
+}
+
+export function sameMergeProtectedBlocks(before: string, after: string) {
+  try {
+    return compatibleSources(
+      blocks(before).protectedNodes,
+      blocks(after).protectedNodes,
+    )
+  } catch {
+    return false
+  }
+}
+
+// An exact match with the incoming page bypasses the merge planner. Only
+// compare sheets here, leaving ordinary paragraph/other block undo intact.
+export function changedSheets(before: string, after: string) {
+  if (
+    !before.includes('inkrill-smartsheet') &&
+    !after.includes('inkrill-smartsheet')
+  )
+    return false
+  const sheets = (source: string) =>
+    readVisualDraft(source).doc.children.filter(
+      (n) => n.attrs.kind === 'smartsheet',
+    )
+  try {
+    return !sameProtectedSources(sheets(before), sheets(after))
+  } catch {
+    return true
   }
 }
 
@@ -275,6 +320,65 @@ function mergeTable(
   return { segment, sharedEdit }
 }
 
+function mergeSheet(
+  index: number,
+  a: Block,
+  l: Block,
+  r: Block,
+  differences: Difference[],
+): { segment: Segment; sharedEdit: boolean } | null {
+  if (
+    a.kind !== 'protected_block' ||
+    l.kind !== a.kind ||
+    r.kind !== a.kind ||
+    l.gap !== a.gap ||
+    r.gap !== a.gap
+  )
+    return null
+  const base = readSheet(a.text),
+    mine = readSheet(l.text),
+    theirs = readSheet(r.text)
+  if (!base || !mine || !theirs) return null
+  const newline = a.text.includes('\r\n') ? '\r\n' : '\n'
+  if (
+    [a, l, r].some(
+      (b) =>
+        b.text.replaceAll('\r\n', '\n').replaceAll('\n', newline) !== b.text,
+    )
+  )
+    return null
+  const plan = planSheetMerge(base, mine, theirs)
+  if (!plan) return null
+  const offset = differences.length
+  for (const diff of plan.differences)
+    differences.push({ ...diff, block: index + 1 })
+  const segment: Segment = (choices) => {
+    const resolved = plan.resolve(
+      choices.slice(offset, offset + plan.differences.length),
+    )
+    const source = resolved && writeSheet(resolved)
+    if (!source) throw new Error('Invalid sheet merge')
+    return [{ ...a, text: source.replaceAll('\n', newline) }]
+  }
+  return { segment, sharedEdit: plan.sharedEdit }
+}
+
+// The canonical sheet encoding is compact JSON. Locate a repeated value by
+// its stable row and field keys, and include JSON escapes in the source span.
+function sheetCell(source: string, cell: { row: number; column: number }) {
+  const sheet = readSheet(source)
+  const row = sheet?.rows[cell.row - 2]
+  const field = sheet?.fields[cell.column - 1]
+  if (!field || !row) return
+  const marker = '"id":"' + row.id + '","cells":{'
+  const start = source.indexOf(marker)
+  const key = '"' + field.id + '":"'
+  const at = source.indexOf(key, start + marker.length)
+  if (start < 0 || at < 0) return
+  const from = at + key.length
+  return { from, to: from + JSON.stringify(row.cells[field.id]).length - 2 }
+}
+
 function overlaps(a: Edit, b: Edit) {
   // Insertions at the same boundary compete. Insertions immediately before
   // or after an independently changed block retain their exact position.
@@ -308,8 +412,8 @@ export function planMerge(
     const left = blocks(local)
     const right = blocks(remote)
     if (
-      !sameProtectedSources(protectedNodes, left.protectedNodes) ||
-      !sameProtectedSources(protectedNodes, right.protectedNodes)
+      !compatibleSources(protectedNodes, left.protectedNodes) ||
+      !compatibleSources(protectedNodes, right.protectedNodes)
     )
       return null
     const mine = edits(base, left.items),
@@ -323,6 +427,9 @@ export function planMerge(
     let sharedEdit = false
     const differences: Difference[] = []
     const parts: Segment[] = []
+    // Block numbers refer to the original document, not the result. Track the
+    // actual segment so insertions and repeated text cannot shift the preview.
+    const decisionParts: number[] = []
     for (let i = 0; i < all.length;) {
       const first = all[i++]
       const group = [first]
@@ -362,9 +469,13 @@ export function planMerge(
           parts.push(paragraph)
           continue
         }
-        const table = mergeTable(start, a[0], l[0], r[0], differences)
+        const table =
+          mergeTable(start, a[0], l[0], r[0], differences) ??
+          mergeSheet(start, a[0], l[0], r[0], differences)
         if (table) {
           sharedEdit ||= table.sharedEdit
+          while (decisionParts.length < differences.length)
+            decisionParts.push(parts.length)
           parts.push(table.segment)
           continue
         }
@@ -376,38 +487,71 @@ export function planMerge(
           local: source(l),
           remote: source(r),
         }) - 1
+      decisionParts.push(parts.length)
       parts.push((picks) => (picks[pos] === 'local' ? l : r))
     }
     parts.push(...base.slice(cursor))
-    return {
-      sharedEdit,
-      differences,
-      resolve(choices) {
+    function assemble(choices: Choice[], selected = -1) {
+      if (
+        differences.some(
+          (_, i) => choices[i] !== 'local' && choices[i] !== 'remote',
+        )
+      )
+        return null
+      try {
+        const target = decisionParts[selected] ?? -1
+        let from = 0,
+          to = 0
+        const assembled = parts.flatMap((part, index) => {
+          const chunk = typeof part === 'function' ? part(choices) : [part]
+          if (index < target) {
+            for (const b of chunk) from += b.gap.length + b.text.length
+          } else if (index === target) {
+            to = from + source(chunk).length
+            from += chunk[0]?.gap.length ?? 0
+            const cell = differences[selected].cell
+            if (cell) {
+              const range =
+                chunk[0].kind === 'protected_block'
+                  ? sheetCell(chunk[0].text, cell)
+                  : grid(chunk[0].text)?.cells.find(
+                      (c) => c.row === cell.row && c.column === cell.column,
+                    )
+              if (range) {
+                to = from + range.to
+                from += range.from
+              }
+            }
+          }
+          return chunk
+        })
+        const text = source(assembled)
+        const { items: verified, protectedNodes: retained } = blocks(text)
         if (
-          differences.some(
-            (_, i) => choices[i] !== 'local' && choices[i] !== 'remote',
-          )
+          verified.length !== assembled.length ||
+          verified.some(
+            (b, i) =>
+              !equal(b, assembled[i]) || (assembled[i].plain && !b.plain),
+          ) ||
+          !compatibleSources(protectedNodes, retained)
         )
           return null
-        try {
-          const assembled = parts.flatMap((part) =>
-            typeof part === 'function' ? part(choices) : [part],
-          )
-          const result = source(assembled)
-          const { items: verified, protectedNodes: retained } = blocks(result)
-          if (
-            verified.length !== assembled.length ||
-            verified.some(
-              (b, i) =>
-                !equal(b, assembled[i]) || (assembled[i].plain && !b.plain),
-            )
-          )
-            return null
-          return sameProtectedSources(protectedNodes, retained) ? result : null
-        } catch {
-          return null
-        }
-      },
+        return { text, from, to }
+      } catch {
+        return null
+      }
+    }
+    return {
+      sharedEdit,
+      sharedSheet: protectedNodes.some(
+        (node, i) =>
+          node.attrs.kind === 'smartsheet' &&
+          node.attrs.source !== left.protectedNodes[i].attrs.source &&
+          node.attrs.source !== right.protectedNodes[i].attrs.source,
+      ),
+      differences,
+      resolve: (choices) => assemble(choices)?.text ?? null,
+      preview: assemble,
     }
   } catch {
     return null

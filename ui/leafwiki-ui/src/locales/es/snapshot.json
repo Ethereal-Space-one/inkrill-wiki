@@ -1,7 +1,7 @@
 {
   "pageTitle": "Copia de seguridad completa",
-  "pageDescription": "La copia completa incluye cuentas y secretos TOTP, páginas, adjuntos actuales y anteriores, historial de versiones, papelera y ajustes del sitio. La copia de contenido en Git guarda las páginas y los adjuntos por separado.",
-  "restoreImpact": "La restauración sustituye los datos actuales, incluidos el historial y la papelera. Las copias antiguas no incluyen el historial ni la papelera. Al restaurar en la misma ubicación se conservan los datos omitidos. Las sesiones abiertas se cierran. Vuelve a iniciar sesión con una cuenta de la copia restaurada.",
+  "pageDescription": "La copia completa incluye cuentas y secretos TOTP, páginas, adjuntos actuales y anteriores, historial de versiones, papelera, comentarios, notificaciones y ajustes del sitio. La copia de contenido en Git guarda las páginas y los adjuntos por separado.",
+  "restoreImpact": "La restauración sustituye los datos actuales. Si la copia no incluye la base de datos de comentarios, se borrarán los comentarios y las notificaciones actuales. Al restaurar una copia de formato 1 en la misma ubicación, se conservan el historial y la papelera. Se cerrarán las sesiones. Vuelve a iniciar sesión con una cuenta de la copia.",
   "sectionTitle": "Copia de seguridad completa",
   "sectionDescription": "Ajusta la frecuencia y la retención de las copias automáticas en la configuración del entorno del servidor.",
   "statusLabel": "Estado",
@@ -37,6 +37,7 @@
   "offlineRestoreDescription": "Si no puedes acceder a los ajustes de administración, detén el servicio y conserva una copia del directorio de datos actual. A continuación, ejecuta este comando en el servidor:",
   "offlineRestoreHint": "En Windows, usa <executable>{{windowsExecutable}}</executable> en lugar de ./inkrill. Indica el directorio de datos de tu instalación y la ruta del ZIP de la copia de seguridad. Si el directorio de datos aún no existe, créalo antes de restaurar. Reinicia el servicio cuando el comando se complete correctamente.",
   "listEmpty": "Todavía no hay copias de seguridad.",
+  "recordId": "ID de copia",
   "columnDate": "Creada",
   "columnSize": "Tamaño",
   "download": "Descargar",

@@ -33,17 +33,17 @@ export default function EmptySectionChildrenList({
     return null
   }
 
-  if (page.kind !== NODE_KIND_SECTION) {
+  if (!node || node.kind !== NODE_KIND_SECTION) {
     return null
   }
 
   // Writing an introduction must not remove the section's navigation.
   const hasIntroduction = !!page.content?.trim()
-  if (hasIntroduction && (!keepChildren || !node?.children?.length)) {
-    return null
-  }
-
-  if (!node) {
+  if (
+    hasIntroduction &&
+    isReadOnly &&
+    (!keepChildren || !node.children?.length)
+  ) {
     return null
   }
 
@@ -72,16 +72,17 @@ export default function EmptySectionChildrenList({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="child-list__section-title m-0! min-w-0 wrap-anywhere">
-          {hasChildren
+          {hasChildren || hasIntroduction
             ? t('section.overviewTitle', { title: page.title })
             : t('section.emptyTitle')}
         </h2>
         {!isReadOnly && (
           <div className="flex flex-wrap gap-2">
             <Button
-              onClick={() =>
+              onClick={(event) =>
                 openDialog(DIALOG_ADD_PAGE, {
                   parentId: page.id,
+                  returnFocus: event.currentTarget,
                   nodeKind: NODE_KIND_PAGE,
                 })
               }
@@ -91,21 +92,20 @@ export default function EmptySectionChildrenList({
               <FilePlus size={16} aria-hidden />
               {t('section.addPage')}
             </Button>
-            {!hasChildren && (
-              <Button
-                onClick={() =>
-                  openDialog(DIALOG_ADD_PAGE, {
-                    parentId: page.id,
-                    nodeKind: NODE_KIND_SECTION,
-                  })
-                }
-                variant="outline"
-                size="sm"
-              >
-                <FolderPlus size={16} aria-hidden />
-                {t('section.addSection')}
-              </Button>
-            )}
+            <Button
+              onClick={(event) =>
+                openDialog(DIALOG_ADD_PAGE, {
+                  parentId: page.id,
+                  returnFocus: event.currentTarget,
+                  nodeKind: NODE_KIND_SECTION,
+                })
+              }
+              variant="outline"
+              size="sm"
+            >
+              <FolderPlus size={16} aria-hidden />
+              {t('section.addSection')}
+            </Button>
           </div>
         )}
       </div>

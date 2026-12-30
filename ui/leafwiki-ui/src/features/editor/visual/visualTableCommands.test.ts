@@ -1,3 +1,4 @@
+import { history, undo, undoDepth } from 'prosemirror-history'
 import type { Node } from 'prosemirror-model'
 import {
   EditorState,
@@ -89,6 +90,59 @@ function grid(state: EditorState) {
 }
 
 describe('visual table commands', () => {
+  it.each([
+    ['start', 0, 0],
+    ['middle', 2, 2],
+    ['end', 6, 6],
+    ['reverse selection', 5, 1],
+  ] as const)(
+    'places the table after the entire paragraph at %s',
+    (_, anchor, head) => {
+      const { state, verify } = fixture('## Title\n\n**Target**\n\nAfter')
+      const start = state.doc.firstChild!.nodeSize + 1
+      const selection = TextSelection.create(
+        state.doc,
+        start + anchor,
+        start + head,
+      )
+      const selected = EditorState.create({
+        doc: state.doc,
+        selection,
+        plugins: [history()],
+      })
+      const next = perform(selected, insertVisualTable(2, 2))
+      expect(next.doc.child(2)).toBe(getTable(next.doc))
+      expect(next.selection.from).toBe(cellPos(next, 0, 0) + 2)
+      expect(verify(next)).toMatch(
+        /^## Title\n\n\*\*Target\*\*\n\n\|[\s\S]+\|\n\nAfter$/,
+      )
+      expect(undoDepth(next)).toBe(1)
+      const restored = perform(next, undo)
+      expect(restored.doc.eq(state.doc)).toBe(true)
+      expect(restored.selection.eq(selection)).toBe(true)
+    },
+  )
+
+  it('replaces an empty paragraph in place and keeps a trailing writing line', () => {
+    const { state, verify } = fixture('')
+    const next = perform(state, insertVisualTable(2, 2))
+    expect(next.doc.children.map((node) => node.type.name)).toEqual([
+      'table',
+      'paragraph',
+    ])
+    expect(verify(next)).toMatch(/^\|/)
+  })
+
+  it('respects an explicit placement above a heading and rejects multi-block selections', () => {
+    const { state, verify } = fixture('## Keep\n\nAfter')
+    const above = perform(state, insertVisualTable(2, 2, 'above'))
+    expect(above.doc.firstChild).toBe(getTable(above.doc))
+    expect(verify(above)).toMatch(/^\|[\s\S]+\|\n\n## Keep\n\nAfter$/)
+    const range = TextSelection.create(state.doc, 2, state.doc.content.size - 1)
+    const selected = state.apply(state.tr.setSelection(range))
+    expect(insertVisualTable(2, 2)(selected)).toBe(false)
+  })
+
   it('inserts custom dimensions without replacing neighboring text', () => {
     const { state, verify } = fixture('Keep this *text*')
     const next = perform(state, insertVisualTable(4, 2))

@@ -284,7 +284,14 @@ test.describe('real-time documents', () => {
     try {
       await second.goto(toAppPath('/' + slug));
       await Promise.all([join(page), join(second)]);
-      await expect(page.getByTestId('live-member')).toHaveCount(2);
+      if (inline) {
+        await expect(page.getByTestId('live-members')).toHaveAccessibleName(
+          'Online (1) · 2 connections',
+        );
+      } else {
+        await expect(page.getByTestId('live-member')).toContainText('2 connections');
+      }
+      await expect(page.getByTestId('live-member')).toHaveCount(1);
       await body(page).locator('p').last().click();
       await page.keyboard.press('End');
       await page.keyboard.press('Enter');

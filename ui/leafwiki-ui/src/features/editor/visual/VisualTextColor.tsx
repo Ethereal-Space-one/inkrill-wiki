@@ -3,18 +3,31 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
+  DialogClose,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { normalizeTextColor } from '@/lib/markdownTextColor'
-import { Baseline } from 'lucide-react'
+import { Baseline, Check, RotateCcw } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { openVisualSession } from './visualSession'
 
 type Session = ReturnType<typeof openVisualSession>
+
+const presets = [
+  ['ink', '#25282d'],
+  ['gray', '#5f6570'],
+  ['red', '#c03737'],
+  ['orange', '#ac4d08'],
+  ['ochre', '#8b6402'],
+  ['green', '#217647'],
+  ['teal', '#09746d'],
+  ['blue', '#245acc'],
+  ['purple', '#7248bb'],
+  ['rose', '#b23370'],
+] as const
 
 export function VisualTextColor({
   session,
@@ -34,7 +47,8 @@ export function VisualTextColor({
   const [draft, setDraft] = useState<string | null>(() =>
     onClose ? (session.getTextColor() ?? '') : null,
   )
-  const hexInput = useRef<HTMLInputElement>(null)
+  const palette = useRef<HTMLDivElement>(null)
+  const paletteId = useId()
   const hexId = useId()
   const errorId = useId()
   const current = session.getTextColor()
@@ -78,11 +92,14 @@ export function VisualTextColor({
         </DialogTrigger>
       )}
       <DialogContent
-        className="w-[calc(100%-2rem)] max-w-sm rounded-lg"
+        className="w-[calc(100%-2rem)] max-w-sm gap-3 rounded-2xl p-4 sm:p-5"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          hexInput.current?.focus()
-          hexInput.current?.select()
+          // Keep the software keyboard closed until a precise value is wanted.
+          const choice =
+            palette.current?.querySelector<HTMLInputElement>('input:checked') ??
+            palette.current?.querySelector<HTMLInputElement>('input')
+          choice?.focus({ preventScroll: true })
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
@@ -90,7 +107,7 @@ export function VisualTextColor({
           session.handle.focus()
         }}
       >
-        <DialogTitle>{label}</DialogTitle>
+        <DialogTitle className="pe-8">{label}</DialogTitle>
         <DialogDescription>{t('visual.textColor.hint')}</DialogDescription>
         <form
           className="grid gap-4"
@@ -99,6 +116,56 @@ export function VisualTextColor({
             if (color) apply(color)
           }}
         >
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <span id={paletteId} className="text-sm font-medium">
+                {t('visual.textColor.presets')}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11 px-2"
+                onClick={() => apply(null)}
+              >
+                <RotateCcw aria-hidden />
+                {t('visual.textColor.default')}
+              </Button>
+            </div>
+            <div
+              ref={palette}
+              role="radiogroup"
+              aria-labelledby={paletteId}
+              className="grid grid-cols-5 gap-1"
+            >
+              {presets.map(([key, value]) => {
+                const name = t(`visual.textColor.colors.${key}`)
+                return (
+                  <label
+                    key={key}
+                    title={name}
+                    className="hover:bg-hover relative grid min-h-11 cursor-pointer place-items-center rounded-lg"
+                  >
+                    <input
+                      type="radio"
+                      className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      name={paletteId}
+                      value={value}
+                      checked={color === value}
+                      aria-label={name}
+                      onChange={() => setDraft(value)}
+                    />
+                    <span
+                      aria-hidden
+                      className="border-surface-border peer-focus-visible:outline-ring grid size-8 place-items-center rounded-full border text-white forced-color-adjust-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2"
+                      style={{ backgroundColor: value }}
+                    >
+                      {color === value && <Check size={18} strokeWidth={3} />}
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          </div>
           <div className="grid gap-1.5">
             <label className="text-sm font-medium" htmlFor={hexId}>
               {t('visual.textColor.hex')}
@@ -106,15 +173,14 @@ export function VisualTextColor({
             <div className="flex items-center gap-2">
               <Input
                 type="color"
-                className="w-12 shrink-0 cursor-pointer px-1 py-1"
+                className="h-11 w-12 shrink-0 cursor-pointer px-1 py-1"
                 aria-label={t('visual.textColor.pick')}
                 value={color ?? current ?? '#242d3b'}
                 onChange={(event) => setDraft(event.target.value)}
               />
               <Input
-                ref={hexInput}
                 id={hexId}
-                className="font-mono"
+                className="h-11 min-w-0 font-mono"
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -131,14 +197,16 @@ export function VisualTextColor({
               </p>
             )}
           </div>
-          <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" onClick={() => apply(null)}>
-              {t('visual.textColor.default')}
-            </Button>
-            <Button type="submit" disabled={!color}>
+          <div className="grid grid-cols-2 gap-2">
+            <DialogClose asChild>
+              <Button type="button" variant="outline" className="min-h-11 px-2">
+                {t('unsavedChangesDialog.cancelButton', { ns: 'common' })}
+              </Button>
+            </DialogClose>
+            <Button type="submit" className="min-h-11 px-2" disabled={!color}>
               {t('visual.textColor.apply')}
             </Button>
-          </DialogFooter>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

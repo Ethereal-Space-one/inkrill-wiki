@@ -1,7 +1,7 @@
 import type { Mark, ResolvedPos } from 'prosemirror-model'
 import type { EditorState } from 'prosemirror-state'
 import { visualSchema } from './model'
-import { formatMarks } from './visualCommands'
+import { formatMarks, type VisualAction } from './visualCommands'
 
 const { nodes, marks } = visualSchema
 const headings = [
@@ -25,6 +25,7 @@ export function blockAt(pos: ResolvedPos) {
     if (node.type === nodes.blockquote) return 'quote'
     if (node.type === nodes.table) return 'table'
     if (node.type === nodes.list_item) {
+      if (pos.index(depth) !== 0) return 'paragraph'
       if (node.attrs.checked !== null) return 'taskList'
       return pos.node(depth - 1).type === nodes.ordered_list
         ? 'orderedList'
@@ -32,6 +33,25 @@ export function blockAt(pos: ResolvedPos) {
     }
   }
   return pos.parent.isTextblock ? 'paragraph' : null
+}
+
+// The compact block label reports the closest format. A line menu must also
+// show independently removable layers, e.g. a checked row in a quoted list.
+export function activeLineFormats(pos: ResolvedPos): VisualAction[] {
+  const current = blockAt(pos)
+  if (!current) return []
+  const active: VisualAction[] = [current]
+  if (current === 'taskList' && pos.node(-2).type === nodes.ordered_list)
+    active.push('orderedList')
+  for (let depth = pos.depth - 1; depth > 0; depth--) {
+    const type = pos.node(depth).type
+    if (type === nodes.list_item && pos.index(depth) !== 0) break
+    if (type === nodes.blockquote) {
+      if (current !== 'quote') active.push('quote')
+      break
+    }
+  }
+  return active
 }
 
 export function visualFormatState({
@@ -48,6 +68,7 @@ export function visualFormatState({
   const pressed: Pressed = {
     bold: false,
     italic: false,
+    underline: false,
     strikethrough: false,
     inlineCode: false,
     link: false,

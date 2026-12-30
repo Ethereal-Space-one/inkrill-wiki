@@ -2,7 +2,7 @@ import { DIALOG_MOVE_PAGE } from '@/lib/registries'
 import { useConfigStore } from '@/stores/config'
 import { useDialogsStore } from '@/stores/dialogs'
 import { useTreeStore } from '@/stores/tree'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -165,6 +165,34 @@ describe('MovePageDialog', () => {
     expect(movePage).toHaveBeenCalledWith(child.id, 'v2', sectionB.id)
   })
 
+  it('ignores a late reference preview after cancellation and reopening', async () => {
+    useConfigStore.setState({ enableLinkRefactor: true })
+    let finish!: (p: PageRefactorPreview) => void
+    const response = new Promise<PageRefactorPreview>((resolve) => {
+      finish = resolve
+    })
+    vi.mocked(previewPageRefactor).mockReturnValueOnce(response)
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter>
+        <MovePageDialog pageId="page-1" />
+      </MemoryRouter>,
+    )
+    await user.click(screen.getByText('Section B'))
+    await user.click(screen.getByTestId('move-page-dialog-button-confirm'))
+    expect(previewPageRefactor).toHaveBeenCalledOnce()
+    expect(screen.getByRole('combobox')).toBeDisabled()
+    await user.click(screen.getByTestId('move-page-dialog-button-cancel'))
+    expect(useDialogsStore.getState().dialogType).toBeNull()
+    act(() => useDialogsStore.getState().openDialog(DIALOG_MOVE_PAGE))
+    await act(async () => {
+      finish(preview)
+      await response
+    })
+    expect(confirmPageRefactor).not.toHaveBeenCalled()
+    expect(applyPageRefactor).not.toHaveBeenCalled()
+  })
+
   it('allows skipping the link rewrite when confirming a move', async () => {
     useConfigStore.setState({ enableLinkRefactor: true })
     vi.mocked(previewPageRefactor).mockResolvedValue(preview)
@@ -181,9 +209,7 @@ describe('MovePageDialog', () => {
     await user.click(screen.getByText('Section B'))
     await user.click(screen.getByTestId('move-page-dialog-button-confirm'))
 
-    expect(confirmPageRefactor).toHaveBeenCalledWith(preview, {
-      allowSkipRewrite: true,
-    })
+    expect(confirmPageRefactor).toHaveBeenCalledWith(preview)
     expect(applyPageRefactor).toHaveBeenCalledWith(
       'page-1',
       expect.objectContaining({ rewriteLinks: false }),

@@ -49,6 +49,41 @@ test('unconfigured Git backup explains sync and keeps credentials and schedule o
   expect(writes).toEqual([]);
 });
 
+test('Git backup keeps only non-sensitive changes during a visit to settings', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  const writes: string[] = [];
+  await page.route('**/api/admin/backup/**', async (route) => {
+    if (route.request().method() !== 'GET') writes.push(route.request().method());
+    await route.fulfill({ json: { enabled: false, available: true } });
+  });
+  await page.goto(toAppPath('/settings/backup'));
+  const form = page.locator('.settings');
+  const url = form.getByLabel('Remote repository URL');
+  const auth = form.getByRole('button', { name: /Authentication/ });
+  const schedule = form.getByRole('button', { name: /Schedule and advanced settings/ });
+  const password = form.locator('#backup-http-pass');
+  await auth.click();
+  await url.pressSequentially('https:');
+  await expect(password).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Save and apply' })).toBeDisabled();
+  await url.fill('https://example.invalid/wiki.git');
+  await password.fill('not-a-real-password');
+  await schedule.click();
+  await form.locator('#backup-branch').fill('team-docs');
+  await form.locator('a[href$="/settings/snapshots"]').click();
+  await expect(url).toHaveCount(0);
+  await page.goBack();
+  await expect(url).toHaveValue('https://example.invalid/wiki.git');
+  await schedule.click();
+  await expect(form.locator('#backup-branch')).toHaveValue('team-docs');
+  await auth.click();
+  await expect(password).toHaveValue('');
+  await form.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(url).toHaveValue('');
+  await expect(form.locator('#backup-branch')).toHaveValue('main');
+  expect(writes).toEqual([]);
+});
+
 test('Git status refresh, connection retry and force push cancellation are separate operations', async ({
   page,
 }) => {
@@ -113,7 +148,8 @@ test('backup confirmation identifies the archive, supports cancel and clears inv
 }) => {
   await page.setViewportSize({ width: 390, height: 720 });
   const writes: string[] = [];
-  const id = 'preview-archive';
+  const firstId = 'snapshot-20260101-000035';
+  const id = firstId + '-2';
   await page.route(/\/api\/admin\/(snapshot|restore)(\/.*)?$/, async (route) => {
     const request = route.request();
     if (request.method() !== 'GET') {
@@ -121,20 +157,29 @@ test('backup confirmation identifies the archive, supports cancel and clears inv
       await route.fulfill({ status: 409, json: {} });
     } else if (request.url().endsWith('/snapshot')) {
       await route.fulfill({
-        json: { snapshots: [{ id, createdAt: '2026-01-01T00:00:00Z', sizeBytes: 1024 }] },
+        json: {
+          snapshots: [firstId, id].map((recordId) => ({
+            id: recordId,
+            createdAt: '2026-01-01T00:00:35Z',
+            sizeBytes: 1024,
+          })),
+        },
       });
     } else await route.continue();
   });
   const snapshots = new SnapshotSettingsPage(page);
   await snapshots.goto();
-  const row = page.locator('.settings__preview', {
-    has: page.getByRole('link', { name: 'Download' }),
-  });
+  const row = page.getByRole('group', { name: id, exact: true });
+  await expect(page.getByText(firstId, { exact: true })).toBeVisible();
+  await expect(row.getByText(id, { exact: true })).toBeVisible();
+  await expect(row.locator('time')).toHaveText(/:35.*UTC[+-]\d{2}:\d{2}/);
+  const timestamp = await row.locator('time').innerText();
   const dialog = page.getByRole('alertdialog');
   for (const name of ['Delete', 'Restore']) {
     const trigger = row.getByRole('button', { name, exact: true });
     await trigger.click();
-    await expect(dialog).toContainText(id);
+    await expect(dialog.getByText(id, { exact: true })).toBeVisible();
+    await expect(dialog.locator('time')).toHaveText(timestamp);
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();

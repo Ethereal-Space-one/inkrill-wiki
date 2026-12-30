@@ -281,9 +281,7 @@ export const usePageEditorStore = create<PageEditorState>((set, get) => ({
         })
         if (!canApplyTypedRefactor() || !sessionMatches(get().editorUser))
           return
-        const rewriteLinks = await confirmPageRefactor(preview, {
-          allowSkipRewrite: true,
-        })
+        const rewriteLinks = await confirmPageRefactor(preview)
         if (rewriteLinks === null) {
           return null
         }

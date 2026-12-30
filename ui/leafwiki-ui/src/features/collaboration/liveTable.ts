@@ -85,6 +85,25 @@ function persistedBlocks(doc: Node) {
   )
 }
 
+type Grid = { node: Node; source: string }
+type Trail = { source: string; undo: Grid[]; redo: Grid[] }
+export type TableHistory = WeakMap<Node, Trail>
+
+// A ProseMirror inverse restores cell values and alignment, but it does not
+// know the imported grid's spacing, separator lengths or original markers.
+// Remember only structural boundaries, not a table per keystroke. Match a
+// live table by identity and bytes, never by its index or displayed text.
+function remember(steps: Grid[], entry: Grid) {
+  let remaining = 1024 * 1024
+  const kept: Grid[] = []
+  for (const step of [entry, ...steps]) {
+    remaining -= step.source.length
+    if (remaining < 0 || kept.length >= 100) break
+    kept.push(step)
+  }
+  return kept
+}
+
 // Keep the original grid for cell edits. Only structural edits need the
 // serializer's new grid, and even then keep retained cells' Markdown intact.
 // The new source has to parse back to the exact requested document.
@@ -93,6 +112,8 @@ export function editedTable(
   before: Node,
   after: Node,
   write: (doc: Node) => string,
+  history: TableHistory,
+  direction?: 'undo' | 'redo',
 ) {
   if (before.childCount !== after.childCount) return
   const tables: number[] = []
@@ -119,20 +140,58 @@ export function editedTable(
   const blocks = persistedBlocks(after)
   let result = ''
   let cursor = 0
+  const pending = new Map<Node, Trail>()
   for (const i of tables) {
     const a = before.child(i)
     const b = after.child(i)
     const block = draft.blocks[blocks.indexOf(b)]
     if (!block?.node.eq(a) || block.from < cursor)
       throw new Error('Missing table source')
-    result +=
-      markdown.slice(cursor, block.from) + writeTable(markdown, block, a, b)
+    const source = markdown.slice(block.from, block.to)
+    const current = history.get(a)
+    const trail = current?.source === source ? current : undefined
+    const sameGrid =
+      a.childCount === b.childCount &&
+      a.firstChild!.childCount === b.firstChild!.childCount &&
+      a.firstChild!.children.every((cell, j) =>
+        cell.sameMarkup(b.firstChild!.child(j)),
+      )
+    const target = !sameGrid && direction ? trail?.[direction][0] : undefined
+    const restored = target?.node.eq(b) ? target.source : undefined
+    const written = restored ?? writeTable(markdown, block, a, b, sameGrid)
+    result += markdown.slice(cursor, block.from) + written
+    if (sameGrid) {
+      pending.set(b, {
+        source: written,
+        undo: trail?.undo ?? [],
+        redo: direction ? (trail?.redo ?? []) : [],
+      })
+    } else {
+      // Keep the parsed snapshot, not the live key and its prior history.
+      const grid = { node: block.node, source }
+      const steps = restored || !direction ? trail : undefined
+      pending.set(
+        b,
+        direction === 'undo'
+          ? {
+              source: written,
+              undo: steps?.undo.slice(1) ?? [],
+              redo: remember(steps?.redo ?? [], grid),
+            }
+          : {
+              source: written,
+              undo: remember(steps?.undo ?? [], grid),
+              redo: direction === 'redo' ? (steps?.redo.slice(1) ?? []) : [],
+            },
+      )
+    }
     cursor = block.to
   }
   result += markdown.slice(cursor)
   const updated = readLiveDraft(result, after)
   if (!updated.doc.eq(after.type.create(after.attrs, blocks)))
     throw new Error('Table did not round-trip')
+  for (const [table, trail] of pending) history.set(table, trail)
   return updated
 }
 
@@ -141,18 +200,13 @@ function writeTable(
   block: VisualDraft['blocks'][number],
   a: Node,
   b: Node,
+  sameGrid: boolean,
 ) {
   const source = markdown.slice(block.from, block.to)
   const original = tableGrid(source, true)
   const newline = source.match(/\r\n|\n|\r/)?.[0] ?? '\n'
   const written = tableGrid(writeMarkdownBlock(b, newline, false), true)
   if (!original || !written) throw new Error('Unsupported table structure')
-  const sameGrid =
-    original.columns === written.columns &&
-    original.cells.length === written.cells.length &&
-    a.firstChild!.children.every((cell, i) =>
-      cell.sameMarkup(b.firstChild!.child(i)),
-    )
   const retained = new Map(
     original.cells.map(({ row, column, value }) => [
       a.child(row - 1).child(column - 1).content,

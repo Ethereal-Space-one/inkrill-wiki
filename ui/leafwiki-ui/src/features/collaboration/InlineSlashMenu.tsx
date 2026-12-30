@@ -8,6 +8,15 @@ import { useTranslation } from 'react-i18next'
 import { visualSchema } from '../editor/visual/model'
 import { FormatMenu } from '../editor/visual/VisualFormatMenu'
 import type { VisualAction } from '../editor/visual/visualCommands'
+import {
+  additions,
+  additionIcons,
+  additionLabel,
+  isAddition,
+  available,
+  type Addition,
+} from './inlineAdditionCommands'
+import type { TFunction } from 'i18next'
 import { matchingFormats } from '../editor/visual/visualSlash'
 import {
   commandTarget,
@@ -16,13 +25,43 @@ import {
   type CommandSession,
 } from './inlineCommandActions'
 
+type SlashAction = VisualAction | Addition
+
+function suggestions(
+  state: EditorState,
+  query: string,
+  t: TFunction<'editor'>,
+): SlashAction[] {
+  const standard = matchingFormats(state, query, (a) =>
+    t(`visual.command.${a}`),
+  )
+  const term = query.trim().toLowerCase()
+  const extras = additions.filter(
+    (a) =>
+      available(state, a) &&
+      [
+        a,
+        t(additionLabel(a)),
+        ...(a === 'equation' ? ['math', 'latex'] : []),
+        ...(a === 'mindmap' ? ['mind map'] : []),
+        ...(a === 'flowchart' ? ['flow chart'] : []),
+        ...(a === 'toggle' ? ['toggle block'] : []),
+        ...(a === 'smartsheet'
+          ? ['smart table', 'smart sheet', 'database', 'table']
+          : []),
+        ...(a === 'subpages' ? ['subpage list'] : []),
+      ].some((word) => word.toLowerCase().includes(term)),
+  )
+  return [...standard, ...extras]
+}
+
 type Menu = {
   view: EditorView
   state: EditorState
   from: number
   query: string
   active: number
-  items: VisualAction[]
+  items: SlashAction[]
 }
 
 const queryPattern = /^([\p{L}\p{N}][\p{L}\p{N}\p{M} -]{0,23})?$/u
@@ -32,7 +71,7 @@ export function InlineSlashMenu({
   open,
 }: {
   session: { current: CommandSession | null }
-  open: (view: EditorView, action: VisualAction) => void
+  open: (view: EditorView, action: SlashAction) => void
 }) {
   const { t } = useTranslation('editor')
   const [menu, setMenu] = useState<Menu>()
@@ -93,9 +132,7 @@ export function InlineSlashMenu({
         !queryPattern.test(query)
       )
         return
-      const items = matchingFormats(state, query, (a) =>
-        t(`visual.command.${a}`),
-      )
+      const items = suggestions(state, query, t)
       if (!items.length) return
       e.preventDefault()
       // Move focus before any subsequent keystroke, even during fast typing.
@@ -124,18 +161,17 @@ export function InlineSlashMenu({
   }
 
   function update(text: string) {
-    const matches = matchingFormats(state, text, (a) =>
-      t(`visual.command.${a}`),
-    )
+    const matches = suggestions(state, text, t)
     // Continue typing paths and other non-commands as ordinary text.
     if (!queryPattern.test(text) || !matches.length) return keep(text)
     setMenu((m) => m && { ...m, query: text, items: matches, active: 0 })
   }
 
-  function pick(action: VisualAction) {
+  function pick(action: SlashAction) {
     const view = close()
     if (!view || !items.includes(action)) return
     if (
+      isAddition(action) ||
       action === 'image' ||
       action === 'attachment' ||
       action === 'link' ||
@@ -152,6 +188,19 @@ export function InlineSlashMenu({
       menu={menu}
       view={menu.view}
       pick={pick}
+      renderExtra={(action) => {
+        if (!isAddition(action)) return null
+        const Icon = additionIcons[action]
+        return (
+          <>
+            <Icon aria-hidden size={17} />
+            {t(additionLabel(action))}
+            <span className="text-muted-foreground ml-auto text-xs">
+              /{action}
+            </span>
+          </>
+        )
+      }}
       header={
         <div className="inline-slash-query">
           <span aria-hidden="true">/</span>

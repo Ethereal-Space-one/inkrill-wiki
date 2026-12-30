@@ -2,6 +2,11 @@ import type { BackupConfig } from '@/lib/api/backup'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BackupConfigForm from './BackupConfigForm'
+import {
+  BackupDraftContext,
+  type BackupDraft,
+  validRemote,
+} from './backupDraft'
 
 vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
@@ -59,6 +64,94 @@ function toggleSchedule() {
 describe('BackupConfigForm', () => {
   beforeEach(() => {
     storeState = makeState()
+  })
+
+  it('keeps HTTPS credentials while typing and blocks incomplete or malformed URLs', () => {
+    storeState = makeState({ enabled: false, config: null })
+    render(<BackupConfigForm />)
+    toggleCredentials()
+    const remote = screen.getByLabelText('config.remoteUrl')
+    const save = screen.getByRole('button', { name: 'config.saveButton' })
+    const test = screen.getByRole('button', { name: 'config.testButton' })
+    for (const value of [
+      'h',
+      'https:',
+      'https:/',
+      'https://',
+      'https:///path',
+      'https://bad host/path',
+      'ftp://host/path',
+    ]) {
+      fireEvent.change(remote, { target: { value } })
+      expect(screen.getByLabelText('config.httpPassword')).toBeVisible()
+      expect(save).toBeDisabled()
+      expect(test).toBeDisabled()
+    }
+    fireEvent.blur(remote)
+    expect(remote).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('config.invalidRemote')).toBeVisible()
+    fireEvent.change(remote, {
+      target: { value: 'ssh://git@example.org:2222/repo.git' },
+    })
+    expect(remote).toHaveAttribute('aria-invalid', 'false')
+    expect(screen.getByLabelText('config.sshKey')).toBeVisible()
+    expect(save).toBeEnabled()
+    expect(validRemote('git@example.org:')).toBe(false)
+    expect(validRemote('git@example.org:org/repo.git')).toBe(true)
+    expect(validRemote('ssh://user@host:99999/path')).toBe(false)
+  })
+
+  it('restores only edited settings over fresh server data and drops credentials and private URLs', () => {
+    const draft = { current: null as BackupDraft | null }
+    const mount = () =>
+      render(
+        <BackupDraftContext.Provider value={draft}>
+          <BackupConfigForm />
+        </BackupDraftContext.Provider>,
+      )
+    const first = mount()
+    toggleSchedule()
+    fireEvent.change(screen.getByLabelText('config.branch'), {
+      target: { value: 'team-docs' },
+    })
+    const remote = screen.getByLabelText('config.remoteUrl')
+    for (const value of [
+      'https://user:example@host/repo',
+      'https://host/repo?token=example',
+      'ssh://user:example@host/repo',
+    ]) {
+      fireEvent.change(remote, { target: { value } })
+      expect(draft.current).toEqual({ branch: 'team-docs', remoteUrl: '' })
+    }
+    toggleCredentials()
+    fireEvent.change(screen.getByLabelText('config.sshKey'), {
+      target: { value: 'example' },
+    })
+    fireEvent.change(remote, { target: { value: 'git@host:team/wiki.git' } })
+    expect(draft.current).toEqual({
+      branch: 'team-docs',
+      remoteUrl: 'git@host:team/wiki.git',
+    })
+    first.unmount()
+    storeState = makeState({
+      config: {
+        ...baseConfig,
+        branch: 'new-main',
+        authorName: 'Another author',
+      },
+    })
+    mount()
+    toggleCredentials()
+    expect(screen.getByLabelText('config.sshKey')).toHaveValue('')
+    toggleSchedule()
+    expect(screen.getByLabelText('config.branch')).toHaveValue('team-docs')
+    expect(screen.getByDisplayValue('Another author')).toBeVisible()
+    fireEvent.click(screen.getByText('config.discard'))
+    expect(draft.current).toBeNull()
+    expect(screen.getByLabelText('config.branch')).toHaveValue('new-main')
+    expect(screen.getByLabelText('config.remoteUrl')).toHaveValue(
+      baseConfig.remoteUrl,
+    )
   })
 
   it('lets an empty repository choose a method without sending a request, then follows the entered URL', () => {
@@ -373,7 +466,12 @@ it('replaces a successful connection check with a persistent save error and keep
     .mockRejectedValueOnce(new Error('Save blocked'))
     .mockResolvedValueOnce(undefined)
   storeState = makeState({ saveConfig })
-  render(<BackupConfigForm />)
+  const draft = { current: null as BackupDraft | null }
+  render(
+    <BackupDraftContext.Provider value={draft}>
+      <BackupConfigForm />
+    </BackupDraftContext.Provider>,
+  )
   const remote = screen.getByLabelText('config.remoteUrl')
   const changed = 'https://example.invalid/acme/other.git'
   fireEvent.change(remote, { target: { value: changed } })
@@ -384,12 +482,14 @@ it('replaces a successful connection check with a persistent save error and keep
   const save = screen.getByRole('button', { name: 'config.saveButton' })
   fireEvent.click(save)
   expect(await screen.findByText('Save blocked')).toBeVisible()
+  expect(draft.current).toEqual({ remoteUrl: changed })
   expect(screen.queryByRole('status')).toBeNull()
   expect(remote).toHaveValue(changed)
   expect(save).toBeEnabled()
   fireEvent.click(save)
   await vi.waitFor(() => expect(screen.queryByText('Save blocked')).toBeNull())
   expect(saveConfig).toHaveBeenCalledTimes(2)
+  await vi.waitFor(() => expect(draft.current).toBeNull())
   expect(saveConfig).toHaveBeenLastCalledWith(
     expect.objectContaining({ remoteUrl: changed }),
   )

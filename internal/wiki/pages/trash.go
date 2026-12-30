@@ -201,7 +201,12 @@ func (r *Routes) handlePurgeTrash(c *gin.Context) {
 	}
 	lock := r.treeService.ContentLock()
 	lock.Lock()
-	err := r.treeService.PurgeTrash(req.ConfirmID)
+	ids, err := r.treeService.PurgeTrashPages(req.ConfirmID)
+	if err == nil && r.comments != nil {
+		if clearErr := r.comments.DeletePages(ids); clearErr != nil {
+			r.deletePage.log.Warn("failed to purge page comments", "error", clearErr)
+		}
+	}
 	lock.Unlock()
 	if err != nil {
 		r.trashError(c, err)

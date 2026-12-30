@@ -1,6 +1,5 @@
 #!/bin/bash
-# Tests changelog.sh against throwaway repositories. A stub `gh` that always
-# fails keeps the PR-author lookup offline, so authors fall back to git names.
+# Use throwaway repositories and an offline stub for PR-author lookups.
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -8,7 +7,11 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 mkdir -p "$WORK/bin"
-printf '#!/bin/sh\nexit 1\n' > "$WORK/bin/gh"
+cat > "$WORK/bin/gh" <<'STUB'
+#!/bin/sh
+[ "$1 $2 $3" = "pr view 123" ] || exit 1
+echo "sample-author"
+STUB
 chmod +x "$WORK/bin/gh"
 
 FAILURES=0
@@ -61,6 +64,11 @@ expect_no_line() {
         echo "PASS $name: no '$line'"
     fi
 }
+
+repo="$(new_repo authors "feat: from a pull request (#123)" "fix: offline lookup (#124)")"
+out="$(changelog "$repo")"
+expect_line pr-author "$out" "- feat: from a pull request (#123) (@sample-author)"
+expect_line git-author "$out" "- fix: offline lookup (#124) (Tester)"
 
 # Users see what they notice; internal work collapses into one count line.
 repo="$(new_repo filter \

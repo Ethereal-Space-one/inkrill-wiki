@@ -2,6 +2,7 @@ import { DialogManager } from '@/components/DialogManager'
 import { HotKeyHandler } from '@/components/HotKeyHandler'
 import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { CommentInbox } from '@/features/comments/CommentInbox'
 import UserMenu from '@/components/UserMenu'
 import { BackupWarningIndicator } from '@/features/backup/BackupWarningIndicator'
 import { useSiteLogo } from '@/features/branding/useSiteLogo'
@@ -164,6 +165,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 />
               </div>
               <BackupWarningIndicator />
+              {!docked && <CommentInbox />}
               {!docked && <UserMenu />}
             </div>
           </div>
@@ -193,6 +195,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   docked && (
                     <>
                       <UserMenu showName />
+                      <CommentInbox />
                       <DesignToggle />
                     </>
                   )

@@ -53,7 +53,12 @@ test('a normal copy keeps both image paths usable and examples intact after tras
     'save source',
   );
 
-  const article = page.locator('article.page-viewer__content');
+  // The live editor mounts before the loading preview leaves the article.
+  // Check the settled copy, not an image in the transient preview.
+  const article =
+    process.env.E2E_COLLABORATION === '1' && process.env.E2E_INLINE_EDITING === '1'
+      ? page.getByTestId('inline-document')
+      : page.locator('article.page-viewer__content');
   await page.goto(toAppPath('/' + slug));
   await expect(article.getByAltText('relative')).toBeVisible();
   await view.clickCopyPageButton();

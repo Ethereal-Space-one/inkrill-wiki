@@ -28,11 +28,12 @@ type Room = {
   converged: (expected: string) => Promise<void>;
 };
 
-const test = base.extend<{ room: Room }>({
-  room: async ({ page, browser }, use) => {
+const test = base.extend<{ room: Room; source: string }>({
+  source: initial,
+  room: async ({ page, browser, source }, use) => {
     await loginEditor(page);
     const slug = 'inline-merge-' + randomUUID();
-    await createPage(page, { slug, title: slug, content: initial });
+    await createPage(page, { slug, title: slug, content: source });
     const read = async () =>
       expectOk(
         await browserFetch<{ content: string }>(page, toAppPath(pageByPathUrl(slug))),
@@ -189,6 +190,70 @@ test.describe('inline concurrent edits', () => {
     await local.check();
     await apply.click();
     await room.converged(latest.replace('38', '42'));
+  });
+
+  test.describe('long manual drafts', () => {
+    const source = [
+      '审稿时间：周二',
+      '旧记录「交付时间：周六」已归档。',
+      ...Array.from({ length: 32 }, (_, i) => '第 ' + (i + 1) + ' 组 · 物料准备'),
+      '交付时间：周五',
+    ].join('\n\n');
+    test.use({ source });
+    test('tracks the latest choice in the preview and waits for explicit save', async ({
+      page,
+      room,
+    }) => {
+      const { peer } = room;
+      expectOk(
+        await browserFetch(peer, toAppPath('/api/user-settings'), {
+          method: 'PUT',
+          body: { autoSave: false },
+        }),
+        'disable autosave',
+      );
+      await peer.reload();
+      await ready(peer);
+      const save = peer.getByTestId('live-save');
+      await expect(save).toBeVisible();
+      async function changeDay(p: Page, index: number, day: string) {
+        await placeCaret(paragraphs(p).nth(index));
+        await p.keyboard.press('Shift+ArrowLeft');
+        await p.keyboard.insertText(day);
+      }
+      await changeDay(peer, 0, '一');
+      await changeDay(peer, -1, '六');
+      await changeDay(page, 0, '三');
+      await expect(status(peer)).toHaveAttribute('data-status', 'conflict');
+      await changeDay(page, -1, '四');
+      const remote = source.replace('周二', '周三').replace('周五', '周四');
+      const merged = remote.replace('周四', '周六');
+      await expect(peer.getByTestId('live-remote')).toHaveText(remote);
+      const apply = peer.getByTestId('live-apply');
+      await peer.getByTestId('live-remote-0').check();
+      await expect(apply).toBeDisabled();
+      const preview = peer.getByTestId('live-preview');
+      const current = preview.locator('mark');
+      for (const [choice, text] of [
+        ['local-1', '交付时间：周六'],
+        ['local-0', '审稿时间：周一'],
+        ['remote-0', '审稿时间：周三'],
+      ]) {
+        await peer.getByTestId('live-' + choice).check();
+        await expect(current).toHaveText(text);
+        await expect(current).toBeInViewport({ ratio: 0.95 });
+      }
+      expect(await preview.textContent()).toBe(merged);
+      await apply.click();
+      await expect(status(peer)).toHaveAttribute('data-status', 'pending');
+      await expect(save).toBeEnabled();
+      await expect(paragraphs(peer)).toHaveText(merged.split('\n\n'));
+      expect(await room.read()).toBe(remote);
+      await save.click();
+      await room.converged(merged);
+      await peer.reload();
+      await room.converged(merged);
+    });
   });
 
   test('does not discard a conflicting edit that matched only an intermediate peer version', async ({

@@ -18,6 +18,7 @@ import { visit } from 'unist-util-visit'
 import { imageWidth } from '../editor/visual/model/schema'
 import { safeVisualUrl } from '../editor/visual/visualInput'
 import { isPdfSrc } from '../preview/previewHelpers'
+import { tokenAttributes } from './inlineTokenSyntax'
 
 const protocols = ['http:', 'https:']
 
@@ -120,7 +121,8 @@ export function inlineLinks(
           Decoration.inline(
             pos,
             pos + node.nodeSize,
-            linkAttributes(href, source),
+            (!explicit.attrs.title && tokenAttributes(href)) ||
+              linkAttributes(href, source),
           ),
         )
     } else if (node.isText && !code.isInSet(node.marks)) {

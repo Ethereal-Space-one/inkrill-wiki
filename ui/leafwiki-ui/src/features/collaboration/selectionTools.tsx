@@ -1,64 +1,16 @@
 import { Button } from '@/components/ui/button'
 import i18n from '@/lib/i18n'
-import { Link2Off, RemoveFormatting, X } from 'lucide-react'
+import { Link2Off, X } from 'lucide-react'
 import { openInlineLink } from './openInlineLink'
 import { visualSchema } from '../editor/visual/model'
-import { closeHistory } from 'prosemirror-history'
 import { TextSelection, type EditorState } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { VisualSelectionTools } from '../editor/visual/VisualSelectionTools'
-import { trackSelectionPointer } from '../editor/visual/visualSelectionPointer'
-import {
-  actions,
-  formatIcons,
-  isVisualActionAvailable,
-} from '../editor/visual/visualCommands'
-import { visualFormatState } from '../editor/visual/visualFormatState'
 import { MarkdownLink } from '../preview/MarkdownLink'
 import '../editor/visual/visualEditor.css'
-import './selectionTools.css'
 
-const formats = [
-  'bold',
-  'italic',
-  'strikethrough',
-  'inlineCode',
-  'link',
-] as const
-type Format = (typeof formats)[number]
-
-function formatButtons(
-  state: EditorState,
-  pressed: ReturnType<typeof visualFormatState>['pressed'],
-  command: (format: Format) => ButtonHTMLAttributes<HTMLButtonElement>,
-) {
-  return formats.map((format) => {
-    const Icon = formatIcons[format]
-    const label = i18n.t(`visual.command.${format}`, { ns: 'editor' })
-    return (
-      <Button
-        type="button"
-        key={format}
-        data-testid={`live-format-${format}`}
-        className="live-format-button"
-        data-divider={format === 'link' || undefined}
-        variant="ghost"
-        size="icon"
-        aria-label={label}
-        title={label}
-        aria-pressed={pressed[format]}
-        disabled={!isVisualActionAvailable(state, format)}
-        {...command(format)}
-      >
-        <Icon size={17} aria-hidden="true" />
-      </Button>
-    )
-  })
-}
-
-// Render through the page's existing React tree. The editor owns the
-// selection and commands, and the shared floating panel owns positioning.
+// Keep link previews separate from the mutually exclusive text selection tools.
 export function createSelectionTools(
   view: EditorView,
   render: (tools: ReactNode) => void,
@@ -70,8 +22,14 @@ export function createSelectionTools(
   let dismiss: (() => boolean) | undefined
   const session = {
     view,
-    selectionPointer: trackSelectionPointer(view.dom),
-    handle: { focus: () => view.focus() },
+    // Escape can originate in the link preview itself or in ProseMirror.
+    // Release the preview in both cases so cell tools can take over.
+    handle: {
+      focus: () => {
+        hide()
+        if (!view.isDestroyed) view.focus()
+      },
+    },
     onSelectionEscape(handler?: () => boolean) {
       dismiss = handler
     },
@@ -224,10 +182,7 @@ export function createSelectionTools(
 
   return {
     hide,
-    destroy() {
-      session.selectionPointer.destroy()
-      hide()
-    },
+    destroy: hide,
     escape() {
       link = undefined
       return dismiss?.() ?? false
@@ -256,68 +211,7 @@ export function createSelectionTools(
         selection.head <= link.to
       )
         return renderLink(link.href)
-      link = undefined
-      if (
-        !view.editable ||
-        view.composing ||
-        selection.empty ||
-        !(selection instanceof TextSelection)
-      )
-        return hide()
-      const { pressed, hasSelection } = visualFormatState(state)
-      if (
-        !hasSelection ||
-        !formats.some((format) => isVisualActionAvailable(state, format))
-      )
-        return hide()
-      current = state
-      const { from, to } = selection
-      // Keep link destinations, block structure and embedded content intact.
-      const { strong, em, strike, code, highlight, text_color } =
-        visualSchema.marks
-      const styles = [strong, em, strike, code, highlight, text_color]
-      const clearLabel = i18n.t('visual.clearStyles', { ns: 'editor' })
-      function run(format: Format | 'clear') {
-        if (format === 'link') {
-          return openInlineLink(
-            commandView,
-            state,
-            i18n.t('visual.changeRejected', { ns: 'editor' }),
-          )
-        }
-        if (format === 'clear') {
-          const tr = state.tr
-          for (const mark of styles) tr.removeMark(from, to, mark)
-          if (tr.docChanged) view.dispatch(closeHistory(tr))
-        } else actions[format]?.(state, (tr) => view.dispatch(closeHistory(tr)))
-        view.focus()
-      }
-      render(
-        <VisualSelectionTools
-          session={session}
-          selection={selection}
-          testId="live-selection-tools"
-          avoidContext
-        >
-          {formatButtons(state, pressed, (format) =>
-            protect(() => run(format)),
-          )}
-          {styles.some((mark) => state.doc.rangeHasMark(from, to, mark)) && (
-            <Button
-              type="button"
-              className="live-format-button"
-              variant="ghost"
-              size="icon"
-              data-testid="live-format-clear"
-              aria-label={clearLabel}
-              title={clearLabel}
-              {...protect(() => run('clear'))}
-            >
-              <RemoveFormatting size={17} aria-hidden />
-            </Button>
-          )}
-        </VisualSelectionTools>,
-      )
+      hide()
     },
   }
 }

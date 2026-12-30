@@ -5,6 +5,12 @@
   "listRefreshFailed": "No se pudo actualizar la lista de usuarios. Algunos datos podrían estar desactualizados.",
   "retryList": "Volver a cargar",
   "noUsersFound": "No se encontraron usuarios.",
+  "created": {
+    "outside": "Se creó {{username}} ({{role}}) fuera del filtro actual.",
+    "viewing": "Solo {{username}} · 1 de {{total}}",
+    "show": "Ver nuevo usuario",
+    "back": "Volver al filtro"
+  },
   "columns": {
     "username": "Nombre de usuario",
     "email": "Correo electrónico",

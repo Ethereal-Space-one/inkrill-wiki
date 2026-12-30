@@ -12,7 +12,10 @@
     "title": "Site Name",
     "description": "The name displayed in the header, page titles, and login screen.",
     "label": "Site Name",
-    "placeholder": "InkRill"
+    "placeholder": "InkRill",
+    "active": "Currently in use",
+    "unsaved": "Unsaved preview",
+    "discard": "Discard changes"
   },
   "logo": {
     "title": "Logo",
@@ -22,7 +25,8 @@
     "uploadLabel": "Upload Logo",
     "deleteButton": "Delete site logo",
     "uploadButton": "Upload Image",
-    "hint": "Accepts {{exts}}, max size {{size}} MB"
+    "hint": "Accepts {{exts}}, max size {{size}} MB",
+    "removePrompt": "The header and sign-in page will use the default logo for everyone. The site icon and profile pictures will stay the same."
   },
   "favicon": {
     "title": "Favicon",
@@ -32,7 +36,8 @@
     "uploadLabel": "Upload Favicon",
     "deleteButton": "Delete site icon",
     "uploadButton": "Upload Favicon",
-    "hint": "Accepts {{exts}}, max size {{size}} MB"
+    "hint": "Accepts {{exts}}, max size {{size}} MB",
+    "removePrompt": "Browser tabs will use the default site icon for everyone. The site logo and profile pictures will stay the same."
   },
   "save": "Save Settings",
   "toast": {

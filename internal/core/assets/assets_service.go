@@ -226,13 +226,19 @@ func (s *AssetService) SaveAssetForPage(page *tree.PageNode, file multipart.File
 	}
 
 	// Read existing filenames
-	entries, _ := os.ReadDir(uploadPath)
+	entries, err := os.ReadDir(uploadPath)
+	if err != nil {
+		return "", sharederrors.NewLocalizedError("asset_upload_failed", "Failed to upload asset", "failed to list existing assets", err)
+	}
 	existing := make([]string, 0, len(entries))
 	for _, e := range entries {
 		existing = append(existing, e.Name())
 	}
 
 	finalFilename := s.slugger.GenerateUniqueFilename(existing, originalFilename)
+	if err := validateServedName(finalFilename); err != nil {
+		return "", sharederrors.NewLocalizedError("asset_invalid_name", errInvalidAssetName, errInvalidAssetNameFmt, err, originalFilename)
+	}
 	fullPath := assetFileDiskPath(uploadPath, finalFilename)
 
 	if err := shared.WriteStreamAtomic(fullPath, file, maxBytes, 0o644); err != nil {
@@ -357,19 +363,28 @@ func (s *AssetService) RenameAsset(page *tree.PageNode, oldFilename, newFilename
 		return "", sharederrors.NewLocalizedError("asset_invalid_extension", "Asset extension must not change", "asset extension must not change from %s", nil, oldExt)
 	}
 
-	// Used for slug validation
-	// The extension is not part of the slug, so we remove it
+	// Validate the stem only. The extension must match the original above.
 	newFilenameWithoutExt := newFilename[:len(newFilename)-len(newExt)]
-	// Ensure that the new asset is a valid filename (slug)
-	if err := s.slugger.IsValidSlug(newFilenameWithoutExt); err != nil {
+	if !s.slugger.IsValidAssetStem(newFilenameWithoutExt) {
 		return "", sharederrors.NewLocalizedError("asset_invalid_name", errInvalidAssetName, errInvalidAssetNameFmt, nil, newFilename)
 	}
 
-	// Ensure that no file with the new name already exists
+	// Check the actual volume as well as aliases that would collide on
+	// another filesystem after a backup or a move.
 	if _, statErr := os.Stat(newFullPath); statErr == nil {
 		return "", sharederrors.NewLocalizedError("asset_already_exists", "Asset already exists", "asset %s already exists", nil, newFilename)
 	} else if !os.IsNotExist(statErr) {
 		return "", sharederrors.NewLocalizedError("asset_rename_failed", "Failed to rename asset", "failed to rename asset %s", statErr, oldFilename)
+	}
+	entries, err := os.ReadDir(assetPath)
+	if err != nil {
+		return "", sharederrors.NewLocalizedError("asset_rename_failed", "Failed to rename asset", "failed to list existing assets", err)
+	}
+	key := tree.AssetFilenameKey(newFilename)
+	for _, entry := range entries {
+		if tree.AssetFilenameKey(entry.Name()) == key {
+			return "", sharederrors.NewLocalizedError("asset_already_exists", "Asset already exists", "asset %s already exists", nil, newFilename)
+		}
 	}
 
 	if _, err := os.Stat(oldFullPath); os.IsNotExist(err) {

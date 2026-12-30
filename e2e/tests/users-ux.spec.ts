@@ -106,6 +106,52 @@ test('both public mode changes require confirmation and preserve authenticated a
   }
 });
 
+test('creating a viewer outside the admin filter offers a reversible shortcut', async ({
+  page,
+}) => {
+  await new LoginPage(page).loginViaApi(adminUser, adminPassword);
+  await page.goto(toAppPath('/settings/users'));
+  const filter = page.locator('#user-list-filter');
+  const notice = page.getByTestId('user-created-notice');
+  const rows = page.locator('tbody .settings__table-row');
+  await filter.fill('Admin');
+  await expect(rows.filter({ hasText: adminUser }).first()).toBeVisible();
+  const count = await rows.count();
+  const name = 'writer' + randomUUID().slice(0, 8);
+  await page.getByTestId('create-user').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('[name="username"]').fill(name);
+  await dialog.locator('[name="email"]').fill(name + '@example.org');
+  await dialog.locator('[name="new-password"]').fill(randomUUID());
+  const created = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === users && r.request().method() === 'POST',
+  );
+  await page.getByTestId('user-form-dialog-button-confirm').click();
+  const { id, role } = await (await created).json();
+  try {
+    expect(role).toBe('viewer');
+    await expect(notice).toContainText(name + ' (Viewer)');
+    await expect(filter).toHaveValue('Admin');
+    await expect(rows).toHaveCount(count);
+    await expect(rows.filter({ hasText: name })).toHaveCount(0);
+    await notice.getByRole('button', { name: 'View new user' }).press('Enter');
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(name);
+    await expect(rows).toContainText('Viewer');
+    await notice.getByRole('button', { name: 'Back to filter' }).click();
+    await expect(filter).toHaveValue('Admin');
+    await expect(rows).toHaveCount(count);
+    await filter.press('Escape');
+    await expect(notice).toHaveCount(0);
+    await expect(rows.filter({ hasText: name })).toHaveCount(1);
+  } finally {
+    const removed = await page.request.delete(users + '/' + id, {
+      headers: await csrfHeader(page.request),
+    });
+    expect(removed.ok()).toBeTruthy();
+  }
+});
+
 test('an invited viewer can be distinguished from an active account and a failed resend retried', async ({
   page,
 }) => {
@@ -289,4 +335,29 @@ test('one-time key survives a failed refresh and only reads until revoked', asyn
     if (!revoked)
       await page.request.delete(keys + '/' + key.id, { headers: await csrfHeader(page.request) });
   }
+});
+
+test('opening two-step verification reveals its first step without focusing the password', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await new LoginPage(page).loginViaApi(adminUser, adminPassword);
+  const config = await (await page.request.get(toAppPath('/api/config'))).json();
+  test.skip(!config.totpAvailable, 'Requires two-step verification');
+  await page.goto(toAppPath('/settings/account'));
+  const summary = page.getByTestId('account-totp-toggle');
+  const password = page.getByTestId('totp-setup-password');
+  const next = page.getByTestId('totp-setup-continue');
+  await summary.click();
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await expect(password).not.toBeFocused();
+  await expect(next).toBeDisabled();
+  await password.focus();
+  await page.setViewportSize({ width: 390, height: 530 });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await expect(password).toBeInViewport({ ratio: 1 });
+  await expect(password).toBeFocused();
+  await summary.press('Enter');
+  await expect(password).toBeHidden();
 });

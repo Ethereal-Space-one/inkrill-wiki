@@ -1,12 +1,21 @@
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
 import { ChevronDown, KeyRound, ShieldCheck } from 'lucide-react'
+import { useEffect, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSetTitle } from '../../viewer/setTitle'
 import { AvatarPanel } from './AvatarPanel'
 import { ChangeOwnPasswordPanel } from './ChangeOwnPasswordPanel'
 import { PreferencesPanel } from './PreferencesPanel'
 import { TotpPanel } from './TotpPanel'
+
+// Reveal the opened section, keeping focus on the summary. In particular,
+// tapping the disclosure must not focus a password field and open the keyboard.
+function revealSecuritySection({
+  currentTarget,
+}: SyntheticEvent<HTMLDetailsElement>) {
+  if (currentTarget.open) currentTarget.scrollIntoView?.({ block: 'nearest' })
+}
 
 export default function AccountSettings() {
   const { t } = useTranslation('settings')
@@ -18,6 +27,29 @@ export default function AccountSettings() {
   const totpEnabled = useSessionStore((s) => s.user?.totpEnabled ?? false)
 
   useSetTitle({ title: t('account.pageTitle') })
+
+  useEffect(() => {
+    // When a keyboard shrinks the viewport, keep the current step in view
+    // without scrolling the page again after the user leaves the field.
+    const viewport = window.visualViewport
+    function revealFocusedField() {
+      const field = document.activeElement
+      if (!(field instanceof HTMLInputElement)) return
+      const section = field.closest<HTMLDetailsElement>(
+        'details[name="account-security"][open]',
+      )
+      if (!section) return
+      const available = Math.min(
+        viewport?.height ?? window.innerHeight,
+        document.getElementById('scroll-container')?.clientHeight ??
+          window.innerHeight,
+      )
+      const target = section.offsetHeight <= available ? section : field
+      target.scrollIntoView({ block: 'nearest' })
+    }
+    viewport?.addEventListener('resize', revealFocusedField)
+    return () => viewport?.removeEventListener('resize', revealFocusedField)
+  }, [])
 
   return (
     <div className="settings settings--personal" key={userID}>
@@ -36,7 +68,11 @@ export default function AccountSettings() {
         </p>
       ) : (
         <div className="bg-surface divide-surface-border divide-y rounded-2xl">
-          <details name="account-security" className="group">
+          <details
+            name="account-security"
+            className="group scroll-my-3"
+            onToggle={revealSecuritySection}
+          >
             <summary
               className="hover:bg-hover flex cursor-pointer items-center gap-3 rounded-xl p-4 text-sm font-medium sm:px-5 [&::-webkit-details-marker]:hidden"
               data-testid="account-password-toggle"
@@ -56,7 +92,11 @@ export default function AccountSettings() {
             </div>
           </details>
           {(totpAvailable || totpEnabled) && (
-            <details name="account-security" className="group">
+            <details
+              name="account-security"
+              className="group scroll-my-3"
+              onToggle={revealSecuritySection}
+            >
               <summary
                 className="hover:bg-hover flex cursor-pointer items-center gap-3 rounded-xl p-4 text-sm font-medium sm:px-5 [&::-webkit-details-marker]:hidden"
                 data-testid="account-totp-toggle"

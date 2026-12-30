@@ -20,6 +20,8 @@ import { Button } from './ui/button'
 
 export type BaseDialogProps = {
   onCloseAutoFocus?: (event: Event) => void
+  /** While a nested picker is open, Escape dismisses that layer first. */
+  onEscape?: () => void
   dialogTitle: string
   dialogDescription: string
   dialogType: string
@@ -60,6 +62,7 @@ export type BaseDialogConfirmButton = {
 }
 
 export default function BaseDialog({
+  onEscape,
   dialogTitle,
   onCloseAutoFocus,
   dialogDescription,
@@ -78,6 +81,10 @@ export default function BaseDialog({
   const open = useDialogsStore((s) => s.dialogType === dialogType)
   const registerHotkey = useHotKeysStore((s) => s.registerHotkey)
   const unregisterHotkey = useHotKeysStore((s) => s.unregisterHotkey)
+
+  const dismiss = useCallback(() => {
+    if (!preventDismiss && onClose()) closeDialog()
+  }, [preventDismiss, onClose, closeDialog])
 
   const submitting = useRef(false)
   const confirm = useCallback(
@@ -114,8 +121,7 @@ export default function BaseDialog({
       async () => {
         if (preventDismiss) return
         if (defaultAction === 'cancel') {
-          onClose()
-          closeDialog()
+          dismiss()
           return
         }
 
@@ -137,8 +143,8 @@ export default function BaseDialog({
       'dialog.close',
       () => {
         if (preventDismiss) return
-        onClose()
-        closeDialog()
+        if (onEscape) return onEscape()
+        dismiss()
       },
     )
     registerHotkey(confirmHotkey)
@@ -150,10 +156,9 @@ export default function BaseDialog({
     }
   }, [
     open,
-    onClose,
+    dismiss,
+    onEscape,
     confirm,
-    closeDialog,
-    dialogType,
     registerHotkey,
     unregisterHotkey,
     preventDismiss,
@@ -165,10 +170,7 @@ export default function BaseDialog({
     <Dialog
       open={open}
       onOpenChange={(isOpen) => {
-        if (!isOpen && !preventDismiss) {
-          onClose()
-          closeDialog()
-        }
+        if (!isOpen) dismiss()
       }}
     >
       <DialogContent
@@ -189,12 +191,7 @@ export default function BaseDialog({
           {cancelButton && (
             <Button
               autoFocus={cancelButton.autoFocus}
-              onClick={() => {
-                const result = onClose()
-                if (result) {
-                  closeDialog()
-                }
-              }}
+              onClick={dismiss}
               disabled={preventDismiss || cancelButton.disabled}
               data-testid={
                 testidPrefix ? `${testidPrefix}-button-cancel` : undefined

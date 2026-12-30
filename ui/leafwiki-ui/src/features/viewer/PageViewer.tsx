@@ -1,7 +1,7 @@
 import { returnToPageActions } from '@/features/toolbar/returnToPageActions'
 import { attachDocumentBar, DocumentBar } from '@/layout/documentBar'
 import { useDocumentFocus } from './useDocumentFocus'
-import { Maximize2, Minimize2, Users } from 'lucide-react'
+import { Maximize2, Minimize2, RefreshCw, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import Page404 from '@/components/Page404'
 import { formatRelativeTime } from '@/lib/formatDate'
@@ -66,6 +66,7 @@ import Breadcrumbs, { DocumentIdentity } from './Breadcrumbs'
 import { preparePageVersion, refreshPageMetadata } from './preparePageVersion'
 import EmptySectionChildrenList from './EmptySectionChildrenList'
 import { PageMetadata } from './PageMetadata'
+import { ReaderFind } from './ReaderFind'
 import { useHighlightsSection } from './useHighlightsSection'
 import { useScrollToHeadline } from './useScrollToHeadline'
 import { useScrollToSearchQuery } from './useScrollToSearchQuery'
@@ -148,6 +149,8 @@ export default function PageViewer() {
   // document's editor or actions under the new address, even for one frame.
   const lookupPath = toWikiLookupPath(pathname)
   const movedId = location.state?.leafwikiMovedPageId
+  // Creating from a missing-page screen keeps the exact same URL.
+  const createdId = location.state?.leafwikiCreatedPageId
   const current = useViewerStore(
     (s) =>
       s.lookupPath === lookupPath || isPagePathUpdate(s, lookupPath, movedId),
@@ -183,6 +186,7 @@ export default function PageViewer() {
   const canOpenHistory = enableRevision && (isLoggedIn || authDisabled)
   const [historyVisit, setHistoryVisit] = useState<{
     visit: string
+    fromMenu: boolean
     pageId: string
   } | null>(null)
   const subheaderHistoryRef = useRef<HTMLButtonElement>(null)
@@ -196,24 +200,30 @@ export default function PageViewer() {
     !!historyPageId &&
     visit === historyVisit?.visit &&
     historyPageId === historyVisit.pageId
-  const openHistory = useCallback(async () => {
-    if (!historyPageId || loading) return
-    const prepare = useViewerStore.getState().beforePageAction
-    if (prepare && !(await prepare(historyPageId, 'history'))) return
-    setHistoryVisit({ visit, pageId: historyPageId })
-  }, [historyPageId, loading, visit])
+  const openHistory = useCallback(
+    async (fromMenu = false) => {
+      if (!historyPageId || loading) return
+      const prepare = useViewerStore.getState().beforePageAction
+      if (prepare && !(await prepare(historyPageId, 'history'))) return
+      setHistoryVisit({ visit, pageId: historyPageId, fromMenu })
+    },
+    [historyPageId, loading, visit],
+  )
   const closeHistory = useCallback(() => {
     setHistoryVisit(null)
     requestAnimationFrame(() => {
       // The menu item unmounts, and the viewport can change while the drawer
       // is open. Return to the currently visible trigger in either layout.
       const trigger = [
+        historyVisit?.fromMenu
+          ? document.querySelector<HTMLButtonElement>('[data-page-actions]')
+          : null,
         subheaderHistoryRef.current,
         panelHistoryRef.current,
       ].find((button) => button?.getClientRects().length)
       trigger?.focus({ preventScroll: true })
     })
-  }, [])
+  }, [historyVisit])
   const onHistoryRestore = useCallback(
     (restored: Page) => {
       if (
@@ -232,7 +242,15 @@ export default function PageViewer() {
   const node = useTreeStore((s) => (page ? s.byId[page.id] : undefined))
   const organization = usePageOrganization(node)
   const readOnly = useIsReadOnly()
+  const readerVisit = JSON.stringify([visit, page?.id, userId])
+  const [findVisit, setFindVisit] = useState<string>()
+  const findRoot = useLayoutPortalsStore((s) => s.findRoot)
   const actions = {
+    canOpenHistory,
+    findInPreview: useCallback(() => {
+      setFindVisit(readerVisit)
+      findRoot?.querySelector('input')?.focus()
+    }, [readerVisit, findRoot]),
     ...organization,
     inline,
     pageKind: !loading && !notFound && !error ? page?.kind : undefined,
@@ -248,15 +266,22 @@ export default function PageViewer() {
       clearViewer()
       navigate(`/e/${page?.path || ''}`)
     }, [page, navigate, clearViewer, inline]),
-    showHistory: useCallback(() => {
-      if (inline) {
-        if (canOpenHistory) void openHistory()
-        return
-      }
-      navigate(buildHistoryUrl(page?.path || pathname), {
-        state: createNavigationVisitState(),
-      })
-    }, [navigate, page, pathname, inline, canOpenHistory, openHistory]),
+    showHistory: useCallback(
+      (fromMenu = false) => {
+        if (inline) {
+          if (canOpenHistory) void openHistory(fromMenu)
+          return
+        }
+        navigate(buildHistoryUrl(page?.path || pathname), {
+          // The history page gets its own scroll key. Keep a separate pointer
+          // to the article so the return button can resume this reading visit.
+          state: createNavigationVisitState({
+            historySource: { pageId: page?.id, visit },
+          }),
+        })
+      },
+      [navigate, page, pathname, inline, canOpenHistory, openHistory, visit],
+    ),
     showPermalink: useCallback(() => {
       if (!page) return
       openDialog(DIALOG_PAGE_PERMALINK, { page })
@@ -315,7 +340,7 @@ export default function PageViewer() {
       return
     }
     void loadPageData(lookupPath)
-  }, [lookupPath, movedId, loadPageData])
+  }, [lookupPath, movedId, createdId, loadPageData])
 
   // The tree carries paths for the entire subtree, including descendants
   // whose file versions did not change. Ignore unrelated and stale indexes.
@@ -388,7 +413,28 @@ export default function PageViewer() {
       )
     }
     if (!loading && error) {
-      return <p className="page-viewer__error">Error: {error}</p>
+      return (
+        <div
+          className="flex flex-wrap items-center gap-3 py-6"
+          data-testid="document-load-error"
+        >
+          <p role="alert" className="text-interface-text text-sm">
+            {t('document.loadError')}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="min-h-10"
+            onClick={() =>
+              void loadPageData(page ? { pageId: page.id } : lookupPath)
+            }
+          >
+            <RefreshCw aria-hidden />
+            {t('document.retry')}
+          </Button>
+        </div>
+      )
     }
     return null
   }
@@ -449,7 +495,8 @@ export default function PageViewer() {
   // Keep history in the subheader when there is no outline to browse.
   const hasSections = visiblePanelSections(panelSections).length > 0
   const showRightPane = !!page && hasSections && !focused
-  const historyAction = canOpenHistory && !loading ? openHistory : undefined
+  const historyAction =
+    canOpenHistory && !loading ? () => void openHistory() : undefined
 
   const toggleTocCollapsed = useTocPanelStore((state) => state.toggleCollapsed)
 
@@ -523,6 +570,7 @@ export default function PageViewer() {
                   {page && (
                     <Breadcrumbs
                       updated={updated}
+                      firstTitle={inline ? firstTitle : undefined}
                       favorite={foldFavorite ? favorite : null}
                       onFocusDocument={
                         foldFocus ? () => setFocused(true) : undefined
@@ -590,6 +638,15 @@ export default function PageViewer() {
     <>
       {subheader}
       {tocPane}
+      {readOnly &&
+        page &&
+        !error &&
+        findRoot &&
+        findVisit === readerVisit &&
+        createPortal(
+          <ReaderFind key={page.id} onClose={() => setFindVisit(undefined)} />,
+          findRoot,
+        )}
       {canJoin && !inline && userId && !error && liveId === page.id && (
         <Suspense fallback={null}>
           <CollaborationDialog

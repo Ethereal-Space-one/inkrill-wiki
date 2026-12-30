@@ -100,6 +100,13 @@ it('distinguishes same-title source pages by their paths under each missing targ
   expect(screen.getByText('Notes')).toBeVisible()
   const filter = screen.getByRole('searchbox')
   fireEvent.change(filter, { target: { value: '/A/REPORT' } })
+  expect(screen.getByTestId('broken-site-summary')).toHaveTextContent(
+    /Site total.*Broken links\s*3.*Missing pages\s*2.*Affected pages\s*2/,
+  )
+  expect(screen.getByTestId('broken-filter-summary')).toHaveTextContent(
+    'Targets 1 · References 1',
+  )
+  expect(group).toHaveTextContent('1 / 2 references')
   expect(screen.queryByText('Notes')).toBeNull()
   expect(screen.queryByText('/b/report')).toBeNull()
   expect(screen.getByText('/a/report')).toBeVisible()
@@ -107,6 +114,8 @@ it('distinguishes same-title source pages by their paths under each missing targ
   expect(filter).toHaveValue('/A/REPORT')
   fireEvent.keyDown(filter, { key: 'Escape' })
   expect(filter).toHaveValue('')
+  expect(screen.queryByTestId('broken-filter-summary')).toBeNull()
+  expect(group).not.toHaveTextContent('1 / 2 references')
   expect(screen.getByText('Notes')).toBeVisible()
   expect(screen.getByText('Broken links').parentElement).toHaveTextContent('3')
   expect(screen.getByText('Affected pages').parentElement).toHaveTextContent(

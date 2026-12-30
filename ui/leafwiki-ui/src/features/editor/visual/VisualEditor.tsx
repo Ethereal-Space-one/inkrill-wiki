@@ -34,6 +34,7 @@ import { getProtectedBlockPreview } from './model'
 import {
   formatIcons,
   isVisualActionAvailable,
+  isItemQuote,
   type VisualAction,
 } from './visualCommands'
 import { visualFormatState } from './visualFormatState'
@@ -41,7 +42,7 @@ import { VisualSelectionTools } from './VisualSelectionTools'
 import { safeVisualUrl } from './visualInput'
 import type { VisualWidget } from './visualNodeViews'
 import { openVisualSession, type VisualSessionState } from './visualSession'
-import { VisualLineHandle } from './VisualLineHandle'
+import { ListFormatHint, VisualLineHandle } from './VisualLineHandle'
 import {
   VisualTableConfirmation,
   VisualTableHandles,
@@ -226,7 +227,10 @@ export default function VisualEditor({
         <VisualTableHandles session={session} editor={ui.editor} />
       )}
       {session && ui?.tablePickerOpen && (
-        <VisualTableSizePicker session={session} />
+        <VisualTableSizePicker
+          session={session}
+          replaceEmpty={session.tableReplacesEmpty}
+        />
       )}
       {session && tablePaste && (
         <VisualTableConfirmation
@@ -358,6 +362,9 @@ function FormattingToolbar({
             if (!formatsOpen.current) session.handle.focus()
           }}
         >
+          {ui.editor.selection.$from.sameParent(ui.editor.selection.$to) && (
+            <ListFormatHint position={ui.editor.selection.$from} />
+          )}
           {blockActions.map((action) => {
             const Icon = formatIcons[action]
             return (
@@ -368,7 +375,9 @@ function FormattingToolbar({
                 onSelect={() => session.run(action)}
               >
                 <Icon aria-hidden="true" />
-                {t(`visual.command.${action}`)}
+                {action === 'quote' && isItemQuote(ui.editor.selection.$from)
+                  ? t('visual.unquote')
+                  : t(`visual.command.${action}`)}
                 {currentBlock === action && (
                   <Check className="ml-auto" aria-hidden="true" />
                 )}

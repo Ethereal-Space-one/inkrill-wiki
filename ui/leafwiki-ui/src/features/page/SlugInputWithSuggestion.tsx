@@ -46,6 +46,7 @@ export function SlugInputWithSuggestion({
   readOnly,
 }: Props) {
   const [slugTouched, setSlugTouched] = useState(false)
+  const [focusedEmpty, setFocusedEmpty] = useState(false)
   const debouncedTitle = useDebounce(title, 300)
   // Tracks whether we have already processed the initial unchanged-title case.
   const initialHandledRef = useRef(false)
@@ -136,17 +137,27 @@ export function SlugInputWithSuggestion({
   ])
 
   const handleChange = (val: string) => {
+    setFocusedEmpty(false)
     onSlugChange(val)
     setSlugTouched(true)
     onSlugTouchedChange?.(true)
   }
 
+  // A suggestion can arrive between focusing a blank input and the first
+  // keystroke. Show it as a hint until blur so typing starts from empty.
+  const hintOnly = focusedEmpty && !slugTouched
   return (
     <FormInput
       label={i18next.t('slugInput.label', { ns: 'editor' })}
-      value={slug}
+      value={hintOnly ? '' : slug}
+      onFocus={() => setFocusedEmpty(!slug)}
+      onBlur={() => setFocusedEmpty(false)}
       onChange={handleChange}
-      placeholder={i18next.t('slugInput.placeholder', { ns: 'editor' })}
+      placeholder={
+        hintOnly && slug
+          ? slug
+          : i18next.t('slugInput.placeholder', { ns: 'editor' })
+      }
       testid={testid}
       error={error}
       allowedHotkeys={allowedHotkeys}

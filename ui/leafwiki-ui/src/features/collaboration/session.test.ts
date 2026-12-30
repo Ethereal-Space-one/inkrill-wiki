@@ -100,6 +100,7 @@ afterEach(() => {
 
 it('keeps member and caret colors distinct for a small room even when the IDs collide', () => {
   const group = Array.from({ length: 8 }, (_, i) => ({
+    userId: 'author',
     clientId: 'abcdef' + i,
     username: 'test',
     canEdit: true,
@@ -397,6 +398,47 @@ async function joinInline(canEdit = true, page = original, deferJoin = false) {
   return onSelectionTools
 }
 
+it.each([true, false])(
+  'revalidates a role changed while joining the room (canEdit %s)',
+  async (canEdit) => {
+    await joinInline(!canEdit)
+    const clientId = state.clientId
+    apiFetch.mockResolvedValueOnce({ ...session, canEdit })
+    socket.onmessage({
+      data: JSON.stringify({
+        type: 'presence',
+        members: [{ clientId, userId: 'author', username: 'test', canEdit }],
+      }),
+    })
+    expect(state.canEdit).toBe(false)
+    await vi.advanceTimersByTimeAsync(0)
+    socket.page(original)
+    expect(state.canEdit).toBe(canEdit)
+    expect(state.status).toBe(canEdit ? 'saved' : 'viewer')
+    expect(state.clientId).not.toBe(clientId)
+    expect(apiFetch.mock.calls.every(([, init]) => !init.method)).toBe(true)
+  },
+)
+
+it('rejects a socket joined under another account even if the role matches', async () => {
+  await joinInline()
+  socket.onmessage({
+    data: JSON.stringify({
+      type: 'presence',
+      members: [
+        {
+          clientId: state.clientId,
+          userId: 'other',
+          username: 'peer',
+          canEdit: true,
+        },
+      ],
+    }),
+  })
+  expect(state.status).toBe('denied')
+  expect(state.canEdit).toBe(false)
+})
+
 it('waits for a first clean live snapshot before opening history', async () => {
   await joinInline(true, original, true)
   expect(state.status).toBe('connecting')
@@ -487,6 +529,24 @@ it('compares recovery candidates with the current room snapshot across a late sa
   socket.page(saved, original.version)
   expect(state.drafts).toMatchObject([{ content: original.content }])
   expect(apiFetch).toHaveBeenCalledTimes(1)
+})
+
+it('keeps an acknowledged autosave out of recovery across further saves and reloads', async () => {
+  const saved = { ...original, content: '已核', version: 'written' }
+  const newer = { ...saved, content: '下次编辑', version: 'next' }
+  const writer = draftStore('author', 'page', 'other', 'epoch')
+  const reader = draftStore('author', 'page', 'reader', 'epoch')
+  writer.write(saved.content, original.version, original.content)
+  await joinInline(true, saved)
+  expect(state.drafts).toEqual([])
+  socket.page(newer, saved.version)
+  expect(state.drafts).toEqual([])
+  await joinInline(true, newer)
+  expect(state.drafts).toEqual([])
+  expect(reader.read()).toMatchObject([{ content: saved.content }])
+  writer.write('新的未发送内容', newer.version, newer.content)
+  await joinInline(true, newer)
+  expect(state.drafts).toMatchObject([{ content: '新的未发送内容' }])
 })
 
 it('only retires the submitting tab backup and waits for the HTTP history result', async () => {
@@ -583,6 +643,56 @@ it.each([
   },
 )
 
+const calloutSource = ':::info\n**标题**\n\n开会\n:::'
+const toggleSource = ':::collapsed 最新\n**新正文**\n:::'
+const formulaSource = '$$\nx\n$$'
+const withContent = (...parts: string[]) =>
+  [original.content, ...parts, formulaSource].join('\n\n')
+
+it.each([
+  ['add', withContent(), withContent(calloutSource)],
+  ['edit', withContent(calloutSource), withContent(toggleSource)],
+  ['remove', withContent(toggleSource), withContent()],
+])(
+  'restores an explicit inline draft with a safe structured block change (%s)',
+  async (_, content, recovered) => {
+    draftStore('author', 'page', 'tab', 'epoch').write(
+      recovered,
+      original.version,
+      content,
+    )
+    await joinInline(true, { ...original, content })
+    expect(connection.text()).toBe(content)
+    connection.restore(state.drafts[0])
+    expect(connection.text()).toBe(recovered)
+    expect(connection.dirty()).toBe(true)
+    expect(state.drafts).toHaveLength(0)
+  },
+)
+
+it.each([
+  ['older version', withContent(calloutSource), 'older'],
+  ['different base', withContent(calloutSource), original.version, 'different'],
+  ['missing formula', calloutSource],
+  ['duplicate formula', withContent(calloutSource, formulaSource)],
+  ['rewritten formula', withContent(calloutSource).replace('\nx\n', '\ny\n')],
+  ['nested formula', withContent(':::info\n' + formulaSource + '\n:::')],
+  ['unsupported directive', withContent(':::collapsed\nno title\n:::')],
+])(
+  'keeps a rejected structured draft intact (%s)',
+  async (_, recovered, version = original.version, base = withContent()) => {
+    const content = withContent()
+    draftStore('author', 'page', 'tab', 'epoch').write(recovered, version, base)
+    await joinInline(true, { ...original, content })
+    const draft = state.drafts[0]
+    expect(draft.content).toBe(recovered)
+    connection.restore(draft)
+    expect(connection.text()).toBe(content)
+    expect(connection.dirty()).toBe(false)
+    expect(state.drafts).toContain(draft)
+  },
+)
+
 it('removes a withdrawn recovery choice before a queued storage event can arrive', async () => {
   const other = draftStore('author', 'page', 'tab', 'epoch')
   other.write('withdrawn', original.version, original.content)
@@ -628,7 +738,13 @@ it('will not discard a replacement with a different base but identical content a
   const offered = state.drafts[0]
   other.write('same', original.version, 'new base')
   connection.forget(offered)
-  expect(state.drafts[0]).toEqual({ ...offered, original: 'new base' })
+  const { writeId, ...prior } = offered
+  expect(state.drafts[0].writeId).not.toBe(writeId)
+  expect(state.drafts[0]).toEqual({
+    ...prior,
+    writeId: expect.any(String),
+    original: 'new base',
+  })
   connection.forget(state.drafts[0])
   expect(state.drafts).toEqual([])
   expect(localStorage.getItem(offered.key)).toBeNull()
@@ -1078,6 +1194,7 @@ it('jump targets must be active editors with a cursor on the confirmed local ver
   const { locate } = editor.mock.results[0].value
   const peer = {
     clientId: 'abcdef',
+    userId: 'peer',
     username: 'peer',
     canEdit: true,
     version: 'original',
@@ -1089,7 +1206,7 @@ it('jump targets must be active editors with a cursor on the confirmed local ver
       type: 'presence',
       members: [
         peer,
-        { ...peer, clientId: state.clientId },
+        { ...peer, clientId: state.clientId, userId: session.userId },
         { ...peer, clientId: 'bbbbbb', canEdit: false },
         { ...peer, clientId: '222222', version: 'old' },
         { ...peer, clientId: '333333', anchor: -1 },

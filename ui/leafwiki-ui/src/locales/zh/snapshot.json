@@ -1,7 +1,7 @@
 {
   "pageTitle": "完整备份",
-  "pageDescription": "完整备份包含账号和 TOTP 密钥、页面、附件、修订历史、历史附件、回收站和站点设置。Git 内容备份单独保存页面和附件。",
-  "restoreImpact": "恢复会用备份中的数据替换当前内容，包括历史和回收站。旧版备份不含历史和回收站，原地恢复会保留未收录的数据。原有登录会话将失效，请使用备份中的账号重新登录。",
+  "pageDescription": "完整备份包含账号和 TOTP 密钥、页面、附件、修订历史、历史附件、回收站、评论、站内通知和站点设置。Git 内容备份单独保存页面和附件。",
+  "restoreImpact": "恢复会替换当前站点数据。若备份不含评论库，现有评论和通知将被清空。原地恢复格式 1 的旧备份时，已有修订历史和回收站会保留。原有登录会话将失效，请使用备份中的账号重新登录。",
   "sectionTitle": "完整备份",
   "sectionDescription": "在服务器环境设置中调整自动备份间隔和保留份数。",
   "statusLabel": "状态",
@@ -37,6 +37,7 @@
   "offlineRestoreDescription": "无法使用管理员设置时，先停止服务，并保留当前数据目录的副本。然后在服务器上运行以下命令：",
   "offlineRestoreHint": "Windows 下用 <executable>{{windowsExecutable}}</executable> 替换 ./inkrill。请按实际部署替换数据目录和备份 ZIP 的路径。若数据目录尚不存在，请先创建该目录。命令成功后再重启服务。",
   "listEmpty": "暂无备份。",
+  "recordId": "备份编号",
   "columnDate": "创建时间",
   "columnSize": "大小",
   "download": "下载",

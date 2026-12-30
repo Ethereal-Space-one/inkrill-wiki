@@ -6,16 +6,24 @@ import {
   CircleCheck,
   TriangleAlert,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import {
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { Link, useLocation, useNavigationType } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { fetchBrokenLinks, type BrokenLinksResult } from '@/lib/api/links'
+import { sessionGuard } from '@/lib/api/browserSession'
 import { createNavigationVisitState } from '@/lib/navigationVisit'
 import { useDateTimeFormat } from '@/lib/useDateTimeFormat'
 import { useSessionStore } from '@/stores/session'
 import { useConfigStore } from '@/stores/config'
-import { ManagementFilter } from '../settings/ManagementFilter'
+import { SettingsSearchInput } from '../settings/ManagementFilter'
 import { useIndexRebuild } from '../tree/useIndexRebuild'
 import { useSetTitle } from '../viewer/setTitle'
 
@@ -28,14 +36,35 @@ type BrokenLinkReference = {
 type BrokenLinkGroup = {
   to_path: string
   references: BrokenLinkReference[]
+  total: number
 }
+
+// Keep only the navigation context, never a copy of the index. A direct visit
+// or a different account must not inherit a previous administrator's filter.
+type ReturnTarget = {
+  filter: string
+  source: string
+  target: string
+  scrollTop: number
+  current: () => boolean
+}
+const visits = new Map<string, ReturnTarget>()
 
 export default function BrokenLinks() {
   const { t } = useTranslation('brokenLinks')
   useSetTitle({ title: t('pageTitle') })
   const { formatDateTime } = useDateTimeFormat()
   const { busy: rebuildingIndex, rebuild } = useIndexRebuild()
-  const [filter, setFilter] = useState('')
+  const { key } = useLocation()
+  const action = useNavigationType()
+  const [returned, setReturned] = useState(() => {
+    const visit = visits.get(key)
+    return action === 'POP' && visit?.current() ? visit : undefined
+  })
+  const [filter, setFilter] = useState(returned?.filter ?? '')
+  const input = useRef<HTMLInputElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const pending = useRef(!!returned)
   const [scanning, setScanning] = useState(false)
   const busy = rebuildingIndex || scanning
   const isAdmin = useSessionStore((s) => s.user?.role === 'admin')
@@ -79,6 +108,59 @@ export default function BrokenLinks() {
     }
   }, [load])
 
+  function remember(
+    event: MouseEvent<HTMLAnchorElement>,
+    source: string,
+    target: string,
+  ) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return
+    if (visits.size >= 32) visits.delete(visits.keys().next().value!)
+    visits.set(key, {
+      filter,
+      source,
+      target,
+      scrollTop: document.getElementById('scroll-container')?.scrollTop ?? 0,
+      current: sessionGuard(),
+    })
+  }
+
+  useEffect(() => {
+    if (!pending.current || !returned) return
+    if (loading) {
+      const cancel = () => {
+        pending.current = false
+      }
+      window.addEventListener('pointerdown', cancel, true)
+      window.addEventListener('keydown', cancel, true)
+      return () => {
+        window.removeEventListener('pointerdown', cancel, true)
+        window.removeEventListener('keydown', cancel, true)
+      }
+    }
+    if (!data || !returned.current()) return
+    pending.current = false
+    const selected = panel.current?.querySelector<HTMLAnchorElement>(
+      'a[aria-current="true"]',
+    )
+    if (!selected) {
+      // The source may have been repaired while this page was unmounted.
+      input.current?.focus()
+      return
+    }
+    const scroller = document.getElementById('scroll-container')
+    if (scroller) scroller.scrollTop = returned.scrollTop
+    selected.focus({ preventScroll: true })
+    selected.scrollIntoView({ block: 'nearest' })
+  }, [data, loading, returned])
+
   const rescan = async () => {
     const id = request.current
     setScanning(true)
@@ -112,12 +194,14 @@ export default function BrokenLinks() {
 
       if (existing) {
         existing.references.push(reference)
+        existing.total++
         continue
       }
 
       grouped.set(link.to_path, {
         to_path: link.to_path,
         references: [reference],
+        total: 1,
       })
     }
 
@@ -142,6 +226,10 @@ export default function BrokenLinks() {
 
   const brokenLinks = data?.links.length ?? 0
   const missingPages = groups.length
+  const shownReferences = shown.reduce(
+    (sum, group) => sum + group.references.length,
+    0,
+  )
 
   const affectedPages = useMemo(() => {
     if (!data) return 0
@@ -203,7 +291,11 @@ export default function BrokenLinks() {
           </div>
         ) : data && !scanFailed ? (
           <>
-            <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <div
+              className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm"
+              data-testid="broken-site-summary"
+            >
+              <span className="font-medium">{t('summaryCard.site')}</span>
               <Stat
                 label={t('summaryCard.broken')}
                 value={brokenLinks}
@@ -216,13 +308,31 @@ export default function BrokenLinks() {
             </div>
 
             {groups.length > 0 && (
-              <ManagementFilter
-                label={t('filter.links', { ns: 'settings' })}
-                value={filter}
-                onChange={setFilter}
-                total={groups.length}
-                matches={shown.length}
-              />
+              <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <SettingsSearchInput
+                  inputRef={input}
+                  label={t('filter.links', { ns: 'settings' })}
+                  value={filter}
+                  onChange={(next) => {
+                    setFilter(next)
+                    visits.delete(key)
+                    setReturned(undefined)
+                  }}
+                  className="basis-60 sm:max-w-sm"
+                />
+                {query && (
+                  <span
+                    role="status"
+                    className="text-muted-foreground text-xs tabular-nums"
+                    data-testid="broken-filter-summary"
+                  >
+                    {t('summaryCard.matches', {
+                      targets: shown.length,
+                      references: shownReferences,
+                    })}
+                  </span>
+                )}
+              </div>
             )}
             <div className="mb-2 flex items-center justify-between gap-3">
               <h2 className="settings__section-title mb-0 text-sm">
@@ -239,9 +349,18 @@ export default function BrokenLinks() {
                 {t('filter.empty', { ns: 'settings' })}
               </p>
             ) : (
-              <div className="flex flex-col gap-2.5">
+              <div ref={panel} className="flex flex-col gap-2.5">
                 {shown.map((group) => (
-                  <BrokenLinkGroupCard key={group.to_path} group={group} />
+                  <BrokenLinkGroupCard
+                    key={group.to_path}
+                    group={group}
+                    remember={remember}
+                    selected={
+                      returned?.target === group.to_path
+                        ? returned.source
+                        : undefined
+                    }
+                  />
                 ))}
               </div>
             )}
@@ -296,7 +415,19 @@ function displayMissingPage(path: string): string {
   return path.startsWith('wikilink:') ? path.slice('wikilink:'.length) : path
 }
 
-function BrokenLinkGroupCard({ group }: { group: BrokenLinkGroup }) {
+function BrokenLinkGroupCard({
+  group,
+  remember,
+  selected,
+}: {
+  group: BrokenLinkGroup
+  remember: (
+    event: MouseEvent<HTMLAnchorElement>,
+    source: string,
+    target: string,
+  ) => void
+  selected?: string
+}) {
   const { t } = useTranslation('brokenLinks')
 
   return (
@@ -309,8 +440,9 @@ function BrokenLinkGroupCard({ group }: { group: BrokenLinkGroup }) {
         </span>
 
         <span className="text-muted ml-auto shrink-0 text-xs tabular-nums">
-          {group.references.length}{' '}
-          {group.references.length === 1
+          {group.references.length}
+          {group.references.length < group.total && ' / ' + group.total}{' '}
+          {group.total === 1
             ? t('groupCard.reference')
             : t('groupCard.references')}
         </span>
@@ -321,13 +453,17 @@ function BrokenLinkGroupCard({ group }: { group: BrokenLinkGroup }) {
           <Link
             key={reference.from_page_id}
             to={reference.from_path || '/'}
+            onClick={(event) =>
+              remember(event, reference.from_page_id, group.to_path)
+            }
+            aria-current={selected === reference.from_page_id || undefined}
             state={createNavigationVisitState({
               missingSource: reference.from_page_id,
               missingTarget: group.to_path,
             })}
             aria-label={reference.from_title || reference.from_path || '/'}
             title={t('locate')}
-            className="group border-border/50 hover:bg-surface focus-visible:ring-brand flex items-center gap-2 rounded-xl border-b px-2.5 py-2.5 transition-colors last:border-0 focus-visible:ring-2 motion-reduce:transition-none"
+            className="group border-border/50 hover:bg-surface aria-[current=true]:bg-selected focus-visible:ring-brand flex items-center gap-2 rounded-xl border-b px-2.5 py-2.5 transition-colors last:border-0 focus-visible:ring-2 motion-reduce:transition-none"
           >
             <Link2Off
               aria-hidden

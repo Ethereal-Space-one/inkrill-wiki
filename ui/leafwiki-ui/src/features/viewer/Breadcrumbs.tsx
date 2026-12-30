@@ -42,19 +42,15 @@ export function DocumentIdentity({
   page: Page
   firstTitle?: string
 }) {
-  const { t } = useTranslation('viewer')
-  const matches = firstTitle === page.title.trim()
-  if (matches) return null
+  // A leading Markdown heading already gives the article its title.
+  // The name and complete path stay available in the document bar.
+  if (firstTitle) return null
   return (
     <div
       className="document-identity print:hidden"
       data-testid="document-identity"
     >
-      <div
-        className="document-identity__name"
-        data-distinct-heading={!!firstTitle || undefined}
-      >
-        {firstTitle && <span>{t('document.name')}</span>}
+      <div className="document-identity__name">
         <strong data-testid="document-name">{page.title}</strong>
       </div>
     </div>
@@ -63,6 +59,7 @@ export function DocumentIdentity({
 
 export default function Breadcrumbs({
   updated,
+  firstTitle,
   onRename,
   favorite,
   onFocusDocument,
@@ -71,6 +68,7 @@ export default function Breadcrumbs({
   onFocusDocument?: () => void
   onRename?: () => void
   updated?: ReactNode
+  firstTitle?: string
 }) {
   const [open, setOpen] = useState(false)
   const { t } = useTranslation('viewer')
@@ -127,7 +125,14 @@ export default function Breadcrumbs({
             title={page.title}
             data-testid="document-info"
           >
-            <span className="breadcrumbs-nav__current truncate">
+            <span
+              className="breadcrumbs-nav__current truncate"
+              data-testid={
+                firstTitle && firstTitle !== page.title.trim()
+                  ? 'document-name'
+                  : undefined
+              }
+            >
               {page.title}
             </span>
             <ChevronDown size={13} aria-hidden />
@@ -139,6 +144,14 @@ export default function Breadcrumbs({
             {favorite}
           </div>
           <DialogDescription>{updated || t('document.info')}</DialogDescription>
+          {onRename && firstTitle && (
+            <p
+              className="text-muted-foreground text-sm"
+              data-testid="document-name-hint"
+            >
+              {t('document.nameHint')}
+            </p>
+          )}
           {onFocusDocument && (
             <button
               type="button"

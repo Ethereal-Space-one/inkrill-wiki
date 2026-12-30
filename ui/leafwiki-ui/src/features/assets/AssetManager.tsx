@@ -17,11 +17,17 @@ import {
 
 export type AssetPickerMode = 'image' | 'attachment' | 'files'
 
+export type ReferenceAction = 'locate' | 'unlink' | 'remove'
+
 export type AssetReferences = {
   partial: boolean
   count: (path: string) => number
+  kind: (
+    path: string,
+    index: number,
+  ) => 'filename' | 'caption' | 'image' | 'block' | undefined
   isCurrent: () => boolean
-  apply: (path: string, index: number, action: 'locate' | 'remove') => boolean
+  apply: (path: string, index: number, action: ReferenceAction) => boolean
 }
 
 type Props = {
@@ -271,7 +277,7 @@ export function AssetManager({
       {references?.partial && (
         <p className="text-muted text-xs">{t('item.partialWarning')}</p>
       )}
-      <div className="asset-manager__list-container max-h-[45dvh]">
+      <div className="asset-manager__list-container">
         {loading ? (
           <p className="asset-manager__loading">{t('manager.loading')}</p>
         ) : loadFailed ? (

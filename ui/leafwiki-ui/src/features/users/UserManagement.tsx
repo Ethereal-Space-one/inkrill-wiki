@@ -15,6 +15,8 @@ import { ResendInviteButton } from './ResendInviteButton'
 export default function UserManagement() {
   const { t } = useTranslation('users')
   const [filter, setFilter] = useState('')
+  const [createdId, setCreatedId] = useState<string>()
+  const [showCreated, setShowCreated] = useState(false)
   const canInvite = useInvitationsEnabled()
   const { users, loading, listFailed, refreshUsers, reset } = useUserStore()
   useSetTitle({ title: t('pageTitle') })
@@ -25,7 +27,7 @@ export default function UserManagement() {
   }, [refreshUsers, reset])
 
   const query = filter.trim().toLowerCase()
-  const shown = query
+  const matches = query
     ? users.filter((user) =>
         [user.username, user.email, t(roleLabels[user.role])].some((value) =>
           value?.toLowerCase().includes(query),
@@ -33,14 +35,27 @@ export default function UserManagement() {
       )
     : users
 
+  // Keep the original search intact. Resolve the saved ID against current
+  // records, including any subsequent role change, rename or deletion.
+  const created = createdId && users.find((user) => user.id === createdId)
+  const outside = created && !matches.includes(created) ? created : null
+  const isolated = showCreated && outside
+  const shown = isolated ? [isolated] : matches
+  function rememberCreated(id: string) {
+    setCreatedId(query ? id : undefined)
+    setShowCreated(false)
+  }
+
   return (
     <div className="settings">
       <div className="settings__heading">
         <h1 className="settings__title">{t('pageTitle')}</h1>
 
         <div className="settings__header-actions">
-          {canInvite && <CreateEditUserButton invite />}
-          <CreateEditUserButton />
+          {canInvite && (
+            <CreateEditUserButton invite onCreated={rememberCreated} />
+          )}
+          <CreateEditUserButton onCreated={rememberCreated} />
         </div>
       </div>
       {listFailed && (
@@ -64,15 +79,42 @@ export default function UserManagement() {
           </div>
         </div>
       )}
-      {users.length > 0 && (
+      {users.length > 0 && !isolated && (
         <ManagementFilter
           id="user-list-filter"
           label={t('filter.users', { ns: 'settings' })}
           value={filter}
-          onChange={setFilter}
+          onChange={(value) => {
+            setFilter(value)
+            setCreatedId(undefined)
+            setShowCreated(false)
+          }}
           total={users.length}
           matches={shown.length}
         />
+      )}
+      {outside && (
+        <div
+          data-testid="user-created-notice"
+          className="bg-surface-alt mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm"
+        >
+          <span role="status" className="min-w-0 flex-1 basis-52 wrap-anywhere">
+            {t(isolated ? 'created.viewing' : 'created.outside', {
+              username: outside.username,
+              role: t(roleLabels[outside.role]),
+              total: users.length,
+            })}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-testid="user-created-toggle"
+            onClick={() => setShowCreated(!showCreated)}
+          >
+            {t(isolated ? 'created.back' : 'created.show')}
+          </Button>
+        </div>
       )}
       <div className="settings__table-card management-table">
         <div className="settings__table-scroll">

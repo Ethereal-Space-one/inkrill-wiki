@@ -12,7 +12,10 @@
     "title": "Nombre del Sitio",
     "description": "El nombre que se muestra en el encabezado, los títulos de las páginas y la pantalla de inicio de sesión.",
     "label": "Nombre del sitio",
-    "placeholder": "InkRill"
+    "placeholder": "InkRill",
+    "active": "Nombre actual",
+    "unsaved": "Vista previa sin guardar",
+    "discard": "Descartar cambios"
   },
   "logo": {
     "title": "Logotipo",
@@ -22,7 +25,8 @@
     "uploadLabel": "Subir Logotipo",
     "deleteButton": "Eliminar logotipo del sitio",
     "uploadButton": "Subir Imagen",
-    "hint": "Se acepta: {{exts}}; tamaño máximo: {{size}} MB"
+    "hint": "Se acepta: {{exts}}; tamaño máximo: {{size}} MB",
+    "removePrompt": "El encabezado y el inicio de sesión mostrarán el logotipo predeterminado a todos. El icono del sitio y las fotos de perfil no cambiarán."
   },
   "favicon": {
     "title": "Favicon",
@@ -32,7 +36,8 @@
     "uploadLabel": "Subir Favicon",
     "deleteButton": "Eliminar icono del sitio",
     "uploadButton": "Subir Favicon",
-    "hint": "Se acepta: {{exts}}; tamaño máximo: {{size}} MB"
+    "hint": "Se acepta: {{exts}}; tamaño máximo: {{size}} MB",
+    "removePrompt": "Las pestañas del navegador mostrarán el icono predeterminado a todos. El logotipo y las fotos de perfil no cambiarán."
   },
   "save": "Guardar Configuración",
   "toast": {

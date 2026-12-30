@@ -13,6 +13,8 @@
     "retry": "Réessayer"
   },
   "summaryCard": {
+    "site": "Site entier",
+    "matches": "Résultats filtrés · Cibles {{targets}} · Références {{references}}",
     "broken": "Liens brisés",
     "missing": "Pages manquantes",
     "affected": "Pages concernées"

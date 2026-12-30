@@ -485,16 +485,24 @@ func (uc *ChangeOwnPasswordUseCase) Execute(_ context.Context, in ChangeOwnPassw
 type DeleteUserInput struct{ ID string }
 
 type DeleteUserUseCase struct {
-	user         func() *coreauth.UserService
-	resolver     *coreauth.UserResolver
-	favorites    *favorites.FavoritesStore
-	userSettings *usersettings.UserSettingsService
-	apiKeys      *coreauth.APIKeyService // nil when API key management is disabled (see wiki.go initAuth)
-	log          *slog.Logger
+	cleanupNotifications func(string) error
+	user                 func() *coreauth.UserService
+	resolver             *coreauth.UserResolver
+	favorites            *favorites.FavoritesStore
+	userSettings         *usersettings.UserSettingsService
+	apiKeys              *coreauth.APIKeyService // nil when API key management is disabled (see wiki.go initAuth)
+	log                  *slog.Logger
 }
 
 func NewDeleteUserUseCase(u func() *coreauth.UserService, r *coreauth.UserResolver, f *favorites.FavoritesStore, us *usersettings.UserSettingsService, ak *coreauth.APIKeyService, log *slog.Logger) *DeleteUserUseCase {
 	return &DeleteUserUseCase{user: u, resolver: r, favorites: f, userSettings: us, apiKeys: ak, log: log}
+}
+
+// WithNotificationCleanup clears private inbox entries without deleting the
+// user's contributions to shared page discussions.
+func (uc *DeleteUserUseCase) WithNotificationCleanup(cleanup func(string) error) *DeleteUserUseCase {
+	uc.cleanupNotifications = cleanup
+	return uc
 }
 
 func (uc *DeleteUserUseCase) Execute(_ context.Context, in DeleteUserInput) error {
@@ -503,6 +511,11 @@ func (uc *DeleteUserUseCase) Execute(_ context.Context, in DeleteUserInput) erro
 	}
 	if err := uc.resolver.Reload(); err != nil {
 		uc.log.Warn("failed to reload user resolver cache", "error", err)
+	}
+	if uc.cleanupNotifications != nil {
+		if err := uc.cleanupNotifications(in.ID); err != nil {
+			uc.log.Warn("failed to clear comment notifications for deleted user", "userID", in.ID, "error", err)
+		}
 	}
 	if err := uc.favorites.DeleteAllForUser(in.ID); err != nil {
 		uc.log.Warn("failed to delete favorites for deleted user", "userID", in.ID, "error", err)

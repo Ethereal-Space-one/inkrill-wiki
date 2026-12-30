@@ -265,10 +265,11 @@ export default function TreeView({ active = true }: { active?: boolean }) {
         <TreeViewActionButton
           actionName="add"
           icon={<Plus className="tree-view__action-icon" size={18} />}
-          tooltip={t('treeActions.createNewPageTooltip')}
-          onClick={() =>
+          tooltip={t('treeActions.createAtTopLevel')}
+          onClick={(event) =>
             openDialog(DIALOG_ADD_PAGE, {
               parentId: '',
+              returnFocus: event.currentTarget,
               nodeKind: NODE_KIND_PAGE,
             })
           }

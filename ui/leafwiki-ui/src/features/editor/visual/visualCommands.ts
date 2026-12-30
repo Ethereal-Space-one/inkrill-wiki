@@ -35,6 +35,7 @@ import {
   Strikethrough,
   Table,
   Trash2,
+  Underline,
   Undo2,
   X,
 } from 'lucide-react'
@@ -54,14 +55,15 @@ import {
   wrapInList,
 } from 'prosemirror-schema-list'
 import {
+  AllSelection,
+  EditorState,
   Selection,
   TextSelection,
   type Command,
-  type EditorState,
   type Transaction,
 } from 'prosemirror-state'
 import { isInTable } from 'prosemirror-tables'
-import { ReplaceStep } from 'prosemirror-transform'
+import { liftTarget, ReplaceStep } from 'prosemirror-transform'
 import { visualSchema } from './model'
 import {
   insertVisualTable,
@@ -91,6 +93,7 @@ export const formatIcons = {
   link: Link,
   bold: Bold,
   italic: Italic,
+  underline: Underline,
   strikethrough: Strikethrough,
   inlineCode: Code,
   undo: Undo2,
@@ -135,6 +138,7 @@ export const slashFormats = [
 export const formatMarks = {
   bold: marks.strong,
   italic: marks.em,
+  underline: marks.underline,
   strikethrough: marks.strike,
   inlineCode: marks.code,
 }
@@ -142,33 +146,239 @@ export const formatMarks = {
 // A mixed selection becomes uniform on the first click, then clears on the next.
 const toggleOptions = { removeWhenPresent: false }
 
+function proseType(type: NodeType, level?: number): Command {
+  return (state, dispatch) => {
+    const { $from, $to, from, to } = state.selection
+    const attrs = (node: Node) =>
+      level === undefined
+        ? { align: node.attrs.align ?? null }
+        : { level, align: node.attrs.align ?? null }
+    if ($from.sameParent($to) && $from.parent.isTextblock)
+      return setBlockType(type, attrs($from.parent))(state, dispatch)
+    if (!dispatch) {
+      let applicable = false
+      state.doc.nodesBetween(from, to, (node, _pos, parent, index) => {
+        if (applicable) return false
+        if (!node.isTextblock) return
+        if (
+          !node.hasMarkup(type, attrs(node)) &&
+          parent?.canReplaceWith(index, index + 1, type)
+        )
+          applicable = true
+        return false
+      })
+      return applicable
+    }
+    const tr = state.tr.setBlockType(from, to, type, attrs)
+    if (!tr.docChanged) return false
+    dispatch(tr.scrollIntoView())
+    return true
+  }
+}
+
+const paragraphFormat = chainCommands(
+  proseType(nodes.paragraph),
+  removeListFormat,
+  liftItemQuote,
+  (state, dispatch, view) =>
+    !touchesBlock(state, listTypes) && lift(state, dispatch, view),
+)
+const heading = (level: number) =>
+  blockFormat('block', proseType(nodes.heading, level), level)
+
 export const actions: Partial<Record<VisualAction, Command>> = {
-  paragraph: chainCommands(
-    setBlockType(nodes.paragraph),
-    removeListFormat,
-    (state, dispatch, view) =>
-      !touchesBlock(state, listTypes) && lift(state, dispatch, view),
-  ),
-  heading1: setBlockType(nodes.heading, { level: 1 }),
-  heading2: setBlockType(nodes.heading, { level: 2 }),
-  heading3: setBlockType(nodes.heading, { level: 3 }),
-  heading4: setBlockType(nodes.heading, { level: 4 }),
-  heading5: setBlockType(nodes.heading, { level: 5 }),
-  heading6: setBlockType(nodes.heading, { level: 6 }),
-  bulletList: listFormat(nodes.bullet_list, false),
-  orderedList: listFormat(nodes.ordered_list, false),
-  taskList: listFormat(nodes.bullet_list, true),
+  paragraph: blockFormat('paragraph', paragraphFormat),
+  heading1: heading(1),
+  heading2: heading(2),
+  heading3: heading(3),
+  heading4: heading(4),
+  heading5: heading(5),
+  heading6: heading(6),
+  bulletList: blockFormat('list', listFormat(nodes.bullet_list, false)),
+  orderedList: blockFormat('list', listFormat(nodes.ordered_list, false)),
+  taskList: blockFormat('list', listFormat(nodes.bullet_list, true)),
   table: insertVisualTable(2, 3),
-  quote: quoteFormat,
-  codeBlock: codeBlockFormat,
+  quote: blockFormat('block', quoteFormat),
+  codeBlock: blockFormat('block', codeBlockFormat),
   bold: toggleMark(marks.strong, null, toggleOptions),
   italic: toggleMark(marks.em, null, toggleOptions),
+  underline: toggleMark(marks.underline, null, toggleOptions),
   strikethrough: toggleMark(marks.strike, null, toggleOptions),
   inlineCode: toggleMark(marks.code, null, toggleOptions),
   undo,
   redo: (state, dispatch) =>
     redo(state, dispatch && ((tr) => dispatch(restoreQuickInsertCaret(tr)))),
   ...visualTableActions,
+}
+
+// A list item must begin with a paragraph. When converting an individual
+// block, unwrap it and apply the new format in one undoable transaction.
+function blockFormat(
+  target: 'paragraph' | 'list' | 'block',
+  command: Command,
+  headingLevel?: number,
+): Command {
+  return (state, dispatch, view) => {
+    const { selection } = state
+    const { $from, $to } = selection
+    const range = listRange(state)
+    // Removing a top-level item would promote its children to unrelated
+    // blocks. Switching list types, in contrast, keeps its full content.
+    if (target !== 'list' && wouldDetachChildren(state, range)) return false
+    if (
+      !(selection instanceof TextSelection) &&
+      !(selection instanceof AllSelection)
+    )
+      return false
+    if (selection instanceof AllSelection || !$from.sameParent($to)) {
+      // ProseMirror setBlockType silently skips incompatible nodes. A mixed
+      // selection must succeed as a whole or leave every paragraph alone.
+      if (
+        touchesBlock(state, [
+          nodes.table,
+          nodes.protected_block,
+          nodes.horizontal_rule,
+        ])
+      )
+        return false
+      // Wrapping across a quote boundary could also wrap paragraphs outside
+      // the selection. Keep same-quote operations local to sibling blocks.
+      if (
+        touchesBlock(state, [nodes.blockquote]) &&
+        (!($from.depth > 1 && $to.depth === $from.depth) ||
+          $from.before(-1) !== $to.before(-1))
+      )
+        return false
+      if (target !== 'list' && !range && touchesBlock(state, listTypes)) {
+        if (
+          isItemQuote($from) &&
+          (command === quoteFormat || target === 'paragraph')
+        )
+          return liftItemQuote(state, dispatch)
+        return false
+      }
+      if (target === 'block' && range) return false
+      return command(state, dispatch, view)
+    }
+    const send =
+      dispatch &&
+      ((tr: Transaction) => {
+        retainListOrigin($from.parent, tr.selection.$from.parent)
+        dispatch(tr)
+      })
+    const code = $from.parent.type === nodes.code_block
+    const title = $from.parent.type === nodes.heading
+    const quoted = $from.depth > 1 && $from.node(-1).type === nodes.blockquote
+    if (command === quoteFormat && ancestor($from, [nodes.blockquote]))
+      return unquoteLine(state, send)
+    if (
+      (code && command === codeBlockFormat) ||
+      (title && headingLevel === $from.parent.attrs.level)
+    )
+      return proseType(nodes.paragraph)(state, send)
+    // Changing between list markers is safe, but changing a completed task
+    // into a heading, code or quote would silently erase completion.
+    if (
+      target === 'block' &&
+      range?.list.child(range.start).attrs.checked === true
+    )
+      return false
+    if (target === 'paragraph') {
+      // A plain paragraph removes the innermost wrapper as well as its
+      // heading, code or list row. Never cross the owning list item.
+      if (
+        (quoted && (title || code)) ||
+        (range && $from.node(range.depth - 1).type === nodes.blockquote)
+      )
+        return replaceBlock(state, unquoteLine, send)
+      return command(state, send, view)
+    }
+
+    const fromQuote =
+      (target === 'list' ||
+        command === codeBlockFormat ||
+        headingLevel !== undefined) &&
+      quoted &&
+      $from.parent.type === nodes.paragraph &&
+      (target !== 'list' || !ancestor($from, listTypes))
+    const fromTextStyle =
+      (title || code) &&
+      ((target === 'list' && !ancestor($from, listTypes)) ||
+        command === quoteFormat)
+    const fromList =
+      target === 'block' &&
+      $from.depth >= 3 &&
+      $from.node(-1).type === nodes.list_item &&
+      $from.index(-1) === 0 &&
+      $from.node(-3).type !== nodes.list_item
+
+    if (!fromTextStyle && !fromList && !fromQuote)
+      return command(state, send, view)
+
+    // The toolbar probes every heading at every caret movement. A single
+    // lead paragraph can always be lifted here. Avoid splitting and copying
+    // its entire list (and recording an origin) just to test availability.
+    if (!dispatch && fromList) {
+      if (command === codeBlockFormat) return canFormatCodeBlock(state)
+      return true
+    }
+    return replaceBlock(state, command, send)
+  }
+}
+
+function replaceBlock(
+  state: EditorState,
+  command: Command,
+  send?: Parameters<Command>[1],
+) {
+  const { $from } = state.selection
+  let converted = false
+  paragraphFormat(state, (reset) => {
+    const body = EditorState.create({
+      doc: reset.doc,
+      selection: reset.selection,
+    })
+    if (send) retainListOrigin($from.parent, body.selection.$from.parent)
+    converted = command(
+      body,
+      send &&
+        ((changed) => {
+          for (const step of changed.steps) reset.step(step)
+          reset.setSelection(
+            Selection.fromJSON(reset.doc, changed.selection.toJSON()),
+          )
+          retainListOrigin(
+            body.selection.$from.parent,
+            reset.selection.$from.parent,
+          )
+          send(reset.scrollIntoView())
+        }),
+    )
+  })
+  return converted
+}
+
+function unquoteLine(state: EditorState, dispatch?: Parameters<Command>[1]) {
+  const { $from } = state.selection
+  if (isItemQuote($from)) return liftItemQuote(state, dispatch)
+  const quote = ancestor($from, [nodes.blockquote])
+  if (!quote) return false
+  // If a quote surrounds a list, removing it is local only when it contains
+  // this single row. Never lift a child or its owner out of another list.
+  if (
+    $from.depth !== quote + 1 &&
+    ($from.depth !== quote + 3 ||
+      !listTypes.includes($from.node(quote + 1).type) ||
+      $from.node(quote + 2).type !== nodes.list_item ||
+      $from.node(quote + 1).childCount !== 1 ||
+      $from.node(quote + 2).childCount !== 1 ||
+      $from.node(quote - 1).type === nodes.list_item)
+  )
+    return false
+  const range = $from.blockRange($from, (node) => node === $from.node(quote))
+  if (!range || liftTarget(range) !== quote - 1) return false
+  dispatch?.(state.tr.lift(range, quote - 1).scrollIntoView())
+  return true
 }
 
 function ancestor($pos: ResolvedPos, types: NodeType[]) {
@@ -194,11 +404,19 @@ type ListRange = {
   end: number
 }
 
+// A list marker belongs to the first paragraph only. A continuation or
+// quote inside the item must never redirect a command to the owning row.
+function isItemLead(pos: ResolvedPos, depth: number) {
+  return pos.depth === depth + 2 && pos.index(depth + 1) === 0
+}
+
 function listRange(state: EditorState): ListRange | null {
   const { $from, $to, empty } = state.selection
   const depth = ancestor($from, listTypes)
   if (
     !depth ||
+    !isItemLead($from, depth) ||
+    !isItemLead($to, depth) ||
     depth !== ancestor($to, listTypes) ||
     $from.before(depth) !== $to.before(depth)
   )
@@ -208,13 +426,21 @@ function listRange(state: EditorState): ListRange | null {
   const start = $from.index(depth)
   const last = $to.index(depth)
   // A selection ending at the first character of the next item excludes it.
-  const endsBeforeNext =
-    !empty &&
-    last > start &&
-    $to.depth === depth + 2 &&
-    $to.index(depth + 1) === 0 &&
-    $to.parentOffset === 0
+  const endsBeforeNext = !empty && last > start && $to.parentOffset === 0
   return { depth, list, start, end: last + Number(!endsBeforeNext) }
+}
+
+function wouldDetachChildren(state: EditorState, range = listRange(state)) {
+  // Outdenting a nested item moves the entire item with its descendants.
+  if (
+    !range ||
+    state.selection.$from.node(range.depth - 1).type === nodes.list_item
+  )
+    return false
+  for (let i = range.start; i < range.end; i++) {
+    if (range.list.child(i).childCount > 1) return true
+  }
+  return false
 }
 
 function listSlice(
@@ -261,7 +487,7 @@ const outdentedOrderedItems = new WeakMap<
   { originalOwner: Node; remainingOwner: Node; itemOffset: number }
 >()
 
-export function retainListOrigin(before: Node, after: Node) {
+function retainListOrigin(before: Node, after: Node) {
   const origin = listOrigins.get(before)
   if (origin && before !== after) listOrigins.set(after, origin)
 }
@@ -362,10 +588,39 @@ function listFormat(type: NodeType, task: boolean): Command {
     const end = existing?.end ?? list.childCount
     const position = $from.before(depth)
     const selected = list.children.slice(start, end)
-    const checkedValue = (item: Node) =>
-      task ? (item.attrs.checked ?? false) : null
+    const ordered = list.type === nodes.ordered_list
+    const allTasks = selected.every((item) => item.attrs.checked !== null)
+    const anyTasks = selected.some((item) => item.attrs.checked !== null)
+    const hasDone = selected.some((item) => item.attrs.checked === true)
+    const mayUnwrap =
+      existing &&
+      $from.node(depth - 1).type !== nodes.list_item &&
+      !wouldDetachChildren(state, existing)
+    if (
+      existing &&
+      ((task && allTasks && !ordered && mayUnwrap) ||
+        (!task && !anyTasks && type === list.type))
+    ) {
+      return !!mayUnwrap && removeListFormat(state, dispatch)
+    }
+    // A numbered task has two independent controls. Removing the task keeps
+    // its number. Removing the number keeps its checkbox and completion.
+    const removeTask = task && allTasks
+    const removeNumber = !task && allTasks && ordered
+    if (!task && hasDone && type === list.type && !removeNumber) return false
+    const destination = removeNumber
+      ? nodes.bullet_list
+      : task && anyTasks
+        ? list.type
+        : type
+    const checkedValue = (item: Node) => {
+      if (removeTask) return null
+      if (task) return item.attrs.checked ?? false
+      if (removeNumber || hasDone) return item.attrs.checked
+      return null
+    }
 
-    if (list.type === type) {
+    if (list.type === destination) {
       list.forEach((item, offset, index) => {
         if (index < start || index >= end) return
         const checked = checkedValue(item)
@@ -375,7 +630,7 @@ function listFormat(type: NodeType, task: boolean): Command {
             checked,
           })
       })
-      if (!existing && type === nodes.ordered_list) {
+      if (!existing && destination === nodes.ordered_list) {
         continueOrderedList(
           tr,
           position,
@@ -393,7 +648,10 @@ function listFormat(type: NodeType, task: boolean): Command {
           item.content,
         ),
       )
-      const changed = type.create({ spread: list.attrs.spread }, converted)
+      const changed = destination.create(
+        { spread: list.attrs.spread },
+        converted,
+      )
       if (list.type === nodes.ordered_list) {
         listOrigins.set(changed, {
           order: list.attrs.order + start,
@@ -415,7 +673,7 @@ function listFormat(type: NodeType, task: boolean): Command {
           Number(end < list.childCount && item >= end)
         return $pos.pos + 2 * boundaries
       })
-      if (type === nodes.ordered_list) {
+      if (destination === nodes.ordered_list) {
         const origin =
           start === 0 && end === list.childCount
             ? listOrigins.get(list)
@@ -431,15 +689,70 @@ function listFormat(type: NodeType, task: boolean): Command {
 
 const wrapQuote = wrapIn(nodes.blockquote)
 
+export function isItemQuote(pos: ResolvedPos) {
+  return (
+    pos.depth > 1 &&
+    pos.node(-1).type === nodes.blockquote &&
+    ancestor(pos, [nodes.list_item]) > 0
+  )
+}
+
+// Only unwrap direct children of the same quote within a list item. In
+// particular, never lift an item out of a list that is itself inside a quote.
+function liftItemQuote(state: EditorState, dispatch?: Parameters<Command>[1]) {
+  const { selection } = state
+  const { $from, $to } = selection
+  if (
+    !(selection instanceof TextSelection) ||
+    $from.depth !== $to.depth ||
+    !isItemQuote($from) ||
+    $from.before(-1) !== $to.before(-1)
+  )
+    return false
+  // A selection ending at the next paragraph start leaves that paragraph
+  // quoted, just as a list selection leaves the following row untouched.
+  const end =
+    !$from.sameParent($to) && !$to.parentOffset
+      ? state.doc.resolve($to.before())
+      : $to
+  const range = $from.blockRange(end)
+  if (!range || liftTarget(range) !== range.depth - 1) return false
+  if (!dispatch) return true
+  const parentDepth = range.depth - 1
+  const tr = state.tr.lift(range, parentDepth)
+  const parent = $from.node(parentDepth)
+  // Markdown such as "- > text" has an empty first paragraph inserted by
+  // readMarkdown. The unquoted paragraph now fills that required slot.
+  if (
+    parent.type === nodes.list_item &&
+    parent.attrs.checked === null &&
+    !parent.firstChild!.content.size &&
+    $from.index(parentDepth) === 1 &&
+    range.startIndex === 0 &&
+    $from.parent.type === nodes.paragraph
+  ) {
+    const start = $from.start(parentDepth)
+    tr.delete(start, start + parent.firstChild!.nodeSize)
+  }
+  dispatch(tr.scrollIntoView())
+  return true
+}
+
 function quoteFormat(state: EditorState, dispatch?: Parameters<Command>[1]) {
+  if (liftItemQuote(state, dispatch)) return true
   if (touchesBlock(state, [nodes.blockquote])) return false
+  // A range that only starts or ends inside a continuation would wrap
+  // its entire list, including the unselected first paragraph.
+  const { $from, $to } = state.selection
+  const shared = $from.sharedDepth($to.pos)
+  for (const pos of [$from, $to]) {
+    const item = ancestor(pos, [nodes.list_item])
+    if (item > shared && pos.index(item) !== 0) return false
+  }
   return wrapQuote(state, dispatch)
 }
 
-function codeBlockFormat(
-  state: EditorState,
-  dispatch?: Parameters<Command>[1],
-) {
+function canFormatCodeBlock(state: EditorState) {
   const { from, to } = state.selection
   let safe = true
   state.doc.nodesBetween(from, to, (node) => {
@@ -454,8 +767,15 @@ function codeBlockFormat(
       safe = false
     return false
   })
-  if (!safe) return false
+  return safe
+}
 
+function codeBlockFormat(
+  state: EditorState,
+  dispatch?: Parameters<Command>[1],
+) {
+  if (!canFormatCodeBlock(state)) return false
+  const { from, to } = state.selection
   const tr = state.tr.setBlockType(from, to, nodes.code_block, (node) =>
     node.type === nodes.code_block ? node.attrs : null,
   )
@@ -512,7 +832,7 @@ export const enterListItem: Command = (state, dispatch, view) => {
     $from.index(item) === 0 &&
     isBlankParagraph($from.parent)
   )
-    return removeListFormat(state, dispatch)
+    return wouldDetachChildren(state) || removeListFormat(state, dispatch)
 
   const checked = $from.node(item).attrs.checked
   const split = splitListItemKeepMarks(nodes.list_item, {
@@ -529,7 +849,9 @@ export const exitEmptyQuote: Command = (state, dispatch, view) => {
     $from.depth > 1 &&
     $from.node(-1).type === nodes.blockquote &&
     isBlankParagraph($from.parent) &&
-    lift(state, dispatch)
+    (isItemQuote($from)
+      ? liftItemQuote(state, dispatch)
+      : lift(state, dispatch))
   )
 }
 
@@ -542,10 +864,7 @@ function removeListFormat(
   const range = listRange(state)
   if (!range) return false
   const { depth, list, start, end } = range
-  const { $from, $to } = selection
-  const inItemLead = ($pos: ResolvedPos) =>
-    $pos.depth === depth + 2 && $pos.index(depth + 1) === 0
-  if (!inItemLead($from) || !inItemLead($to)) return false
+  const { $from } = selection
   if (!dispatch) return true
 
   const from = $from.before(depth)
@@ -641,20 +960,34 @@ function removeListFormat(
   return true
 }
 
-export const backspaceListItem: Command = (state, dispatch, view) => {
-  const { selection } = state
-  const { $from, empty } = selection
-  if (
-    view?.composing ||
-    !(selection instanceof TextSelection) ||
-    !empty ||
-    $from.depth < 3 ||
-    $from.parentOffset !== 0 ||
-    $from.index(-1) !== 0 ||
-    $from.node(-1).type !== nodes.list_item
-  )
-    return false
-  return removeListFormat(state, dispatch)
+export function listBackspace({ allowNumberedSplit = false } = {}): Command {
+  return (state, dispatch, view) => {
+    const { selection } = state
+    const { $from, empty } = selection
+    if (
+      view?.composing ||
+      !(selection instanceof TextSelection) ||
+      !empty ||
+      $from.depth < 3 ||
+      $from.parentOffset !== 0 ||
+      $from.index(-1) !== 0 ||
+      $from.node(-1).type !== nodes.list_item
+    )
+      return false
+    // Only the manual-save visual editor supports removing a number, editing
+    // the draft and reattaching its children before the document is saved.
+    if (
+      wouldDetachChildren(state) &&
+      !(
+        allowNumberedSplit &&
+        $from.node(-2).type === nodes.ordered_list &&
+        $from.node(-1).attrs.checked === null &&
+        !isBlankParagraph($from.parent)
+      )
+    )
+      return true
+    return removeListFormat(state, dispatch)
+  }
 }
 
 function rejoinsOriginalList($cursor: ResolvedPos): boolean {
@@ -767,7 +1100,8 @@ export function changeListIndent(outdent: boolean): Command {
     if (view?.composing || isInTable(state) || !ancestor($from, listTypes))
       return false
     const range = listRange(state)
-    if (range && outdent) removeListFormat(state, dispatch)
+    if (range && outdent && !wouldDetachChildren(state, range))
+      removeListFormat(state, dispatch)
     if (range && !outdent && !restoreIndentedItem(state, range, dispatch)) {
       const { $to, from, anchor } = state.selection
       let selected = state

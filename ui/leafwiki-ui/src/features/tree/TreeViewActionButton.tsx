@@ -1,5 +1,5 @@
 import { TooltipWrapper } from '@/components/TooltipWrapper'
-import { ComponentPropsWithoutRef, forwardRef } from 'react'
+import { ComponentPropsWithoutRef, forwardRef, useState } from 'react'
 
 type TreeViewActionButtonProps = {
   actionName: string
@@ -14,9 +14,20 @@ export const TreeViewActionButton = forwardRef<
   { onClick, icon, actionName, tooltip, type = 'button', ...props },
   ref,
 ) {
+  // Hover can schedule a tooltip just before the menu receives focus. Keep
+  // that delayed layer out of the Escape stack while the menu is expanded.
+  const [hintOpen, setHintOpen] = useState(false)
+  const expanded =
+    props['aria-expanded'] === true || props['aria-expanded'] === 'true'
   return (
     <div className="group mr-2 flex" data-tree-action={actionName}>
-      <TooltipWrapper label={tooltip} side="top" align="start">
+      <TooltipWrapper
+        label={tooltip}
+        side="top"
+        align="start"
+        open={hintOpen && !expanded}
+        onOpenChange={setHintOpen}
+      >
         <button
           {...props}
           ref={ref}

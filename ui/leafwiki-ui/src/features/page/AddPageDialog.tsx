@@ -9,27 +9,37 @@ import { handleFieldErrors } from '@/lib/handleFieldErrors'
 import i18next from '@/lib/i18n'
 import { DIALOG_ADD_PAGE } from '@/lib/registries'
 import { useTreeStore } from '@/stores/tree'
-import { CalendarDays } from 'lucide-react'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { CalendarDays, ChevronDown, Info } from 'lucide-react'
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { PageAddress } from './PageAddress'
+import { PageAddress, PageDestination } from './PageAddress'
+import { PageSelect } from './PageSelect'
 
 const DIALOG_INPUT_ALLOWED_HOTKEYS = 'Enter'
 
 type AddPageDialogProps = {
   parentId: string
-  returnFocus?: HTMLButtonElement
+  returnFocus?: HTMLElement | null
   nodeKind?: 'page' | 'section'
 }
 
 export function AddPageDialog({
-  parentId,
+  parentId: initialParentId,
   returnFocus,
   nodeKind = NODE_KIND_PAGE,
 }: AddPageDialogProps) {
   const { t } = useTranslation('page')
+  const [parentId, setParentId] = useState(
+    initialParentId === 'root' ? '' : initialParentId,
+  )
+  const [choosingParent, setChoosingParent] = useState(false)
+  const pickerId = useId()
+  const changeParent = useRef<HTMLButtonElement>(null)
+  const parent = useTreeStore((s) => s.byId[parentId])
+  const parentPath = useTreeStore((s) => s.getPathById(parentId))
+  const missingParent = !!parentId && !parentPath
   const [title, setTitle] = useState('')
   const [slug, setSlug] = useState('')
   const [loading, setLoading] = useState(false)
@@ -49,7 +59,30 @@ export function AddPageDialog({
 
   const pending = !slugTouched && (slugLoading || title !== lastSlugTitle)
   const isCreateButtonDisabled =
-    !title.trim() || loading || (!pending && !slug.trim())
+    !title.trim() ||
+    loading ||
+    choosingParent ||
+    missingParent ||
+    (!pending && !slug.trim())
+
+  const closePicker = useCallback(() => {
+    setChoosingParent(false)
+    changeParent.current?.focus()
+  }, [])
+
+  const chooseParent = (id: string) => {
+    const next = id === 'root' ? '' : id
+    if (next !== parentId) {
+      setParentId(next)
+      // Suggestions depend on siblings. A manual slug belongs to the user.
+      if (!slugTouched) {
+        setSlug('')
+        setLastSlugTitle('')
+      }
+      setFieldErrors((prev) => ({ ...prev, slug: '', parentId: '' }))
+    }
+    closePicker()
+  }
 
   const handleTitleChange = (val: string) => {
     setTitle(val)
@@ -76,7 +109,7 @@ export function AddPageDialog({
       nodeKind?: 'page' | 'section',
     ): Promise<boolean> => {
       if (!nodeKind) nodeKind = NODE_KIND_PAGE
-      if (loading || !title.trim()) return false
+      if (isCreateButtonDisabled) return false
 
       const { instanceId } = useDialogsStore.getState()
       setLoading(true)
@@ -148,7 +181,7 @@ export function AddPageDialog({
       }
     },
     [
-      loading,
+      isCreateButtonDisabled,
       title,
       slug,
       parentId,
@@ -193,6 +226,62 @@ export function AddPageDialog({
     return b
   }, [isCreateButtonDisabled, loading, nodeKind, itemLabelCapitalized, t])
 
+  const destination = (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        {missingParent ? (
+          <p role="alert" className="text-error text-sm">
+            {t('addDialog.missingParent')}
+          </p>
+        ) : (
+          <PageDestination
+            prefix="add-page"
+            parentId={parentId}
+            path={parentPath ?? ''}
+          />
+        )}
+        <Button
+          ref={changeParent}
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-brand group min-h-8 gap-1 px-1 text-xs pointer-coarse:min-h-11"
+          disabled={loading}
+          data-testid="add-page-change-parent"
+          aria-expanded={choosingParent}
+          aria-controls={choosingParent ? pickerId : undefined}
+          onClick={() => setChoosingParent(!choosingParent)}
+        >
+          {t('addDialog.changeParent')}
+          <ChevronDown
+            size={14}
+            aria-hidden
+            className="group-aria-expanded:rotate-180"
+          />
+        </Button>
+      </div>
+      {choosingParent && (
+        <div id={pickerId} className="pb-2">
+          <PageSelect
+            pageID={parentId || 'root'}
+            autoFocus
+            onChange={chooseParent}
+          />
+        </div>
+      )}
+      {parent?.kind === NODE_KIND_PAGE && (
+        <p
+          role="status"
+          data-testid="add-page-conversion"
+          className="bg-surface-alt flex items-start gap-2 rounded-md px-3 py-2 text-sm wrap-anywhere"
+        >
+          <Info aria-hidden size={15} className="mt-0.5 shrink-0" />
+          {t('addDialog.convertParent', { title: parent.title })}
+        </p>
+      )}
+    </div>
+  )
+
   return (
     <BaseDialog
       contentClassName="max-h-[95dvh] grid-cols-1 overflow-y-auto"
@@ -207,6 +296,7 @@ export function AddPageDialog({
           : t('addDialog.descriptionSection')
       }
       dialogType={DIALOG_ADD_PAGE}
+      onEscape={choosingParent ? closePicker : undefined}
       onClose={handleCancel}
       onCloseAutoFocus={(event) => {
         if (opening.current) {
@@ -268,6 +358,7 @@ export function AddPageDialog({
         </div>
         <PageAddress
           prefix="add-page"
+          destination={destination}
           pending={pending}
           readOnly={loading}
           enableSlugSuggestion={!loading}

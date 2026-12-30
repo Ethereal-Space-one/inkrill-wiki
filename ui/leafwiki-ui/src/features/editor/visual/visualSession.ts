@@ -35,7 +35,7 @@ import {
 } from './model'
 import {
   actions,
-  backspaceListItem,
+  listBackspace,
   changeCodeIndent,
   changeListIndent,
   enterListItem,
@@ -66,7 +66,7 @@ import { visualNodeViews, type VisualWidget } from './visualNodeViews'
 import { mapEditorSelection } from './visualSourceSelection'
 import { trackSelectionPointer } from './visualSelectionPointer'
 import { visualBlockDecorations } from './visualBlockDecorations'
-import { insertVisualTable } from './visualTableCommands'
+import { insertVisualTable, type TablePlacement } from './visualTableCommands'
 import { createVisualTableResizing } from './visualTableResize'
 import {
   canApplyVisualTextColor,
@@ -410,11 +410,15 @@ export function openVisualSession(
     update()
   }
 
-  function createTable(rows: number, columns: number) {
+  function createTable(
+    rows: number,
+    columns: number,
+    placement?: TablePlacement,
+  ) {
     if (!tablePicker || composingFrom || view.composing) return
     const { query } = tablePicker
     closeTablePicker()
-    const command = insertVisualTable(rows, columns)
+    const command = insertVisualTable(rows, columns, placement)
     if (query) {
       const slash = readSlash(view.state)
       if (
@@ -542,7 +546,7 @@ export function openVisualSession(
           Backspace: asFormat(
             chainCommands(
               deleteCellSelection,
-              backspaceListItem,
+              listBackspace({ allowNumberedSplit: true }),
               removeEmptyParagraph,
               joinParagraphAfterList,
             ),
@@ -722,6 +726,14 @@ export function openVisualSession(
     },
     run,
     pick,
+    get tableReplacesEmpty() {
+      // A slash query is removed before applying the actual command.
+      const query = tablePicker?.query
+      return (
+        view.state.selection.$from.parent.content.size ===
+        (query ? query.to - query.from : 0)
+      )
+    },
     createTable,
     closeTablePicker,
     canMoveHistory,

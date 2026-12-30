@@ -119,7 +119,7 @@
     :is(.live-editor, article.page-viewer__content)
     > h1:first-child,
   article.inline-preview > h1:first-child,
-  .document-identity__name:not([data-distinct-heading]) strong {
+  .document-identity__name strong {
     display: block;
     font-size: clamp(1.8125rem, 1.125rem + 3.1cqi, 2.4375rem);
     line-height: 1.28;

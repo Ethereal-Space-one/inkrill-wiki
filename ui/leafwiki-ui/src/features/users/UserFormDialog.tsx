@@ -25,12 +25,14 @@ type UserFormDialogProps = {
   user?: User
   invite?: boolean
   trigger?: HTMLButtonElement
+  onCreated?: (id: string) => void
 }
 
 export function UserFormDialog({
   user,
   invite = false,
   trigger,
+  onCreated,
 }: UserFormDialogProps) {
   const { t } = useTranslation('users')
   const isEdit = !!user
@@ -83,14 +85,18 @@ export function UserFormDialog({
     setLoading(true)
     try {
       let emailSent = false
+      let createdId: string | undefined
       if (isEdit) {
         await updateUser({ ...userData, password: password || undefined })
       } else if (isInvite) {
-        emailSent = (await inviteUser({ username, email, role })).emailSent
+        const invitation = await inviteUser({ username, email, role })
+        emailSent = invitation.emailSent
+        createdId = invitation.user.id
       } else {
-        await createUser(userData)
+        createdId = (await createUser(userData)).id
       }
       if (!isCurrent()) return false
+      if (createdId) onCreated?.(createdId)
       if (!isInvite) {
         toast.success(t('userForm.successToast'))
       } else if (emailSent) {

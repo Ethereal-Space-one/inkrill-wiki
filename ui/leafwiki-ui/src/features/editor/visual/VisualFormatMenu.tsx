@@ -11,24 +11,26 @@ import { useTranslation } from 'react-i18next'
 import type { EditorView } from 'prosemirror-view'
 import { formatIcons, type VisualAction } from './visualCommands'
 
-type Menu = {
+type Menu<T extends string> = {
   from: number
   query: string
   active: number
-  items: VisualAction[]
+  items: T[]
 }
 
-export function FormatMenu({
+export function FormatMenu<T extends string = VisualAction>({
   id,
   menu,
   view,
   pick,
   header,
+  renderExtra,
 }: {
   id: string
-  menu: Menu
+  menu: Menu<T>
   view: EditorView
-  pick(action: VisualAction): void
+  pick(action: T): void
+  renderExtra?: (action: T) => ReactNode
   header?: ReactNode
 }) {
   const { t } = useTranslation('editor')
@@ -66,7 +68,8 @@ export function FormatMenu({
           <p role="status">{t('visual.noFormats')}</p>
         )}
         {menu.items.map((action, index) => {
-          const Icon = formatIcons[action]
+          const base = action as VisualAction
+          const Icon = formatIcons[base]
           const active = menu.active === index
           return (
             <Button
@@ -81,8 +84,14 @@ export function FormatMenu({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => pick(action)}
             >
-              <Icon aria-hidden="true" size={17} />
-              {t(`visual.command.${action}`)}
+              {Icon ? (
+                <>
+                  <Icon aria-hidden="true" size={17} />
+                  {t(`visual.command.${base}`)}
+                </>
+              ) : (
+                renderExtra?.(action)
+              )}
             </Button>
           )
         })}

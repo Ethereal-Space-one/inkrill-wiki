@@ -33,6 +33,7 @@ import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import remarkFlexibleMarkers from 'remark-flexible-markers'
 import remarkGfm from 'remark-gfm'
+import { remarkParagraphAlignment } from './remarkParagraphAlignment'
 import remarkMath from 'remark-math'
 import { extractTocEntries } from './extractTocEntries'
 import Headline from './Headline'
@@ -40,8 +41,12 @@ import MarkdownCodeBlock from './MarkdownCodeBlock'
 import MarkdownInlineCode from './MarkdownInlineCode'
 import { MarkdownImage } from './MarkdownImage'
 import { MarkdownLink } from './MarkdownLink'
+import { prepareLayoutMarkdown } from './prepareLayoutMarkdown'
+import { LayoutBlockPreview } from './LayoutBlockPreview'
+import { MarkdownShoutout } from './MarkdownShoutout'
 import { MarkdownPdfEmbed } from './MarkdownPdfEmbed'
 import './markdownPreviewCodeTheme.css'
+import { PlantUmlPreview } from './PlantUmlPreview'
 import MermaidBlock from './MermaidBlock'
 import { normalizeMarkdownListIndentation } from '@/lib/normalizeMarkdownListIndentation'
 import {
@@ -59,7 +64,6 @@ import { remarkImageSize } from './remarkImageSize'
 import { MarkdownPreviewErrorBoundary } from './MarkdownPreviewErrorBoundary'
 import {
   findScrollParent,
-  getSemanticShoutoutTitle,
   getShoutoutConfig,
   isPdfSrc,
   isPlainListParagraph,
@@ -117,6 +121,27 @@ export default function MarkdownPreview({
     },
     [path, resolveAssetUrl],
   )
+
+  const wikiTitleIndex = useMemo(
+    () => buildWikiTitleIndex(treeById),
+    [treeById],
+  )
+  // A tree refresh must keep the renderer and its child components mounted.
+  // In particular a subpage list watches that tree, and media can be playing.
+  const prepared = useMemo(() => prepareLayoutMarkdown(content), [content])
+  const layout = prepared?.blocks
+  const normalizedContent = useMemo(() => {
+    const text = preprocessWikilinks(
+      prepared?.source ?? content,
+      (title) => wikiTitleIndex.get(title.toLowerCase()) ?? [],
+    )
+    return normalizeMarkdownListIndentation(
+      prepared ? text : normalizeMarkdownBlocks(text),
+    )
+  }, [content, prepared, wikiTitleIndex])
+  const sheetSource = normalizedContent.includes('```inkrill-smartsheet')
+    ? normalizedContent
+    : undefined
 
   const components = useMemo(
     () => ({
@@ -248,6 +273,18 @@ export default function MarkdownPreview({
           )
         }
 
+        const layoutValue =
+          shoutoutConfig.kind === 'inkrill-block' &&
+          layout?.get(Number(dataLine))
+        if (layoutValue)
+          return (
+            <LayoutBlockPreview
+              value={layoutValue}
+              path={path}
+              resolveAssetUrl={resolveAssetUrl}
+              line={dataLine}
+            />
+          )
         const childArray = Children.toArray(children)
         const markerIndex = childArray.findIndex(
           (child) => isValidElement(child) && child.type === 'p',
@@ -256,16 +293,16 @@ export default function MarkdownPreview({
           markerIndex >= 0 ? childArray.slice(markerIndex + 1) : []
         ).filter((child) => typeof child !== 'string' || child.trim() !== '')
 
-        const title = getSemanticShoutoutTitle(shoutoutConfig.kind)
-
         return (
           <aside
             {...props}
             data-line={dataLine}
             className={`markdown-shoutout markdown-shoutout--${shoutoutConfig.kind} ${className ?? ''}`.trim()}
           >
-            {title ? <p className="markdown-shoutout__title">{title}</p> : null}
-            <div className="markdown-shoutout__content">{contentChildren}</div>
+            <MarkdownShoutout
+              kind={shoutoutConfig.kind}
+              blocks={contentChildren}
+            />
           </aside>
         )
       },
@@ -385,7 +422,9 @@ export default function MarkdownPreview({
           </div>
         )
       },
-      pre: MarkdownCodeBlock,
+      pre: (props: React.ComponentProps<typeof MarkdownCodeBlock>) => (
+        <MarkdownCodeBlock {...props} sheetSource={sheetSource} />
+      ),
       code: ({
         node,
         ...props
@@ -398,7 +437,19 @@ export default function MarkdownPreview({
         }) => {
         void node
         const { className, children, 'data-line': dataLine } = props
-        if (className?.includes('language-mermaid')) {
+        if (className && /(?:^|\s)language-plantuml(?:\s|$)/i.test(className)) {
+          return (
+            <div data-line={dataLine}>
+              <PlantUmlPreview
+                code={String(children ?? '').replace(/\n$/, '')}
+              />
+            </div>
+          )
+        }
+        if (
+          className &&
+          /(?:^|\s)language-mermaid(?:=|\s|$)/i.test(className)
+        ) {
           const code = String(children ?? '').trim()
           return (
             <MermaidBlock
@@ -431,25 +482,15 @@ export default function MarkdownPreview({
         )
       },
     }),
-    [enableHeadlineLinks, markdownLink, resolveAssetUrl, resolvedMode],
-  )
-
-  const wikiTitleIndex = useMemo(
-    () => buildWikiTitleIndex(treeById),
-    [treeById],
-  )
-
-  const normalizedContent = useMemo(
-    () =>
-      normalizeMarkdownListIndentation(
-        normalizeMarkdownBlocks(
-          preprocessWikilinks(
-            content,
-            (title) => wikiTitleIndex.get(title.toLowerCase()) ?? [],
-          ),
-        ),
-      ),
-    [content, wikiTitleIndex],
+    [
+      enableHeadlineLinks,
+      markdownLink,
+      resolveAssetUrl,
+      resolvedMode,
+      layout,
+      path,
+      sheetSource,
+    ],
   )
 
   const tocEntries = useMemo(
@@ -505,6 +546,7 @@ export default function MarkdownPreview({
             remarkPlugins={[
               [remarkMath, { singleDollarTextMath: false }],
               remarkGfm,
+              remarkParagraphAlignment,
               remarkAlertParagraphs,
               remarkCollectTableWidths,
               remarkFlexibleMarkers,

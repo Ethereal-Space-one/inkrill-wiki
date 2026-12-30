@@ -4,12 +4,6 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useDisplaySettingSave } from './useDisplaySettingSave'
 
-vi.mock('sonner', () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
-}))
-
-import { toast } from 'sonner'
-
 const updatePageDisplay = vi.fn()
 const messages = { saved: 'Saved', failed: 'Could not save' }
 
@@ -19,16 +13,39 @@ beforeEach(() => {
 })
 
 describe('useDisplaySettingSave', () => {
-  it('saves the patch and shows the success toast', async () => {
+  it('saves the patch and returns a transient success message', async () => {
     updatePageDisplay.mockResolvedValueOnce(undefined)
     const { result } = renderHook(() => useDisplaySettingSave(messages))
 
     await act(() => result.current.save({ showSubpageCount: true }))
 
     expect(updatePageDisplay).toHaveBeenCalledWith({ showSubpageCount: true })
-    expect(toast.success).toHaveBeenCalledWith('Saved')
-    expect(toast.error).not.toHaveBeenCalled()
+    expect(result.current.saved).toBe('Saved')
+    expect(result.current.error).toBe('')
     expect(result.current.saving).toBe(false)
+  })
+
+  it('clears a stale success on retry, keeps errors until retry and expires the new confirmation', async () => {
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useDisplaySettingSave(messages))
+      const save = () =>
+        act(() => result.current.save({ showSubpageCount: true }))
+      await save()
+      expect(result.current.saved).toBe('Saved')
+      updatePageDisplay.mockRejectedValueOnce(new Error('offline'))
+      await save()
+      act(() => vi.advanceTimersByTime(4000))
+      expect(result.current.error).toBe('offline')
+      expect(result.current.saved).toBe('')
+      await save()
+      expect(result.current.error).toBe('')
+      expect(result.current.saved).toBe('Saved')
+      act(() => vi.advanceTimersByTime(3000))
+      expect(result.current.saved).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it.each([
@@ -44,14 +61,14 @@ describe('useDisplaySettingSave', () => {
     },
     { name: 'a plain error', err: new Error('boom'), want: 'boom' },
     { name: 'a non-error value', err: 'nope', want: 'Could not save' },
-  ])('toasts $name through mapApiError', async ({ err, want }) => {
+  ])('returns $name through mapApiError', async ({ err, want }) => {
     updatePageDisplay.mockRejectedValueOnce(err)
     const { result } = renderHook(() => useDisplaySettingSave(messages))
 
     await act(() => result.current.save({ contentWidth: 'huge' as never }))
 
-    expect(toast.error).toHaveBeenCalledWith(want)
-    expect(toast.success).not.toHaveBeenCalled()
+    expect(result.current.error).toEqual(want)
+    expect(result.current.saved).toBe('')
     expect(result.current.saving).toBe(false)
   })
 

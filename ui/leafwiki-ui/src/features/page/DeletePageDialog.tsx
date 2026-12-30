@@ -66,7 +66,8 @@ export function DeletePageDialog({
   const [, setFieldErrors] = useState<Record<string, string>>({})
 
   const [preview, setPreview] = useState<
-    (DeletePreview & { id: string; signal: AbortSignal }) | null
+    | (DeletePreview & { id: string; version: string; signal: AbortSignal })
+    | null
   >(null)
   const [previewFailed, setPreviewFailed] = useState(false)
   const [generation, refresh] = useState(0)
@@ -89,8 +90,16 @@ export function DeletePageDialog({
         return
       }
       try {
+        // Pair the version acknowledged after saving with this confirmation.
+        // A collaborator's edit while the dialog is open requires new consent.
+        const version = useTreeStore.getState().byId[pageId]?.version
+        if (version === undefined) {
+          setPreviewFailed(true)
+          return
+        }
         const data = await previewDeletion(pageId)
-        if (!signal.aborted) setPreview({ ...data, id: pageId, signal })
+        if (!signal.aborted)
+          setPreview({ ...data, id: pageId, version, signal })
       } catch {
         if (!signal.aborted) setPreviewFailed(true)
       }
@@ -124,7 +133,7 @@ export function DeletePageDialog({
         setPreviewFailed(true)
         return false
       }
-      await deletePage(pageId, deleteRecursive, page.version, preview.token)
+      await deletePage(pageId, deleteRecursive, preview.version, preview.token)
       toast.success(
         t('deleteDialog.deletedToast', { item: itemLabelCapitalized }),
       )
@@ -135,7 +144,11 @@ export function DeletePageDialog({
       console.warn(err)
       const localized = asApiLocalizedError(err)
       if (localized?.code === 'page_version_conflict') {
-        reloadTree().catch(console.error)
+        setPageModifiedWarning(true)
+        setPreview(null)
+        setDeleteRecursive(false)
+        await reloadTree().catch(console.error)
+        if (preview.signal.aborted) return false
         const viewerPage = useViewerStore.getState().page
         if (viewerPage?.id === pageId && viewerPage.path) {
           useViewerStore
@@ -143,9 +156,6 @@ export function DeletePageDialog({
             .loadPageData({ pageId })
             .catch(console.error)
         }
-        setPageModifiedWarning(true)
-        setPreview(null)
-        setDeleteRecursive(false)
         refresh((n) => n + 1)
       } else {
         handleFieldErrors(
@@ -163,6 +173,7 @@ export function DeletePageDialog({
   return (
     <BaseDialog
       onCloseAutoFocus={onCloseAutoFocus}
+      preventDismiss={loading}
       dialogType={DIALOG_DELETE_PAGE_CONFIRMATION}
       dialogTitle={t('deleteDialog.title', { item: itemLabelCapitalized })}
       dialogDescription={t('deleteDialog.description', {

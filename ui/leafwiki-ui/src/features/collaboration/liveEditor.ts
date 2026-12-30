@@ -1,8 +1,20 @@
 import { baseKeymap, toggleMark } from 'prosemirror-commands'
-import { closeHistory, history, redo, undo } from 'prosemirror-history'
+import {
+  closeHistory,
+  history,
+  isHistoryTransaction,
+  redo,
+  undo,
+  undoDepth,
+} from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
 import { DOMParser, type Node, type ParseOptions } from 'prosemirror-model'
-import { EditorState, TextSelection, type Transaction } from 'prosemirror-state'
+import {
+  EditorState,
+  TextSelection,
+  type Command,
+  type Transaction,
+} from 'prosemirror-state'
 import { columnResizingPluginKey, tableEditing } from 'prosemirror-tables'
 import { ReplaceStep } from 'prosemirror-transform'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
@@ -14,7 +26,11 @@ import {
   visualSchema,
   type VisualDraft,
 } from '../editor/visual/model'
-import { clickBelowTitle, withBodyLine } from '../editor/visual/bodyCaret'
+import {
+  clickBelowTitle,
+  restoreClickedCaret,
+  withBodyLine,
+} from '../editor/visual/bodyCaret'
 import { retainEditedListOrigin } from '../editor/visual/visualCommands'
 import { visualBlockDecorations } from '../editor/visual/visualBlockDecorations'
 import { createVisualTableResizing } from '../editor/visual/visualTableResize'
@@ -31,12 +47,18 @@ import {
 } from '../editor/visual/visualInput'
 import { createHeadlineIdAllocator } from '../preview/rehypeLineNumber'
 import { inlineTaskItem } from './inlineCommandActions'
+import { structuredGuard } from './StructuredBlockCommands'
+import {
+  inlineTargetStatus,
+  revealInlineTarget,
+  trackInlineTarget,
+} from './inlineCommandTarget'
 import { inlineBlockViews, type RegisterInlineBlock } from './InlineBlocksViews'
 import { useTreeStore } from '@/stores/tree'
 import { clickInlineMedia, inlineImage, inlineLinks } from './inlineMedia'
 import { livePaste } from './livePaste'
-import { editedTable } from './liveTable'
-import { typingKeys, typedBlock } from './liveTyping'
+import { editedTable, type TableHistory } from './liveTable'
+import { replaceGeneratedHeading, typingKeys, typedBlock } from './liveTyping'
 import { createPeerLabels } from './peerLabels'
 import { watchInlineViewport } from './inlineViewport'
 import { createSelectionTools } from './selectionTools'
@@ -60,6 +82,7 @@ type LiveOptions = {
   onBlock?: RegisterInlineBlock
   offerPasteUndo?: (action: () => void) => () => void
   onTablePaste?: (choice: TablePasteChoice | null) => void
+  onPlainPasteChange?: (pending: boolean) => void
   onSelectionTools?: (tools: ReactNode) => void
   label: string
   onChange: (markdown: string) => void
@@ -237,15 +260,25 @@ function cursors(
 
 // The writer relies on object identity to preserve unchanged bytes. Rebind
 // reparsed source spans to the actual nodes retained by the editor.
-function writerFor(draft: VisualDraft, doc: Node) {
+function writerFor(
+  draft: VisualDraft,
+  doc: Node,
+  editedBlocks?: WeakSet<Node>,
+) {
   // Empty editing rows after a table have no matching source span.
   if (draft.blocks.length !== doc.childCount)
-    return createVisualDraftWriter(draft)
-  return createVisualDraftWriter({
-    ...draft,
-    doc,
-    blocks: draft.blocks.map((block, i) => ({ ...block, node: doc.child(i) })),
-  })
+    return createVisualDraftWriter(draft, editedBlocks)
+  return createVisualDraftWriter(
+    {
+      ...draft,
+      doc,
+      blocks: draft.blocks.map((block, i) => ({
+        ...block,
+        node: doc.child(i),
+      })),
+    },
+    editedBlocks,
+  )
 }
 
 export function openLiveEditor(
@@ -259,8 +292,11 @@ export function openLiveEditor(
   }
   const draft = readEditorDraft(initial)
   const resizing = options.inline ? createVisualTableResizing() : null
-  let write = createVisualDraftWriter(draft)
+  const structured = options.inline ? structuredGuard() : undefined
+  let write = createVisualDraftWriter(draft, structured?.edited)
+  let tables: TableHistory = new WeakMap()
   let markdown = initial
+  let generatedHeading: Node | undefined
   let editable = options.editable
   let dismissPaste: (() => void) | undefined
   let pendingPaste: TablePasteChoice | undefined
@@ -276,6 +312,11 @@ export function openLiveEditor(
   }
   let plainOnce = false
   let plainShortcut = false
+  function setPlainOnce(pending: boolean) {
+    if (plainOnce === pending) return
+    plainOnce = pending
+    options.onPlainPasteChange?.(pending)
+  }
   const anchors = (doc: Node) =>
     options.inline
       ? headingAnchors(doc, host.dataset.linkSource)
@@ -295,20 +336,36 @@ export function openLiveEditor(
     }
   }
 
-  function guardHistory(state: EditorState) {
+  function guardHistory(
+    state: EditorState,
+    sharedSheet: boolean,
+    incoming: VisualDraft,
+  ) {
     // addToHistory:false still maps older inverses over remote replacements.
     // Undoing 48 → 12 after a peer changed 12 → 24 could restore 48 over 24.
     // Only keep history when the edited blocks are demonstrably disjoint.
     const before = view.state.doc
     if (
+      !sharedSheet &&
       !localStructureChanged &&
       before.childCount === state.doc.childCount &&
-      !Array.from(localBlocks).some(
-        (i) => !before.child(i).eq(state.doc.child(i)),
-      )
+      !Array.from(localBlocks).some((i) => {
+        const node = before.child(i)
+        if (!node.eq(state.doc.child(i))) return true
+        // The rendered grid can be identical while a peer has changed
+        // Markdown spacing, emphasis markers or separator spelling.
+        const table = tables.get(node)
+        if (!table) return false
+        const block = incoming.blocks[i]
+        return (
+          !block ||
+          incoming.markdown.slice(block.from, block.to) !== table.source
+        )
+      })
     )
       return state
     localBlocks.clear()
+    tables = new WeakMap()
     localStructureChanged = false
     return EditorState.create({
       doc: state.doc,
@@ -322,16 +379,30 @@ export function openLiveEditor(
     options.onInvalid()
   }
 
-  function commit(previous: EditorState, next: EditorState) {
+  function commit(
+    previous: EditorState,
+    next: EditorState,
+    placed?: boolean,
+    structuredEdit = false,
+    direction?: 'undo' | 'redo',
+  ) {
     if (!previous.selection.eq(next.selection)) cancelPendingPaste()
     let content = markdown
     if (previous.doc !== next.doc) {
-      if (!retainedProtected(previous.doc, next.doc)) return reject(previous)
+      if (!structuredEdit && !retainedProtected(previous.doc, next.doc))
+        return reject(previous)
       try {
-        const table = editedTable(markdown, previous.doc, next.doc, write)
+        const table = editedTable(
+          markdown,
+          previous.doc,
+          next.doc,
+          write,
+          tables,
+          direction,
+        )
         if (table) {
           content = table.markdown
-          write = writerFor(table, next.doc)
+          write = writerFor(table, next.doc, structured?.edited)
         } else content = write(next.doc)
       } catch {
         return reject(previous)
@@ -342,6 +413,7 @@ export function openLiveEditor(
     }
     view.updateState(next)
     tools?.update()
+    target?.update(placed)
     if (content !== markdown) {
       markdown = content
       options.onChange(content)
@@ -371,7 +443,11 @@ export function openLiveEditor(
     }
     if (tr.docChanged && !resized) cancelResize()
     const previous = view.state
-    if (tr.docChanged && touchesProtected(tr)) return reject(previous)
+    if (tr.getMeta('liveGeneratedHeading'))
+      generatedHeading = previous.doc.firstChild ?? undefined
+    const structuredEdit = tr.docChanged && !composing && structured?.allows(tr)
+    if (tr.docChanged && !structuredEdit && touchesProtected(tr))
+      return reject(previous)
     let next: EditorState
     try {
       if (!composing && !resized) {
@@ -384,7 +460,18 @@ export function openLiveEditor(
     } catch {
       return reject(previous)
     }
-    if (!composing) return commit(previous, next)
+    if (!composing)
+      return commit(
+        previous,
+        next,
+        tr.selectionSet && editable && !host.hidden ? true : undefined,
+        structuredEdit,
+        isHistoryTransaction(tr)
+          ? undoDepth(next) < undoDepth(previous)
+            ? 'undo'
+            : 'redo'
+          : undefined,
+      )
     composing = compositionBaseline(composing, previous)
     view.updateState(next)
   }
@@ -406,6 +493,16 @@ export function openLiveEditor(
     'aria-readonly': String(!editable),
   })
 
+  function visibleFormat(command: Command): Command {
+    if (!options.inline) return command
+    return (state, dispatch, view) => {
+      if (!view) return false
+      const status = inlineTargetStatus(view, state)
+      if (status === 'offscreen') revealInlineTarget(view, state)
+      return status !== 'ready' || command(state, dispatch, view)
+    }
+  }
+
   const view: EditorView = new EditorView(host, {
     state: EditorState.create({
       doc: draft.doc,
@@ -415,8 +512,9 @@ export function openLiveEditor(
           'Mod-z': undo,
           'Shift-Mod-z': redo,
           'Mod-y': redo,
-          'Mod-b': toggleMark(marks.strong),
-          'Mod-i': toggleMark(marks.em),
+          'Mod-b': visibleFormat(toggleMark(marks.strong)),
+          'Mod-i': visibleFormat(toggleMark(marks.em)),
+          'Mod-u': visibleFormat(toggleMark(marks.underline)),
           Escape: () => tools?.escape() ?? false,
           ...typingKeys(!!options.inline),
         }),
@@ -443,7 +541,7 @@ export function openLiveEditor(
     handleTextInput(view, from, to, text, deflt) {
       if (!options.inline || !commandView()) return false
       const current = view.state
-      const next = typedBlock(current, from, to, text, deflt)
+      const next = typedBlock(current, from, to, text, deflt, generatedHeading)
       if (!next) return false
       commit(current, next)
       return view.state === next
@@ -453,13 +551,16 @@ export function openLiveEditor(
         if (!commandView()) return false
         if (clickBelowTitle(view, event)) return true
         if (!options.inline) return false
-        return clickInlineMedia(event, (href, anchor) => {
+        target?.update(true)
+        const media = clickInlineMedia(event, (href, anchor) => {
           if (!view.hasFocus()) view.focus()
           tools?.showLink(href, anchor)
         })
+        return media || restoreClickedCaret(view, event)
       },
       focus(view) {
         if (options.inline && editable && !host.hidden && !composing) {
+          target?.update(true)
           const { anchor, head } = view.state.selection
           options.onSelection(anchor, head)
         }
@@ -485,6 +586,7 @@ export function openLiveEditor(
         cancelResize()
         composing ??= view.state
         tools?.hide()
+        target?.update()
         options.onComposition?.(true)
         return false
       },
@@ -497,7 +599,21 @@ export function openLiveEditor(
         // splitting a paragraph or taking a history step.
         if (event.isComposing || event.keyCode === 229) return true
         compositionEnd.flush()
-        if (event.key === 'Escape') plainOnce = false
+        if (event.key === 'Escape' && plainOnce) {
+          setPlainOnce(false)
+          event.preventDefault()
+          event.stopPropagation()
+          return true
+        }
+        // ProseMirror consumes even an unbound Escape. Let the selection
+        // toolbar handle it before it bubbles to the page's focus mode.
+        if (options.inline && event.key === 'Escape') {
+          if (tools?.escape()) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+          return true
+        }
         plainShortcut =
           (event.metaKey || event.ctrlKey) &&
           event.shiftKey &&
@@ -536,7 +652,8 @@ export function openLiveEditor(
       paste(_view, event) {
         event.preventDefault()
         const plain = plainOnce || plainShortcut
-        plainOnce = plainShortcut = false
+        setPlainOnce(false)
+        plainShortcut = false
         if (!commandView()) return true
         cancelPendingPaste()
         const { doc, selection } = view.state
@@ -587,6 +704,9 @@ export function openLiveEditor(
     },
   })
 
+  const target = options.inline
+    ? trackInlineTarget(view, commandView)
+    : undefined
   const tools =
     options.inline && options.onSelectionTools
       ? createSelectionTools(view, options.onSelectionTools, commandView)
@@ -622,6 +742,7 @@ export function openLiveEditor(
           cancelPendingPaste()
           cancelResize()
           tools?.hide()
+          target?.update(false)
         }
         view.updateState(view.state)
       })
@@ -637,6 +758,13 @@ export function openLiveEditor(
       return
     }
     const before = view.state.doc
+    if (
+      !plain &&
+      view.state.selection.empty &&
+      view.state.selection.$from.parent === before.lastChild &&
+      !before.lastChild?.content.size
+    )
+      replaceGeneratedHeading(tr, generatedHeading)
     dispatch(
       closeHistory(tr)
         .setMeta('paste', true)
@@ -707,9 +835,9 @@ export function openLiveEditor(
 
   return {
     commandView,
-    pastePlainOnce() {
+    pastePlainOnce(pending = true) {
       if (!commandView()) return
-      plainOnce = true
+      setPlainOnce(pending)
       view.focus()
     },
     focusedSelection() {
@@ -746,9 +874,12 @@ export function openLiveEditor(
       labels.show(caret, true)
       return true
     },
-    applyRemote(content: string, earlier: string[] = []) {
+    applyRemote(content: string, earlier: string[] = [], sharedSheet = false) {
       if (view.isDestroyed || composing || view.composing) return false
-      if (content === markdown) return true
+      // Editing a sheet replaces its whole protected node. If the peer's
+      // change is already present locally, an old inverse still conflicts
+      // even though there is no visible document diff to map it through.
+      if (content === markdown && !sharedSheet) return true
       try {
         syncPendingTextSelection()
         cancelResize()
@@ -764,14 +895,16 @@ export function openLiveEditor(
         const incoming = readEditorDraft(content, state.doc)
         const patched = patchDocument(state, incoming.doc)
         if (!patched.doc.eq(incoming.doc)) return false
-        const next = guardHistory(patched)
-        const rebased = writerFor(incoming, next.doc)
+        const next = guardHistory(patched, sharedSheet, incoming)
+        const rebased = writerFor(incoming, next.doc, structured?.edited)
+        generatedHeading = undefined
         decorations = headings = anchors(next.doc)
         view.updateState(next)
         clearPaste()
         write = rebased
         markdown = content
         tools?.update()
+        target?.update()
         return true
       } catch {
         return false
@@ -789,17 +922,22 @@ export function openLiveEditor(
       cancelResize()
       clearPaste()
       editable = value
-      plainOnce = plainShortcut = false
+      setPlainOnce(false)
+      plainShortcut = false
       if (!editable && composing) {
         compositionEnd.clear()
         view.updateState(composing)
         composing = null
         options.onComposition?.(false)
       }
+      // Regranting write permission must not revive a pending menu or dialog.
+      if (!editable && target) view.updateState(view.state.apply(view.state.tr))
       view.setProps({ editable: () => editable, attributes })
       tools?.update()
+      target?.update(false)
     },
     destroy() {
+      setPlainOnce(false)
       cancelResize()
       resizing?.destroy()
       clearPaste()
@@ -809,6 +947,7 @@ export function openLiveEditor(
       stopViewport?.()
       tools?.destroy()
       view.destroy()
+      target?.destroy()
     },
   }
 }

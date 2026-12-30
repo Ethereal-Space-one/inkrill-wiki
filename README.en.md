@@ -8,11 +8,11 @@ InkRill is a self-hosted wiki for writing, searching, and revisiting team docume
 
 **[Download latest release](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/latest)** · [Quick start](#quick-start) · [Editing modes](#try-live-collaboration) · [Server deployment](#server-deployment) · [Backup and restore](#backup-and-restore)
 
-**v0.4.2** moves search to the sidebar and makes more room for the document with a compact header and toolbar. It improves editing in long pages, Chinese text input, and touch selection. Writers can edit different parts of the same paragraph together. If changes conflict, InkRill keeps the draft for review.
+**v0.4.3** · Use **+** at the start of a paragraph to insert content, or select text to format it or start a discussion. Type `/smartsheet` to work with the same records in a table, board or cards. These tools require [inline editing](#try-live-collaboration). [Download v0.4.3 and read the upgrade notes](https://github.com/Ethereal-Space-one/inkrill-wiki/releases/tag/v0.4.3).
 
-![InkRill showing a trail handbook with search and navigation on the left, an editable route table in the center, and a page outline on the right](assets/readme/inkrill-preview-en.png)
+![Inline editing in a trail handbook in InkRill](assets/readme/inkrill-preview-en.png)
 
-The screenshot shows [inline editing](#try-live-collaboration). With the default settings, open a document and choose **Edit page** to start writing.
+The screenshot shows inline editing. With the default settings, open a document and choose **Edit page** to start writing.
 
 ## What you can do
 
@@ -98,11 +98,11 @@ The installer downloads and verifies the binary for your architecture. For offli
 
 ### Upgrade
 
-When upgrading from v0.4.1 to v0.4.2, keep the existing configuration to retain your editing mode. Collaboration and inline editing both default to off. After the upgrade, reload the page and use your existing account to check search, page content, history, and attachments. Verify that you can save a change. Sign in again if the session cannot be renewed.
+Test the upgrade from v0.4.2 to v0.4.3 on an isolated copy. Keep your configuration to retain your editing mode. Collaboration and inline editing both default to off. Reload open tabs and check sign-in, permissions, search, content, history and attachments. Save an edit. If inline editing is enabled, try commenting on a test page and reopening a smart table.
 
-Ask everyone to save their work or keep a separate copy of their drafts. Site backups exclude browser drafts. Create and download a snapshot under **Settings → Site management → Full Backup**, then stop the service and copy the entire data directory, including the hidden `.leafwiki` folder. Keep the old binary and configuration. Before rolling back, follow the key rotation steps in [Backup and restore](#backup-and-restore).
+Ask everyone to save their work or keep a separate copy of their drafts. Site backups exclude browser drafts. Create and download a snapshot under **Settings → Site management → Full Backup**, then stop the service and copy the entire data directory, including the hidden `.leafwiki` folder. Keep the old binary, configuration and keys. Before rolling back, follow the key rotation steps in [Backup and restore](#backup-and-restore).
 
-- **Linux systemd** uses the target release's `update.sh`. Run the command below from that release’s extracted directory. For offline updates, add `--release-dir`. If the updated service fails to start, the script attempts to restore the previous binary.
+- **Linux systemd** uses the target release's `update.sh`. For a published version, run the command below from its extracted directory. For a local upgrade, add `--release-dir` and the directory containing the matching standalone Linux binary and checksum. If the updated service fails to start, the script attempts to restore the previous binary.
 - **Manual deployment** users can verify and extract the new package, stop the old process, replace the executable, and start it with the existing configuration and data. Confirm the version with `inkrill --version` or `inkrill.exe --version`.
 
 ```bash
@@ -116,7 +116,7 @@ Choose **Search knowledge base** in the sidebar or press `⌘⌥P` / `Ctrl+Alt+P
 
 Recent pages and favorites appear before you type. Recent pages stay in the current tab. Titles and paths match immediately, and content search starts at two characters. Use the path to distinguish pages with the same name. Select with the arrow keys, press Enter to open or Esc to return. Choose **All results and filters** to continue in the sidebar.
 
-A two-character search such as `报销` also finds `申请报销流程` in the body. Open a result to jump to the highlighted passage. If the visible text has no match, the page explains why. Use your browser’s Back button to pick up where you left off in the filtered results.
+A two-character search such as `报销` also finds `申请报销流程` in the body. Open a result to jump to the highlighted passage. If the visible text has no match, the page explains why. Use your browser’s Back button to pick up where you left off in the filtered results. An imported tag such as `Design,Research` stays a single filter when you select it and then reload or return to the results.
 
 Use **Filters** to restrict results to a section and its descendants. Pages must match the query, all selected tags and each property filter. For example, either Alice or Bob matches the owner of a page with this YAML frontmatter.
 
@@ -144,7 +144,7 @@ ZIP entries such as `My Page.md` and `my-page.md` can map to the same path. Reso
 
 Before restoring a version, review changes to text, properties, and attachments. InkRill checks the page version, latest revision, and attachment manifest. Restoring keeps the current page path and parent. A folder deletion preview shows the number of affected pages and attachments and any links from outside the folder. If the content changes, review the latest differences or refresh the deletion preview before confirming again.
 
-[API clients](https://github.com/Ethereal-Space-one/inkrill-wiki/blob/v0.4.2/docs/api/swagger.yaml) must send `version`, `latestRevisionId` and `assetManifestHash` when restoring a revision. Before recursive deletion, call `GET /api/pages/{id}/delete-preview` and send the returned `token` as `subtreeToken` alongside the page version. Ask for confirmation again after an HTTP 409.
+[API clients](https://github.com/Ethereal-Space-one/inkrill-wiki/blob/v0.4.3/docs/api/swagger.yaml) must send `version`, `latestRevisionId` and `assetManifestHash` when restoring a revision. Before recursive deletion, call `GET /api/pages/{id}/delete-preview` and send the returned `token` as `subtreeToken` alongside the page version. Ask for confirmation again after an HTTP 409.
 
 ## Trash
 
@@ -170,34 +170,68 @@ Collaboration requires a single instance and signed-in local accounts. Forward s
 
 With inline editing enabled, click in the page body or section introduction to type. On a new page, **Create and open** places the cursor in the body. Copies and old `/e/` bookmarks also open in the reading layout. Child pages stay visible below a section introduction.
 
+### Pages and paragraphs
+
 - When a collaborator renames the page or moves a parent section, the address bar and page tree follow the open document. Edits in manual save mode stay local. Use a permalink for long-term sharing.
 - Click the page name for the full path, last update, tags, and properties. Choose **Focus view** to widen the document and temporarily hide navigation. Page actions remain under **…**. Press `Esc` to close an open menu or dialog, then again to exit focus view.
-- Select text to format it. Press `Alt+F10` and use the arrow keys to navigate the selection toolbar. Hover to the left of a paragraph or press `Shift+F10` for block actions. Start a paragraph with `##`, `-` or `>` followed by a space for a heading, list or quote. Type `/` to find a command or use **Format & insert** for tables, images, attachments and links.
+- Hover by the start of a paragraph and click **+** to format the block or insert content. On touch screens, tap the paragraph to reveal **+**. Press `Shift+F10` for block actions or type `/` in an empty paragraph to find a command. Selecting an active format again removes it when doing so is safe for nested items and checked tasks.
+- Select text to reveal a floating toolbar for formatting, links and comments. Press `Alt+F10` to navigate the tools with the arrow keys or open the full menu at a caret. Press `Esc` to return to the document. The block menu also provides undo, redo, file management and one-time plain-text paste.
+- Select text and press `⌘U` or `Ctrl+U` to toggle underline. Align top-level paragraphs and headings left, center or right. Table columns have separate alignment controls.
+- The block menu inserts images and attachments below a populated paragraph or in place of an empty one. Tables can also be inserted above a paragraph. Click in a table to access row, column, alignment and width controls. Type `##`, `-` or `>` followed by a space to start a heading, list or quote.
+
+### Layout, media and diagrams
+
+- Add a divider, callout, toggle block, status, emoji or date from the block menu. Type `/divider`, `/callout`, `/toggle`, `/status`, `/emoji` or `/date` in an empty paragraph to find the same tools. Click a date or status to edit it or convert it back to plain text.
+- Use **+** or type `/columns` in an empty paragraph to create two or three columns of cards. Changing the column count preserves the order, and narrow screens stack the cards. Type `/subpages` to list the current page’s direct children visible to the reader. Removing the list keeps those pages.
+- Type `/carousel` or `/video` to upload files or pick this page’s attachments. Swipe through images, reorder or replace them, or show them all. Download the original if a video cannot play. Canceling insertion or removing a reference preserves the uploaded files in the attachment manager. Closing the carousel dialog stops queued uploads.
+- Open **Equations and diagrams** from the paragraph's **+** menu or type `/equation` on a blank line. Preview TeX inline at the caret in a regular paragraph or in a separate block. Use the pencil to edit multiple formulas and surrounding text. Removing the last inline formula returns the paragraph to normal editing. If an unsupported reference prevents a safe edit, review the Markdown source and make the change there.
+- Use `/mindmap` to organize topics or `/flowchart` to edit nodes, connections, and layout direction. Both use Mermaid code with an InkRill comment. Use `/mermaid` for live source previews. Custom Mermaid diagrams keep their source editor.
+- `/plantuml` renders a subset of PlantUML sequence diagrams locally, including participants, aliases, messages, numbering, and single-line notes. Other diagram types, includes, and preprocessor directives remain available as source with an explanation. No external PlantUML service is used.
+- InkRill uses `<u>` for underline, a trailing comment such as `<!-- inkrill:align=center -->` for center or right alignment, and `:::` directives for callouts and toggles. Dates and status labels are readable Markdown links with reserved fragments such as `#inkrill-date-2027-01-08` and `#inkrill-status-blue`. Other Markdown readers may display these styles differently.
+
+### Smart tables
+
+- Choose **Smart table** from the paragraph **+** menu or type `/smartsheet`. Click a cell to edit data or the pencil to manage text, number, date, single-select and checkbox fields. Save filters and sort rules for grid, board and card views. Header sorting and searches apply only to your current view.
+- Admins and editors can apply changes to the document. In manual save mode, save the document too. Edits to different cells can merge automatically. Choose between competing values for the same cell, or compare both tables if someone deleted a row another person edited. After interrupted editing, reopen the page in the same tab to download a retained draft.
+- Signed-in readers can also export all matching rows across pages as CSV or the entire table and its views as JSON. Tables live in `inkrill-smartsheet` fenced blocks in Markdown. Each supports up to 30 fields, 1,000 rows, 12 views and 1 MiB. Anyone who can read the page has access to all rows, including filtered ones. Review hidden data before sharing.
+
+### Comments and notifications
+
+- Select text, choose **Add comment** and type `@` to pick a member to notify. Open **Comments** in the page header to locate the quote, reply, resolve or reopen a thread. The quote stays visible even if it disappears from the page or becomes ambiguous. In manual save mode, save the document before commenting.
+- If someone replies, resolves or reopens a discussion while you are writing, review the latest thread before sending. After a session interruption, sign back in with the same account and reopen the page in the same tab to copy any retained text from **Comments**. InkRill never sends this text automatically. Choose the members to notify again.
+- Admins and editors can participate. Signed-in viewers can read discussions. All local accounts with page access can see comments, including mentions. The bell opens your personal in-app notifications. Full-site backups include `comments.db`. Document revisions, public shares, page copies and Git document backups exclude discussions.
+
+### Find, paste and preview
+
 - Press `⌘F` or `Ctrl+F` in the body to find and replace. Matches stay within a single run of editable text. They skip link destinations, protected blocks and phrases spanning different styles. Undo a batch replacement in one step.
 - The top-right menu offers **Name and properties**, **Preview**, **Markdown source**, and a download of the current body. Close the preview to resume typing. You can jump to the source of an equation or Mermaid diagram from its block. Apply source corrections explicitly. If the document changes while the source is open, copy your edits and check them against the new version.
 - Use `Cmd+V` or `Ctrl+V` to paste responses from ChatGPT and similar apps. Supported headings, lists, tables, and code become editable blocks. Code preserves literal text. Unsupported blocks may appear as code or plain text.
 - If InkRill detects merged cells, it asks before converting the table to Markdown. Each merged value goes in the top-left cell, with the others left blank. Line breaks stay intact. Text styles and link destinations are removed. Attach the original spreadsheet to keep its layout.
-- Use `Cmd+Shift+V` or `Ctrl+Shift+V` for literal text, or choose **Format & insert → Paste as plain text once**. Escape cancels this choice. Click **Undo** in the paste notification or press `Cmd+Z` or `Ctrl+Z` once to undo the entire paste.
+- Use `Cmd+Shift+V` or `Ctrl+Shift+V` for literal text, or choose **+ → Paste as plain text once**. Escape cancels this choice. Click **Undo** in the paste notification or press `Cmd+Z` or `Ctrl+Z` once to undo the entire paste.
 - Choose a writer in the participant list to jump to their active cursor and use the return button to go back. Click link text to reveal its destination. Choose **Preview** to read embeds. Viewers keep the reading layout and receive confirmed updates automatically.
+
+### Saving and resolving conflicts
 
 Editors and administrators can write. Viewers can follow live. By default, changes save after about 650 ms of inactivity or every three seconds during continuous typing. The server checks the version and writes Markdown before broadcasting the result. History follows the site settings. The writer sees a warning if recording a revision fails. Edit around protected Markdown blocks without changing their source. To change protected blocks, review and confirm the edits in **Markdown source**. You can compare and download local drafts from the old editor. They never overwrite the shared page automatically.
 
 Turn off auto-save in your account preferences to keep body edits local in both the reading layout and the collaboration window. Click **Save** or press `⌘S` / `Ctrl+S` to share them. Navigating, reconnecting or recovering a draft will leave the edits local. If you turn auto-save back on in another tab, save the existing draft manually once to resume automatic saves.
 
-If you lose edit access, the current page keeps unapplied Markdown and property edits in memory. Copy them before leaving or reloading. Once access returns, you can resume editing and confirm the changes if the account, document and version still match. If the document has changed, copy your input and compare it with the latest version. Draft recovery also rechecks the local record in case another tab has withdrawn or replaced it.
+If you lose edit access, the current page keeps unapplied Markdown and property edits in memory. Copy them before leaving or reloading. Once access returns, you can resume editing and confirm the changes if the account, document and version still match. If the document has changed, copy your input and compare it with the latest version. Draft recovery also rechecks the local record in case another tab has withdrawn or replaced it. If another window changes the target of a diagram or status edit, copy your unsent text from the open dialog before reopening the latest block.
 
 Independent edits to separate paragraphs, different parts of one paragraph, or separate table cells can merge automatically while online. If two writers edit the same number or a series of incoming changes conflicts with a pending edit, saving pauses. Choose which changes to keep and check the preview before confirming. Review again if the server version changes. If the structure is ambiguous, download your draft and reconcile the changes manually.
 
-Unconfirmed drafts stay in this browser, scoped by site, account, page and site restore generation. Reconnecting checks the latest version first. After a site restore, sign in again. Earlier drafts remain separate. Before upgrading an experimental build, restoring a site or disabling collaboration, ask participants to confirm saves or download drafts. Drafts from early builds without a restore generation will no longer appear. To turn collaboration off, remove the flag and restart. Regular editing remains available.
+Unconfirmed drafts stay in this browser, scoped by site, account, page and site restore generation. Reconnecting checks the latest version first. After a site restore, sign in again. Earlier drafts remain separate. Before upgrading an experimental build, restoring a site or disabling collaboration, ask participants to confirm saves or download drafts. Older drafts without a restore generation and early smart table drafts without a site path will no longer appear. To turn collaboration off, remove the flag and restart. Regular editing remains available.
 
 ## Backup and restore
 
 Open settings from your avatar. The desktop settings sidebar stays visible independently of the document tree. On narrow screens, use the top menu. **Personal** settings apply to your account. Administrators also have access to **Site management**.
 
 - **Git Content Backup** saves pages and attachments. It is off by default. Set `LEAFWIKI_GIT_BACKUP=true` on the server and leave `LEAFWIKI_GIT_BACKUP_REMOTE` empty for local backups. To push to your own repository, configure an SSH or HTTP(S) remote and its credentials. Choose the branch with `LEAFWIKI_GIT_BACKUP_BRANCH` (default `main`). Verify the repository and branch before syncing. If the configuration fails to load, refresh and try again.
-- **Full Backup** also covers accounts, two-factor authentication data, revisions, historical attachments, trash and site settings. Keep backup ZIPs private. Administrators can create, download, restore or upload snapshots in **Settings → Site management → Full Backup**. Wait for the current job to finish, then check the backup time and file.
+- **Full Backup** also covers accounts, two-factor authentication data, revisions, historical attachments, trash, site settings, comments and in-app notifications. Keep backup ZIPs private. Administrators can create, download, restore or upload snapshots in **Settings → Site management → Full Backup**. Wait for the current job to finish, then check the backup time and file.
 
 A full restore replaces current content, accounts and site settings with the snapshot and revokes existing browser sessions. Sign in again with a restored account.
+
+InkRill creates the comments database at startup even when collaboration is disabled. **Restoring an older snapshot without `comments.db` clears current comments and notifications**, even on pages with the same paths. Keep a separate full backup of the current site first. Restoring a single page revision brings back its smart tables and leaves discussions separate.
 
 Format 2 snapshots, introduced in v0.3.0, include revisions, historical attachments and trash. Restore checks the inventory, SHA-256 hashes and revision references before swapping files. Empty directories are restored as empty. Restoring a page revision refreshes the attachment list.
 

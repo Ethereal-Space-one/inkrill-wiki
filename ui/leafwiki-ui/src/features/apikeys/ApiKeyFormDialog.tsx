@@ -15,7 +15,7 @@ import { DIALOG_API_KEY_FORM } from '@/lib/registries'
 import { useApiKeyStore } from '@/stores/apikeys'
 import { sessionGuard } from '@/lib/api/browserSession'
 import { useUserStore } from '@/stores/users'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useKeyTime } from './useKeyTime'
 import { toast } from 'sonner'
@@ -54,9 +54,11 @@ export function ApiKeyFormDialog() {
 
   const { createApiKey } = useApiKeyStore()
   const users = useUserStore((s) => s.users)
+  const owner = users.find((user) => user.id === userId)
+  const ownerInput = useId()
 
   const past = expiresAt && !(Date.parse(expiresAt + 'T23:59:59') > now)
-  const disabled = loading || !name.trim() || !userId || !!past
+  const disabled = loading || !name.trim() || !owner || !!past
 
   const handleCreate = async (): Promise<boolean> => {
     if (disabled || result) return false
@@ -170,28 +172,54 @@ export function ApiKeyFormDialog() {
               error={fieldErrors.name}
               allowedHotkeys={DIALOG_INPUT_ALLOWED_HOTKEYS}
             />
-            <Select
-              disabled={loading}
-              value={userId}
-              onValueChange={(val) => {
-                setUserId(val)
-                setFieldErrors((prev) => ({ ...prev, userId: '' }))
-              }}
-            >
-              <SelectTrigger
-                aria-label={t('create.userPlaceholder')}
-                data-testid="api-key-owner-select"
+            <div className="form-input min-w-0">
+              <label className="form-input__label" htmlFor={ownerInput}>
+                {t('create.ownerLabel')}
+              </label>
+              <Select
+                disabled={loading}
+                value={owner?.id ?? ''}
+                onValueChange={(val) => {
+                  setUserId(val)
+                  setFieldErrors((prev) => ({ ...prev, userId: '' }))
+                }}
               >
-                <SelectValue placeholder={t('create.userPlaceholder')} />
-              </SelectTrigger>
-              <SelectContent>
-                {users.map((user) => (
-                  <SelectItem key={user.id} value={user.id}>
-                    {user.username}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                <SelectTrigger
+                  id={ownerInput}
+                  aria-invalid={!!fieldErrors.userId}
+                  aria-describedby={ownerInput + '-details'}
+                  data-testid="api-key-owner-select"
+                >
+                  <SelectValue placeholder={t('create.userPlaceholder')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {users.map((user) => (
+                    <SelectItem key={user.id} value={user.id}>
+                      {user.username}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div
+                id={ownerInput + '-details'}
+                aria-live="polite"
+                className="text-muted text-sm wrap-anywhere"
+              >
+                {fieldErrors.userId && (
+                  <p className="form-input__error">{fieldErrors.userId}</p>
+                )}
+                {owner ? (
+                  <p data-testid="api-key-owner-details">
+                    {t('create.ownerDetails', {
+                      username: owner.username,
+                      role: t(`role.${owner.role}`),
+                    })}
+                  </p>
+                ) : (
+                  <p>{t('create.roleHelper')}</p>
+                )}
+              </div>
+            </div>
             <FormInput
               label={t('create.expiresLabel')}
               name="expiresAt"
@@ -206,7 +234,7 @@ export function ApiKeyFormDialog() {
             />
           </fieldset>
           <p className="text-muted text-sm" role="status">
-            {loading ? t('create.pending') : t('create.roleHelper')}
+            {loading ? t('create.pending') : t('create.expiryHelper')}
           </p>
         </div>
       )}

@@ -21,6 +21,9 @@ import { readLiveDraft } from './protectedMarkdown'
 let live: ReturnType<typeof openLiveEditor>
 
 beforeEach(() => {
+  vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 640, 480),
+  )
   Object.defineProperties(Range.prototype, {
     getClientRects: { configurable: true, value: () => [] },
     getBoundingClientRect: { configurable: true, value: () => new DOMRect() },
@@ -28,6 +31,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   live?.destroy()
   useDialogsStore.getState().closeDialog()
   Reflect.deleteProperty(Range.prototype, 'getClientRects')
@@ -47,6 +51,13 @@ function start(content: string, onSelectionTools?: (tools: ReactNode) => void) {
     onSelection: vi.fn(),
   })
   const view = live.commandView()!
+  const table = view.dom.querySelector('.tableWrapper')
+  if (table)
+    vi.spyOn(table, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 480, 260),
+    )
+  vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+  vi.spyOn(view, 'coordsAtPos').mockReturnValue(new DOMRect(80, 120, 0, 20))
   const select = (from: number, to = from) =>
     view.dispatch(
       view.state.tr.setSelection(
@@ -57,9 +68,8 @@ function start(content: string, onSelectionTools?: (tools: ReactNode) => void) {
   return { view, select, markdown, onInvalid, onChange }
 }
 
-function menu() {
+function toolbar() {
   render(<InlineCommands session={{ current: live }} />)
-  fireEvent.keyDown(screen.getByTestId('live-commands'), { key: 'Enter' })
 }
 
 function beginResize(view: ReturnType<typeof start>['view']) {
@@ -244,14 +254,18 @@ describe('inline document commands', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('formats a selection through the menu and restores the editor focus', async () => {
+  it('formats a selection from the contextual toolbar and restores the editor focus', async () => {
     const { view, select, markdown } = start('今日计划')
     view.focus()
     select(3, 5)
-    menu()
+    toolbar()
     fireEvent.click(await screen.findByTestId('live-command-bold'))
     await waitFor(() => expect(view.hasFocus()).toBe(true))
     expect(markdown()).toBe('今日**计划**')
+    const panel = screen.getByTestId('live-selection-toolbar')
+    await waitFor(() => expect(panel).toBeVisible())
+    fireEvent.keyDown(view.dom, { key: 'Escape', keyCode: 27 })
+    expect(panel).not.toBeVisible()
     expect(view.state.selection).toMatchObject({ from: 3, to: 5 })
     runInlineCommand(view, 'undo')
     expect(markdown()).toBe('今日计划')
@@ -277,7 +291,7 @@ describe('inline document commands', () => {
   it('leaves the new content alone when the link dialog outlives its target', async () => {
     const { select, onChange } = start('旧标题')
     select(1, 4)
-    menu()
+    toolbar()
     fireEvent.click(await screen.findByTestId('live-command-link'))
     const dialog = useDialogsStore.getState().dialogProps!
     expect(dialog.selectedText).toBe('旧标题')
@@ -369,6 +383,92 @@ describe('inline document commands', () => {
     expect(onInvalid).not.toHaveBeenCalled()
   })
 
+  it('restores the exact Markdown of a saved table across undo, redo and unrelated peer edits', () => {
+    const table = [
+      '| 负责人 | 进度 | 交付日期 |',
+      '| --- | --- | --- |',
+      '| 小夏 | 复核 | 三月十日 |',
+      '| 小林 | 确认 | 三月三日 |',
+    ].join('\n')
+    const original = ['上文', table, '下文'].join('\n\n')
+    const { view, select, markdown, onInvalid } = start(original)
+    select(view.state.doc.child(0).nodeSize + 4)
+    runInlineCommand(view, 'addColumn')
+    const expanded = markdown()
+    expect(view.dom.querySelectorAll('th')).toHaveLength(4)
+    expect(live.applyRemote(expanded.replace('上文', '其他人新增的上文'))).toBe(
+      true,
+    )
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(original.replace('上文', '其他人新增的上文'))
+    runInlineCommand(view, 'redo')
+    expect(markdown()).toBe(expanded.replace('上文', '其他人新增的上文'))
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(original.replace('上文', '其他人新增的上文'))
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+
+  it('keeps independent source grids for equivalent tables and multiple structural edits', () => {
+    const first =
+      '|名称|备注|\r\n|---|:---:|\r\n|__茶__|a\\|b|\r\n<!-- leafwiki:table-widths=140,0 -->'
+    const second = first.replace('|---|:---:|', '|------|:----:|')
+    const original = [first, second].join('\r\n\r\n')
+    const { view, select, markdown, onInvalid } = start(original)
+    runInlineCommand(view, 'deleteColumn')
+    const deleted = markdown()
+    expect(deleted).not.toBe(original)
+    select(view.state.doc.firstChild!.nodeSize + 4)
+    runInlineCommand(view, 'addColumn')
+    const inserted = markdown()
+    expect(inserted).not.toBe(deleted)
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(deleted)
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(original)
+    runInlineCommand(view, 'redo')
+    expect(markdown()).toBe(deleted)
+    runInlineCommand(view, 'redo')
+    expect(markdown()).toBe(inserted)
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+
+  it('undoes stacked edits against the grid that existed immediately before each command', () => {
+    const original = '|名称|交付日期|\n|---|---|\n|茶|明天|'
+    const { view, markdown, onInvalid } = start(original)
+    view.dispatch(view.state.tr.insertText('新'))
+    const updated = markdown()
+    expect(updated).toBe(original.replace('名称', '新名称'))
+    runInlineCommand(view, 'addColumn')
+    const expanded = markdown()
+    runInlineCommand(view, 'addRow')
+    const withRow = markdown()
+    expect(withRow).not.toBe(expanded)
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(expanded)
+    runInlineCommand(view, 'undo')
+    expect(markdown()).toBe(updated)
+    runInlineCommand(view, 'redo')
+    expect(markdown()).toBe(expanded)
+    runInlineCommand(view, 'redo')
+    expect(markdown()).toBe(withRow)
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+
+  it('does not undo local structure across a source-only peer change to that same table', () => {
+    const original = '|名称|备注|\n|---|---|\n|茶|日期|'
+    const { view, markdown, onChange, onInvalid } = start(original)
+    runInlineCommand(view, 'addColumn')
+    const expanded = markdown()
+    const peer = expanded.replace(/-{2,}/, '------------')
+    expect(peer).not.toBe(expanded)
+    expect(readLiveDraft(peer).doc.eq(view.state.doc)).toBe(true)
+    expect(live.applyRemote(peer)).toBe(true)
+    runInlineCommand(view, 'undo')
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(view.dom.querySelectorAll('th')).toHaveLength(3)
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+
   it('refuses to normalize an ambiguous ragged table during structural editing', () => {
     const { view, onInvalid, onChange } = start('|A|B|C|\n|---|---|---|\n|x|y|')
     runInlineCommand(view, 'addColumn')
@@ -395,12 +495,14 @@ describe('inline format choices', () => {
     view.focus()
     select(1, 5)
     const before = view.state
-    menu()
-    const trigger = screen.getByTestId('live-commands')
+    toolbar()
+    expect(screen.queryByTestId('live-toolbar')).toBeNull()
+    const trigger = await screen.findByTestId('live-commands')
     expect(trigger).toHaveAccessibleName(trigger.title)
-    const bold = await screen.findByTestId('live-command-bold')
-    expect(bold).toHaveAttribute('role', 'menuitemcheckbox')
-    expect(bold).toHaveAttribute('aria-checked', 'mixed')
+    const bold = screen.getByTestId('live-command-bold')
+    await waitFor(() => expect(bold).toBeVisible())
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
+    await waitFor(() => expect(bold).toHaveAttribute('aria-pressed', 'mixed'))
     expect(bold.title).toMatch(/\((Cmd|Ctrl)\+B\)/)
     await waitFor(() => expect(bold).toHaveFocus())
     fireEvent.keyDown(bold, { key: 'ArrowRight', isComposing: true })
@@ -409,29 +511,35 @@ describe('inline format choices', () => {
     fireEvent.keyDown(bold, { key: 'ArrowRight' })
     const italic = screen.getByTestId('live-command-italic')
     expect(italic).toHaveFocus()
-    expect(italic).toHaveAttribute('aria-checked', 'false')
+    expect(italic).toHaveAttribute('aria-pressed', 'false')
     fireEvent.keyDown(italic, { key: 'ArrowLeft' })
     expect(bold).toHaveFocus()
     fireEvent.keyDown(bold, { key: 'Escape' })
-    await waitFor(() => expect(trigger).toHaveFocus())
+    await waitFor(() => expect(view.hasFocus()).toBe(true))
     expect(screen.queryByTestId('live-command-menu')).toBeNull()
     expect(view.state).toBe(before)
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('skips disabled insertion choices and leaves the editor alone on outside focus', async () => {
+  it('shows disabled picker items only in the contextual menu and respects outside focus', async () => {
     const { view, onChange } = start('本周计划')
-    menu()
-    const link = await screen.findByTestId('live-command-link')
-    const paste = screen.getByTestId('live-command-pastePlain')
+    toolbar()
+    view.focus()
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
+    const menu = await screen.findByTestId('live-command-menu')
+    expect(menu).toBeVisible()
     expect(screen.getByTestId('live-command-image')).toHaveAttribute(
-      'data-disabled',
+      'aria-disabled',
+      'true',
     )
     expect(screen.getByTestId('live-command-attachment')).toHaveAttribute(
-      'data-disabled',
+      'aria-disabled',
+      'true',
     )
-    fireEvent.keyDown(link, { key: 'ArrowRight' })
-    expect(paste).toHaveFocus()
+    expect(screen.getByTestId('live-command-pastePlain')).toBeVisible()
+    await waitFor(() =>
+      expect(menu.contains(document.activeElement)).toBe(true),
+    )
     view.focus()
     await waitFor(() =>
       expect(screen.queryByTestId('live-command-menu')).toBeNull(),
@@ -440,20 +548,96 @@ describe('inline format choices', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('shows the active block, keeps H1–3 visible and expands advanced levels', async () => {
+  it('shows table controls only in the active table and keeps the selection intact', async () => {
+    const { view, onChange } = start('|A|B|\n|---|---|\n|x|y|')
+    const original = view.state
+    toolbar()
+    view.focus()
+    const trigger = await screen.findByTestId('live-command-table')
+    await waitFor(() => expect(trigger).toBeVisible())
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
+    expect(screen.queryByTestId('live-command-bold')).toBeNull()
+    expect(screen.queryByTestId('live-command-deleteRow')).toBeNull()
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    expect(await screen.findByTestId('live-command-deleteRow')).toBeVisible()
+    expect(screen.queryByTestId('live-command-attachment')).toBeNull()
+    expect(view.state).toBe(original)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('returns keyboard focus to the original caret when the menu closes', async () => {
+    const { view, select } = start('文字')
+    toolbar()
+    view.focus()
+    select(2)
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
+    const format = await screen.findByTestId('live-command-codeBlock')
+    fireEvent.keyDown(format, { key: 'Escape' })
+    await waitFor(() => expect(view.hasFocus()).toBe(true))
+    expect(view.state.selection.from).toBe(2)
+    expect(screen.queryByTestId('live-command-menu')).toBeNull()
+  })
+
+  it('shows all heading levels together and marks the active block', async () => {
     const { view, markdown } = start('## Overview')
-    menu()
-    const current = await screen.findByTestId('live-command-block')
-    expect(current).toHaveAttribute('aria-expanded', 'false')
+    toolbar()
+    view.focus()
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
+    const menu = await screen.findByTestId('live-command-menu')
+    expect(menu).toHaveTextContent('Heading 2')
     expect(screen.getByTestId('live-command-heading2')).toHaveAttribute(
       'aria-current',
       'true',
     )
-    expect(screen.queryByTestId('live-command-heading5')).toBeNull()
-    fireEvent.click(current)
-    fireEvent.click(await screen.findByTestId('live-command-heading5'))
+    fireEvent.click(screen.getByTestId('live-command-heading5'))
     await waitFor(() => expect(view.hasFocus()).toBe(true))
     expect(markdown()).toBe('##### Overview')
+  })
+
+  it('does not expose any insertion control for an implicit initial caret', () => {
+    const { onChange, view } = start('# Title')
+    toolbar()
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
+    expect(screen.queryByTestId('live-commands')).toBeNull()
+    expect(screen.queryByTestId('live-command-table')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(view.hasFocus()).toBe(false)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('waits for the end of a drag, keeps a backwards range and hides the strip on collapse', async () => {
+    const { view, select, markdown } = start('今日计划')
+    view.focus()
+    toolbar()
+    fireEvent.keyDown(view.dom, { altKey: true, key: 'F10' })
+    fireEvent.keyDown(await screen.findByTestId('live-command-codeBlock'), {
+      key: 'Escape',
+    })
+    await waitFor(() => expect(view.hasFocus()).toBe(true))
+    fireEvent.pointerDown(view.dom, { button: 0, pointerId: 1 })
+    select(5, 3)
+    const bar = await screen.findByTestId('live-selection-toolbar')
+    expect(bar).not.toBeVisible()
+    fireEvent.pointerUp(document, { pointerId: 1 })
+    await waitFor(() => expect(bar).toBeVisible())
+    fireEvent.click(screen.getByTestId('live-command-bold'))
+    expect(markdown()).toBe('今日**计划**')
+    expect(view.state.selection).toMatchObject({ anchor: 5, head: 3 })
+    select(2)
+    await waitFor(() => expect(bar).not.toBeInTheDocument())
+  })
+
+  it('does not retarget a pending selection button after another selection', async () => {
+    const { view, select, onChange } = start('甲乙丙丁')
+    view.focus()
+    select(1, 3)
+    toolbar()
+    const b = await screen.findByTestId('live-command-bold')
+    fireEvent.pointerDown(b)
+    select(3, 5)
+    fireEvent.click(b)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(view.state.selection).toMatchObject({ from: 3, to: 5 })
   })
 
   it('keeps a slash query out of drafts and applies only a confirmed command', () => {

@@ -6,6 +6,8 @@ import type { EditorView } from 'prosemirror-view'
 import { MemoryRouter } from 'react-router'
 import { focusDocumentBody } from '../editor/visual/bodyCaret'
 import { openLiveEditor } from './liveEditor'
+import { runInlineCommand } from './inlineCommandActions'
+import { visualFormatState } from '../editor/visual/visualFormatState'
 import { matches, replaceMatches } from './inlineFindMatches'
 import { tableGrid } from './liveTable'
 import { readLiveDraft, sameProtectedBlocks } from './protectedMarkdown'
@@ -34,7 +36,11 @@ function start(
   editable = true,
   tools?: Pick<
     Parameters<typeof openLiveEditor>[2],
-    'inline' | 'onSelectionTools' | 'onTablePaste' | 'offerPasteUndo'
+    | 'inline'
+    | 'onSelectionTools'
+    | 'onTablePaste'
+    | 'offerPasteUndo'
+    | 'onPlainPasteChange'
   >,
 ) {
   const options = {
@@ -90,6 +96,46 @@ afterEach(() => {
 })
 
 describe('live Markdown editor', () => {
+  it('repairs a missed mouse click after refocusing without taking over a drag or touch', () => {
+    const { onChange } = start('__Legacy__\n\nFinal review', true, {
+      inline: true,
+    })
+    view.focus()
+    const lines = view.dom.querySelectorAll('p')
+    const startPos = positionOf('Legacy')
+    const end = positionOf('Final review') + 12
+    const hit = vi
+      .spyOn(view, 'posAtCoords')
+      .mockReturnValue({ pos: end, inside: end - 13, affinity: 0 })
+    const click = (extra = {}) =>
+      fireEvent(
+        lines[1],
+        new PointerEvent('click', {
+          pointerType: 'mouse',
+          detail: 1,
+          bubbles: true,
+          ...extra,
+        }),
+      )
+    select(startPos, startPos + 3)
+    click()
+    expect(view.state.selection.empty).toBe(false)
+    select(startPos)
+    click({ pointerType: 'touch' })
+    click({ shiftKey: true })
+    click({ detail: 2 })
+    expect(hit).not.toHaveBeenCalled()
+    hit.mockReturnValueOnce({ pos: startPos, inside: 0, affinity: 0 })
+    click()
+    expect(view.state.selection.from).toBe(startPos)
+    click()
+    expect(view.state.selection.from).toBe(end)
+    expect(lines[1].contains(document.getSelection()?.anchorNode ?? null)).toBe(
+      true,
+    )
+    expect(onChange).not.toHaveBeenCalled()
+    expect(undo(view.state)).toBe(false)
+  })
   it('reserves assigned suffixes across nested and top-level headings after remote changes', () => {
     const source = '## 部署\n\n> #### 部署\n\n部署-1\n---\n\n## 部署'
     const { live, onChange } = start(source, true, { inline: true })
@@ -309,27 +355,26 @@ describe('live Markdown editor', () => {
     ['italic', '*正文*'],
     ['strikethrough', '~~正文~~'],
     ['inlineCode', '`正文`'],
-  ])(
-    'applies %s via the floating tools without collapsing a backward selection',
+  ] as const)(
+    'applies %s in place without a second toolbar or collapsing a backward selection',
     (format, expected) => {
       const onSelectionTools = vi.fn()
       const { onChange, onInvalid } = start('正文', true, {
         inline: true,
         onSelectionTools,
       })
+      view.focus()
       select(3, 1)
-      const panel = render(onSelectionTools.mock.lastCall?.[0])
-      const button = panel.getByTestId('live-format-' + format)
-      expect(button).toHaveAttribute('aria-pressed', 'false')
-      fireEvent.click(button)
+      expect(visualFormatState(view.state).pressed[format]).toBe(false)
+      runInlineCommand(view, format)
       expect(view.state.selection.anchor).toBe(3)
       expect(view.state.selection.head).toBe(1)
       expect(onChange).toHaveBeenCalledExactlyOnceWith(expected)
-      panel.rerender(onSelectionTools.mock.lastCall?.[0])
-      expect(button).toHaveAttribute('aria-pressed', 'true')
+      expect(visualFormatState(view.state).pressed[format]).toBe(true)
       expect(undo(view.state, view.dispatch)).toBe(true)
       expect(onChange).toHaveBeenLastCalledWith('正文')
       expect(onInvalid).not.toHaveBeenCalled()
+      expect(onSelectionTools).not.toHaveBeenCalled()
     },
   )
 
@@ -367,60 +412,29 @@ describe('live Markdown editor', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('exposes selection tools to the keyboard and dismisses them with Escape', async () => {
-    const onSelectionTools = vi.fn()
-    start('选择内容', true, { inline: true, onSelectionTools })
-    vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(
-      new DOMRect(0, 0, 320, 580),
-    )
-    vi.spyOn(view, 'coordsAtPos').mockReturnValue({
-      left: 294,
-      right: 294,
-      top: 89,
-      bottom: 109,
-    })
-    view.focus()
-    select(1, 3)
-    const tools = render(onSelectionTools.mock.lastCall?.[0])
-    const panel = tools.getByTestId('live-selection-tools')
-    await waitFor(() => expect(panel).toBeVisible())
-    const button = tools.getByTestId('live-format-bold')
-    fireEvent.keyDown(view.dom, { key: 'F10', altKey: true })
-    expect(button).toHaveFocus()
-    fireEvent.keyDown(button, { key: 'Escape' })
-    expect(view.dom).toHaveFocus()
-    expect(panel).not.toBeVisible()
-    expect(view.state.selection.to).toBe(3)
-  })
-
-  it('hides the inline tools on IME start, loss of permissions, collapsed selections, and teardown', () => {
-    const onSelectionTools = vi.fn()
-    const { live, onChange } = start('正文', true, {
-      inline: true,
-      onSelectionTools,
-    })
-    select(1, 3)
-    const panel = render(onSelectionTools.mock.lastCall?.[0])
-    const staleButton = panel.getByTestId('live-format-bold')
-    fireEvent.compositionStart(view.dom)
-    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
-    fireEvent.click(staleButton)
-    fireEvent.compositionEnd(view.dom, { data: '' })
-    live.setEditable(false)
-    select(1, 2)
-    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
-    fireEvent.click(staleButton)
-    live.setEditable(true)
-    expect(onSelectionTools.mock.lastCall?.[0]).toBeTruthy()
-    fireEvent.click(staleButton)
-    expect(onChange).not.toHaveBeenCalled()
-    select(1)
-    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
-    select(1, 3)
-    live.destroy()
-    expect(onSelectionTools).toHaveBeenLastCalledWith(null)
-    editor = undefined
-  })
+  it.each(['composition', 'permissions', 'selection', 'destroy'])(
+    'dismisses the link preview on %s without exposing any formatting panel',
+    (reason) => {
+      const onSelectionTools = vi.fn()
+      const { live, onChange } = start('https://example.org', true, {
+        inline: true,
+        onSelectionTools,
+      })
+      fireEvent.click(view.dom.querySelector('[data-inline-link]')!)
+      expect(onSelectionTools.mock.lastCall?.[0].props.testId).toBe(
+        'live-link-tools',
+      )
+      if (reason === 'composition') fireEvent.compositionStart(view.dom)
+      if (reason === 'permissions') live.setEditable(false)
+      if (reason === 'selection') select(1, 3)
+      if (reason === 'destroy') {
+        live.destroy()
+        editor = undefined
+      }
+      expect(onSelectionTools).toHaveBeenLastCalledWith(null)
+      expect(onChange).not.toHaveBeenCalled()
+    },
+  )
 
   it('does not offer tools to a reader, in the dialog, or inside a fenced code block', () => {
     const onSelectionTools = vi.fn()
@@ -1115,6 +1129,52 @@ describe('direct typing on the inline page', () => {
     },
   )
 
+  it('replaces only the generated heading when typing a first H1', () => {
+    const { onChange, onInvalid } = start('# 回访记录', true, { inline: true })
+    focusDocumentBody(view, true)
+    type('#')
+    type(' ')
+    expect(view.dom.querySelectorAll('h1')).toHaveLength(1)
+    type('访谈纪要')
+    expect(onChange).toHaveBeenLastCalledWith('# 访谈纪要')
+    key('Enter')
+    type('#')
+    type(' ')
+    type('附录')
+    expect(view.dom.querySelectorAll('h1')).toHaveLength(2)
+    expect(onInvalid).not.toHaveBeenCalled()
+  })
+  it('replaces the generated title and undoes an entire paste in one step', () => {
+    const { onChange } = start('# 回访记录', true, { inline: true })
+    focusDocumentBody(view, true)
+    paste('# 访谈纪要\n\n正文\n\n# 附录')
+    expect(onChange).toHaveBeenLastCalledWith('# 访谈纪要\n\n正文\n\n# 附录')
+    expect(undo(view.state, view.dispatch)).toBe(true)
+    expect(onChange).toHaveBeenLastCalledWith('# 回访记录')
+    expect(undo(view.state, view.dispatch)).toBe(false)
+    expect(redo(view.state, view.dispatch)).toBe(true)
+    expect(view.dom.querySelectorAll('h1')).toHaveLength(2)
+  })
+  it.each(['existing', 'remote', 'edited', 'body'])(
+    'preserves the original heading after %s content',
+    (kind) => {
+      const { live } = start('# 回访记录', true, { inline: true })
+      focusDocumentBody(view, kind !== 'existing')
+      if (kind === 'remote') expect(live.applyRemote('# 对方修改')).toBe(true)
+      if (kind === 'edited') {
+        select(1)
+        type('新')
+        focusDocumentBody(view)
+      }
+      if (kind === 'body') {
+        type('正文')
+        key('Enter')
+      }
+      paste('# 访谈纪要')
+      expect(view.dom.querySelectorAll('h1')).toHaveLength(2)
+    },
+  )
+
   it('keeps the caret in the temporary body across a remote title change and paste undo', () => {
     const { live, onChange } = start('# 原题', true, { inline: true })
     focusDocumentBody(view)
@@ -1461,6 +1521,45 @@ describe('smart paste on the inline page', () => {
       expect(view.dom.querySelector('strong')).toHaveTextContent('rich')
     },
   )
+
+  it('reports the one-shot menu state until consumed, cancelled or the editor is replaced', () => {
+    const onPlainPasteChange = vi.fn()
+    const { live, onChange } = start('原文', true, {
+      inline: true,
+      onPlainPasteChange,
+    })
+    select(3)
+    live.pastePlainOnce()
+    fireEvent.blur(view.dom)
+    fireEvent.keyDown(view.dom, { key: 'Escape', isComposing: true })
+    expect(onPlainPasteChange.mock.calls).toEqual([[true]])
+    live.pastePlainOnce(false)
+    expect(view.hasFocus()).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onPlainPasteChange.mock.calls).toEqual([[true], [false]])
+    onPlainPasteChange.mockClear()
+    live.pastePlainOnce()
+    clipboard('**重点**')
+    clipboard('**重点**')
+    expect(onPlainPasteChange.mock.calls).toEqual([[true], [false]])
+    expect(view.state.doc.textContent).toBe('原文**重点**重点')
+    expect(view.dom.querySelector('strong')).toHaveTextContent('重点')
+    onPlainPasteChange.mockClear()
+    live.pastePlainOnce()
+    live.setEditable(false)
+    live.pastePlainOnce()
+    expect(onPlainPasteChange.mock.calls).toEqual([[true], [false]])
+    live.setEditable(true)
+    live.pastePlainOnce()
+    live.destroy()
+    editor = undefined
+    expect(onPlainPasteChange.mock.calls).toEqual([
+      [true],
+      [false],
+      [true],
+      [false],
+    ])
+  })
 
   it('arms the menu action once, supports Escape and clears it on loss of write permission', () => {
     const { live } = start('', true, { inline: true })

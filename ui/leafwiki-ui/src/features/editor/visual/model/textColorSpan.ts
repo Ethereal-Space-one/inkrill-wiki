@@ -8,18 +8,26 @@ interface TextColorSpan extends Parent {
   children: PhrasingContent[]
 }
 
+interface Underline extends Parent {
+  type: 'underline'
+  children: PhrasingContent[]
+}
+
 declare module 'mdast' {
   interface PhrasingContentMap {
     textColor: TextColorSpan
+    underline: Underline
   }
   interface RootContentMap {
     textColor: TextColorSpan
+    underline: Underline
   }
 }
 
 declare module 'mdast-util-to-markdown' {
   interface ConstructNameMap {
     textColor: 'textColor'
+    underline: 'underline'
   }
 }
 
@@ -35,35 +43,46 @@ export function readTextColorTag(tag: string): string | null {
   return match ? readTextColorStyle(match[2]) : null
 }
 
-export function findTextColorEnd(children: PhrasingContent[], index: number) {
+export const isUnderlineTag = (value: string) => /^<u[ \t]*>$/i.test(value)
+
+export function findStyleEnd(
+  children: PhrasingContent[],
+  index: number,
+  underline: boolean,
+) {
+  const opens = underline ? isUnderlineTag : readTextColorTag
+  const close = underline ? /^<\/u[ \t]*>$/i : /^<\/span[ \t]*>$/i
   let depth = 1
   for (let end = index + 1; end < children.length; end++) {
     const child = children[end]
     if (child.type !== 'html') continue
-    if (readTextColorTag(child.value)) depth++
-    else if (/^<\/span[ \t]*>$/i.test(child.value) && --depth === 0) return end
+    if (opens(child.value)) depth++
+    else if (close.test(child.value) && --depth === 0) return end
   }
   return -1
 }
 
-export const writeTextColorSpan: Handle & { peek?: () => string } = (
-  span: TextColorSpan,
+export const writeStyleSpan: Handle & { peek?: () => string } = (
+  span: TextColorSpan | Underline,
   _parent,
   state,
   info,
 ) => {
   const tracker = state.createTracker(info)
-  const exit = state.enter('textColor')
-  const before = tracker.move(`<span style="color: ${span.color}">`)
+  const exit = state.enter(span.type)
+  const before = tracker.move(
+    span.type === 'underline' ? '<u>' : `<span style="color: ${span.color}">`,
+  )
+  const close = span.type === 'underline' ? '</u>' : '</span>'
   const content = tracker.move(
     state.containerPhrasing(span, {
       ...tracker.current(),
       before,
-      after: '</span>',
+      after: close,
     }),
   )
-  const after = tracker.move('</span>')
+  const after = tracker.move(close)
   exit()
   return before + content + after
 }
-writeTextColorSpan.peek = () => '<'
+writeStyleSpan.peek = () => '<'

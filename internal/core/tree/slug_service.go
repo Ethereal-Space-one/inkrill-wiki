@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gosimple/slug"
+	"golang.org/x/text/unicode/norm"
 )
 
 // reservedSlugs are invalid at every level of the tree. index is the file
@@ -274,19 +275,48 @@ func (s *SlugService) NormalizeFilenameToValidSlug(filename string, atRoot bool)
 	return safe + ext, nil
 }
 
+// Attachment names double as link labels. Keep Han characters distinguishable
+// on disk and in Markdown without changing the slug rules for page routes.
+var (
+	hanInName      = regexp.MustCompile(`\p{Han}`)
+	assetSeparator = regexp.MustCompile(`[^a-zA-Z0-9_\p{Han}]+`)
+)
+
+func assetStem(base string) string {
+	if !hanInName.MatchString(base) {
+		return normalizeSlug(base)
+	}
+	// Preserve version numbers typed with a full-width IME.
+	return strings.Trim(assetSeparator.ReplaceAllString(norm.NFKC.String(base), "-"), "-")
+}
+
+// A rename takes an exact stem, unlike an upload which can suggest a safe name.
+func (s *SlugService) IsValidAssetStem(stem string) bool {
+	if hanInName.MatchString(stem) {
+		return assetStem(stem) == stem
+	}
+	return s.IsValidSlug(stem) == nil
+}
+
+// AssetFilenameKey makes upload and rename agree across case-sensitive and
+// normalization-insensitive volumes without modifying the stored spelling.
+func AssetFilenameKey(name string) string {
+	return strings.ToLower(norm.NFC.String(name))
+}
+
 func (s *SlugService) GenerateUniqueFilename(existing []string, desired string) string {
 	ext := filepath.Ext(desired)
 	base := desired[:len(desired)-len(ext)]
-	slugged := normalizeSlug(base)
+	slugged := assetStem(base)
 	name := slugged + ext
 	i := 1
 
-	// Check conflicts in existing list
+	// Do not overwrite a case or normalization variant on another volume.
 	conflicts := make(map[string]bool)
 	for _, f := range existing {
-		conflicts[f] = true
+		conflicts[AssetFilenameKey(f)] = true
 	}
-	for conflicts[name] {
+	for conflicts[AssetFilenameKey(name)] {
 		name = fmt.Sprintf("%s-%d%s", slugged, i, ext)
 		i++
 	}

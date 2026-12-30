@@ -8,13 +8,11 @@ import { useTranslation } from 'react-i18next'
 
 export type PageRefactorDialogProps = {
   preview: PageRefactorPreview
-  allowSkipRewrite?: boolean
   onResolve: (rewriteLinks: boolean | null) => void
 }
 
 export function PageRefactorDialog({
   preview,
-  allowSkipRewrite = false,
   onResolve,
 }: PageRefactorDialogProps) {
   const { t } = useTranslation('page')
@@ -34,6 +32,7 @@ export function PageRefactorDialog({
   return (
     <BaseDialog
       dialogType={DIALOG_PAGE_REFACTOR_CONFIRMATION}
+      contentClassName="max-h-[95dvh] grid-cols-1 overflow-y-auto"
       dialogTitle={t('refactorDialog.title')}
       dialogDescription={t('refactorDialog.description')}
       onClose={() => {
@@ -43,10 +42,6 @@ export function PageRefactorDialog({
       onConfirm={async (type) => {
         if (type === 'confirm') {
           resolveOnce(rewriteLinks)
-          return true
-        }
-        if (type === 'save-without-rewrite') {
-          resolveOnce(false)
           return true
         }
         return false
@@ -59,17 +54,11 @@ export function PageRefactorDialog({
         autoFocus: false,
       }}
       buttons={[
-        ...(allowSkipRewrite
-          ? [
-              {
-                label: t('refactorDialog.saveWithoutRewrite'),
-                actionType: 'save-without-rewrite',
-                variant: 'secondary' as const,
-              },
-            ]
-          : []),
         {
-          label: t('refactorDialog.continue'),
+          label:
+            preview.kind === 'move'
+              ? t('moveDialog.move')
+              : t('refactorDialog.save'),
           actionType: 'confirm',
           variant: 'default',
           autoFocus: true,
@@ -89,15 +78,34 @@ export function PageRefactorDialog({
           <p className="text-muted">{t('moveDialog.keepAssets')}</p>
         </div>
 
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox
-            data-testid="page-refactor-dialog-checkbox-rewrite-links"
-            checked={rewriteLinks}
-            onCheckedChange={(value) => setRewriteLinks(!!value)}
-            disabled={!defaultRewriteLinks}
-          />
-          {t('refactorDialog.updateLinksLabel')}
-        </label>
+        {defaultRewriteLinks && (
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                data-testid="page-refactor-dialog-checkbox-rewrite-links"
+                checked={rewriteLinks}
+                onCheckedChange={(value) => setRewriteLinks(value === true)}
+                aria-describedby="refactor-link-impact"
+              />
+              {t('refactorDialog.updateLinksLabel')}
+            </label>
+            <p
+              id="refactor-link-impact"
+              data-testid="page-refactor-dialog-impact"
+              role="status"
+              className="text-muted-foreground ps-6 text-sm"
+            >
+              {t(
+                rewriteLinks
+                  ? 'refactorDialog.rewriteSummary'
+                  : 'refactorDialog.keepSummary',
+                {
+                  pages: preview.counts.affectedPages,
+                },
+              )}
+            </p>
+          </div>
+        )}
 
         <div className="space-y-2">
           <div

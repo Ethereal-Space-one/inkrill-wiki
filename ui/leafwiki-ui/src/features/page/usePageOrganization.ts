@@ -82,15 +82,15 @@ export function usePageOrganization(node?: PageNode) {
 
             let updatedPage: Page | null
 
+            // Rename metadata only. Echoing the normalized viewer content
+            // can rewrite the original Markdown's whitespace and line endings.
             if (slugChanged && enableLinkRefactor) {
               const preview = await previewPageRefactor(page.id, {
                 kind: 'rename',
                 title,
                 slug,
               })
-              const rewriteLinks = await confirmPageRefactor(preview, {
-                allowSkipRewrite: true,
-              })
+              const rewriteLinks = await confirmPageRefactor(preview)
 
               if (rewriteLinks === null) {
                 return
@@ -101,7 +101,6 @@ export function usePageOrganization(node?: PageNode) {
                 version: page.version,
                 title,
                 slug,
-                content: page.content,
                 rewriteLinks,
               })
             } else {
@@ -110,7 +109,7 @@ export function usePageOrganization(node?: PageNode) {
                 page.version,
                 title,
                 slug,
-                page.content,
+                undefined,
               )
             }
 

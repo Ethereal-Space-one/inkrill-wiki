@@ -82,6 +82,7 @@ func (w *Wiki) buildPagesRoutes(retentionDays int) *wikipages.Routes {
 	o := w.newPageOrchestrator()
 	return wikipages.NewRoutes(wikipages.RoutesConfig{
 		TrashRetentionDays: retentionDays,
+		Comments:           w.comments,
 		RevokeShares: func(ctx context.Context, ids []string) error {
 			if w.shareLinks != nil {
 				return w.shareLinks.RevokePages(ctx, ids)
@@ -121,7 +122,7 @@ func (w *Wiki) buildAuthRoutes() *wikiauth.Routes {
 		CreateUser:        wikiauth.NewCreateUserUseCase(w.UserService, w.userResolver, w.log),
 		UpdateUser:        wikiauth.NewUpdateUserUseCase(w.UserService, w.userResolver, w.auth, w.log),
 		ChangeOwnPassword: wikiauth.NewChangeOwnPasswordUseCase(w.UserService, w.auth, w.log),
-		DeleteUser:        wikiauth.NewDeleteUserUseCase(w.UserService, w.userResolver, w.favorites, w.userSettings, w.apiKeys, w.log),
+		DeleteUser:        wikiauth.NewDeleteUserUseCase(w.UserService, w.userResolver, w.favorites, w.userSettings, w.apiKeys, w.log).WithNotificationCleanup(w.comments.DeleteUserNotifications),
 		GetUsers:          wikiauth.NewGetUsersUseCase(w.UserService),
 		GetUserByID:       wikiauth.NewGetUserByIDUseCase(w.UserService),
 		StartTOTPSetup:    wikiauth.NewStartTOTPSetupUseCase(w.auth),

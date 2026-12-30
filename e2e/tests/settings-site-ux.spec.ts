@@ -57,6 +57,17 @@ test('a draft name stays local, saved branding reaches login and header, and del
     await expect(preview).toHaveText('—');
     await field.fill('Discard this draft');
     await expect(preview).toHaveText('Discard this draft');
+    await page.setViewportSize({ width: 1365, height: 900 });
+    await page.getByTestId('settings-nav-item-display').click();
+    await expect(page.getByTestId('display-preview')).toBeVisible();
+    await page.getByTestId('settings-nav-item-branding').click();
+    await expect(field).toHaveValue('Discard this draft');
+    await expect(preview).toHaveText('Discard this draft');
+    await expect(page.getByTestId('branding-active-name')).toContainText(original.siteName);
+    await page.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(field).toHaveValue(original.siteName);
+    await page.setViewportSize({ width: 320, height: 840 });
+    await field.fill('Reload clears drafts');
     await page.reload();
     await expect(field).toHaveValue(original.siteName);
     expect(writes).toEqual([]);
@@ -94,6 +105,7 @@ test('a draft name stays local, saved branding reaches login and header, and del
       new RegExp('/branding/' + saved.faviconFile),
     );
     await page.getByRole('button', { name: 'Delete site logo' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete site logo' }).click();
     await expect(logo).toHaveCount(0);
     await page.reload();
     await loadedImage(favicon);
@@ -103,6 +115,7 @@ test('a draft name stays local, saved branding reaches login and header, and del
       faviconFile: saved.faviconFile,
     });
     await page.getByRole('button', { name: 'Delete site icon' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete site icon' }).click();
     await expect(favicon).toHaveCount(0);
     await expect(page.locator(icon).first()).toHaveAttribute('href', /\/favicon\.svg/);
     await field.fill(original.siteName);
@@ -192,5 +205,47 @@ test('the display preview follows confirmed page width and groups without changi
   } finally {
     await put(display, { contentWidth, alwaysShowToc, showPanelHighlights, showPanelAttachments });
     await put(personal, { autoSave });
+  }
+});
+
+test('display confirmations stay beside each toggle and leave the next one usable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await new LoginPage(page).loginViaApi(adminUser, adminPassword);
+  const { showSubpageCount, showPanelAttachments } = await (
+    await page.request.get(toAppPath('/api/config'))
+  ).json();
+  const subpages = page.getByTestId('display-subpage-count-checkbox');
+  const attachments = page.getByTestId('display-panel-section-attachments-checkbox');
+  const feedback = (box: Locator) =>
+    page.locator('.settings__field').filter({ has: box }).getByRole('status');
+  try {
+    await page.goto(toAppPath('/settings/display'));
+    await expect(attachments).toBeVisible();
+    await page.locator('#scroll-container').evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await subpages.click();
+    await expect(feedback(subpages)).toContainText('Subpage count setting saved');
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+    await expect(attachments).toBeInViewport({ ratio: 1 });
+    expect(
+      await attachments.evaluate((box) => {
+        const b = box.getBoundingClientRect();
+        return box.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+      }),
+    ).toBe(true);
+    await attachments.click();
+    await expect(feedback(attachments)).toContainText('Page panel setting saved');
+    await page.reload();
+    await expect(subpages).toBeChecked({ checked: !showSubpageCount });
+    await expect(attachments).toBeChecked({ checked: !showPanelAttachments });
+  } finally {
+    const result = await page.request.put(display, {
+      headers: await csrfHeader(page.request),
+      data: { showSubpageCount, showPanelAttachments },
+    });
+    expect(result.ok()).toBe(true);
   }
 });

@@ -43,9 +43,14 @@ func (w *Wiki) expireTrash(now time.Time, days int) {
 		if item.DeletedAt.After(cutoff) {
 			continue
 		}
-		if err := w.tree.PurgeTrash(item.ID); err != nil {
+		if ids, err := w.tree.PurgeTrashPages(item.ID); err != nil {
 			w.log.Warn("trash expiry failed", "entry", item.ID, "error", err)
 		} else {
+			if w.comments != nil {
+				if clearErr := w.comments.DeletePages(ids); clearErr != nil {
+					w.log.Warn("failed to expire page comments", "error", clearErr)
+				}
+			}
 			w.log.Info("expired trash entry", "entry", item.ID, "pages", item.Pages)
 		}
 	}

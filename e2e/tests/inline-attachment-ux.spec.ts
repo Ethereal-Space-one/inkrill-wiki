@@ -1,3 +1,4 @@
+import { inlineCommand } from '../helpers/inlineCommand';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,8 +20,7 @@ async function setup(page: Page) {
 }
 
 async function manage(page: Page) {
-  await page.getByTestId('live-commands').click();
-  await page.getByTestId('live-command-files').click();
+  await inlineCommand(page, 'files');
   await expect(page.getByRole('dialog')).toBeVisible();
 }
 
@@ -30,7 +30,91 @@ test.describe('inline attachments', () => {
     'Inline editing required',
   );
 
-  test('tracks usage and removes a link without losing the file or its label', async ({ page }) => {
+  test('distinguishes long Chinese attachment versions before insertion and after reload', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    const doc = await setup(page);
+    const prefix = '产品评审纪要及负责人安排和下一阶段联合验收详细说明';
+    const names = [prefix + '更新版.txt', prefix + '修订版.txt'];
+    await manage(page);
+    await page
+      .getByRole('dialog')
+      .locator('input[type=file]')
+      .setInputFiles(
+        names.map((name, index) => ({
+          name,
+          mimeType: 'text/plain',
+          buffer: Buffer.from('version ' + index),
+        })),
+      );
+    const rows = page.getByTestId('asset-item');
+    await expect(rows).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await expect(doc).toHaveAttribute('contenteditable', 'true');
+    await doc.locator('p').click();
+    await inlineCommand(page, 'attachment');
+    for (const name of names) {
+      const label = rows.filter({ hasText: name }).locator('.asset-item__filename');
+      await expect(label).toBeVisible();
+      expect(
+        await label.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+        ),
+      ).toBe(true);
+    }
+    await rows.filter({ hasText: names[1] }).getByTestId('asset-insert-default-button').click();
+    const link = doc.locator('[data-inline-link]');
+    await expect(link).toHaveText(names[1]);
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    await page.reload();
+    await expect(link).toHaveText(names[1]);
+    const href = await link.getAttribute('data-inline-link');
+    expect(decodeURIComponent(href!)).toContain('/' + names[1]);
+    const response = await page.request.get(toAppPath(href!));
+    expect(await response.text()).toBe('version 1');
+  });
+
+  test('removes a generated filename from a sentence without deleting the file', async ({
+    page,
+  }) => {
+    const doc = await setup(page);
+    await doc.locator('p').evaluate((p) => window.getSelection()?.collapse(p.firstChild, 1));
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.anchorOffset)).toBe(1);
+    await manage(page);
+    const name = 'chan-pin-ping-shen-ji-yao.txt';
+    const row = page.getByTestId('asset-item').filter({ hasText: name });
+    await page
+      .getByRole('dialog')
+      .locator('input[type=file]')
+      .setInputFiles({
+        name,
+        mimeType: 'text/plain',
+        buffer: Buffer.from('source'),
+      });
+    await row.getByTestId('asset-insert-default-button').click();
+    const link = doc.locator('[data-inline-link]');
+    await expect(link).toHaveText(name);
+    await expect(doc).toHaveText('A' + name + 'genda:');
+    const href = await link.getAttribute('data-inline-link');
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    await manage(page);
+    await row.getByTestId('asset-locate-reference').click();
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(name);
+    await manage(page);
+    await row.getByTestId('asset-remove-reference').click();
+    await expect(doc).toHaveText('Agenda:');
+    await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
+    await page.reload();
+    await expect(doc).toHaveText('Agenda:');
+    await expect(link).toHaveCount(0);
+    await manage(page);
+    await expect(row.getByTestId('asset-reference-count')).toHaveText('Not inserted');
+    expect(await (await page.request.get(toAppPath(href!))).text()).toBe('source');
+  });
+
+  test('tracks usage and unlinks without losing the file or its label', async ({ page }) => {
     const doc = await setup(page);
     await manage(page);
     const row = page.getByTestId('asset-item').filter({ hasText: 'agenda.txt' });
@@ -60,13 +144,14 @@ test.describe('inline attachments', () => {
       .poll(() => page.evaluate(() => window.getSelection()?.toString()))
       .toBe('agenda.txt');
     await manage(page);
-    await row.getByTestId('asset-remove-reference').click();
+    await row.getByTestId('asset-unlink-reference').click();
     await expect(link).toHaveCount(0);
     await expect(doc).toContainText('agenda.txt');
     await expect(page.getByTestId('live-status')).toHaveAttribute('data-status', 'saved');
     await page.reload();
     await expect(doc).toHaveAttribute('contenteditable', 'true');
     await expect(link).toHaveCount(0);
+    await expect(doc).toContainText('agenda.txt');
     await manage(page);
     await expect(usage).toHaveText('Not inserted');
   });

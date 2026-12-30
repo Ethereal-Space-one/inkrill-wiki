@@ -9,6 +9,7 @@ import {
 } from 'vitest'
 import {
   findSearchQueryRange,
+  searchQueryHits,
   revealTableHit,
   scrollToSearchQuery,
   SEARCH_QUERY_HIGHLIGHT,
@@ -428,4 +429,14 @@ describe('scrollToSearchQuery', () => {
     expect(content().innerHTML).toBe(CONTENT_HTML)
     expect(cancel).not.toThrow()
   })
+})
+
+it('walks repeated reader hits across formatting but skips hidden text and paragraph boundaries', () => {
+  const article = document.createElement('article')
+  article.innerHTML =
+    '<p>试<b>用</b>试用试</p><p>用</p><span hidden>试用</span><p>试用</p>'
+  const hits = Array.from(searchQueryHits(article, '试用'))
+  expect(hits.map((hit) => hit().toString())).toEqual(['试用', '试用', '试用'])
+  expect(hits[0]().endContainer.parentElement?.tagName).toBe('B')
+  expect(hits[2]().startContainer.parentElement).toBe(article.lastElementChild)
 })

@@ -2,7 +2,7 @@ import '@/lib/i18n'
 import { useConfigStore } from '@/stores/config'
 import { useSessionStore } from '@/stores/session'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import AccountSettings from './AccountSettings'
 
 const user = {
@@ -60,4 +60,21 @@ it('keeps only preferences and identity controls under external login', () => {
   expect(screen.getByTestId('preferences-language-select')).toBeVisible()
   expect(screen.queryByTestId('account-password-toggle')).toBeNull()
   expect(screen.queryByTestId('account-totp-toggle')).toBeNull()
+})
+
+it('reveals only the opened security panel without moving focus onto a password input', () => {
+  render(<AccountSettings />)
+  const summary = screen.getByTestId('account-totp-toggle')
+  const section = summary.closest('details')!
+  const scroll = vi.fn()
+  section.scrollIntoView = scroll
+  summary.focus()
+  fireEvent.click(summary)
+  fireEvent(section, new Event('toggle'))
+  expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+  expect(summary).toHaveFocus()
+  fireEvent.click(summary)
+  scroll.mockClear()
+  fireEvent(section, new Event('toggle'))
+  expect(scroll).not.toHaveBeenCalled()
 })

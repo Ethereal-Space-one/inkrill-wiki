@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/perber/wiki/internal/comments"
 	coreauth "github.com/perber/wiki/internal/core/auth"
 	httpinternal "github.com/perber/wiki/internal/http"
 	"github.com/perber/wiki/internal/http/dto"
@@ -897,6 +898,18 @@ var documentedModels = map[string]reflect.Type{
 	"pages.CopyDraftRequest":               reflect.TypeFor[pages.CopyDraftRequest](),
 	"pages.DeletePageResponse":             reflect.TypeFor[pages.DeletePageResponse](),
 	"pages.DeletePreviewResponse":          reflect.TypeFor[pages.DeletePreviewResponse](),
+	"comments.Anchor":                      reflect.TypeFor[comments.Anchor](),
+	"comments.Inbox":                       reflect.TypeFor[comments.Inbox](),
+	"comments.Member":                      reflect.TypeFor[comments.Member](),
+	"comments.Message":                     reflect.TypeFor[comments.Message](),
+	"comments.Notice":                      reflect.TypeFor[comments.Notice](),
+	"comments.Thread":                      reflect.TypeFor[comments.Thread](),
+	"pages.CommentCreate":                  reflect.TypeFor[pages.CommentCreate](),
+	"pages.CommentFailure":                 reflect.TypeFor[pages.CommentFailure](),
+	"pages.CommentList":                    reflect.TypeFor[pages.CommentList](),
+	"pages.CommentRead":                    reflect.TypeFor[pages.CommentRead](),
+	"pages.CommentReply":                   reflect.TypeFor[pages.CommentReply](),
+	"pages.CommentResolve":                 reflect.TypeFor[pages.CommentResolve](),
 	"pages.CollaborationFailure":           reflect.TypeFor[pages.CollaborationFailure](),
 	"pages.CollaborationPage":              reflect.TypeFor[pages.CollaborationPage](),
 	"pages.CollaborationResponse":          reflect.TypeFor[pages.CollaborationResponse](),
@@ -1267,6 +1280,7 @@ func newAPIDocsRouterWith(t *testing.T, override func(*httpinternal.RouterOption
 		o.PageDisplay = pageDisplay
 		o.EnableRevision = true
 		o.EnableCollaboration = true
+		o.EnableInlineEditing = true
 		o.EnableLinkRefactor = true
 		o.EnableAPIKeyManagement = true
 		o.APIKeyService = w.APIKeyService()
@@ -1284,6 +1298,13 @@ func TestAPIDocs_RouterFixture_IncludesOptionalOperations(t *testing.T) {
 	actual := actualAPIRoutes(router, "")
 
 	for _, want := range []apiRoute{
+		{"GET", "/api/comment-members"},
+		{"GET", "/api/comment-notifications"},
+		{"PUT", "/api/comment-notifications/read"},
+		{"GET", "/api/pages/{id}/comments"},
+		{"POST", "/api/pages/{id}/comments"},
+		{"POST", "/api/pages/{id}/comments/{threadId}/replies"},
+		{"PUT", "/api/pages/{id}/comments/{threadId}/resolved"},
 		{"GET", "/api/pages/{id}/collaboration"},
 		{"GET", "/api/pages/{id}/collaboration/live"},
 		{"PUT", "/api/pages/{id}/collaboration"},

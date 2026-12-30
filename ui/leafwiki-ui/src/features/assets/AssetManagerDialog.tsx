@@ -106,7 +106,13 @@ export function AssetManagerDialog(props: AssetManagerDialogProps) {
             {t(inserting ? `dialog.${mode}Title` : 'dialog.title')}
           </DialogTitle>
           <DialogDescription className="max-sm:text-xs">
-            {t(inserting ? `dialog.${mode}Description` : 'manager.manageHint')}
+            {t(
+              inserting
+                ? `dialog.${mode}Description`
+                : props.references
+                  ? 'manager.referenceHint'
+                  : 'manager.manageHint',
+            )}
           </DialogDescription>
         </DialogHeader>
         {open && (

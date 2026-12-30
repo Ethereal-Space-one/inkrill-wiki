@@ -92,7 +92,10 @@ export function remarkAlertParagraphs() {
   }
 }
 
-export function normalizeMarkdownBlocks(content: string) {
+export function normalizeMarkdownBlocks(
+  content: string,
+  collectLayout?: (source: string, line: number) => boolean,
+) {
   const normalizedContent = content.replace(/\r\n/g, '\n')
   const lines = normalizedContent.split('\n')
   const output: string[] = []
@@ -182,7 +185,15 @@ export function normalizeMarkdownBlocks(content: string) {
       output.push('')
     }
 
-    if (disclosure) {
+    if (
+      blockType.startsWith('inkrill-') &&
+      collectLayout?.(originalBlockLines.join('\n'), output.length + 1)
+    ) {
+      // Keep the source outside the HTML pipeline. This placeholder can only
+      // resolve at the corresponding normalized line of this document.
+      output.push('> [!INKRILL-BLOCK]')
+      for (let i = index; i < closingIndex; i++) output.push('')
+    } else if (disclosure) {
       appendCollapsibleBlock(output, indent, blockType, blockLines, title)
     } else {
       appendShoutoutBlock(output, indent, blockType, blockLines)

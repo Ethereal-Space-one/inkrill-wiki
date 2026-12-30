@@ -171,6 +171,7 @@ describe('UserFormDialog invite mode', () => {
 
   it('invites a viewer by default', async () => {
     useConfigStore.setState({ smtpEnabled: true })
+    const onCreated = vi.fn()
     ;(userAPI.inviteUser as ReturnType<typeof vi.fn>).mockResolvedValue({
       user: {
         id: 'u2',
@@ -184,7 +185,7 @@ describe('UserFormDialog invite mode', () => {
     })
 
     const user = userEvent.setup()
-    render(<UserFormDialog />)
+    render(<UserFormDialog onCreated={onCreated} />)
 
     await user.click(screen.getByText('Send invite email'))
     await user.type(screen.getByPlaceholderText('username'), 'bob')
@@ -199,6 +200,7 @@ describe('UserFormDialog invite mode', () => {
       }),
     )
     expect(userAPI.createUser).not.toHaveBeenCalled()
+    expect(onCreated).toHaveBeenCalledWith('u2')
     expect(toast.success).toHaveBeenCalled()
   })
 
@@ -231,10 +233,18 @@ describe('UserFormDialog invite mode', () => {
 
   it('creates a viewer by default when setting a password', async () => {
     useConfigStore.setState({ smtpEnabled: true })
-    ;(userAPI.createUser as ReturnType<typeof vi.fn>).mockResolvedValue({})
+    const onCreated = vi.fn()
+    vi.mocked(userAPI.createUser).mockResolvedValue({
+      id: 'new-viewer',
+      username: 'carol',
+      email: 'carol@example.com',
+      role: 'viewer',
+      totpEnabled: false,
+      mustSetPassword: false,
+    })
 
     const user = userEvent.setup()
-    render(<UserFormDialog />)
+    render(<UserFormDialog onCreated={onCreated} />)
 
     await user.type(screen.getByPlaceholderText('username'), 'carol')
     await user.type(screen.getByPlaceholderText('email'), 'carol@example.com')
@@ -247,6 +257,7 @@ describe('UserFormDialog invite mode', () => {
       ),
     )
     expect(userAPI.inviteUser).not.toHaveBeenCalled()
+    expect(onCreated).toHaveBeenCalledWith('new-viewer')
   })
 
   it.each(['viewer', 'editor', 'admin'] as const)(

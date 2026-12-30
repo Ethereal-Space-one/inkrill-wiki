@@ -36,13 +36,9 @@ async function expectOrdinals(editor: Locator, labels: string[]) {
 async function expectBulletMarkers(content: Locator, markers: string[]) {
   await expect
     .poll(() =>
-      content.locator('ul > li').evaluateAll((items) =>
-        items.map((item) =>
-          getComputedStyle(item)
-            .listStyleType.replace(/^["']|["']$/g, '')
-            .trimEnd(),
-        ),
-      ),
+      content
+        .locator('ul > li')
+        .evaluateAll((items) => items.map((item) => getComputedStyle(item).listStyleType)),
     )
     .toEqual(markers);
 }
@@ -80,7 +76,7 @@ test.describe('Visual list and format regression', () => {
   test.skip(process.env.E2E_VISUAL_EDITOR !== '1', 'Start the server with visual editing enabled');
   test.beforeEach(async ({ page }) => loginEditor(page));
 
-  test('E03 unordered floral markers distinguish levels in the editor, preview and reader', async ({
+  test('E08 native bullet markers distinguish levels in the editor, preview and reader', async ({
     page,
   }) => {
     const markdown = [
@@ -93,7 +89,7 @@ test.describe('Visual list and format regression', () => {
       '     - Bullet beneath an ordered item',
       '- Independent first-level item',
     ].join('\n');
-    const markers = ['✿', '❀', '❁', '✿', 'none', '❁', '✿'];
+    const markers = ['disc', 'circle', 'square', 'disc', 'none', 'square', 'disc'];
     const { editor, slug } = await openFixture(page, markdown);
     await expectBulletMarkers(editor, markers);
     await expect(editor.getByRole('checkbox')).toBeChecked();
@@ -113,19 +109,19 @@ test.describe('Visual list and format regression', () => {
     await expectOrdinals(reader, ['1']);
   });
 
-  test('E03 unordered floral markers follow Tab indentation and Shift+Tab outdent', async ({
+  test('E08 native bullet markers follow Tab indentation and Shift+Tab outdent', async ({
     page,
   }) => {
     const markdown = '- First\n- Second\n- Third';
     const { editor } = await openFixture(page, markdown);
     const second = editor.getByText('Second', { exact: true });
-    await expectBulletMarkers(editor, ['✿', '✿', '✿']);
+    await expectBulletMarkers(editor, ['disc', 'disc', 'disc']);
     await placeCaret(second);
     await page.keyboard.press('Tab');
-    await expectBulletMarkers(editor, ['✿', '❀', '✿']);
+    await expectBulletMarkers(editor, ['disc', 'circle', 'disc']);
     await placeCaret(second);
     await page.keyboard.press('Shift+Tab');
-    await expectBulletMarkers(editor, ['✿', '✿', '✿']);
+    await expectBulletMarkers(editor, ['disc', 'disc', 'disc']);
     expect(await source(page)).toBe(markdown);
   });
 

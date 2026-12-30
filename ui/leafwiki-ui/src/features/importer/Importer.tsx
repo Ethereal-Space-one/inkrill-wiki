@@ -41,6 +41,7 @@ import {
   getStatusLabelKey,
   getStatusPillClass,
   reviewConflicts,
+  type ConflictEdit,
   type ResultFilter,
 } from './importerState'
 
@@ -341,18 +342,20 @@ export default function Importer() {
     getImportProgress(importPlan)
   const [decisions, setDecisions] = useState<{
     id: string
-    edits: Map<string, string | null>
+    edits: Map<string, ConflictEdit>
   }>()
   const edits =
     decisions && decisions.id === importPlan?.id
       ? decisions.edits
-      : new Map<string, string | null>()
-  const editSource = (source: string, value: string | null) => {
-    if (importPlan)
-      setDecisions({
-        id: importPlan.id,
-        edits: new Map(edits).set(source, value),
-      })
+      : new Map<string, ConflictEdit>()
+  const editSource = (source: string, change: ConflictEdit) => {
+    if (!importPlan) return
+    const id = importPlan.id
+    setDecisions((prev) => {
+      const next = new Map(prev?.id === id ? prev.edits : undefined)
+      next.set(source, { ...next.get(source), ...change })
+      return { id, edits: next }
+    })
   }
   const original = importPlan?.items ?? []
   const review = reviewConflicts(original, edits)
@@ -615,7 +618,7 @@ export default function Importer() {
                       <code>{target}</code>
                       {sources.map((source) => {
                         const item = bySource.get(source)!
-                        const value = edits.get(source)
+                        const decision = edits.get(source)
                         const preview = previewBySource.get(source)!
                         const invalid = review.invalidSources.has(source)
                         const collision =
@@ -637,10 +640,14 @@ export default function Importer() {
                                 aria-describedby={
                                   invalid ? 'import-slug-hint' : undefined
                                 }
-                                value={value ?? item.desired_slug}
-                                disabled={value === null || executingImportPlan}
+                                value={decision?.slug ?? item.desired_slug}
+                                disabled={
+                                  !!decision?.skip || executingImportPlan
+                                }
                                 onChange={(event) =>
-                                  editSource(source, event.target.value)
+                                  editSource(source, {
+                                    slug: event.target.value,
+                                  })
                                 }
                               />
                             )}
@@ -650,19 +657,16 @@ export default function Importer() {
                                 className="accent-primary size-4"
                                 aria-label={t('plan.skipFor', { source })}
                                 disabled={executingImportPlan}
-                                checked={value === null}
+                                checked={!!decision?.skip}
                                 onChange={(event) =>
-                                  editSource(
-                                    source,
-                                    event.target.checked
-                                      ? null
-                                      : item.desired_slug,
-                                  )
+                                  editSource(source, {
+                                    skip: event.target.checked,
+                                  })
                                 }
                               />
                               {t('planActions.skip')}
                             </label>
-                            {value !== null &&
+                            {!decision?.skip &&
                               (invalid ||
                                 collision ||
                                 preview.target_path !== target) && (

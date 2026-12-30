@@ -210,10 +210,7 @@ export function PageDetails({
 
   function close() {
     if (saving) return
-    if (
-      dirty &&
-      !window.confirm(t('unsavedChangesDialog.description', { ns: 'common' }))
-    )
+    if (dirty && !window.confirm(t('editPageMetadataDialog.discardChanges')))
       return
     finish(renamed ? page : undefined)
   }
@@ -243,9 +240,7 @@ export function PageDetails({
         const rename = { kind: 'rename', title, slug } as const
         const preview = await previewPageRefactor(id, rename)
         if (!current()) return
-        const rewriteLinks = await confirmPageRefactor(preview, {
-          allowSkipRewrite: true,
-        })
+        const rewriteLinks = await confirmPageRefactor(preview)
         if (rewriteLinks === null || !current()) return
         if (rewriteLinks) {
           const updated = await applyPageRefactor(id, {

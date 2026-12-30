@@ -154,7 +154,7 @@ describe('TreeNodeActionsMenu', () => {
         node.version,
         'Renamed',
         'renamed',
-        'some content',
+        undefined,
       )
     })
     expect(previewPageRefactor).not.toHaveBeenCalled()
