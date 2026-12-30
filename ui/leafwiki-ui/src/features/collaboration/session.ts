@@ -4,7 +4,13 @@ import { API_BASE_URL } from '@/lib/config'
 import { draftStore, hasVolatileDraft, type Draft } from './draft'
 import { openLiveEditor, type TablePasteChoice } from './liveEditor'
 import type { VisualTablePasteError } from '../editor/visual/visualTablePaste'
-import { planMerge, type Choice, type MergePlan } from './merge'
+import {
+  changedSheets,
+  planMerge,
+  sameMergeProtectedBlocks,
+  type Choice,
+  type MergePlan,
+} from './merge'
 import { sameProtectedBlocks } from './protectedMarkdown'
 import { sameUnmanagedSources } from './StructuredBlockSource'
 import type { RegisterInlineBlock } from './InlineBlocksViews'
@@ -79,6 +85,7 @@ function rebase(base: Snapshot, local: string, updates: Update[]) {
   const original = base.content
   const draft = local
   let verifySharedEdit = false
+  let sharedSheet = false
   const steps: string[] = []
   for (const update of updates) {
     if (!update.previousVersion || update.previousVersion !== base.version)
@@ -87,6 +94,7 @@ function rebase(base: Snapshot, local: string, updates: Update[]) {
     if (base.content !== next.content) {
       const plan = planMerge(base.content, local, next.content)
       if (!plan) return null
+      sharedSheet ||= plan.sharedSheet
       if (plan.sharedEdit && update !== updates.at(-1)) verifySharedEdit = true
       const merged = plan.resolve([])
       if (merged == null) return null
@@ -103,7 +111,7 @@ function rebase(base: Snapshot, local: string, updates: Update[]) {
     planMerge(original, draft, base.content)?.resolve([]) !== local
   )
     return null
-  return steps
+  return { steps, sharedSheet }
 }
 
 type LiveEvent = Update | { type: 'presence'; members: Member[] }
@@ -554,15 +562,16 @@ export function joinDocument(
     if (!metadataOnly && localChanges && content !== next.content) {
       // A new connection, a history restore, or a missed event requires a
       // human decision, even if all visible changes are in different blocks.
-      const steps =
+      const rebased =
         !conflict && !uncertain && ordered
           ? rebase(base, content, [...earlier, event])
           : null
-      const candidate = steps?.pop() ?? content
+      const candidate = rebased?.steps.pop() ?? content
       uncertain = false
       if (
-        !steps ||
-        (candidate !== content && !editor.applyRemote(candidate, steps))
+        !rebased ||
+        ((candidate !== content || rebased.sharedSheet) &&
+          !editor.applyRemote(candidate, rebased.steps, rebased.sharedSheet))
       ) {
         pauseForReview(
           next,
@@ -586,6 +595,18 @@ export function joinDocument(
         return
       }
       content = next.content
+    } else if (
+      localChanges &&
+      next.content === content &&
+      event.clientId !== clientId &&
+      base.content !== content &&
+      changedSheets(base.content, content) &&
+      !editor.applyRemote(content, [], true)
+    ) {
+      // A peer can commit exactly the same sheet change before our save.
+      // Its inverse would now roll back an independently confirmed edit.
+      freeze('invalid')
+      return
     }
     uncertain = false
     conflict = undefined
@@ -972,7 +993,10 @@ export function joinDocument(
       )
         return
       const merged = review.plan.resolve(choices)
-      if (merged === null || !sameProtectedBlocks(conflict.content, merged))
+      if (
+        merged === null ||
+        !sameMergeProtectedBlocks(conflict.content, merged)
+      )
         return rejected()
       // A decision starts a new undo history. Only a guarded save against
       // the reviewed version may publish it. A later change is checked again.
@@ -1004,11 +1028,18 @@ export function joinDocument(
         return
       const sameBase =
         draft.version === base.version && draft.original === base.content
+      const plan =
+        !sameBase && draft.content !== base.content
+          ? planMerge(draft.original, draft.content, base.content)
+          : null
+      // A stale draft that edits a sheet must pass the entire three-way
+      // protection check (IDs, multiplicity and untouched source) and review.
       const preservesSources =
         sameProtectedBlocks(base.content, draft.content) ||
         (options.inline &&
-          sameBase &&
-          sameUnmanagedSources(base.content, draft.content))
+          (sameBase
+            ? sameUnmanagedSources(base.content, draft.content)
+            : !!plan))
       if (!preservesSources || !editor.applyRemote(draft.content))
         return rejected()
       content = draft.content
@@ -1016,10 +1047,7 @@ export function joinDocument(
       if (!sameBase && content !== base.content) {
         const current = base
         base = { ...current, content: draft.original, version: draft.version }
-        pauseForReview(
-          current,
-          planMerge(draft.original, content, current.content),
-        )
+        pauseForReview(current, plan)
       }
       backup()
       if (drafts.consume(draft)) previous = previous.filter((d) => d !== draft)

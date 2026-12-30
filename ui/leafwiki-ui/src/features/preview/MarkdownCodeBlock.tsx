@@ -9,7 +9,10 @@ import {
   isValidElement,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { MarkdownNodeProp } from './previewHelpers'
 import { splitHighlightedLines } from './splitHighlightedLines'
+import { readSheet } from '../smartsheet/model'
+import { SheetPreview } from '../smartsheet/SheetPreview'
 import { readTextContent, useCodeCopy } from './useCodeCopy'
 
 type CodeElementProps = {
@@ -29,11 +32,11 @@ function hasLineNumbers(props: CodeElementProps): boolean {
 
 export default function MarkdownCodeBlock(
   props: ClassAttributes<HTMLPreElement> &
-    HTMLAttributes<HTMLPreElement> & { children?: ReactNode; node?: unknown },
+    HTMLAttributes<HTMLPreElement> &
+    MarkdownNodeProp & { sheetSource?: string },
 ) {
   const { t } = useTranslation('viewer')
-  const { children, node, ...preProps } = props
-  void node
+  const { children, node, sheetSource, ...preProps } = props
   const child = Array.isArray(children) ? children[0] : children
   const childIsCodeElement = isValidElement<CodeElementProps>(child)
   const className = childIsCodeElement ? (child.props.className ?? '') : ''
@@ -42,6 +45,27 @@ export default function MarkdownCodeBlock(
 
   if (!childIsCodeElement) {
     return <pre {...preProps}>{children}</pre>
+  }
+
+  // A language class does not prove a complete block. Use the exact source
+  // range so missing, decorated and non-canonical fences stay ordinary code.
+  const position = node?.position
+  if (
+    sheetSource &&
+    className.split(/\s+/).includes('language-inkrill-smartsheet') &&
+    position?.start.column === 1 &&
+    position.start.offset !== undefined &&
+    position.end.offset !== undefined
+  ) {
+    const sheet = readSheet(
+      sheetSource.slice(position.start.offset, position.end.offset),
+    )
+    if (sheet)
+      return (
+        <div data-line={child.props['data-line']}>
+          <SheetPreview sheet={sheet} />
+        </div>
+      )
   }
 
   const showLineNumbers = hasLineNumbers(child.props)

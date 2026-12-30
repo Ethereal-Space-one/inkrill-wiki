@@ -192,7 +192,8 @@ export const startCodeFence: Command = (state, dispatch) => {
   if (state.selection.$from.depth !== 1) return false
   const line = plainLine(state)
   const match = line && /^(?:```|~~~)([\w.+#-]{1,40})?$/.exec(line)
-  if (!match || /^(?:mermaid|plantuml)$/i.test(match[1])) return false
+  if (!match || /^(?:mermaid|plantuml|inkrill-smartsheet)$/i.test(match[1]))
+    return false
   const block = nodes.code_block.create({ language: match[1] ?? null })
   dispatch?.(replaceParagraph(state, block))
   return true

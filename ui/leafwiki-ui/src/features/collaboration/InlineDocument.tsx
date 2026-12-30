@@ -44,6 +44,8 @@ import type { BlockSourceTarget } from './InlineBlocksViews'
 import { alignPreview, readingLine } from './readingLine'
 import { InlineFind } from './InlineFind'
 import { useDiscussion } from '../comments/useDiscussion'
+import { InterruptedSheets } from '../smartsheet/InterruptedSheets'
+import { SheetDialog, type SheetTarget } from '../smartsheet/SheetDialog'
 import { InlineCommands } from './InlineCommands'
 import { LegacyDrafts } from './LegacyDrafts'
 import { useInlineAssets } from './useInlineAssets'
@@ -58,6 +60,7 @@ function useSaveBeforeLeave(
   { session, composing, dirty }: Connection,
   toolDirtyRef: { current: boolean },
   commentDirtyRef: { current: boolean },
+  sheetOpen: boolean,
 ) {
   const { t } = useTranslation('viewer', { keyPrefix: 'collaboration' })
   const { t: editorText } = useTranslation('editor')
@@ -75,11 +78,17 @@ function useSaveBeforeLeave(
       dirty.current ||
       composing.current ||
       toolDirtyRef.current ||
-      commentDirtyRef.current
+      commentDirtyRef.current ||
+      sheetOpen
     )
   })
   useEffect(() => {
     if (blocker.state !== 'blocked') return
+    if (sheetOpen) {
+      toast.info(editorText('smartSheet.pending'))
+      blocker.reset()
+      return
+    }
     if (commentDirtyRef.current) {
       toast.info(editorText('discussion.pending'))
       blocker.reset()
@@ -120,6 +129,7 @@ function useSaveBeforeLeave(
     composing,
     toolDirtyRef,
     commentDirtyRef,
+    sheetOpen,
     editorText,
     t,
   ])
@@ -291,7 +301,8 @@ export default function InlineDocument({
   const blockTrigger = useRef<HTMLElement | null>(null)
   const toolDirtyRef = useRef(false)
   const commentDirtyRef = useRef(false)
-  useSaveBeforeLeave(connection, toolDirtyRef, commentDirtyRef)
+  const [sheet, setSheet] = useState<SheetTarget>()
+  useSaveBeforeLeave(connection, toolDirtyRef, commentDirtyRef, !!sheet)
   const discussion = useDiscussion(page.id, userId, connection, commentDirtyRef)
   useConfirmedRole(connection, userId)
   useCreatedBodyFocus(page.id, connection)
@@ -467,6 +478,7 @@ export default function InlineDocument({
       {editing && !state.review && (
         <InlineCommands
           onComment={discussion.begin}
+          onSheet={setSheet}
           pageId={page.id}
           session={session}
           picker={picker}
@@ -484,6 +496,25 @@ export default function InlineDocument({
     <>
       {bar ? createPortal(indicator, bar) : indicator}
       {discussion.panel}
+      {editing && !denied && (
+        <InterruptedSheets
+          key={snapshot.generation}
+          userId={userId}
+          pageId={page.id}
+          generation={snapshot.generation}
+        />
+      )}
+      {sheet && (
+        <SheetDialog
+          pageId={page.id}
+          generation={snapshot?.generation}
+          target={sheet}
+          session={session}
+          userId={userId}
+          writable={!!editing && !conflict && !state.review && !denied}
+          onClose={() => setSheet(undefined)}
+        />
+      )}
       {editing &&
         !conflict &&
         finding &&
@@ -613,6 +644,7 @@ export default function InlineDocument({
       {editing && (
         <InlineBlocks
           pageId={page.id}
+          onSheet={setSheet}
           blocks={connection.blocks}
           path={page.path}
           openSource={openBlockSource}

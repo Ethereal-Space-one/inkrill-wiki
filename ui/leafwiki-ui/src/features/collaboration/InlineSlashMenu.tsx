@@ -46,6 +46,9 @@ function suggestions(
         ...(a === 'mindmap' ? ['mind map'] : []),
         ...(a === 'flowchart' ? ['flow chart'] : []),
         ...(a === 'toggle' ? ['toggle block'] : []),
+        ...(a === 'smartsheet'
+          ? ['smart table', 'smart sheet', 'database', 'table']
+          : []),
         ...(a === 'subpages' ? ['subpage list'] : []),
       ].some((word) => word.toLowerCase().includes(term)),
   )

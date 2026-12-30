@@ -20,6 +20,7 @@ import {
 import { InlineTokenDialog, useInlineTokenClick } from './InlineTokens'
 import { EquationDialog } from './EquationDialog'
 import { DiagramDialog } from './DiagramDialog'
+import type { SheetTarget } from '../smartsheet/SheetDialog'
 import { isDiagramKind } from './DiagramSource'
 import { StructuredBlockDialog } from './StructuredBlock'
 import { LayoutBlockDialog } from './LayoutBlockDialog'
@@ -139,6 +140,7 @@ export function InlineCommands({
   session,
   picker,
   onComment,
+  onSheet,
   composing = false,
   linkPreview = false,
   plainPastePending = false,
@@ -148,6 +150,7 @@ export function InlineCommands({
   composing?: boolean
   linkPreview?: boolean
   plainPastePending?: boolean
+  onSheet?: (target: SheetTarget) => void
   onComment?: (view: EditorView) => void
   picker?: (kind: AssetPickerMode, below?: boolean) => void
 }) {
@@ -337,6 +340,10 @@ export function InlineCommands({
 
   function add(view: EditorView, kind: Addition) {
     if (!available(view.state, kind)) return
+    if (kind === 'smartsheet') {
+      onSheet?.({ view, state: view.state })
+      return
+    }
     if (kind === 'divider' || kind === 'subpages') {
       const ok =
         kind === 'divider'

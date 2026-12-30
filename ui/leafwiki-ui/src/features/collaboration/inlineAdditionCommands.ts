@@ -1,4 +1,5 @@
 import {
+  TableProperties,
   Sigma,
   Network,
   Workflow,
@@ -28,6 +29,7 @@ export const additionIcons = {
   divider: Minus,
   columns: Columns2,
   subpages: ListTree,
+  smartsheet: TableProperties,
   callout: Lightbulb,
   toggle: ChevronRightSquare,
   status: Tag,
@@ -52,6 +54,7 @@ export function additionLabel(kind: Addition) {
     return `tokens.${kind}` as const
   if (kind === 'callout' || kind === 'toggle' || kind === 'divider')
     return `structured.${kind}` as const
+  if (kind === 'smartsheet') return 'smartSheet.label'
   if (kind === 'equation') return 'equation.label'
   if (isDiagramKind(kind)) return `diagrams.${kind}` as const
   return `layoutBlocks.${kind}` as const

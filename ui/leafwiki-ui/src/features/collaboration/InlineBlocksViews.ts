@@ -84,7 +84,9 @@ export function inlineBlockViews(
         ignoreMutation: () => true,
         stopEvent: (e) =>
           e.target instanceof Element &&
-          !!e.target.closest('button,a,video,audio,details,summary'),
+          !!e.target.closest(
+            'button,a,video,audio,details,summary,[data-testid="smart-sheet"]',
+          ),
       }
     },
     code_block(node, view) {

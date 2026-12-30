@@ -9,13 +9,15 @@ import {
   isDiagramKind,
   type DiagramValue,
 } from './DiagramSource'
+import { readSheet, writeSheet, type Sheet } from '../smartsheet/model'
 import type { Node } from 'prosemirror-model'
 import { readVisualDraft } from '../editor/visual/model'
 import { isProtected, sameProtectedSources } from './protectedMarkdown'
 
 export const calloutTypes = ['info', 'success', 'warning', 'error'] as const
 type CalloutType = (typeof calloutTypes)[number]
-export type StructuredValue = TextBlockValue | LayoutValue | DiagramValue
+export type StructuredValue =
+  TextBlockValue | LayoutValue | DiagramValue | Sheet
 export type TextBlockValue = {
   kind: 'callout' | 'toggle'
   title: string
@@ -43,7 +45,7 @@ export function hasImplicitTitle(value: TextBlockValue) {
 export function readStructured(node: Node): StructuredValue | undefined {
   if (
     !isProtected(node) ||
-    !['special', 'mermaid', 'plantuml'].includes(node.attrs.kind)
+    !['special', 'mermaid', 'plantuml', 'smartsheet'].includes(node.attrs.kind)
   )
     return
   // ProseMirror nodes are immutable. Validate each directive once, including
@@ -62,6 +64,7 @@ export function readStructured(node: Node): StructuredValue | undefined {
 
 function parseStructured(node: Node): StructuredValue | undefined {
   const source = String(node.attrs.source).replace(/\r\n/g, '\n')
+  if (node.attrs.kind === 'smartsheet') return readSheet(source)
   if (node.attrs.kind !== 'special') return readDiagram(source)
   if (source.startsWith(':::inkrill-')) return readLayoutBlock(source)
   const match = directive.exec(source)
@@ -94,6 +97,7 @@ export function isDiagram(value: StructuredValue): value is DiagramValue {
 }
 
 function sourceFor(value: StructuredValue) {
+  if (value.kind === 'smartsheet') return writeSheet(value)
   if (isDiagram(value)) return writeDiagram(value)
   if (!isTextBlock(value)) return writeLayoutBlock(value)
   const { kind, tone, expanded, title, body } = value

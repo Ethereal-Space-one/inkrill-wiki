@@ -22,6 +22,8 @@ import { EquationDialog } from './EquationDialog'
 import { readEquation } from './EquationSource'
 import { DiagramDialog } from './DiagramDialog'
 import { isTextBlock, readStructured, isDiagram } from './StructuredBlockSource'
+import { SheetPreview } from '../smartsheet/SheetPreview'
+import type { SheetTarget } from '../smartsheet/SheetDialog'
 import './InlineBlocks.css'
 
 type Props = {
@@ -29,6 +31,7 @@ type Props = {
   blocks: readonly InlineBlock[]
   path: string
   openSource: (target: BlockSourceTarget) => void
+  onSheet?: (target: SheetTarget) => void
 }
 
 const CodeCopy = memo(function CodeCopy({
@@ -66,7 +69,8 @@ function ProtectedBlock({
   pageId,
   path,
   openSource,
-}: Pick<Props, 'path' | 'pageId' | 'openSource'> & {
+  onSheet,
+}: Pick<Props, 'path' | 'pageId' | 'openSource' | 'onSheet'> & {
   block: Extract<InlineBlock, { kind: 'protected' }>
 }) {
   const { t } = useTranslation('editor')
@@ -85,6 +89,7 @@ function ProtectedBlock({
       (kind === 'special' &&
         /^ {0,3}:::[ \t]*collaps(?:ed|ible)(?:\s|$)/i.test(node.attrs.source)),
   )
+  const sheet = structured?.kind === 'smartsheet' ? structured : undefined
   const remove = structured?.kind === 'subpages'
   const action = equation
     ? t('equation.label')
@@ -100,7 +105,7 @@ function ProtectedBlock({
   return (
     <>
       <div className="live-block-tools not-prose print:hidden">
-        {(structured || equation) && (
+        {((structured && !sheet) || equation) && (
           <Button
             type="button"
             size="icon"
@@ -157,6 +162,7 @@ function ProtectedBlock({
       )}
       {editing &&
         structured &&
+        structured.kind !== 'smartsheet' &&
         (isDiagram(structured) ? (
           <DiagramDialog
             kind={structured.kind}
@@ -198,11 +204,27 @@ function ProtectedBlock({
           className="live-block-preview custom-scrollbar"
           data-testid="live-block-preview"
         >
-          <MarkdownPreview
-            content={preview}
-            path={path}
-            enableHeadlineLinks={false}
-          />
+          {sheet ? (
+            <SheetPreview
+              sheet={sheet}
+              onEdit={(cell) => {
+                if (!block.view.isDestroyed && block.view.editable)
+                  onSheet?.({
+                    view: block.view,
+                    state: block.view.state,
+                    original: node,
+                    initial: sheet,
+                    cell,
+                  })
+              }}
+            />
+          ) : (
+            <MarkdownPreview
+              content={preview}
+              path={path}
+              enableHeadlineLinks={false}
+            />
+          )}
         </div>
       )}
     </>
@@ -214,6 +236,7 @@ export const InlineBlocks = memo(function InlineBlocks({
   pageId,
   path,
   openSource,
+  onSheet,
 }: Props) {
   return blocks.map((block) =>
     createPortal(
@@ -223,6 +246,7 @@ export const InlineBlocks = memo(function InlineBlocks({
         <ProtectedBlock
           pageId={pageId}
           block={block}
+          onSheet={onSheet}
           path={path}
           openSource={openSource}
         />

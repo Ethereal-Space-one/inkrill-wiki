@@ -5,6 +5,7 @@ import * as assetSrcModule from '@/lib/assetSrc'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useDesignModeStore } from '@/features/designtoggle/designmode'
 import { useTreeStore } from '@/stores/tree'
+import { writeSheet } from '../smartsheet/model'
 import { collectHighlights } from './collectHighlights'
 import { extractTocEntries } from './extractTocEntries'
 import MarkdownPreview from './MarkdownPreview'
@@ -15,6 +16,28 @@ function renderPreview(content: string) {
       <MarkdownPreview content={content} />
     </TooltipProvider>,
   )
+}
+
+function sheetBlock(text: string) {
+  return writeSheet({
+    kind: 'smartsheet',
+    version: 1,
+    id: 'sheet',
+    title: '物料',
+    fields: [{ id: 'name', name: '名称', type: 'text', options: [] }],
+    rows: [{ id: 'row', cells: { name: text } }],
+    views: [
+      {
+        id: 'view',
+        name: '全部',
+        kind: 'grid',
+        groupBy: '',
+        filters: [],
+        sorts: [],
+      },
+    ],
+    defaultView: 'view',
+  })!
 }
 
 describe('MarkdownPreview syntax highlighting', () => {
@@ -127,6 +150,47 @@ describe('MarkdownPreview syntax highlighting', () => {
         item.getAttribute('data-ordered-number'),
       ),
     ).toEqual(['4', '4.7', '4.7.1', '4.8', '5', null, '3'])
+  })
+
+  it('keeps wiki syntax literal in smart sheets after preprocessing adjacent Markdown', () => {
+    const text = '三个反引号 ``` [[资料]] <em>文本</em> & \n下行'
+    const source = [
+      ':::info\n[[资料/页面]]\n:::',
+      sheetBlock(text),
+      '[[资料/引用]]',
+      sheetBlock('另一个 [[资料]]'),
+    ]
+      .join('\n\n')
+      .replaceAll('\n', '\r\n')
+    const { container, getAllByTestId } = render(
+      <MemoryRouter>
+        <TooltipProvider>
+          <MarkdownPreview content={source} />
+        </TooltipProvider>
+      </MemoryRouter>,
+    )
+    expect(getAllByTestId('smart-row').map((row) => row.textContent)).toEqual([
+      text,
+      '另一个 [[资料]]',
+    ])
+    expect(container.querySelectorAll('[data-broken-link]')).toHaveLength(2)
+    expect(container.querySelector('em')).toBeNull()
+  })
+
+  it('requires a complete canonical fence to render a sheet, even for valid JSON', () => {
+    const block = sheetBlock('保留原文')
+    const source = [
+      block.replace('inkrill-smartsheet', 'inkrill-smartsheet meta'),
+      block.replaceAll('```', '~~~'),
+      block.replace('inkrill-smartsheet', 'inkrill-smartsheet='),
+      ' ' + block,
+      block.slice(0, -4),
+    ].join('\n\n')
+    const { queryByTestId, container } = renderPreview(source)
+    expect(queryByTestId('smart-sheet')).toBeNull()
+    expect(container.querySelectorAll('pre code')).toHaveLength(5)
+    for (const code of container.querySelectorAll('pre code'))
+      expect(code).toHaveTextContent('保留原文')
   })
 
   it('highlights bash, shell session, and powershell code fences', () => {

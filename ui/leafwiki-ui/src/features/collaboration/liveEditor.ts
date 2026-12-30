@@ -328,12 +328,13 @@ export function openLiveEditor(
     }
   }
 
-  function guardHistory(state: EditorState) {
+  function guardHistory(state: EditorState, sharedSheet: boolean) {
     // addToHistory:false still maps older inverses over remote replacements.
     // Undoing 48 → 12 after a peer changed 12 → 24 could restore 48 over 24.
     // Only keep history when the edited blocks are demonstrably disjoint.
     const before = view.state.doc
     if (
+      !sharedSheet &&
       !localStructureChanged &&
       before.childCount === state.doc.childCount &&
       !Array.from(localBlocks).some(
@@ -837,9 +838,12 @@ export function openLiveEditor(
       labels.show(caret, true)
       return true
     },
-    applyRemote(content: string, earlier: string[] = []) {
+    applyRemote(content: string, earlier: string[] = [], sharedSheet = false) {
       if (view.isDestroyed || composing || view.composing) return false
-      if (content === markdown) return true
+      // Editing a sheet replaces its whole protected node. If the peer's
+      // change is already present locally, an old inverse still conflicts
+      // even though there is no visible document diff to map it through.
+      if (content === markdown && !sharedSheet) return true
       try {
         syncPendingTextSelection()
         cancelResize()
@@ -855,7 +859,7 @@ export function openLiveEditor(
         const incoming = readEditorDraft(content, state.doc)
         const patched = patchDocument(state, incoming.doc)
         if (!patched.doc.eq(incoming.doc)) return false
-        const next = guardHistory(patched)
+        const next = guardHistory(patched, sharedSheet)
         const rebased = writerFor(incoming, next.doc, structured?.edited)
         generatedHeading = undefined
         decorations = headings = anchors(next.doc)

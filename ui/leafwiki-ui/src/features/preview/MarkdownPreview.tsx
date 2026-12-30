@@ -139,6 +139,9 @@ export default function MarkdownPreview({
       prepared ? text : normalizeMarkdownBlocks(text),
     )
   }, [content, prepared, wikiTitleIndex])
+  const sheetSource = normalizedContent.includes('```inkrill-smartsheet')
+    ? normalizedContent
+    : undefined
 
   const components = useMemo(
     () => ({
@@ -419,7 +422,9 @@ export default function MarkdownPreview({
           </div>
         )
       },
-      pre: MarkdownCodeBlock,
+      pre: (props: React.ComponentProps<typeof MarkdownCodeBlock>) => (
+        <MarkdownCodeBlock {...props} sheetSource={sheetSource} />
+      ),
       code: ({
         node,
         ...props
@@ -484,6 +489,7 @@ export default function MarkdownPreview({
       resolvedMode,
       layout,
       path,
+      sheetSource,
     ],
   )
 

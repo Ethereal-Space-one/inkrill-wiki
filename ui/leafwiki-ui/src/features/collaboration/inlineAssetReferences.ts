@@ -68,7 +68,8 @@ export function indexAssetReferences(doc: Node) {
             hits.set(path, list)
           }
         }
-      } else if (value?.kind !== 'subpages') partial = true
+      } else if (value?.kind !== 'subpages' && value?.kind !== 'smartsheet')
+        partial = true
       return false
     }
     if (!node.isInline) return
